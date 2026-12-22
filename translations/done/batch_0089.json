@@ -1,0 +1,35 @@
+{
+  "batch_id": "batch_0089",
+  "items": [
+    {
+      "id": "d_3f30736be4a7cbf0",
+      "ko": "흙피리는 장밍링이 류징청 씨에게 직접 건네준 거예요."
+    },
+    {
+      "id": "d_1a402fdd95c2f2a6",
+      "ko": "류징청은 당신의 질문에 더는 답하지 않고 곧장 옆을 지나쳐 갔다."
+    },
+    {
+      "id": "d_799ecf869fd8cf8f",
+      "ko": "(약한 목소리로) 사장님…… 방금 그것……\\n찾으시던 건가요……"
+    },
+    {
+      "id": "d_a031a6643622e076",
+      "ko": "입 다물어."
+    },
+    {
+      "id": "d_30dba977de1aada4",
+      "ko": "더 물어봐도 별다른 답을 얻지 못할 것 같아,\\n당신도 어쩔 수 없이 한숨을 내쉬고 아팡의 집을 떠났다."
+    }
+  ],
+  "meta": {
+    "schema_version": 1,
+    "kind": "dialogue",
+    "item_count": 5,
+    "chunks": 1,
+    "warning_count": 0,
+    "warnings": [],
+    "double_backslash_normalized": 0,
+    "saved_at": "2026-12-16T09:38:14Z"
+  }
+}

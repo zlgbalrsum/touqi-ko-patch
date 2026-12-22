@@ -1,0 +1,668 @@
+{
+  "schema_version": 1,
+  "target_rel_path": "Asset/script/engine.cg",
+  "expected_engine_size": 795378,
+  "expected_engine_sha256": "e324256419f02cdc7004523f5599931f5beaeb82847fea5ea3cdbc63010ecc39",
+  "patched_engine_sha256": "b6b7f8065f57ad0606094e23650f22168c21c86ffa75d73e7388c12d9104122c",
+  "unique_count": 34,
+  "patch_count": 73,
+  "patches": [
+    {
+      "id": "e_001",
+      "offset": 91277,
+      "length": 42,
+      "orig_slice_sha256": "b22a1aa13dcef9369be7d239cccc16a306f368cd3b6581612ebdc72ae284781a",
+      "delta_hex": "093b2c092f14090e05c97736604d1e4a7b2e4d7d0746a97f792b44790860723b99c986adc5a0b90e0e0e",
+      "ko_preview": "작품을 불러오고 있어요...",
+      "note": "로딩 팁(대기 1)"
+    },
+    {
+      "id": "e_002",
+      "offset": 91322,
+      "length": 39,
+      "orig_slice_sha256": "af3b4ef4f2c455f8fc3db733d847acf70b7cf38c872a56883edbf829fb406c49",
+      "delta_hex": "08191c0339010b383b0e163cc5492f7680b40b081e08323a041b00043523c986a3c5a0b90e0e0e",
+      "ko_preview": "준비하는 중, 잠시만요...",
+      "note": "로딩 팁(대기 2)"
+    },
+    {
+      "id": "e_003",
+      "offset": 91626,
+      "length": 28,
+      "orig_slice_sha256": "1dab8bedfb22b441cb12fd2f36e2c235db3b6d142b220772d2b3fe51300fd9b4",
+      "delta_hex": "032d070c3e05c4561469781e49af445c1f404c38bf0c3b2303183500",
+      "ko_preview": "길게 눌러 빠른 넘김~",
+      "note": "로딩 팁(빠른 넘기기)"
+    },
+    {
+      "id": "e_004",
+      "offset": 92379,
+      "length": 39,
+      "orig_slice_sha256": "9140688e6cf39c1a6e2c177d0791a56c700de07a2e740eda1aaa17f611614ca5",
+      "delta_hex": "051f130d2d2609301cc64b1b5c573f69af44600b417a02ba08243d0e0b1cc64a10657a3f5a8790",
+      "ko_preview": "슬롯을 길게 눌러 이름 변경",
+      "note": "로딩 팁(저장 슬롯 이름)"
+    },
+    {
+      "id": "e_005",
+      "offset": 93382,
+      "length": 37,
+      "orig_slice_sha256": "65092046a513eea3f2e04a5733a3b5700c9665997c67ce7f76b56e8c36f7a8f6",
+      "delta_hex": "0a3332080e200a1417c5501748561671b36d4b2da0c84329486c1b7954246b411371c0a55e",
+      "ko_preview": "작품을 여는 중, 잠시만요~",
+      "note": "로딩 팁(열기 대기)"
+    },
+    {
+      "id": "e_006",
+      "offset": 93468,
+      "length": 42,
+      "orig_slice_sha256": "9a4cea6b33d3e07d60dc42fd945f88f564cef8405e6fcf904992b2737cbcb87e",
+      "delta_hex": "093b2c092f14090e05c97736604d1e4a7b2e4d7d0746a97f792b44790860723b99c986adc5a0b90e0e0e",
+      "ko_preview": "작품을 불러오고 있어요...",
+      "note": "로딩 팁(대기 1)"
+    },
+    {
+      "id": "e_007",
+      "offset": 93513,
+      "length": 39,
+      "orig_slice_sha256": "7f33e7f0995d99d4b025c67d6d320a7ce3878cf0bde1563c6420aa7a078dd086",
+      "delta_hex": "08191c0339010b383b0e163cc5492f7680b40b081e08323a041b00043523c986a3c5a0b90e0e0e",
+      "ko_preview": "준비하는 중, 잠시만요...",
+      "note": "로딩 팁(대기 2)"
+    },
+    {
+      "id": "e_008",
+      "offset": 93689,
+      "length": 28,
+      "orig_slice_sha256": "4c9190954a9fb8e2254f450fdd434f1eb50f71b59f4f4f400a139264afc61a0a",
+      "delta_hex": "032d070c3e05c4561469781e49af445c1f404c38bf0c3b2303183500",
+      "ko_preview": "길게 눌러 빠른 넘김~",
+      "note": "로딩 팁(빠른 넘기기)"
+    },
+    {
+      "id": "e_009",
+      "offset": 94295,
+      "length": 39,
+      "orig_slice_sha256": "0bae19b0e33ec023b6c1103fbb93397b77d64e8a74f8c286f60c06ec1cfe2f0a",
+      "delta_hex": "051f130d2d2609301cc64b1b5c573f69af44600b417a02ba08243d0e0b1cc64a10657a3f5a8790",
+      "ko_preview": "슬롯을 길게 눌러 이름 변경",
+      "note": "로딩 팁(저장 슬롯 이름)"
+    },
+    {
+      "id": "e_010",
+      "offset": 168973,
+      "length": 12,
+      "orig_slice_sha256": "741ae58ca2981ac0608764752b62063cec91e90ddb9d958d4f26d7efaa198ab1",
+      "delta_hex": "0c0a350e18170420160e2500",
+      "ko_preview": "눌러입력",
+      "note": "입력창 안내 문구"
+    },
+    {
+      "id": "e_011",
+      "offset": 169843,
+      "length": 12,
+      "orig_slice_sha256": "5d5c0346bd8fc10829ceb097921aa25f369dc3b284fa0055098e8c6f8a80f4d9",
+      "delta_hex": "0c0a350e18170420160e2500",
+      "ko_preview": "눌러입력",
+      "note": "입력창 안내 문구"
+    },
+    {
+      "id": "e_012",
+      "offset": 192658,
+      "length": 15,
+      "orig_slice_sha256": "897b34f8e2436bdfb193dc8ba9df66b66142058a892b6356c414a867216ea766",
+      "delta_hex": "053d1e0a2d30c54100424a06779da1",
+      "ko_preview": "저장 오류!",
+      "note": "잘못된 저장 파일 토스트"
+    },
+    {
+      "id": "e_013",
+      "offset": 197322,
+      "length": 21,
+      "orig_slice_sha256": "1f9e4827cb0d2e93f985718b8485922422ae41670c9c57fb6de4f8ee906259a1",
+      "delta_hex": "090d180a3f06c56a366b622d55b7427106734a24a0",
+      "ko_preview": "저장 파일 오류!",
+      "note": "저장 파일 오류 토스트"
+    },
+    {
+      "id": "e_014",
+      "offset": 199237,
+      "length": 25,
+      "orig_slice_sha256": "20285430d1aa52adfc8d9ca703d324abdea326f39f960c73fb187314192d50f8",
+      "delta_hex": "081f1d09333dc5483a4c5929479dac04311b050c1103201101",
+      "ko_preview": "저장 실패! 재시도",
+      "note": "저장 실패 토스트"
+    },
+    {
+      "id": "e_015",
+      "offset": 219572,
+      "length": 39,
+      "orig_slice_sha256": "86f2b3ffa75c5446d2f57ed3e0fe21ed4eda134e478caf146f0d45b9f056ee99",
+      "delta_hex": "0d3f270937260f1c07c4542d66400176791b66793a5584687a0f4b710f465b1b685e10677528a0",
+      "ko_preview": "마지막 지점부터 이어볼까요?",
+      "note": "자동저장 이어보기 팝업 본문"
+    },
+    {
+      "id": "e_016",
+      "offset": 219614,
+      "length": 12,
+      "orig_slice_sha256": "a2e7e8c820949fdf064e54c8f78e6cc58041c05004b7d905ab9b1fafb0fc461f",
+      "delta_hex": "0809160939380e0a0008233b",
+      "ko_preview": "처음부터",
+      "note": "자동저장 이어보기 팝업 왼쪽 버튼"
+    },
+    {
+      "id": "e_017",
+      "offset": 219629,
+      "length": 12,
+      "orig_slice_sha256": "7f7699603917cdc330b2e513c9fe796eaf7bdcbb3e200857249d2cb570481c8c",
+      "delta_hex": "0b26130b2d190314360d243b",
+      "ko_preview": "이어보기",
+      "note": "자동저장 이어보기 팝업 오른쪽 버튼"
+    },
+    {
+      "id": "e_018",
+      "offset": 233634,
+      "length": 45,
+      "orig_slice_sha256": "d965b3be3563c3816a2e53aabbdbae3f7df79e97a0c624fed7f41a1fd25ab98d",
+      "delta_hex": "0b06030926040f0732c651116f571f7b9869572c6a720c677c0882c5770963761f6b9c7f46117461284b7528a0",
+      "ko_preview": "캐시가 가득 찼어요. 비워 주세요!",
+      "note": "로컬 캐시 가득 참 토스트"
+    },
+    {
+      "id": "e_019",
+      "offset": 244640,
+      "length": 6,
+      "orig_slice_sha256": "632447fb7ebe04a6624fe86730feb9dfed6bc37214a9cefda841d1cce6a87f7c",
+      "delta_hex": "09383e0a3004",
+      "ko_preview": "취소",
+      "note": "공용 팝업 취소 버튼"
+    },
+    {
+      "id": "e_020",
+      "offset": 244654,
+      "length": 6,
+      "orig_slice_sha256": "d7f04fb5168a7e2efee3424f0972d0ca25270ae107ae231f425319486e2c4029",
+      "delta_hex": "0a383b04331c",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼(확인)"
+    },
+    {
+      "id": "e_021",
+      "offset": 244681,
+      "length": 6,
+      "orig_slice_sha256": "5aca1bc4372818567073ad6d527698ec132c5c5caead30fee24af250468f31d9",
+      "delta_hex": "0a1a180c260e",
+      "ko_preview": "안내",
+      "note": "공용 팝업 제목"
+    },
+    {
+      "id": "e_022",
+      "offset": 245023,
+      "length": 6,
+      "orig_slice_sha256": "fc33b856df283ce0eaf70494f487ab0acc2f32f380a745866543244225484706",
+      "delta_hex": "09383e0a3004",
+      "ko_preview": "취소",
+      "note": "공용 팝업 취소 버튼"
+    },
+    {
+      "id": "e_023",
+      "offset": 245046,
+      "length": 6,
+      "orig_slice_sha256": "4b523f787f1601d79d3f29e68e2f593667c0233ebdc70e21b04362e7cca2a73c",
+      "delta_hex": "0a383b04331c",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼(확인)"
+    },
+    {
+      "id": "e_024",
+      "offset": 245071,
+      "length": 6,
+      "orig_slice_sha256": "f93811ab71ddae088cc6eeb74daf99d1aef506d32b22476ce124490f670604eb",
+      "delta_hex": "0a1a180c260e",
+      "ko_preview": "안내",
+      "note": "공용 팝업 제목"
+    },
+    {
+      "id": "e_025",
+      "offset": 247916,
+      "length": 6,
+      "orig_slice_sha256": "a29a006736de19d9e9b3463fa28cd17eaa488f2f308e131a7af2755dd5d6c04e",
+      "delta_hex": "09383e0a3004",
+      "ko_preview": "취소",
+      "note": "공용 팝업 취소 버튼"
+    },
+    {
+      "id": "e_026",
+      "offset": 248081,
+      "length": 6,
+      "orig_slice_sha256": "e721d01f65e1bbdaa18586abcbfa9736d0854a1a5a5c52321aad1f04bcf85ec5",
+      "delta_hex": "0a1a180c260e",
+      "ko_preview": "안내",
+      "note": "공용 팝업 제목"
+    },
+    {
+      "id": "e_027",
+      "offset": 248236,
+      "length": 6,
+      "orig_slice_sha256": "7349b08c3de0a6eff02c921257237b933207203a355f19ac7593aa2ef73721c7",
+      "delta_hex": "0a383b093322",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼"
+    },
+    {
+      "id": "e_028",
+      "offset": 248245,
+      "length": 6,
+      "orig_slice_sha256": "0cf32604d50c1531ae7699e53752ead67d1c1e9b1aede082432b6253b2ff6335",
+      "delta_hex": "09383e0a3004",
+      "ko_preview": "취소",
+      "note": "공용 팝업 취소 버튼"
+    },
+    {
+      "id": "e_029",
+      "offset": 249492,
+      "length": 12,
+      "orig_slice_sha256": "0a21fb3b3d17b2bab4f9338d79d5050547a865a409a2c5853d542e083a0a8951",
+      "delta_hex": "081f1d09333d0a11140e2913",
+      "ko_preview": "저장완료",
+      "note": "저장 완료 토스트"
+    },
+    {
+      "id": "e_030",
+      "offset": 256520,
+      "length": 6,
+      "orig_slice_sha256": "b2ecae7ade577b882a087dd8d02f66eb60ac7bb86b5af3ffbd591a32cc6a811c",
+      "delta_hex": "0a1a180c260e",
+      "ko_preview": "안내",
+      "note": "공용 팝업 제목"
+    },
+    {
+      "id": "e_031",
+      "offset": 290142,
+      "length": 12,
+      "orig_slice_sha256": "fa770128de86bf249fa3b65679da08ea8fd9937bfd2f5758c95a78e9a7de0817",
+      "delta_hex": "0e2b3c032914081c3c000000",
+      "ko_preview": "로딩중...",
+      "note": "로딩 진행률 접두사"
+    },
+    {
+      "id": "e_032",
+      "offset": 307393,
+      "length": 6,
+      "orig_slice_sha256": "ea9fe3d040df56714be01c3d36fb3d8f49e54b1c66685ac215d028b0ef9c97cb",
+      "delta_hex": "0a1a180c260e",
+      "ko_preview": "안내",
+      "note": "공용 팝업 제목"
+    },
+    {
+      "id": "e_033",
+      "offset": 308098,
+      "length": 6,
+      "orig_slice_sha256": "8931fed5b7f55a0168edf3d032df5afefc4f276b2049659889fa10b21a9656d4",
+      "delta_hex": "09383e0a3004",
+      "ko_preview": "취소",
+      "note": "공용 팝업 취소 버튼"
+    },
+    {
+      "id": "e_034",
+      "offset": 312728,
+      "length": 6,
+      "orig_slice_sha256": "32068e5b1cc66b61926470cbf47aed600ee6fd73e751dfcd02b96123af89b41b",
+      "delta_hex": "0a1a180c260e",
+      "ko_preview": "안내",
+      "note": "공용 팝업 제목"
+    },
+    {
+      "id": "e_069",
+      "offset": 313555,
+      "length": 3,
+      "orig_slice_sha256": "0d04f5744bf11c66602f9fe531c3cca03682ae454ce64d093a721be39b5358ef",
+      "delta_hex": "091e13",
+      "ko_preview": "원",
+      "note": "상점 통화 단위 1(원)"
+    },
+    {
+      "id": "e_070",
+      "offset": 313699,
+      "length": 3,
+      "orig_slice_sha256": "bd055c48e8f60a9415b0792b85f5d8cde761f58c8df926ea42d5785b6a91bef6",
+      "delta_hex": "091e13",
+      "ko_preview": "원",
+      "note": "상점 통화 단위 2(원)"
+    },
+    {
+      "id": "e_071",
+      "offset": 313720,
+      "length": 6,
+      "orig_slice_sha256": "fd1b94f9f33ec93c6d947f9b3a667d2bf35f7c1817f0ab5d94ce246ca4a41941",
+      "delta_hex": "0e3a1d082139",
+      "ko_preview": "보유",
+      "note": "상점 보유 잔액 라벨"
+    },
+    {
+      "id": "e_035",
+      "offset": 319046,
+      "length": 6,
+      "orig_slice_sha256": "9d31ac80c559485a0332ee11ebaafc6979c0e5020eb9a9a3b37a355d6024a28b",
+      "delta_hex": "0a383b093322",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼"
+    },
+    {
+      "id": "e_036",
+      "offset": 319124,
+      "length": 6,
+      "orig_slice_sha256": "6793b9375be4931f3fd8be6bc73a0ab25cd08a502a644878c7652190d6264f4e",
+      "delta_hex": "0a383b093322",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼"
+    },
+    {
+      "id": "e_072",
+      "offset": 337207,
+      "length": 9,
+      "orig_slice_sha256": "268e21fb40405fdfdccc0048afd324f5e8b7182003ff7b089ec093351923be3c",
+      "delta_hex": "0c303b0e091e000000",
+      "ko_preview": "가격：",
+      "note": "상점 가격 라벨 1(구매)"
+    },
+    {
+      "id": "e_037",
+      "offset": 342421,
+      "length": 6,
+      "orig_slice_sha256": "4ade5d5e6e1c17c4158afd5a4297865c60ee8de2b82a0809278c4421399b6764",
+      "delta_hex": "0a383b093322",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼"
+    },
+    {
+      "id": "e_038",
+      "offset": 342789,
+      "length": 6,
+      "orig_slice_sha256": "22beebe78ad3a999d72d641a5efe805c05e05547d3a67be880580ba363269d4e",
+      "delta_hex": "0a383b093322",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼"
+    },
+    {
+      "id": "e_039",
+      "offset": 343630,
+      "length": 6,
+      "orig_slice_sha256": "1a8638990f0ff54906769fd9d12dd13d126edd4e6360cf0d1b22021cbbb129e5",
+      "delta_hex": "0e0e18032f1d",
+      "ko_preview": "닫기",
+      "note": "공용 닫기 버튼"
+    },
+    {
+      "id": "e_040",
+      "offset": 346744,
+      "length": 6,
+      "orig_slice_sha256": "d8e896fbf65cccf09d28f2429579d69c0aa2d8fdc7983f71355f5e6e9f0f5c3f",
+      "delta_hex": "090d180a3f06",
+      "ko_preview": "저장",
+      "note": "저장 버튼"
+    },
+    {
+      "id": "e_041",
+      "offset": 358281,
+      "length": 6,
+      "orig_slice_sha256": "816d68740e3d45c26edd37e39ae24d41ac3081b549ee7978aef31f127e0f4371",
+      "delta_hex": "0a383b093322",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼"
+    },
+    {
+      "id": "e_042",
+      "offset": 368485,
+      "length": 6,
+      "orig_slice_sha256": "606127d8f724fc5246908e2596a28c5582357b7952902554dad694d6be55ba46",
+      "delta_hex": "0a383b093322",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼"
+    },
+    {
+      "id": "e_043",
+      "offset": 368716,
+      "length": 6,
+      "orig_slice_sha256": "d3a1ea8b97320a4254e77c0c5c078507817056e2099458c2e64052efe623237b",
+      "delta_hex": "0a383b093322",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼"
+    },
+    {
+      "id": "e_044",
+      "offset": 370205,
+      "length": 6,
+      "orig_slice_sha256": "b8364f1a1c45608dfddebc834fc540e9dace35957924e5e9bef8c4bd25d6d948",
+      "delta_hex": "090d180a3f06",
+      "ko_preview": "저장",
+      "note": "저장 버튼"
+    },
+    {
+      "id": "e_045",
+      "offset": 370283,
+      "length": 6,
+      "orig_slice_sha256": "1c0e0ca4254c238cbe1331ba006028f53292e96dedc07607cbd75fe53e697189",
+      "delta_hex": "0522050e2436",
+      "ko_preview": "종료",
+      "note": "종료 버튼"
+    },
+    {
+      "id": "e_046",
+      "offset": 386461,
+      "length": 9,
+      "orig_slice_sha256": "910f5e421e951778c165f86d1ae1bf605c45e949d0745bae7a562306d6b66875",
+      "delta_hex": "c5621b654106438183",
+      "ko_preview": "저장",
+      "note": "저장 이동 버튼"
+    },
+    {
+      "id": "e_073",
+      "offset": 400723,
+      "length": 9,
+      "orig_slice_sha256": "de8b109247ae4e99364fdc969d1d2bfa01742be75d9ed0f3e04190f0a395acb3",
+      "delta_hex": "0c303b0e091e000000",
+      "ko_preview": "가격：",
+      "note": "상점 가격 라벨 2(상세)"
+    },
+    {
+      "id": "e_047",
+      "offset": 406398,
+      "length": 6,
+      "orig_slice_sha256": "a82a5740486fc5edb3418299d09a815ad163baca7f06c3bcfc50a98a21d493a5",
+      "delta_hex": "0a383b093322",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼"
+    },
+    {
+      "id": "e_048",
+      "offset": 406673,
+      "length": 6,
+      "orig_slice_sha256": "152ccf75d324b3bfa06c4fd33b4f0a68e26b5ccea66e03e2c5c6316a071b71fb",
+      "delta_hex": "0a383b093322",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼"
+    },
+    {
+      "id": "e_049",
+      "offset": 407575,
+      "length": 6,
+      "orig_slice_sha256": "85ad38ca4c1a8f6753d1068b0b6170bed1abb11ffb0c48a4b4fe98d76e721a1b",
+      "delta_hex": "0e0e18032f1d",
+      "ko_preview": "닫기",
+      "note": "공용 닫기 버튼"
+    },
+    {
+      "id": "e_050",
+      "offset": 417916,
+      "length": 15,
+      "orig_slice_sha256": "8a6929540b725e0368d0d6bfdc5713033f8c1e28f5f1604481d6364834409680",
+      "delta_hex": "0a3d1a020f0ac5631f5e762a489b96",
+      "ko_preview": "조건 미달",
+      "note": "조건 미달 토스트"
+    },
+    {
+      "id": "e_051",
+      "offset": 425488,
+      "length": 6,
+      "orig_slice_sha256": "2d8433a280043425d5b78ba5190d34d54c5983740fc25c9acddc03a6483c38a9",
+      "delta_hex": "09383e0a3004",
+      "ko_preview": "취소",
+      "note": "공용 팝업 취소 버튼"
+    },
+    {
+      "id": "e_052",
+      "offset": 425502,
+      "length": 6,
+      "orig_slice_sha256": "624aa9e07e1a12a8272c7370db1b207d53f96cfbfc1e429fcdc4197165d2f8f3",
+      "delta_hex": "0a383b04331c",
+      "ko_preview": "확인",
+      "note": "공용 팝업 확인 버튼(확인)"
+    },
+    {
+      "id": "e_053",
+      "offset": 425539,
+      "length": 6,
+      "orig_slice_sha256": "75a4855993afa1f87e22ebc28079451550578fe2a51a22aeeb020b27202f72dd",
+      "delta_hex": "0a1a180c260e",
+      "ko_preview": "안내",
+      "note": "공용 팝업 제목"
+    },
+    {
+      "id": "e_054",
+      "offset": 426537,
+      "length": 25,
+      "orig_slice_sha256": "0e6780853057708e2b881bbe5104e48d59cd9dfa3348ebe1d125508b90741fab",
+      "delta_hex": "090e150e072c0e0037c677255d501c7598556a017a7115b201",
+      "ko_preview": "잘못된 문자 포함!",
+      "note": "입력 이름 오류 토스트"
+    },
+    {
+      "id": "e_055",
+      "offset": 640919,
+      "length": 12,
+      "orig_slice_sha256": "cd0c900e9c14ad7d8a4ed36445e7313bdbcddc4abfff02acf6165bbfb32bab20",
+      "delta_hex": "0a1d1d0d2d05051727082012",
+      "ko_preview": "알겠어요",
+      "note": "공용 안내 확인 버튼"
+    },
+    {
+      "id": "e_056",
+      "offset": 641539,
+      "length": 6,
+      "orig_slice_sha256": "f5f06f7e8951f8d51f06f2eb5ea17c301e95ba71723edc13e1c6187c1ee163ad",
+      "delta_hex": "09383e0a3004",
+      "ko_preview": "취소",
+      "note": "공용 팝업 취소 버튼"
+    },
+    {
+      "id": "e_057",
+      "offset": 649653,
+      "length": 12,
+      "orig_slice_sha256": "aff31e5defe2e72732780d5222da329f00e6b7d154b581b343155061ef50e6b4",
+      "delta_hex": "0a1d1d0d2d05051727082012",
+      "ko_preview": "알겠어요",
+      "note": "공용 안내 확인 버튼"
+    },
+    {
+      "id": "e_058",
+      "offset": 650312,
+      "length": 6,
+      "orig_slice_sha256": "b784ce97c65ee59c07e76efdd9f4ab09d9789f195bf113a36a7d11e06ef19e1b",
+      "delta_hex": "09383e0a3004",
+      "ko_preview": "취소",
+      "note": "공용 팝업 취소 버튼"
+    },
+    {
+      "id": "e_059",
+      "offset": 651371,
+      "length": 12,
+      "orig_slice_sha256": "94ddcdaac937a5bc8275c31040659b98629cfabf6e4b5ec465bd40ef04bf3dbf",
+      "delta_hex": "0a1d1d0d2d05051727082012",
+      "ko_preview": "알겠어요",
+      "note": "공용 안내 확인 버튼"
+    },
+    {
+      "id": "e_060",
+      "offset": 652274,
+      "length": 6,
+      "orig_slice_sha256": "725db44b578698f2efd76f8f3e5f21d8194c7ff5fe88fb50cd8c9493d8b67f30",
+      "delta_hex": "090d180a3f06",
+      "ko_preview": "저장",
+      "note": "저장 버튼"
+    },
+    {
+      "id": "e_061",
+      "offset": 667743,
+      "length": 6,
+      "orig_slice_sha256": "fc33b856df283ce0eaf70494f487ab0acc2f32f380a745866543244225484706",
+      "delta_hex": "09383e0a3004",
+      "ko_preview": "취소",
+      "note": "공용 팝업 취소 버튼"
+    },
+    {
+      "id": "e_062",
+      "offset": 670163,
+      "length": 6,
+      "orig_slice_sha256": "5028788716c3df417ca48ef1e4145447cbf8bc2cb495357b2538b096db6e738f",
+      "delta_hex": "0a1a180c260e",
+      "ko_preview": "안내",
+      "note": "공용 팝업 제목"
+    },
+    {
+      "id": "e_063",
+      "offset": 674024,
+      "length": 6,
+      "orig_slice_sha256": "4a4a421367793ac51ea63c60930a75e318489a9d50b3e1fbe432193937cf45b6",
+      "delta_hex": "0a1a180c260e",
+      "ko_preview": "안내",
+      "note": "공용 팝업 제목"
+    },
+    {
+      "id": "e_064",
+      "offset": 689375,
+      "length": 48,
+      "orig_slice_sha256": "a0a2ebc7eb6453f3487d5e9917adabe23379039be6c89630fe96a2fb3b3c6b00",
+      "delta_hex": "d6792c596b1d7ab3666625776c34ad090737c457326f753250573f7db596031c10043126041f04c758175c510170a0a5",
+      "ko_preview": "0으로 나눌 수 없어요. 제작자 문의",
+      "note": "0 나눗셈 오류 토스트"
+    },
+    {
+      "id": "e_065",
+      "offset": 747923,
+      "length": 48,
+      "orig_slice_sha256": "333e278b15688add12fcf29fc5242f163ec15a01236380654956e0d78b9508a3",
+      "delta_hex": "043f07052110c561017456294d98414b2da0c5641d75a7505739af0e31190e1003c85d025c54036e463f584d3e5982b1",
+      "ko_preview": "영상 로딩 중, 두 번 눌러 건너뛰기",
+      "note": "영상 로딩·건너뛰기 안내"
+    },
+    {
+      "id": "e_066",
+      "offset": 775261,
+      "length": 6,
+      "orig_slice_sha256": "f8dc33c0d69ded4eca00d1a112ba6e2f14c8834b38e8002d1dda741c5d8bf343",
+      "delta_hex": "083c280b073c",
+      "ko_preview": "확인",
+      "note": "공용 확인 버튼(좋아요)"
+    },
+    {
+      "id": "e_067",
+      "offset": 780560,
+      "length": 9,
+      "orig_slice_sha256": "6dab87633664bb93c916376e9b2e1f8368daf8acaba898d55816fca998a8e8a4",
+      "delta_hex": "0e2b3c032914081c3c",
+      "ko_preview": "로딩중",
+      "note": "로딩 표시"
+    },
+    {
+      "id": "e_068",
+      "offset": 784104,
+      "length": 24,
+      "orig_slice_sha256": "b1b8026b0829d7b1178bc8958e2fa61862902d61d17e6e147c82dd077e0cb39b",
+      "delta_hex": "0a1b2d0e2e0f08263fc66f076856124b9d426323777b1485",
+      "ko_preview": "화면을 눌러 시작",
+      "note": "진입 안내 문구"
+    }
+  ]
+}
