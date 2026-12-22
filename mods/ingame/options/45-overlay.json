@@ -50,6 +50,7 @@
     {
       "key": "flashLimit",
       "label": "번쩍임 옅게",
+      "help": "번쩍일 때 덮는 색을 옅게 해요. 「번쩍임」 과 같이 켜면 더 옅어져요",
       "type": "range",
       "min": 0,
       "max": 80,

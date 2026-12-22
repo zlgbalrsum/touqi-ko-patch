@@ -30,8 +30,9 @@
   // 바꿀 대사 색. 원작 그대로면 null
   function dialogRgb(c) {
     if (hasOwn(TEXT_COLORS, c.textColor)) return TEXT_COLORS[c.textColor];
-    if (c.theme === "original" || !hasOwn(PALETTES, c.theme)) return null;
-    var own = PALETTES[c.theme].colors.dialogText;
+    var id = partPaletteId(c, "dialog"); // 대화 창만 따로 고른 판도 따라가요
+    if (id === "original") return null;
+    var own = PALETTES[id].colors.dialogText;
     return own ? brightEnough(own) : null;
   }
 

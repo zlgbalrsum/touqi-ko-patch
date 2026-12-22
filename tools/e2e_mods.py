@@ -57,8 +57,8 @@ def engine_text(root: Path, game: Path) -> tuple[str, str, list]:
         "import json, re, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1])\n"
         "import mod_manager as mm; from ingame import patch_ingame_menu as p\n"
         "g = Path(sys.argv[2]); js, _ = p.decrypt_engine_cg((g / 'Asset/script/engine.cg').read_bytes())\n"
-        "idx = re.search(r'(?m)^  var EMBEDDED_INDEX = .*$', js).group(0)\n"
-        "print(json.dumps([re.sub(r'(?m)^  var EMBEDDED_(INDEX|DEFAULTS) = .*$', '', js), idx, mm._read_ingame_save_cfg(g)]))\n"
+        "idx = re.search(r'(?m)^\s*var EMBEDDED_INDEX = .*$', js).group(0)\n"
+        "print(json.dumps([re.sub(r'(?m)^\s*var EMBEDDED_(INDEX|DEFAULTS) = .*$', '', js), idx, mm._read_ingame_save_cfg(g)]))\n"
     )
     r = subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", code, str(root / "mods"), str(game)], check=True,
                        capture_output=True, text=True, encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

@@ -513,12 +513,12 @@ def test_ingame_menu_dry_run() -> None:
         assert la["ribbon_count"] == 718, la
         assert la["blush_count"] == 718, la
         assert la["ribbon_blush_count"] == 718, la
-        assert la["skin_count"] == 172, la
+        assert la["skin_count"] == 496, la
         assert la["eyes_count"] == 44, la
         assert la["cute_sprites_count"] >= 25, la
         assert la["symbols_count"] >= 25, la
         assert la["audio_count"] >= 6, la
-        assert set(la["skin_themes"]) == {"princess", "daylight", "pastel"}, la
+        assert set(la["skin_themes"]) == {"eyeease", "night", "princess", "daylight", "pastel"}, la
 
         rt = res["ingame_runtime"]
         assert rt is not None and rt["dry_run"] is True

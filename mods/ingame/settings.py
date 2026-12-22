@@ -238,8 +238,12 @@ def _compact(obj: Any) -> str:
 
 
 def load_runtime_js() -> str:
-    """`runtime/*.js` 를 번호 순으로 이어 붙인 한 덩어리. 어디서 오류가 나도 게임 스크립트는 계속 돌아요."""
-    body = "\n".join(f.read_text(encoding="utf-8").replace("\r\n", "\n").rstrip() + "\n" for f in runtime_files())
+    """`runtime/*.js` 를 번호 순으로 이어 붙인 한 덩어리. 어디서 오류가 나도 게임 스크립트는 계속 돌아요.
+
+    게임에 넣을 때는 빈 줄 · 주석만 있는 줄 · 들여쓰기를 빼요. 여러 줄에 걸친 글(백틱)은 쓰지 않는 약속이에요(시험이 봐요).
+    """
+    lines = (ln.strip() for f in runtime_files() for ln in f.read_text(encoding="utf-8").splitlines())
+    body = "\n".join(ln for ln in lines if ln and not ln.startswith("//"))
     body = body.replace("/*__TOUQI_MOD_SCHEMA__*/null", _compact(schema()), 1)
     body = body.replace("/*__TOUQI_MOD_PALETTES__*/null", _compact(palettes()), 1)
     return (

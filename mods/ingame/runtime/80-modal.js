@@ -64,8 +64,7 @@
   // 고르는 단추에 깔 색 띠. 스킨은 대화 창 · 강조 · 글자, 글자 색은 그 색이에요
   function chipsOf(opt, v) {
     if (opt.key === "textColor") {
-      var rgb = textColorOf(v.value);
-      return rgb ? [rgb] : null;
+      return hasOwn(TEXT_COLORS, v.value) ? [TEXT_COLORS[v.value]] : null;
     }
     if ((opt.key !== "theme" && opt.key.indexOf("part") !== 0) || !hasOwn(PALETTES, v.value)) return null;
     var pal = PALETTES[v.value];

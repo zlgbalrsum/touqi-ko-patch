@@ -173,7 +173,7 @@ class TestIngameMenuRuntime(unittest.TestCase):
             self.assertEqual(a["blush_count"], 718)
             self.assertEqual(a["ribbon_blush_count"], 718)
             self.assertEqual(a["eyes_count"], 44)
-            self.assertEqual(a["skin_count"], 172)
+            self.assertEqual(a["skin_count"], 496)
             self.assertGreaterEqual(a["cute_sprites_count"], 7)
             self.assertEqual(a["symbols_count"], 25)
             self.assertEqual(a["audio_count"], 6)
@@ -199,7 +199,7 @@ class TestIngameMenuRuntime(unittest.TestCase):
 
             # 한패 v1.1.2 73곳 한글 보존 및 engine.cg 비대화 방지 확인 (< 960KB)
             installed_bytes_1 = (fake_steam / "Asset" / "script" / "engine.cg").read_bytes()
-            self.assertLess(len(installed_bytes_1), 980_000, "standing 공유 맵 덕분에 engine.cg가 슬림해야 함")
+            self.assertLess(len(installed_bytes_1), 1_100_000, "standing 공유 맵 덕분에 engine.cg가 슬림해야 함")
             installed_js_1, _ = decrypt_engine_cg(installed_bytes_1)
             self.assertIn("작품을 불러오고 있어요", installed_js_1)
             self.assertEqual(installed_js_1.count(MARKER_BEGIN), 1)

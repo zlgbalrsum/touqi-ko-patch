@@ -28,7 +28,7 @@
       "outline": [255, 254],
       "flash": "60,50,46",
       "eyes": "princess",
-      "colors": {"dialogBg": "#1c1315", "dialogText": "#c8b8a6", "nameBg": "#2c1a1b", "nameText": "#d2c2b0", "pickBg": "#2c1a1b", "pickText": "#d2c2b0", "inkBg": "#141012", "paperBg": "#1f1819", "accentText": "#d08a78", "line": "#7c2c26"},
+      "colors": {"dialogBg": "#1c1315", "dialogText": "#ccbcaa", "nameBg": "#2c1a1b", "nameText": "#d2c2b0", "pickBg": "#2c1a1b", "pickText": "#d2c2b0", "inkBg": "#141012", "paperBg": "#1f1819", "accentText": "#d08a78", "line": "#7c2c26"},
       "modal": {"panelBg": "#141012", "headerBg": "#1e1719", "border": "#5c443e", "divider": "#33282a", "text": "#c8b8a6", "muted": "#9c8d80", "pillBg": "#1e1719", "pillBorder": "#4a3834", "pillActiveBg": "#6b3a30", "pillActiveBorder": "#d08a78", "pillActiveText": "#f1e6da", "btnBg": "#241b1d", "btnBorder": "#5c443e", "btnText": "#c8b8a6", "primaryBg": "#6b3a30", "primaryBorder": "#d08a78", "primaryText": "#f1e6da"}
     },
     {

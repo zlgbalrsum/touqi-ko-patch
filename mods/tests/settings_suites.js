@@ -296,7 +296,7 @@ tests["키보드: 누름 번호가 0 이든 1 이든 한 번에 하나씩 가고
     const ui = openTab(ctx, "스킨");
     ctx.tap("down", first); // 첫 키는 자리만 보여 줘요
     ctx.tap("down", first).tap("right", first).tap("enter", first);
-    assert.strictEqual(draftOf(ui).theme, "daylight", `누름 ${first}`);
+    assert.strictEqual(draftOf(ui).theme, "night", `누름 ${first}`);
     ctx.tap("tab", first);
     assert.strictEqual(ui.sys._touqiModalTab, "text");
     ctx.key("esc", first);
@@ -342,9 +342,9 @@ tests["패드: 바뀔 때만 알려 줘도, 매 장면 알려 줘도 한 번 누
       ctx.tick(3);
     };
     for (const b of ["DPAD_DOWN", "DPAD_DOWN", "DPAD_RIGHT", "A"]) press(b);
-    assert.strictEqual(draftOf(ui).theme, "daylight", `매 장면 ${every}`);
+    assert.strictEqual(draftOf(ui).theme, "night", `매 장면 ${every}`);
     press("X");
-    assert.strictEqual(stored(ctx).theme, "daylight");
+    assert.strictEqual(stored(ctx).theme, "night");
     press("RIGHT_BUMPER");
     assert.strictEqual(ui.sys._touqiModalTab, "text");
     ctx.pad({ B: true });
@@ -515,7 +515,7 @@ tests["내 판: 덮어쓸 때 한 번 더 묻고, 망가진 자리는 빈 자리
   const ui = openTab(ctx, "스킨");
   ui.pick("내 판 1", "지금 모습 담기");
   assert.strictEqual(stored(ctx).looks["1"].theme, "princess");
-  ui.press("파스텔"); // 다른 단추를 누르면 물음이 풀려요
+  ui.press("◀").press("파스텔").press("▶"); // 다른 단추를 누르면 물음이 풀려요
   assert.ok(!ui.btn("덮어쓸까요? 한 번 더"));
   ui.pick("내 판 1", "불러오기");
   assert.deepStrictEqual([draftOf(ui).theme, draftOf(ui).textSpeed, draftOf(ui).dim], ["princess", "original", 0]);

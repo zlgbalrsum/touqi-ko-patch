@@ -176,7 +176,7 @@ tests["눈 편한 판 글자색: 회색 본문과 붉은 글자만 바꾸고, �
   assert.deepStrictEqual(paint(255, 255, 255), [255, 255, 255, 255]);
   assert.deepStrictEqual(paint(200, 220, 255), [200, 220, 255, 255]);
   set({ theme: "original", partDialog: "night" });
-  assert.deepStrictEqual(paint(192, 192, 192), [200, 184, 166, 255]);
+  assert.deepStrictEqual(paint(192, 192, 192), [204, 188, 170, 255]);
   set({ theme: "princess" });
   assert.deepStrictEqual(paint(192, 192, 192), [192, 192, 192, 255]);
   set({ theme: "eyeease", paused: true });

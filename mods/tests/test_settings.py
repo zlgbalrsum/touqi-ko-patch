@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 import json
 import os
 import random
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -93,6 +94,17 @@ def test_storage_names_match() -> None:
     for name in (settings.STORAGE_KEY, settings.BOOT_KEY):
         assert f'"{name}"' in js and name in mods_link.SETTING_FILES
     assert "/*__TOUQI_MOD_SCHEMA__*/" not in js and "/*__TOUQI_MOD_PALETTES__*/" not in js
+
+
+def test_runtime_files_fit_together() -> None:
+    """파일들이 함수 하나로 이어지니, 이름이 겹치면 뒤 파일이 앞 파일의 값을 말없이 덮어요."""
+    seen: dict[str, str] = {}
+    for fp in settings.runtime_files():
+        text = fp.read_text(encoding="utf-8")
+        assert "`" not in re.sub(r"(?m)^\s*//.*$", "", text), f"{fp.name}: 백틱 글은 줄이 줄어들 때 망가져요"
+        for name in re.findall(r"(?m)^  (?:var|function) ([\w$]+)", text):
+            assert name not in seen, f"{name}: {seen[name]} 과 {fp.name} 이 같은 이름을 써요"
+            seen[name] = fp.name
 
 
 def test_palette_contrast() -> None:

@@ -4,18 +4,9 @@
   //   화면 어둡게 · 노란 기 · 번쩍임 색 · 대사 속도 · 마스코트. 더 그릴 것은 addPreview(fn(box)) 로 등록하면 이 위에 얹혀요.
   //   box = { x, y, w, h, tab, draft, pal, add(그림 조각) }. 좌표는 화면 기준이고, 「잠깐 끄기」 면 draft 가 원작이에요
   // =========================================================================
-  // 글자 색 견본. options/20-text.json 의 값에 "color" 가 있으면 그것을 써요
-  var TEXT_COLORS = { warm: "#e8ddd5", paper: "#c8b8a6", cool: "#d3dee8" };
   var FLASH_ORIGINAL = [255, 0, 0]; // 원작 번쩍임은 거의 순적색이에요
-  var WARM_RGB = [250, 150, 62];
   var SAMPLE_LINES = ["견본 대사예요.", "편히 읽혀요?"];
   var typing = null; // 색·효과 탭: 대사 속도대로 견본 글자를 찍어요
-
-  function textColorOf(value) {
-    var hit = (OPTION_BY_KEY.textColor.values || []).filter(function (v) { return v.value === value; })[0];
-    var hex = (hit && hit.color) || TEXT_COLORS[value];
-    return /^#[0-9a-f]{6}$/i.test(hex || "") ? hexToRgb(hex) : null;
-  }
 
   // 판의 색 자리가 비어 있으면(공주풍 · 햇살 · 파스텔) 설정 창 색으로 대신해요
   function dialogColors(pal) {
@@ -27,7 +18,7 @@
   function drawSampleLine(box, str, x, y, rgb) {
     var sys = root.tv && root.tv.data && root.tv.data.System;
     var size = Number(sys && sys.FontSize) || 26;
-    var spacing = Number(box.draft.letterSpacing) || 0;
+    var spacing = shrinkWidth(size, spacingFor(box.draft, box.draft.font, box.draft.fontSize)) - size;
     var units = spacing || box.tab === "effect" ? str.split("") : [str];
     var cells = [];
     var at = x;
@@ -44,7 +35,8 @@
         return box.add(lbl);
       }
       var cell = [];
-      if (box.draft.textShadow && box.draft.textShadow !== "off") cell.push(put(2, 2, [0, 0, 0], 250));
+      var shadow = SHADOW_ALPHA[box.draft.textShadow];
+      if (shadow) cell.push(put(SHADOW_SHIFT, SHADOW_SHIFT, [0, 0, 0], shadow));
       var main = put(0, 0, rgb, getTextOutlineAlphaByte(box.draft));
       cell.push(main);
       cells.push(cell);
@@ -67,8 +59,7 @@
   }
 
   function fontSamplePath(c) {
-    if (c.font === "pixel") return "";
-    return probeModFile("preview/font-" + c.font + "-" + c.fontWeight + ".png") || probeModFile("preview/font-" + c.font + ".png");
+    return probeModFile("preview/font-" + (c.font === "pixel" ? "pixel" : c.font + "-" + fontVariant(c)) + ".png");
   }
 
   function drawPreviewBase(box, modal) {
@@ -119,14 +110,15 @@
     typing = null;
     var fontPic = box.tab === "text" ? fontSamplePath(c) : "";
     if (fontPic) {
-      drawSampleImage(box, fontPic, sx + 12, dy + 10, sw - 24, 76);
-    } else {
-      var rgb = textColorOf(c.textColor) || dialog.fg;
-      var gap = Number(c.lineHeight) || 39;
-      var cells = drawSampleLine(box, SAMPLE_LINES[0], sx + 14, dy + 12, rgb)
-        .concat(drawSampleLine(box, SAMPLE_LINES[1], sx + 14, dy + 12 + gap, rgb));
-      if (box.tab === "effect") typing = { cells: cells, speed: c.textSpeed, at: 0 };
+      // 글꼴은 다시 켜야 바뀌어서, 미리 그려 둔 한 줄을 위에 따로 보여 줘요
+      rect(sx + 4, sy + 6, sw - 8, 38, dialog.bg, 255, 8);
+      drawSampleImage(box, fontPic, sx + 14, sy + 12, sw - 28, 26);
     }
+    var rgb = dialogRgb(c) || dialog.fg;
+    var gap = Number(c.lineHeight) || 39;
+    var cells = drawSampleLine(box, SAMPLE_LINES[0], sx + 14, dy + 12, rgb)
+      .concat(drawSampleLine(box, SAMPLE_LINES[1], sx + 14, dy + 12 + gap, rgb));
+    if (box.tab === "effect") typing = { cells: cells, speed: c.textSpeed, at: 0 };
 
     if (box.tab === "effect") {
       label("번쩍임", 14, [255, 255, 255], sx + 14, sy + 8);
@@ -137,8 +129,11 @@
       drawSampleImage(box, probeModFile("cute/mascot_" + c.miniMascot + "_normal.png") || probeModFile("cute/mascot_" + c.miniMascot + ".png"),
         sx + sw - 92, dy - 84, 84, 84);
     }
-    if (c.dim > 0) rect(sx, sy, sw, sh, [0, 0, 0], Math.round(c.dim * 2.55));
-    if (c.warm > 0) rect(sx, sy, sw, sh, WARM_RGB, Math.round(c.warm * 2.55));
+    // 게임에 덮는 것과 같은 색 · 같은 상한(55-overlay.js)이에요
+    SKIN_VEILS.forEach(function (veil) {
+      var pct = skinVeilPercent(veil.key, c);
+      if (pct > 0) rect(sx, sy, sw, sh, veil.rgb, Math.round(pct * 2.55));
+    });
   }
 
   // 원작은 한 장면에 한 글자예요. 다 찍으면 1초 쉬고 다시 찍어요

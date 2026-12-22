@@ -529,7 +529,11 @@ function openTab(ctx, tabLabel) {
     texts: () => kids().map((c) => c && c.text).filter(Boolean),
     // 이름표가 label 인 줄에서 value 단추를 눌러요
     pick(label, value) {
-      const row = kids().find((c) => c && c.text === label);
+      const find = () => kids().find((c) => c && c.text === label);
+      let row = find();
+      // 다른 쪽에 있으면 첫 쪽부터 넘겨 가며 찾아요
+      for (let i = 0; !row && ui.btns("◀").length && i < 9; i++) ui.btns("◀").at(-1)._touqiClick();
+      for (let i = 0; !(row = find()) && ui.btns("▶").length && i < 9; i++) ui.btns("▶").at(-1)._touqiClick();
       if (!row) throw new Error(`줄이 없어요: ${label} / ${ui.texts()}`);
       const b = ui.btns(value).find((c) => Math.abs(c.y - row.y) < 30);
       if (!b) throw new Error(`${label} 줄에 ${value} 단추가 없어요`);

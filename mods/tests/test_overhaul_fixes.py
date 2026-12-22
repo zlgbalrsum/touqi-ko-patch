@@ -1011,7 +1011,7 @@ def test_32_existing_skin_and_sprite_caches_are_checked_every_time() -> None:
             )
 
         run()
-        assert skin_calls == [("princess", True), ("daylight", True), ("pastel", True)], skin_calls
+        assert skin_calls == [(t, True) for t in ("eyeease", "night", "princess", "daylight", "pastel")], skin_calls
         assert len(sprite_calls) == 1, "판 번호가 없는 옛 스프라이트 캐시는 다시 만들어야 해요"
         cc.write_sprites_stamp(cute)
         run()
