@@ -14,21 +14,21 @@
     {
       "id": "eyeease",
       "label": "눈 편한 판",
-      "status": "making",
+      "status": "ready",
       "outline": [255, 254],
       "flash": "110,84,80",
       "eyes": "princess",
-      "colors": {"dialogBg": "#3a0a0c", "dialogText": "#e8ddd5", "inkBg": "#1a1214", "accentText": "#f08a80"},
+      "colors": {"dialogBg": "#3a0a0c", "dialogText": "#e8ddd5", "nameBg": "#4e1012", "nameText": "#e8ddd5", "pickBg": "#4e1012", "pickText": "#f0e4dc", "inkBg": "#1a1214", "paperBg": "#2a1f20", "accentText": "#f08a80", "line": "#b02018"},
       "modal": {"panelBg": "#1a1214", "headerBg": "#3a0a0c", "border": "#8a4a46", "divider": "#4a2a2a", "text": "#e8ddd5", "muted": "#b9a59c", "pillBg": "#2a1a1b", "pillBorder": "#6a3c3a", "pillActiveBg": "#8f2f2d", "pillActiveBorder": "#f08a80", "pillActiveText": "#ffffff", "btnBg": "#331c1d", "btnBorder": "#8a4a46", "btnText": "#e8ddd5", "primaryBg": "#8f2f2d", "primaryBorder": "#f08a80", "primaryText": "#ffffff"}
     },
     {
       "id": "night",
       "label": "밤 판",
-      "status": "making",
+      "status": "ready",
       "outline": [255, 254],
       "flash": "60,50,46",
       "eyes": "princess",
-      "colors": {"dialogBg": "#141012", "dialogText": "#c8b8a6", "inkBg": "#141012", "accentText": "#d08a78"},
+      "colors": {"dialogBg": "#1c1315", "dialogText": "#c8b8a6", "nameBg": "#2c1a1b", "nameText": "#d2c2b0", "pickBg": "#2c1a1b", "pickText": "#d2c2b0", "inkBg": "#141012", "paperBg": "#1f1819", "accentText": "#d08a78", "line": "#7c2c26"},
       "modal": {"panelBg": "#141012", "headerBg": "#1e1719", "border": "#5c443e", "divider": "#33282a", "text": "#c8b8a6", "muted": "#9c8d80", "pillBg": "#1e1719", "pillBorder": "#4a3834", "pillActiveBg": "#6b3a30", "pillActiveBorder": "#d08a78", "pillActiveText": "#f1e6da", "btnBg": "#241b1d", "btnBorder": "#5c443e", "btnText": "#c8b8a6", "primaryBg": "#6b3a30", "primaryBorder": "#d08a78", "primaryText": "#f1e6da"}
     },
     {

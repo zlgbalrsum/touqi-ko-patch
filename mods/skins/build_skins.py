@@ -20,6 +20,7 @@ import json
 import math
 import re
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -29,8 +30,10 @@ from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ko_patch  # noqa: E402
+from skins import calm_skins  # noqa: E402
 
-THEMES = ("princess", "daylight", "pastel")
+CUTE_THEMES = ("princess", "daylight", "pastel")
+THEMES = CUTE_THEMES + calm_skins.CALM_THEMES
 CACHE_SCHEMA_VERSION = 6  # 6: 대화 머리 그림(눈 초상)도 눈알 바꾸기에 포함(2026-12-22)
 
 # ---------------------------------------------------------------------------
@@ -1797,10 +1800,11 @@ def build_skin_overrides(
     replace_eyes: bool = True,
     force: bool = False,
 ) -> dict[str, Path]:
-    """선택한 테마(`princess` | `daylight` | `pastel`)의 UI 스킨 오버라이드 파일 맵을 빌드·반환합니다.
+    """선택한 테마(`THEMES` 중 하나)의 UI 스킨 오버라이드 파일 맵을 빌드·반환합니다.
 
     - `theme == "original"`이면 `{}` 반환.
     - 캐시가 유효하면 재사용하고, `force=True`로 강제 재생성합니다.
+    - 눈 편한 판 · 밤 판은 `calm_skins.py` 가 그려요. 눈알은 바꾸지 않아서 `replace_eyes` 를 보지 않아요.
     - 반환: `{logical_path: cached_file_path}` (`repack_entries`에 바로 전달 가능, 공유 해시 충돌 0건).
     """
     if theme == "original":
@@ -1823,6 +1827,10 @@ def build_skin_overrides(
     orn_fp = h_orn.hexdigest()[:16]
     ko_img_dir = _resolve_ko_img_dir(touqi_path)
     src_fp = _ko_source_fingerprint(ko_img_dir)
+    calm = theme in calm_skins.CALM_THEMES
+    if calm:
+        orn_fp = calm_skins.cache_stamp(theme)
+        replace_eyes = False
 
     # 캐시 재사용 검사
     if not force and cache_manifest_path.is_file():
@@ -1856,6 +1864,11 @@ def build_skin_overrides(
     ornaments = {k: _tint_ornament(Image.open(p).convert("RGBA"), theme) for k, p in orn_paths.items()}
 
     target_paths = _collect_target_paths(map_paths, ko_manifest, replace_eyes=replace_eyes)
+    dots: set[str] = set()
+    if calm:
+        target_paths = calm_skins.target_paths(target_paths, map_paths)
+        dots = set(calm_skins.dot_paths(map_paths)) - set(target_paths)
+        target_paths += sorted(dots)
 
     # 공유 해시 그룹화: 같은 hash_str을 쓰는 논리 경로들은 대표 1회만 렌더링해 동일 파일에 매핑
     hash_to_targets: dict[str, list[str]] = defaultdict(list)
@@ -1866,30 +1879,43 @@ def build_skin_overrides(
     overrides_rel: dict[str, str] = {}
     stats = {"total_logical": len(target_paths), "unique_hashes": len(hash_to_targets), "ko_bases": 0, "pack_bases": 0}
 
-    for h_str, group in sorted(hash_to_targets.items()):
+    def render_group(item: tuple[str, list[str]]) -> tuple[str, list[str], bool]:
+        """공유 해시 묶음 하나를 그려 저장해요 → (파일 이름, 묶음, 한글판을 썼는지). 안 바꾸는 그림은 이름이 비어요."""
+        h_str, group = item
         # 그룹 중 한글 식자판이 있는 경로를 최우선 대표로 선택
         rep = next((lp for lp in group if lp in ko_manifest and (ko_img_dir / ko_manifest[lp]).is_file()), group[0])
-        if rep in ko_manifest and (ko_img_dir / ko_manifest[rep]).is_file():
+        from_ko = rep in ko_manifest and (ko_img_dir / ko_manifest[rep]).is_file()
+        if from_ko:
             base_img = Image.open(ko_img_dir / ko_manifest[rep])
-            stats["ko_bases"] += 1
         else:
             fe = by_url[pack.shareres_url(h_str)]
-            raw = _read_entry_bytes_multi(pack, fe, pack_search_dirs)
-            base_img = Image.open(io.BytesIO(raw))
-            stats["pack_bases"] += 1
+            base_img = Image.open(io.BytesIO(_read_entry_bytes_multi(pack, fe, pack_search_dirs)))
 
         orig_size = base_img.size
         orig_ext = Path(rep).suffix.lower() or ".png"
-        rendered = _render_single_asset(rep, base_img, theme, ornaments)
+        if rep in dots:
+            rendered = calm_skins.soften_dots(base_img, theme)
+            if rendered is None:
+                return "", group, from_ko
+        elif calm:
+            rendered = calm_skins.render_calm_asset(rep, base_img, theme)
+        else:
+            rendered = _render_single_asset(rep, base_img, theme, ornaments)
 
         # 안전한 파일명: 해시 앞 12자 + 정규화 이름
         safe_slug = hashlib.sha1(rep.encode("utf-8")).hexdigest()[:8]
         rel_name = f"{h_str[:12]}_{safe_slug}{orig_ext}"
-        out_file = theme_cache / rel_name
-        _save_matching_format(rendered, out_file, orig_ext, orig_size)
+        _save_matching_format(rendered, theme_cache / rel_name, orig_ext, orig_size)
+        return rel_name, group, from_ko
 
-        for lp in group:
-            overrides_rel[lp] = rel_name
+    # 새 판은 그림이 많아(배경 포함) 여러 장을 한꺼번에 그려요
+    with ThreadPoolExecutor(max_workers=8 if calm else 1) as pool:
+        for rel_name, group, from_ko in pool.map(render_group, sorted(hash_to_targets.items())):
+            if not rel_name:
+                continue
+            stats["ko_bases" if from_ko else "pack_bases"] += 1
+            for lp in group:
+                overrides_rel[lp] = rel_name
 
     cache_manifest = {
         "schema_version": CACHE_SCHEMA_VERSION,
@@ -2207,7 +2233,7 @@ def generate_qa_and_preview(
 
     counts_summary = " · ".join(
         f"{THEME_PALETTES[t]['display_name']}: {len(overrides_by_theme.get(t, {}))}개 파일"
-        for t in THEMES
+        for t in CUTE_THEMES
     )
     html_doc = f"""<!doctype html>
 <html lang="ko">
@@ -2533,7 +2559,7 @@ if __name__ == "__main__":
         )
         print(f"[OK] {t}: {len(built[t])}개 논리 경로 생성 완료")
 
-    if args.qa and all(t in built for t in THEMES):
+    if args.qa and all(t in built for t in CUTE_THEMES):
         res = generate_qa_and_preview(
             args.touqi_dir,
             args.steam_dir,

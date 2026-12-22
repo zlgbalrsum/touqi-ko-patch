@@ -29,7 +29,9 @@ if _MODS_ROOT not in sys.path:
 
 from safe_io import atomic_write_bytes as _atomic_write_bytes  # noqa: E402
 
-THEMES = ("original", "princess", "daylight", "pastel")
+# 눈 편한 판 · 밤 판은 그림 자체를 바꿔 두므로 그림 셰이더는 원작 그대로 써요
+CALM_THEMES = ("eyeease", "night")
+THEMES = ("original", "princess", "daylight", "pastel") + CALM_THEMES
 HORROR_CALM_LEVELS = ("off", "soft", "zero")
 TEXT_OUTLINE_MODES = ("off", "standard", "strong")
 
@@ -198,7 +200,7 @@ def build_normal_shader(orig_bytes: bytes, theme: str) -> bytes:
     """테마별 `normal.cmgl` 바이트를 생성합니다."""
     if theme not in THEMES:
         raise ValueError(f"지원하지 않는 테마입니다: {theme}")
-    if theme == "original":
+    if theme == "original" or theme in CALM_THEMES:
         return orig_bytes
 
     p = _NORMAL_THEME_PARAMS[theme]
@@ -267,6 +269,8 @@ def build_bitmap_shader(orig_bitmap_bytes: bytes, theme: str, text_outline: str 
     if text_outline == "off":
         return orig_bitmap_bytes
 
+    if theme in CALM_THEMES:
+        theme = "original"
     if theme == "original" and text_outline == "standard":
         if len(orig_bitmap_bytes) == BITMAP_ORIGINAL_SIZE and sha256_bytes(orig_bitmap_bytes) == BITMAP_ORIGINAL_SHA256:
             return build_v112_bitmap_shader(orig_bitmap_bytes)
