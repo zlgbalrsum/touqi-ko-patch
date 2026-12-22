@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 600" width="720" height="600" role="img" font-family="'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif">
+<title>PC Steam 설정에서 Remote Play를 켜는 그림</title>
+<rect width="720" height="600" fill="#F6F2F5"/>
+<path d="M305.0 550h110M360.0 506v44" stroke="#35303A" stroke-width="14" stroke-linecap="round"/><rect x="40" y="36" width="640" height="470" rx="18" fill="#35303A"/><rect x="52" y="48" width="616" height="446" rx="8" fill="#FFFFFF"/>
+<rect x="66" y="62" width="130" height="50" rx="8" fill="#F6E3EC" stroke="#A83F6F" stroke-width="3"/>
+<text x="131" y="97" font-size="28" font-weight="600" fill="#A83F6F" text-anchor="middle">Steam</text>
+<text x="262" y="97" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">보기</text>
+<text x="344" y="97" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">친구</text>
+<text x="426" y="97" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">게임</text>
+<path d="M52 124H668" stroke="#CFC3CC" stroke-width="2"/>
+<rect x="66" y="142" width="130" height="58" rx="8" fill="#FFFFFF" stroke="#CFC3CC" stroke-width="2"/>
+<text x="131" y="181" font-size="29" font-weight="600" fill="#2B2230" text-anchor="middle">설정</text>
+<circle cx="220" cy="171" r="26" fill="#A83F6F"/><text x="220" y="182" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+<rect x="74" y="232" width="150" height="14" rx="7.0" fill="#E6DEE4"/><rect x="74" y="262" width="120" height="14" rx="7.0" fill="#E6DEE4"/>
+<rect x="66" y="300" width="184" height="58" rx="8" fill="#F6E3EC" stroke="#A83F6F" stroke-width="3"/>
+<text x="158" y="339" font-size="28" font-weight="600" fill="#A83F6F" text-anchor="middle">Remote Play</text>
+<rect x="74" y="384" width="140" height="14" rx="7.0" fill="#E6DEE4"/><rect x="74" y="414" width="110" height="14" rx="7.0" fill="#E6DEE4"/>
+<circle cx="278" cy="329" r="26" fill="#A83F6F"/><text x="278" y="340" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+<path d="M310 124V494" stroke="#CFC3CC" stroke-width="2"/>
+<text x="326" y="226" font-size="29" font-weight="600" fill="#2B2230" text-anchor="start">Remote Play 사용</text>
+<rect x="576" y="195" width="76" height="42" rx="21" fill="#A83F6F"/><circle cx="631" cy="216" r="16" fill="#FFFFFF"/>
+<circle cx="614" cy="160" r="26" fill="#A83F6F"/><text x="614" y="171" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+<rect x="330" y="284" width="322" height="72" rx="10" fill="#FFFFFF" stroke="#CFC3CC" stroke-width="2"/>
+<text x="491" y="330" font-size="30" font-weight="600" fill="#2B2230" text-anchor="middle">Steam Link 페어링</text>
+<text x="491" y="398" font-size="28" font-weight="500" fill="#665A66" text-anchor="middle">숫자를 적을 때 눌러요</text>
+<circle cx="220" cy="87" r="26" fill="#A83F6F"/><text x="220" y="98" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+</svg>

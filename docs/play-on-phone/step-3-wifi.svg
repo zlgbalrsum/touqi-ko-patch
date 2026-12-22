@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 540" width="720" height="540" role="img" font-family="'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif">
+<title>폰과 PC를 같은 공유기에 잇는 그림</title>
+<rect width="720" height="540" fill="#F6F2F5"/>
+<rect x="230" y="40" width="260" height="92" rx="16" fill="#FFFFFF" stroke="#2B2230" stroke-width="4"/>
+<text x="360" y="97" font-size="32" font-weight="700" fill="#2B2230" text-anchor="middle">집 공유기</text>
+<path d="M262 40V14M458 40V14" stroke="#2B2230" stroke-width="7" stroke-linecap="round"/>
+<path d="M125.0 450h110M180.0 406v44" stroke="#35303A" stroke-width="14" stroke-linecap="round"/><rect x="40" y="236" width="280" height="170" rx="18" fill="#35303A"/><rect x="52" y="248" width="256" height="146" rx="8" fill="#FFFFFF"/>
+<text x="180" y="334" font-size="40" font-weight="700" fill="#2B2230" text-anchor="middle">PC</text>
+<rect x="500" y="196" width="140" height="250" rx="38" fill="#35303A"/><rect x="512" y="208" width="116" height="226" rx="27" fill="#FFFFFF"/>
+<text x="570" y="334" font-size="40" font-weight="700" fill="#2B2230" text-anchor="middle">폰</text>
+<path d="M270 146L200 220M202 202L200 220L218 217" fill="none" stroke="#A83F6F" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M448 146L540 184M523 188L540 184L531 169" fill="none" stroke="#A83F6F" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(570 274) scale(1)" fill="none" stroke="#A83F6F" stroke-width="7" stroke-linecap="round"><path d="M-36-30a52 52 0 0 1 72 0M-21-14a30 30 0 0 1 42 0"/><circle cx="0" cy="3" r="4" fill="#A83F6F"/></g>
+<text x="180" y="506" font-size="28" font-weight="600" fill="#2B2230" text-anchor="middle">랜선이 가장 좋아요</text>
+<text x="570" y="506" font-size="28" font-weight="600" fill="#A83F6F" text-anchor="middle">같은 와이파이</text>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 560" width="720" height="560" role="img" font-family="'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif">
+<title>폰에서 Steam Link 앱을 받는 그림</title>
+<rect width="720" height="560" fill="#F6F2F5"/>
+<rect x="150" y="36" width="420" height="488" rx="38" fill="#35303A"/><rect x="162" y="48" width="396" height="464" rx="27" fill="#FFFFFF"/>
+<rect x="186" y="84" width="348" height="56" rx="28" fill="#F1EBEF" stroke="#F1EBEF" stroke-width="2"/>
+<text x="214" y="122" font-size="29" font-weight="500" fill="#665A66" text-anchor="start">Steam Link</text>
+<rect x="186" y="168" width="92" height="92" rx="20" fill="#F6E3EC" stroke="#F6E3EC" stroke-width="2"/>
+<g transform="translate(232 226) scale(1)" fill="none" stroke="#A83F6F" stroke-width="7" stroke-linecap="round"><path d="M-36-30a52 52 0 0 1 72 0M-21-14a30 30 0 0 1 42 0"/><circle cx="0" cy="3" r="4" fill="#A83F6F"/></g>
+<text x="298" y="206" font-size="34" font-weight="700" fill="#2B2230" text-anchor="start">Steam Link</text>
+<text x="298" y="246" font-size="26" font-weight="500" fill="#A83F6F" text-anchor="start">Valve Corporation</text>
+<rect x="186" y="290" width="348" height="60" rx="10" fill="#A83F6F" stroke="#A83F6F" stroke-width="2"/><text x="360.0" y="330.8" font-size="30" font-weight="600" fill="#FFFFFF" text-anchor="middle">설치</text>
+<circle cx="470" cy="322" r="30" fill="#A83F6F" fill-opacity=".16" stroke="#A83F6F" stroke-width="4"/><path transform="translate(466 320)" d="M0 0c0-11 17-11 17 0v26l25 7c8 2 11 8 10 16l-4 25c-1 7-6 11-13 11H11c-5 0-9-2-12-6l-22-28c-7-9 4-19 13-12l10 8z" fill="#FFFFFF" stroke="#2B2230" stroke-width="4" stroke-linejoin="round"/>
+<rect x="186" y="440" width="348" height="14" rx="7.0" fill="#E6DEE4"/><rect x="186" y="470" width="250" height="14" rx="7.0" fill="#E6DEE4"/>
+<circle cx="118" cy="112" r="26" fill="#A83F6F"/><text x="118" y="123" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+<circle cx="610" cy="238" r="26" fill="#A83F6F"/><text x="610" y="249" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+<circle cx="118" cy="320" r="26" fill="#A83F6F"/><text x="118" y="331" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+<path d="M584 238h-30" stroke="#A83F6F" stroke-width="5" stroke-linecap="round"/>
+</svg>

@@ -4,6 +4,8 @@ Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)을 �
 
 **[최신 패치 내려받기](https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest)** — `Assets`에서 `touqi-ko-patch-v1.2.4.zip` 하나만 받으면 돼요. (`latest.json`은 자동 업데이트용이에요.)
 
+**[폰으로 하기](docs/play-on-phone.md)** — 무료 앱 Steam Link로 누워서 폰으로 해요. 받는 곳과 누를 순서를 그림으로 정리했어요.
+
 | 텍스트 | 이미지 | 한글 폰트 | 시스템 창 |
 |:---:|:---:|:---:|:---:|
 | 53,285줄 · 100% | 955장 | 누락 0자 | 73곳 |
