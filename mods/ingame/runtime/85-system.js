@@ -67,13 +67,7 @@
       if (typeof origDispose === "function") {
         sysInst.dispose = function () {
           try {
-            if (sysInst._touqiModal && typeof sysInst._touqiModal.dispose === "function") {
-              if (activeModModal === sysInst._touqiModal) {
-                activeModModal = null;
-              }
-              sysInst._touqiModal.dispose();
-              sysInst._touqiModal = null;
-            }
+            if (sysInst._touqiModal) sysInst._touqiCloseModal();
           } catch (_e) {}
           return origDispose.apply(this, arguments);
         };
