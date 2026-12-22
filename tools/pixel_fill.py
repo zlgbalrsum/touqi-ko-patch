@@ -74,7 +74,11 @@ def fill(atlas: bf.XfiAtlas, chars: list[int], source_dir: Path) -> dict[int, st
             for face, url in zip(_faces(source_dir), fill_urls()):
                 if cp not in face.cmap:
                     continue
-                glyph, _ = bake._place(face, cp, cell, by_cp[cp].w, face.fit(target))
+                px, mid_x, mid_y = face.fit(target)
+                for k in range(20, 9, -1):  # 폭이 좁은 자리에서는 옆으로 눌러 넣지 않고 모양 그대로 작게 그려요
+                    glyph, squeezed = bake._place(face, cp, cell, by_cp[cp].w, (px * k / 20, mid_x, mid_y))
+                    if not squeezed:
+                        break
                 if glyph.any():
                     used[cp] = url
                     break
