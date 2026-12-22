@@ -36,6 +36,14 @@ exec(compile(src, sys.argv[0], "exec"), {"__name__": "__main__", "__file__": sys
 """
 
 
+def box_env(box: Path) -> dict[str, str]:
+    """시험이 띄우는 프로세스의 환경. 임시 파일(한 번에 350MB)도 시험 상자 안에 만들어서 상자와 함께 없어지게 해요."""
+    temp = box / "temp"
+    temp.mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TOUQI_")}
+    return env | {"PYTHONUTF8": "1", "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp)}
+
+
 def snapshot(game: Path) -> dict[str, str]:
     return {p.relative_to(game).as_posix(): sha256_file(p) for p in sorted(game.rglob("*")) if p.is_file()}
 
@@ -87,7 +95,7 @@ def main() -> int:
         cmd = [sys.executable, "-B"] + (["-c", INJECT] if inject else []) + [str(script)]
         cmd += ["--game-dir", str(game), "--backup-dir", str(backup), *args]
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL,
-                           env={**os.environ, "PYTHONUTF8": "1"})
+                           env=box_env(box), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if r.returncode != want:
             fails.append(f"{args}: 종료 코드 {r.returncode}(기대 {want})")
             print(r.stdout[-1500:], r.stderr[-1500:])

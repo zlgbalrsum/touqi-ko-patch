@@ -30,6 +30,7 @@ import math
 import os
 import re
 import struct
+import subprocess
 import tempfile
 import threading
 import time
@@ -47,6 +48,7 @@ from safe_io import (  # noqa: E402
     copy_writable,
     is_same_path,
     keep_copy,
+    lock_folders,
     remove_file,
     replace_file,
 )
@@ -289,6 +291,7 @@ class _PackSwap:
     def _write_journal(self) -> None:
         if self._journal is None or self._root is None:
             return
+        filemap = self._root / "Asset" / "data" / "filemap.bin"
         files = []
         for tmp, dst in self._staged:
             st = tmp.stat()
@@ -300,7 +303,8 @@ class _PackSwap:
                     "existed": dst.exists(),
                 }
             )
-        _atomic_write_json(self._journal, {"schema_version": 1, "files": files})
+        before = _sha256_file(filemap) if filemap.is_file() else ""
+        _atomic_write_json(self._journal, {"schema_version": 1, "files": files, "filemap_before": before})
 
     def swap(self) -> None:
         self._staged.sort(key=lambda item: item[1].name == "filemap.bin")
@@ -346,7 +350,9 @@ class _PackSwap:
 
     def commit(self) -> None:
         if self._journal is not None and not remove_file(self._journal):
-            _atomic_write_json(self._journal, {"schema_version": 1, "done": True, "files": []})  # 못 지우면 끝났다고 적어요
+            # 못 지우면 끝났다고 적어요. 그것도 안 되면 아래에서 이전 파일을 지워서, 다음 실행이 되돌릴 것이 없게 해요
+            with contextlib.suppress(OSError):
+                _atomic_write_json(self._journal, {"schema_version": 1, "done": True, "files": []})
         # 이 순간부터 「끝난 교체」예요
         for _dst, prev in self._swapped:
             if prev is not None:
@@ -373,6 +379,7 @@ def recover_interrupted_swap(game_dir: Path, log: LogFn) -> None:
 
     - 끝나지 않은 교체(기록 있음): 이전 파일을 제자리로 되돌려요. 그사이 Steam 이 게임 파일을
       다시 받았으면(새 파일과 크기 · 시각이 다르면) 덮지 않고 남은 이전 파일만 지워요.
+      위치표(`filemap.bin`)가 교체 전과 달라졌을 때도 같아요.
     - 끝난 교체(기록 없음): 못 지운 이전 파일을 지워요. 제자리가 비어 있을 때만 되돌려요.
     """
     game_dir = Path(game_dir)
@@ -414,10 +421,20 @@ def recover_interrupted_swap(game_dir: Path, log: LogFn) -> None:
             same = (a.st_size, a.st_mtime_ns) == (b.st_size, b.st_mtime_ns)
             return os.path.samestat(a, b) or (same and not is_ours(dst))
 
+        # 위치표를 아직 안 바꿨는데 내용이 달라졌으면, 그사이 다른 것이 게임을 새로 깔았어요. 옛 팩을 덮으면 짝이 깨져요
+        filemap = asset / "data" / "filemap.bin"
+        before = str(record.get("filemap_before") or "")
+        moved_on = bool(before) and filemap.is_file() and not is_ours(filemap) and _sha256_file(filemap) != before
+        # 이전 파일은 교체가 다 끝난 뒤에만 지워요. 위치표까지 새것이고 이전 파일이 빠진 자리가 모두 새 파일이면,
+        # 기록만 못 지운 「끝난 교체」예요. 남은 이전 파일 몇 개만 되돌리면 팩이 섞여요
+        gone = [dst for dst, e in placed.items() if e["existed"] and dst not in mine]
+        mapped = filemap not in placed or (filemap.is_file() and is_ours(filemap) and _sha256_file(filemap) != before)
+        finished = bool(gone) and mapped and all(dst.is_file() and is_ours(dst) for dst in gone)
+
         for dst in [dst for dst, prev in mine.items() if not_yet(dst, prev)]:
             junk.append(mine.pop(dst))
 
-        if any(dst.is_file() and not is_ours(dst) for dst in mine):
+        if moved_on or finished or any(dst.is_file() and not is_ours(dst) for dst in mine):
             junk.extend(mine.values())
         else:
             for dst, prev in mine.items():
@@ -467,7 +484,7 @@ def _game_write_lock(mod_backups_dir: Path, game_dir: Path | None = None) -> Ite
         else:
             link = _mods_link()
             folders = [Path(mod_backups_dir), *([Path(game_dir)] if game_dir else [])]
-            held = link.write_lock(*folders) if link is not None else contextlib.nullcontext()
+            held = link.write_lock(*folders) if link is not None else lock_folders(*folders)
             held.__enter__()
             st.update(owner=me, depth=1, held=held)
     try:
@@ -637,23 +654,49 @@ def check_touqi_running(touqi_dir: Path = TOUQI_DIR) -> bool:
     return bool(touqi_restore.is_touqi_running())
 
 
+_PACKAGES_MB = 70
 REQUIRED_PACKAGES = {"PIL": "Pillow", "numpy": "numpy", "cv2": "opencv-python", "fontTools": "fonttools"}
 
 
+def _missing_packages() -> list[str]:
+    return [label for name, label in REQUIRED_PACKAGES.items() if importlib.util.find_spec(name) is None]
+
+
 def missing_packages_help() -> str | None:
-    """그림을 만드는 데 필요한 부품이 빠졌으면 설치 방법을, 다 있으면 None 을 돌려줘요."""
-    missing = [label for name, label in REQUIRED_PACKAGES.items() if importlib.util.find_spec(name) is None]
+    """그림을 만드는 데 필요한 부품이 빠졌으면 받는 방법을, 다 있으면 None 을 돌려줘요."""
+    missing = _missing_packages()
     if not missing:
         return None
-    # 실행 파일(.bat)이 고른 파이썬과 같은 것에 깔아야 해요
-    python = "py -3" if os.environ.get("PY_CMD") == "py -3" else "python"
     return (
         f"모드 기능에 필요한 부품이 아직 없어요: {', '.join(missing)}\n"
-        "  1. 키보드에서 Windows 키와 R 을 함께 누르고 cmd 를 적은 뒤 Enter 를 눌러요.\n"
-        "  2. 까만 창에 아래 한 줄을 그대로 붙여 넣고 Enter 를 눌러요.\n"
-        f'     {python} -m pip install -r "{MODS_DIR / "requirements.txt"}"\n'
-        "  3. 끝나면 이 모드 설정 창을 닫고 「모드-설정.bat」을 다시 열어 주세요."
+        "  1. 이 화면과 같이 열린 까만 창을 닫아요.\n"
+        "  2. 「모드-설정.bat」을 다시 더블클릭해요. 부품을 받을지 물어보면 Enter 를 눌러요(인터넷 연결이 필요해요)."
     )
+
+
+def offer_packages() -> bool:
+    """부품이 없으면 물어보고, 지금 도는 파이썬으로 받아요. 다 갖췄으면 True."""
+    missing = _missing_packages()
+    if not missing:
+        return True
+    print(f"\n모드에 필요한 부품이 아직 없어요: {', '.join(missing)}")
+    try:
+        answer = input(f"지금 인터넷에서 받을까요? 처음 한 번만 받아요(약 {_PACKAGES_MB}MB). [Y/n]: ").strip().lower()
+    except EOFError:
+        answer = "n"
+        print("")
+    if answer not in ("", "y", "yes", "ㅛ"):
+        print("[안내] 받지 않았어요. 한국어 패치는 그대로 쓸 수 있고, 모드는 부품을 받은 뒤에 켤 수 있어요.")
+        return False
+    print("부품을 받고 있어요. 1~3분쯤 걸려요...", flush=True)
+    rc = subprocess.call(
+        [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--prefer-binary", "-r", str(MODS_DIR / "requirements.txt")]
+    )
+    if rc != 0:
+        print("[오류] 부품을 받지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요. 계속 안 되면 위에 나온 글을 복사해 제보해 주세요.")
+        return False
+    print("[완료] 부품을 다 받았어요.")
+    return True
 
 
 def _require_packages() -> None:
@@ -694,6 +737,22 @@ def _read_installed_ko_name_mode(touqi_dir: Path = TOUQI_DIR) -> str:
         except Exception:
             pass
     return "hanja"
+
+
+def _save_ko_name_mode(touqi_dir: Path, name_mode: str, log: LogFn = print) -> None:
+    """고른 이름 표기를 한패의 설치 기록에도 적어요. 여기에 없으면 자동 업데이트와 원복이 옛 표기로 돌아가요."""
+    fp = _touqi_backups_dir(touqi_dir) / "installed-version.json"
+    if not fp.is_file():
+        return
+    try:
+        record = _load_json_object(fp, "설치 기록")
+    except RuntimeError:
+        return  # 못 읽는 기록은 설치기가 새로 써요
+    if record.get("name_mode") != name_mode:
+        try:
+            _atomic_write_json(fp, {**record, "name_mode": name_mode})
+        except OSError as exc:  # 게임 파일은 이미 다 바뀌었어요. 기록 하나 때문에 실패로 끝내지 않아요
+            log(f"[경고] 고른 이름 표기를 설치 기록에 적지 못했어요. 다음 업데이트 때 표기가 돌아가면 다시 골라 주세요: {exc}")
 
 
 def _verify_touqi_backups(touqi_dir: Path) -> dict[str, dict[str, Any]]:
@@ -1892,7 +1951,9 @@ def apply_mods(
 
     # 5) 임시 스테이징 폴더에서 data00~05.bin + filemap.bin 빌드 & 무결성 검증
     emit("[5/6] 임시 스테이징 폴더에서 팩 빌드 및 무결성 검증 중...")
-    with tempfile.TemporaryDirectory(prefix="touqi-mods-stage-") as tmp:
+    link = _mods_link()
+    make_dir = link.work_dir if hasattr(link, "work_dir") else (lambda prefix: tempfile.TemporaryDirectory(prefix=prefix))
+    with make_dir("touqi-mods-stage-") as tmp:
         staging = Path(tmp)
         repack_report = repack_entries(
             src_dir=touqi_orig_dir,
@@ -2154,6 +2215,7 @@ def apply_mods(
         "backup_added": bk_info["added"],
     }
     _atomic_write_json(mod_backups_dir / "active-mods.json", active_state)
+    _save_ko_name_mode(touqi_dir, name_mode, emit)
     _mark_finish(mod_backups_dir)
     emit("[완료] 선택한 모드 적용과 검증을 모두 마쳤어요!")
     return active_state
@@ -2251,6 +2313,16 @@ def restore_mods(
         if not dry_run:
             res["mode"] = "ko_vanilla"
             _atomic_write_json(mod_backups_dir / "active-mods.json", res)
+            # 상태를 먼저 적고 그림을 지워요. 지우다 끊겨도 게임은 멀쩡하고, 다시 누르면 마저 지워요
+            link = _mods_link()
+            try:
+                removed = link.remove_assets(resolved_game, settings=True) if link is not None else 0
+            except OSError as exc:
+                removed = 0
+                emit(f"[경고] 모드 그림을 다 지우지 못했어요. 게임에는 영향이 없고, 원복.bat 을 다시 누르면 마저 지워요: {exc}")
+            if removed:
+                emit(f"  -> 게임 폴더에 풀어 둔 모드 그림 · 소리 · 설정을 지웠어요 ({removed:,}개)")
+            res["removed_mod_assets"] = removed
         emit("[완료] 순정 한국어 패치 상태로 깨끗하게 복구했어요!")
         return res
 
@@ -2520,9 +2592,13 @@ def main(argv: list[str] | None = None) -> int:
     p_restore.add_argument("--name-mode", choices=VALID_NAME_MODES, default=None, help="ko 복구 시 이름 표기")
     p_restore.add_argument("--dry-run", action="store_true")
 
+    sub.add_parser("packages", help="모드에 필요한 부품이 없으면 물어보고 받기")
+
     args = parser.parse_args(argv)
     try:
-        adopt_old_state()
+        if args.cmd == "packages":
+            return 0 if offer_packages() else 1
+        adopt_old_state(game_dir=getattr(args, "game_dir", None))
         if args.cmd == "status":
             st = get_status(game_dir=args.game_dir)
             if args.as_json:
@@ -2573,7 +2649,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
     except ModuleNotFoundError as exc:
         print(f"[오류] 필요한 파이썬 모듈을 찾지 못했어요: {exc.name}", file=sys.stderr)
-        print(f'        먼저 실행해 주세요: python -m pip install -r "{MODS_DIR / "requirements.txt"}"', file=sys.stderr)
+        print("        「모드-설정.bat」을 다시 열고, 부품을 받을지 물어보면 Enter 를 눌러 주세요.", file=sys.stderr)
         return 1
     except Exception as exc:
         print(f"[오류] {exc}", file=sys.stderr)

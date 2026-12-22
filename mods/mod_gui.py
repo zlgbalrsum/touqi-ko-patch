@@ -624,8 +624,8 @@ def _render_html() -> str:
       <span id="pill-game" class="pill">게임 폴더 확인 중...</span>
       <span id="pill-running" class="pill">실행 상태 확인 중...</span>
       <span id="pill-mode" class="pill">현재 상태 확인 중...</span>
-      <a id="link-skins" class="pill link" href="/preview/skins" target="_blank" rel="noopener">🎨 스킨 미리보기</a>
-      <a id="link-ribbon" class="pill link" href="/preview/ribbon" target="_blank" rel="noopener">🎀 리본 미리보기</a>
+      <a id="link-skins" style="display:none" class="pill link" href="/preview/skins" target="_blank" rel="noopener">🎨 스킨 미리보기</a>
+      <a id="link-ribbon" style="display:none" class="pill link" href="/preview/ribbon" target="_blank" rel="noopener">🎀 리본 미리보기</a>
     </div>
   </header>
 
@@ -1036,6 +1036,9 @@ async function refreshStatus() {
   try {
     const res = await fetch("/api/status");
     const st = await res.json();
+    for (const k of ["skins", "ribbon"]) {  // 배포본에는 미리보기 그림이 없어요. 없는 것은 단추도 안 보여요
+      document.getElementById("link-" + k).style.display = (st.previews || {})[k] ? "" : "none";
+    }
 
     const pGame = document.getElementById("pill-game");
     if (st.game_found) {
@@ -1058,14 +1061,14 @@ async function refreshStatus() {
       pRun.textContent = "🟢 게임 종료됨";
       pRun.className = "pill ok";
       if (st.missing_packages_help) {
-        banner.textContent = "모드 기능에 필요한 부품이 아직 없어요. 아래 진행 기록 칸에 적힌 설치 방법을 따라 해 주세요.";
+        banner.textContent = "모드 기능에 필요한 부품이 아직 없어요. 까만 창을 닫고 「모드-설정.bat」을 다시 열면 받을 수 있어요.";
         banner.className = "notice-bar show warn";
         if (!window._shownPackagesHelp) {
           window._shownPackagesHelp = true;
           document.getElementById("log-box").textContent = st.missing_packages_help;
         }
       } else if (!st.touqi_backup_ok) {
-        banner.textContent = "한패 원본 백업(touqi/backups)을 찾지 못했어요. 백업 경로를 확인해 주세요.";
+        banner.textContent = "한국어 패치의 원본 백업을 찾지 못했어요. 이 창을 닫고 install.bat 으로 한국어 패치를 먼저 설치해 주세요. 이미 설치했다면 설치했던 폴더의 모드-설정.bat 을 열어 주세요.";
         banner.className = "notice-bar show warn";
       } else {
         banner.className = "notice-bar";
@@ -1124,10 +1127,21 @@ async function refreshStatus() {
   }
 }
 
+let pollMisses = 0;
+function showLost() {
+  document.getElementById("log-box").textContent =
+    "이 화면과 이어진 까만 창이 닫힌 것 같아요.\n" +
+    "「모드-설정.bat」을 다시 더블클릭하고, 새로 열린 화면에서 이어서 해 주세요.\n" +
+    "적용하는 도중에 닫혔다면 다시 적용하면 돼요. 끊긴 작업은 알아서 정리해요.";
+  document.getElementById("job-status-text").textContent = "❌ 연결이 끊겼어요";
+  setButtonsDisabled(false);
+}
+
 async function pollJob() {
   try {
     const res = await fetch("/api/job");
     const job = await res.json();
+    pollMisses = 0;
     const box = document.getElementById("log-box");
     const txt = document.getElementById("job-status-text");
     if (job.logs && job.logs.length > 0) {
@@ -1154,6 +1168,12 @@ async function pollJob() {
     }
   } catch (e) {
     console.error(e);
+    if (++pollMisses >= 5) {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = null;
+      pollMisses = 0;
+      showLost();
+    }
   }
 }
 
@@ -1177,8 +1197,8 @@ async function startRequest(url, payload) {
     pollTimer = setInterval(pollJob, 350);
     pollJob();
   } catch (e) {
-    document.getElementById("log-box").textContent = "[오류] 서버와 통신하지 못했어요: " + e;
-    setButtonsDisabled(false);
+    console.error(e);
+    showLost();
   }
 }
 

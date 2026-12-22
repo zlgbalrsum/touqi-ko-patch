@@ -7,11 +7,15 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import shutil
 import stat
+import sys
+import tempfile
 import time
 from pathlib import Path
+from typing import Iterator
 
 _RETRIES = 5
 _RETRY_WAIT_SEC = 0.1
@@ -91,6 +95,32 @@ def keep_copy(path: Path, prev: Path) -> None:
         os.link(path, prev)
     except OSError:  # 하드 링크를 못 쓰는 드라이브(exFAT 등)
         atomic_copy2(path, prev)
+
+
+@contextlib.contextmanager
+def lock_folders(*folders: Path) -> Iterator[None]:
+    """옛 한패(v1.1.x) 옆에 모드팩만 둔 배치용 잠금. 한패의 `mods_link.write_lock` 과 같은 이름의 파일을 잠가요."""
+    held = []
+    try:
+        for key in sorted({hashlib.sha1(os.path.normcase(os.path.realpath(f)).encode("utf-8", "surrogatepass")).hexdigest()[:20] for f in folders}):
+            fh = (Path(tempfile.gettempdir()) / f"touqi-ko-{key}.lock").open("a+b")
+            held.append(fh)
+            fh.seek(0)
+            try:
+                if sys.platform == "win32":
+                    import msvcrt
+
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                raise RuntimeError("다른 모드 적용·복구 작업이 이미 진행 중이에요. 그 작업이 끝난 뒤 다시 실행해 주세요.") from exc
+        yield
+    finally:
+        for fh in held:  # 닫으면 잠금도 풀려요
+            fh.close()
 
 
 def is_same_path(a: Path, b: Path) -> bool:

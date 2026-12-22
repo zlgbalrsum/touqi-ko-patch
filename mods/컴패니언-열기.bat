@@ -5,6 +5,7 @@ set "PYTHONUTF8=1"
 
 title 두칠괴담 로컬 컴패니언
 cd /d "%~dp0"
+if not exist "%~dp0companion\server.py" goto :not_unzipped
 
 set "PY_CMD="
 set "PY_CHECK=import sys; raise SystemExit(0 if sys.version_info[:2] >= (3, 10) else 1)"
@@ -28,3 +29,11 @@ if errorlevel 1 (
     exit /b 1
 )
 endlocal
+exit /b 0
+
+:not_unzipped
+echo [오류] 이 파일과 함께 있어야 할 모드 파일을 찾지 못했어요.
+echo   - ZIP 안에서 바로 열었다면: 압축을 한 폴더에 모두 푼 뒤, 그 폴더에서 다시 열어 주세요.
+echo   - updates 폴더를 지웠다면: install.bat 을 다시 눌러 주세요. 지운 파일을 다시 받아요.
+pause
+exit /b 1

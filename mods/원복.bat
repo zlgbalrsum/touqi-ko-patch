@@ -2,6 +2,7 @@
 chcp 65001 > nul
 setlocal
 cd /d "%~dp0"
+if not exist "%~dp0mod_manager.py" goto :not_unzipped
 
 echo ========================================================
 echo   《두칠(頭七)》 모드 복구 도구
@@ -37,12 +38,23 @@ pause
 exit /b 1
 
 :have_python
-%PY_CMD% -B "%~dp0mod_manager.py" restore --target %TARGET%
-if errorlevel 1 echo [안내] 복구가 오류로 끝났어요. 위 메시지를 확인해 주세요.
+set "RC=0"
+if "%TARGET%"=="original" goto :restore
+rem 한국어 패치를 다시 구우려면 부품이 필요해요. 못 받았으면 게임을 건드리기 전에 멈춰요
+%PY_CMD% -B "%~dp0mod_manager.py" packages
+if errorlevel 1 goto :no_packages
+:restore
+%PY_CMD% -B "%~dp0mod_manager.py" restore --target %TARGET% %*
+if errorlevel 1 set "RC=1"
+if "%RC%"=="1" echo [안내] 복구가 오류로 끝났어요. 위 메시지를 확인해 주세요.
 echo.
 pause
-endlocal
-exit /b 0
+endlocal & exit /b %RC%
+
+:no_packages
+echo [안내] 부품이 없어서 아무것도 바꾸지 않았어요. 모드까지 모두 빼고 원작으로 돌아가는 [2] 번은 부품 없이도 돼요.
+pause
+exit /b 1
 
 :invalid
 echo [안내] 올바른 번호를 입력하지 않아 취소했어요.
@@ -53,3 +65,10 @@ exit /b 0
 echo [안내] 복구를 취소했어요.
 pause
 exit /b 0
+
+:not_unzipped
+echo [오류] 이 파일과 함께 있어야 할 모드 파일을 찾지 못했어요.
+echo   - ZIP 안에서 바로 열었다면: 압축을 한 폴더에 모두 푼 뒤, 그 폴더에서 다시 열어 주세요.
+echo   - updates 폴더를 지웠다면: install.bat 을 다시 눌러 주세요. 지운 파일을 다시 받아요.
+pause
+exit /b 1

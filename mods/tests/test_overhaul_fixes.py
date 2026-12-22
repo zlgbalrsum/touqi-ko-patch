@@ -15,10 +15,14 @@ import sys
 
 sys.dont_write_bytecode = True
 
+import atexit
+import contextlib
 import hashlib
 import http.client
+import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -47,6 +51,12 @@ HAS_TOUQI = (mm._touqi_tools_dir(TOUQI_DIR) / "pack.py").is_file() and (
 
 _KEEP_TMP = bool(os.environ.get("TOUQI_TEST_TMP"))
 TMP_ROOT = Path(tempfile.mkdtemp(prefix="touqi_overhaul_", dir=os.environ.get("TOUQI_TEST_TMP") or None))
+if not _KEEP_TMP:
+    atexit.register(shutil.rmtree, TMP_ROOT, ignore_errors=True)  # 도중에 멈춰도 치워요
+# 시험이 부르는 제품 코드 · 자식 프로세스의 임시 파일도 시험 상자 안에 둬요. 진짜 임시 폴더에 아무것도 안 남겨요
+(TMP_ROOT / "temp").mkdir()
+os.environ.update(TEMP=str(TMP_ROOT / "temp"), TMP=str(TMP_ROOT / "temp"), TMPDIR=str(TMP_ROOT / "temp"))
+tempfile.tempdir = str(TMP_ROOT / "temp")
 
 
 class Skip(Exception):
@@ -1477,9 +1487,7 @@ def test_51_missing_packages_are_explained_on_screen() -> None:
     import mod_manager
 
     old = mod_manager.REQUIRED_PACKAGES
-    old_cmd = os.environ.get("PY_CMD")
     mod_manager.REQUIRED_PACKAGES = {"no_such_package_here": "없는부품"}
-    os.environ["PY_CMD"] = "py -3"
     _gui, server, th, port = _gui_server()
     try:
         assert "없는부품" in json.loads(_gui_request(port, "GET", "/api/status")[1])["missing_packages_help"]
@@ -1492,13 +1500,10 @@ def test_51_missing_packages_are_explained_on_screen() -> None:
             time.sleep(0.05)
         text = "\n".join(job["logs"])
         assert job["status"] == "error", job
-        assert "없는부품" in text and "py -3 -m pip install -r" in text and "requirements.txt" in text, text
+        assert "없는부품" in text and "모드-설정.bat" in text and "pip" not in text, text
         assert "ModuleNotFoundError" not in text, text
     finally:
         mod_manager.REQUIRED_PACKAGES = old
-        os.environ.pop("PY_CMD", None)
-        if old_cmd is not None:
-            os.environ["PY_CMD"] = old_cmd
         server.shutdown()
         server.server_close()
         th.join(timeout=2)
@@ -1580,6 +1585,232 @@ def test_52_raw_images_have_no_hidden_metadata() -> None:
             i += 2 + int.from_bytes(raw[i + 2 : i + 4], "big")
 
 
+def _commit_with_stuck_journal(game: Path, plan: list) -> mm._PackSwap:
+    """기록 파일을 지우지도 고쳐 쓰지도 못하는 채로 교체를 확정해요(백신이 쥐고 있을 때)."""
+    swap = mm._PackSwap(game)
+    swap.stage(plan)
+    swap.swap()
+    real_rm, real_json = mm.remove_file, mm._atomic_write_json
+
+    def stuck(*_a: object) -> None:
+        raise PermissionError("기록 파일이 잠겨 있어요(시험)")
+
+    mm.remove_file = lambda p: False if Path(p) == swap._journal else real_rm(p)  # type: ignore[assignment]
+    mm._atomic_write_json = stuck  # type: ignore[assignment]
+    try:
+        swap.commit()
+    finally:
+        mm.remove_file, mm._atomic_write_json = real_rm, real_json  # type: ignore[assignment]
+    return swap
+
+
+def test_57_finished_swap_survives_when_done_cannot_be_written() -> None:
+    game, plan = _swap_plan(_tmp("t57"))
+    swap = _commit_with_stuck_journal(game, plan)
+    assert swap._journal is not None and swap._journal.is_file(), "전제: 기록이 남아 있어야 해요"
+    mm.recover_interrupted_swap(game, lambda _m: None)
+    assert _pack_state(game) == {"NEW"} and _leftovers(game) == [], (_pack_state(game), _leftovers(game))
+
+
+def test_57b_partly_deleted_previous_files_do_not_mix_packs() -> None:
+    """기록을 못 고친 채 이전 파일도 몇 개만 지워졌을 때, 남은 것만 되돌리면 팩이 섞여요."""
+    game, plan = _swap_plan(_tmp("t57b"))
+    swap = mm._PackSwap(game)
+    swap.stage(plan)
+    swap.swap()
+    prevs = [p for _dst, p in swap._swapped if p is not None]
+    for p in prevs[:3]:
+        p.unlink()
+    mm.recover_interrupted_swap(game, lambda _m: None)
+    assert _pack_state(game) == {"NEW"} and _leftovers(game) == [], (_pack_state(game), _leftovers(game))
+
+
+def test_58_recovery_does_not_put_old_packs_under_a_new_filemap() -> None:
+    """팩 몇 개만 바꾸고 꺼진 뒤 다른 것이 위치표를 새로 깔았으면, 옛 팩을 덮지 않아요."""
+    game, plan = _swap_plan(_tmp("t58"))
+    swap = mm._PackSwap(game)
+    swap.stage(plan)
+    real, count = mm.replace_file, [0]
+
+    class Killed(BaseException):
+        pass
+
+    def killing(src: Path, dst: Path) -> None:
+        if count[0] == 2:
+            raise Killed()
+        real(src, dst)
+        if Path(dst).parent.name == "data" and Path(dst).name in mm.ALL_DATA_PACKS:
+            count[0] += 1
+
+    mm.replace_file = killing  # type: ignore[assignment]
+    try:
+        swap.swap()
+    except Killed:
+        pass
+    finally:
+        mm.replace_file = real  # type: ignore[assignment]
+    assert _pack_state(game) == {"NEW", "PREV"}, _pack_state(game)
+    (game / "Asset" / "data" / "filemap.bin").write_bytes(b"STEAM-filemap")
+    mm.recover_interrupted_swap(game, lambda _m: None)
+    left = {n: (game / "Asset" / "data" / n).read_bytes()[:3] for n in mm.ALL_DATA_PACKS}
+    assert sum(v == b"NEW" for v in left.values()) == 2 and _leftovers(game) == [], (left, _leftovers(game))
+
+
+def test_59_lock_works_without_shared_tool() -> None:
+    """한패의 공용 도구가 없는 옛 배치에서도 다른 프로세스와 겹치지 않아요."""
+    root = _tmp("t59")
+    real, mm._mods_link = mm._mods_link, lambda: None  # type: ignore[assignment]
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import safe_io; from pathlib import Path\n"
+            "try:\n    safe_io.lock_folders(Path(sys.argv[2])).__enter__(); print('entered')\n"
+            "except RuntimeError: print('busy')")
+
+    def other() -> str:
+        return subprocess.run([sys.executable, "-B", "-c", code, str(MODS_DIR), str(root)], capture_output=True, text=True,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()
+
+    try:
+        with mm._game_write_lock(root):
+            assert other() == "busy"
+        assert other() == "entered"
+    finally:
+        mm._mods_link = real  # type: ignore[assignment]
+
+
+def _link():  # noqa: ANN202
+    _need_touqi()
+    mm._ensure_import_paths(TOUQI_DIR)
+    import mods_link  # type: ignore
+
+    return mods_link
+
+
+def test_60_old_manager_lock_is_held_until_the_end() -> None:
+    link = _link()
+    root = _tmp("t60")
+    (root / ".write.lock").write_bytes(b"")
+    code = ("import msvcrt, sys\nfh = open(sys.argv[1], 'a+b'); fh.seek(0)\n"
+            "try:\n    msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1); print('entered')\nexcept OSError: print('busy')")
+    if sys.platform != "win32":
+        raise Skip("옛 모드 매니저는 Windows 에서만 돌아요")
+
+    def old_manager() -> str:
+        return subprocess.run([sys.executable, "-B", "-c", code, str(root / ".write.lock")], capture_output=True, text=True,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()
+
+    with link.write_lock(root):
+        assert old_manager() == "busy", "작업하는 동안 옛 모드 매니저가 끼어들면 안 돼요"
+    assert old_manager() == "entered"
+
+
+def test_61_leftover_work_folders_are_swept_but_live_ones_stay() -> None:
+    link = _link()
+    temp = Path(tempfile.gettempdir())
+    dead, old, fresh, other = (temp / n for n in ("touqi-ko-aaaaaaa1", "touqi-mods-stage-aaaaaaa2", "touqi-ko-aaaaaaa3", "touqi-ko-my-folder"))
+    for d in (dead, old, fresh, other):
+        _write(d / "work" / "data00.bin", b"x")
+    (dead / ".alive").write_bytes(b"")
+    os.utime(old, (time.time() - 2 * 86400,) * 2)
+    with link.work_dir("touqi-ko-") as live:
+        assert not dead.exists() and not old.exists(), "끊긴 폴더는 치워야 해요"
+        assert fresh.exists() and other.exists(), "쓰는 중일지 모르는 것과 우리 것이 아닌 것은 둬요"
+        code = "import sys; sys.path.insert(0, sys.argv[1]); import mods_link; print(mods_link.sweep_work_dirs())"
+        out = subprocess.run([sys.executable, "-B", "-c", code, str(mm._touqi_tools_dir(TOUQI_DIR))], capture_output=True, text=True,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()
+        assert out == "0" and live.is_dir(), "다른 창이 쓰는 폴더는 지우면 안 돼요"
+    assert not live.parent.exists()
+
+
+def test_62_interrupted_mark_is_adopted_with_the_backup() -> None:
+    link = _link()
+    root = _tmp("t62")
+    _write(root / "old" / "manifest.json", b"{}")
+    link.begin(root / "old", "install")
+    link.copy_tree_atomically(root / "old", root / "new")
+    assert link.unfinished(root / "new", root / "game"), "끊긴 게임이라는 표시도 이어받아야 해요"
+
+
+def test_63_name_mode_is_written_to_the_install_record() -> None:
+    root = _tmp("t63")
+    record = root / "backup" / "installed-version.json"
+    mm._save_ko_name_mode(root, "pinyin")
+    assert not record.exists(), "설치 기록이 없으면 만들지 않아요"
+    _write(record, b'{"version": "1.2.3", "name_mode": "hanja"}')
+    mm._save_ko_name_mode(root, "pinyin")
+    assert json.loads(record.read_text(encoding="utf-8")) == {"version": "1.2.3", "name_mode": "pinyin"}
+    assert mm._read_installed_ko_name_mode(root) == "pinyin"
+    real, logs = mm._atomic_write_json, []
+
+    def locked(*_a: object) -> None:
+        raise PermissionError("잠김(시험)")
+
+    mm._atomic_write_json = locked  # type: ignore[assignment]
+    try:
+        mm._save_ko_name_mode(root, "hanja", logs.append)
+    finally:
+        mm._atomic_write_json = real  # type: ignore[assignment]
+    assert len(logs) == 1 and "적지 못했어요" in logs[0], logs
+
+
+def test_64_packages_are_offered_and_installed_with_this_python() -> None:
+    import builtins
+
+    saved = (mm.REQUIRED_PACKAGES, mm.subprocess.call, builtins.input)
+    calls: list[list[str]] = []
+    mm.REQUIRED_PACKAGES = {"no_such_package_here": "없는부품"}
+    mm.subprocess.call = lambda cmd: calls.append(cmd) or 0  # type: ignore[assignment,func-returns-value]
+    try:
+        builtins.input = lambda _p="": "n"
+        assert mm.offer_packages() is False and not calls
+        builtins.input = lambda _p="": ""
+        assert mm.offer_packages() is True
+        assert calls[0][:4] == [sys.executable, "-m", "pip", "install"] and calls[0][-1].endswith("requirements.txt"), calls
+        mm.subprocess.call = lambda _cmd: 1  # type: ignore[assignment]
+        assert mm.offer_packages() is False, "못 받았으면 받았다고 하면 안 돼요"
+    finally:
+        mm.REQUIRED_PACKAGES, mm.subprocess.call, builtins.input = saved  # type: ignore[assignment]
+    assert mm.offer_packages() is True
+
+
+def test_65_cli_passes_the_game_folder_when_adopting() -> None:
+    root = _tmp("t65")
+    seen: list[object] = []
+    real, mm.adopt_old_state = mm.adopt_old_state, lambda log=print, game_dir=None: seen.append(game_dir)  # type: ignore[assignment]
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            mm.main(["status", "--game-dir", str(root)])
+    finally:
+        mm.adopt_old_state = real  # type: ignore[assignment]
+    assert seen == [root], seen
+
+
+def test_66_bats_alone_explain_themselves() -> None:
+    """ZIP 안에서 바로 열면 윈도우가 그 bat 하나만 풀어요. 파이썬 오류 대신 할 일을 알려 줘야 해요."""
+    if sys.platform != "win32":
+        raise Skip("bat 은 Windows 에서만 돌아요")
+    root = _tmp("t66")
+    for name in ("모드-설정.bat", "원복.bat", "컴패니언-열기.bat"):
+        shutil.copyfile(MODS_DIR / name, root / name)
+        r = subprocess.run(["cmd", "/d", "/c", str(root / name)], capture_output=True, stdin=subprocess.DEVNULL,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out = (r.stdout + r.stderr).decode("utf-8", "replace")
+        assert r.returncode == 1 and "압축을 한 폴더에" in out and "can't open file" not in out, (name, r.returncode, out)
+
+
+def test_67_gui_has_no_dead_ends() -> None:
+    """화면에 쓸모없는 단추 · 개발자용 글이 없어야 해요."""
+    _gui, server, th, port = _gui_server()
+    try:
+        page = _gui_request(port, "GET", "/")[1]
+        page = page.decode("utf-8") if isinstance(page, bytes) else page
+    finally:
+        server.shutdown()
+        server.server_close()
+        th.join(timeout=2)
+    assert "touqi/backups" not in page and "서버와 통신하지 못했어요" not in page
+    for key in ("skins", "ribbon"):
+        assert re.search(rf'id="link-{key}" style="display:none"', page), key
+
+
 TESTS: list[Callable[[], None]] = [
     test_01_strip_recovers_half_injected_tail,
     test_02_inject_twice_thrice_and_replaces_old_runtime,
@@ -1637,6 +1868,18 @@ TESTS: list[Callable[[], None]] = [
     test_54_font_without_backup_is_saved_first_or_left_alone,
     test_55_avatar_eye_lists_match,
     test_56_wide_narration_fits_the_black_band,
+    test_57_finished_swap_survives_when_done_cannot_be_written,
+    test_57b_partly_deleted_previous_files_do_not_mix_packs,
+    test_58_recovery_does_not_put_old_packs_under_a_new_filemap,
+    test_59_lock_works_without_shared_tool,
+    test_60_old_manager_lock_is_held_until_the_end,
+    test_61_leftover_work_folders_are_swept_but_live_ones_stay,
+    test_62_interrupted_mark_is_adopted_with_the_backup,
+    test_63_name_mode_is_written_to_the_install_record,
+    test_64_packages_are_offered_and_installed_with_this_python,
+    test_65_cli_passes_the_game_folder_when_adopting,
+    test_66_bats_alone_explain_themselves,
+    test_67_gui_has_no_dead_ends,
 ]
 
 

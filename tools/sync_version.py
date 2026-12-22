@@ -41,6 +41,7 @@ def sync(work_dir: Path, *, check: bool = False, zip_path: Path | None = None) -
     for fp in [work_dir / "README.md", *sorted((work_dir / "docs").glob("*.html"))]:
         old = fp.read_bytes().decode("utf-8")
         new = ZIP_NAME_RE.sub(name, old)
+        new = re.sub(r"(최신 패치 받기 \(v)\d+\.\d+\.\d+", rf"\g<1>{load_release(work_dir)['version']}", new)
         if zip_path is not None:
             new = re.sub(r"SHA-256: [0-9a-f]{64}", f"SHA-256: {sha256_file(zip_path)}", new)
             new = re.sub(r"\d+\.\d\d MB", f"{zip_path.stat().st_size / 1048576:.2f} MB", new)

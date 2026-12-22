@@ -44,6 +44,19 @@ def _lock_byte(fh, *, on: bool) -> None:
         fcntl.flock(fh.fileno(), (fcntl.LOCK_EX | fcntl.LOCK_NB) if on else fcntl.LOCK_UN)
 
 
+_OLD_LOCKS: list = []
+
+
+def release_old_locks(under: Path) -> None:
+    """`under` 안에 있는 옛 모드 매니저의 잠금 파일을 놓아요. 그 폴더를 통째로 옮기기 직전에 불러요(열린 파일이 있으면 못 옮겨요)."""
+    root = Path(under).resolve()
+    for fh in [fh for fh in _OLD_LOCKS if Path(fh.name).resolve().is_relative_to(root)]:
+        _OLD_LOCKS.remove(fh)
+        with contextlib.suppress(OSError):
+            _lock_byte(fh, on=False)
+        fh.close()
+
+
 @contextlib.contextmanager
 def write_lock(*folders: Path) -> Iterator[None]:
     """`folders`(게임 폴더 · 모드 상태 폴더)를 쓰는 작업이 동시에 하나만 돌게 해요. 이미 도는 중이면 RuntimeError.
@@ -52,7 +65,7 @@ def write_lock(*folders: Path) -> Iterator[None]:
     프로세스가 죽으면 운영체제가 잠금을 풀어 줘요(남은 파일은 무해해요).
     """
     keys = {hashlib.sha1(os.path.normcase(os.path.realpath(f)).encode("utf-8", "surrogatepass")).hexdigest()[:20] for f in folders}
-    held = []
+    held, old_held = [], []
     try:
         for key in sorted(keys):
             fh = (Path(tempfile.gettempdir()) / f"touqi-ko-{key}.lock").open("a+b")
@@ -62,21 +75,85 @@ def write_lock(*folders: Path) -> Iterator[None]:
                 fh.close()
                 raise RuntimeError(_BUSY) from exc
             held.append(fh)
-        for folder in folders:  # v1.2.1 까지의 모드 매니저는 이 자리의 파일을 잠가요. 쓰는 중인지만 봐요
+        for folder in folders:  # v1.2.1 까지의 모드 매니저는 이 자리의 파일을 잠가요. 끝날 때까지 우리도 쥐고 있어요
             old = Path(folder) / ".write.lock"
             if old.is_file():
-                with old.open("a+b") as fh:
-                    try:
-                        _lock_byte(fh, on=True)
-                        _lock_byte(fh, on=False)
-                    except OSError as exc:
-                        raise RuntimeError(_BUSY) from exc
+                fh = old.open("a+b")
+                try:
+                    _lock_byte(fh, on=True)
+                except OSError as exc:
+                    fh.close()
+                    raise RuntimeError(_BUSY) from exc
+                _OLD_LOCKS.append(fh)
+                old_held.append(fh)
         yield
     finally:
+        for fh in [fh for fh in old_held if fh in _OLD_LOCKS]:
+            _OLD_LOCKS.remove(fh)
+            with contextlib.suppress(OSError):
+                _lock_byte(fh, on=False)
+            fh.close()
         for fh in held:
             with contextlib.suppress(OSError):
                 _lock_byte(fh, on=False)
             fh.close()
+
+
+# ---- 임시 폴더: 끝나면 지우고, 지난번에 끊겨서 남은 것도 치워요
+
+_WORK_PREFIXES = ("touqi-ko-", "touqi-mods-stage-")
+_ALIVE = ".alive"
+_UNKNOWN_AGE_SEC = 24 * 3600
+
+
+def sweep_work_dirs() -> int:
+    """끊긴 설치 · 모드 적용이 임시 폴더에 남긴 큰 폴더(한 번에 약 350MB)를 지워요. 지운 개수를 돌려줘요.
+
+    쓰는 중인 폴더는 안쪽 `.alive` 가 잠겨 있어요. 표시가 없는 것(v1.2.3 까지)은 하루가 지났을 때만 지워요.
+    """
+    removed = 0
+    for prefix in _WORK_PREFIXES:
+        for d in Path(tempfile.gettempdir()).glob(prefix + "*"):
+            try:
+                if not re.fullmatch(re.escape(prefix) + "[a-z0-9_]{8}", d.name) or not d.is_dir() or d.is_symlink():
+                    continue
+                if (d / _ALIVE).is_file():
+                    with (d / _ALIVE).open("a+b") as fh:
+                        _lock_byte(fh, on=True)
+                        _lock_byte(fh, on=False)
+                elif time.time() - d.stat().st_mtime < _UNKNOWN_AGE_SEC:
+                    continue
+            except OSError:  # 다른 창이 쓰는 중이에요
+                continue
+            shutil.rmtree(d, ignore_errors=True)
+            removed += not d.exists()
+    return removed
+
+
+@contextlib.contextmanager
+def work_dir(prefix: str) -> Iterator[Path]:
+    """큰 파일을 만들 임시 폴더. 프로세스가 죽어 못 지우면 다음 실행이 치워요."""
+    if sweep_work_dirs():
+        print("  지난번에 끊긴 작업이 남긴 임시 폴더를 치웠어요.")
+    with tempfile.TemporaryDirectory(prefix=prefix, ignore_cleanup_errors=True) as tmp:
+        with (Path(tmp) / _ALIVE).open("a+b") as fh:
+            _lock_byte(fh, on=True)
+            try:
+                out = Path(tmp) / "work"
+                out.mkdir()
+                yield out
+            finally:
+                _lock_byte(fh, on=False)
+
+
+def sweep_downloads(updates: Path) -> None:
+    """끊긴 내려받기 · 압축 풀기가 `updates` 에 남긴 것을 치워요. 이 폴더의 잠금을 잡은 뒤에만 불러요."""
+    for fp in (updates / "_tmp").glob(".*.zip.tmp.*"):
+        with contextlib.suppress(OSError):
+            fp.unlink()
+    for d in updates.glob(".tmp-v*"):
+        if re.fullmatch(r"\.tmp-v.+-\d+-\d+", d.name) and d.is_dir() and not d.is_symlink():
+            shutil.rmtree(d, ignore_errors=True)
 
 
 # ---- 도중에 끊긴 작업 알아보기
@@ -254,10 +331,12 @@ def copy_tree_atomically(src: Path, dst: Path, fix: Callable[[Path], None] | Non
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.parent / f".{dst.name}.tmp.{os.getpid()}.{time.time_ns()}"
     try:
-        shutil.copytree(src, tmp, ignore=shutil.ignore_patterns(".write.lock", "*.tmp.*", _PROGRESS))
+        # 「진행 중」 표시도 같이 가져와요. 빼면 끊긴 게임을 멀쩡한 것으로 보게 돼요
+        shutil.copytree(src, tmp, ignore=shutil.ignore_patterns(".write.lock", "*.tmp.*"))
         if fix is not None:
             fix(tmp)
         if dst.is_dir():
+            release_old_locks(dst)
             if any(dst.iterdir()):
                 os.replace(dst, dst.with_name(f"{dst.name}.old-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"))
             else:

@@ -2,6 +2,7 @@
 chcp 65001 > nul
 setlocal
 cd /d "%~dp0"
+if not exist "%~dp0mod_gui.py" goto :not_unzipped
 
 echo ========================================================
 echo   《두칠(頭七)》 모드 설정 매니저를 시작할게요...
@@ -20,9 +21,19 @@ pause
 exit /b 1
 
 :have_python
+%PY_CMD% -B "%~dp0mod_manager.py" packages
 %PY_CMD% -B "%~dp0mod_gui.py" %*
 if errorlevel 1 (
     echo [안내] 실행이 오류로 종료되었어요. 위 메시지를 확인해 주세요.
     pause
+    exit /b 1
 )
 endlocal
+exit /b 0
+
+:not_unzipped
+echo [오류] 이 파일과 함께 있어야 할 모드 파일을 찾지 못했어요.
+echo   - ZIP 안에서 바로 열었다면: 압축을 한 폴더에 모두 푼 뒤, 그 폴더에서 다시 열어 주세요.
+echo   - updates 폴더를 지웠다면: install.bat 을 다시 눌러 주세요. 지운 파일을 다시 받아요.
+pause
+exit /b 1

@@ -20,11 +20,13 @@ import zipfile
 from pathlib import Path
 
 import mods_link
-from e2e_install import make_game, snapshot
+from e2e_install import box_env, make_game, snapshot
 from pack import default_work_dir, parse_filemap, repack_entries, sha256_file
 
 APPID, OLD_BUILD, NEW_BUILD = 3686930, "26153083", "99999999"
+KILLED = 137
 QUIET = ("--yes", "--no-update")
+NON_PACKS = ("Asset/script/engine.cg", "Asset/font/msyh.ttc", "Asset/shader/bitmap.cmgl")
 PLAY = ("--yes", "--update-only", "--no-update")  # play.bat 이 넘기는 값(+ 인터넷 확인 끔)
 
 # `target` 이 든 자리에 n 번째로 파일을 놓은 직후 프로세스를 바로 끝내요. 전원 차단 · 창 닫기와 같아요
@@ -39,7 +41,7 @@ def replace(src, dst):
     if os.path.basename(str(dst)) == target and "Asset" in str(dst):
         hits[0] += 1
         if hits[0] == n:
-            os._exit(137)
+            os._exit(137)  # KILLED
 os.replace = replace
 runpy.run_path(script, run_name="__main__")
 """
@@ -107,13 +109,20 @@ class World:
         return snapshot(self.game)
 
     def run(self, script: Path, *args: object, kill: tuple[str, int] | None = None) -> tuple[int, str]:
-        return self.call(sys.executable, "-B", *(["-c", KILL] if kill else []), script, *(kill or ()), *args, "--game-dir", self.game)
+        code, out = self.call(sys.executable, "-B", *(["-c", KILL] if kill else []), script, *(kill or ()), *args, "--game-dir", self.game)
+        if kill and code != KILLED:  # 안 끊긴 채 지나가면 그 뒤 검사가 모두 헛것이에요
+            expect(f"전제: {Path(script).name} 이 {kill[0]} 을 {kill[1]}번째로 놓은 직후 끊겨요", False, (code, out[-300:]))
+        return code, out
 
-    def call(self, *cmd: object) -> tuple[int, str]:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("TOUQI_")} | {"PYTHONUTF8": "1"}
-        r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL,
-                           env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    def call(self, *cmd: object, answer: str | None = None) -> tuple[int, str]:
+        feed: dict = {"stdin": subprocess.DEVNULL} if answer is None else {"input": answer}
+        r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env=box_env(self.box), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), **feed)
         return r.returncode, r.stdout + r.stderr
+
+    def temp_dirs(self) -> list[str]:
+        """제품이 임시 폴더에 남긴 큰 폴더."""
+        return sorted(p.name for p in (self.box / "temp").iterdir() if p.is_dir() and p.name.startswith("touqi-"))
 
     def online(self, root: Path, new_zip: Path, *args: object) -> tuple[int, str]:
         """공개된 최신 판이 `new_zip` 일 때 `root` 의 설치기를 돌려요."""
@@ -125,13 +134,13 @@ class World:
             "steam_buildid": OLD_BUILD}), encoding="utf-8")
         return self.call(sys.executable, "-B", "-c", NET, latest, new_zip, root / "scripts" / "install.py", *args, "--game-dir", self.game)
 
-    def bat(self, fp: Path, *args: object) -> tuple[int, str]:
+    def bat(self, fp: Path, *args: object, answer: str | None = None) -> tuple[int, str]:
         """진짜 bat 을 돌려요. Steam 을 켜는 줄은 길이가 같은 빈 줄로 바꿔요."""
         raw = fp.read_bytes()
         line = b'start "" "steam://rungameid/3686930"'
         fp.write_bytes(raw.replace(line, b"rem ".ljust(len(line), b"-")))
         assert b"steam://" not in fp.read_bytes()
-        return self.call("cmd", "/c", fp, *args, "--game-dir", self.game)
+        return self.call("cmd", "/c", fp, *args, "--game-dir", self.game, answer=answer)
 
     def installed(self, root: Path) -> str:
         return json.loads((root / "backup" / "installed-version.json").read_text(encoding="utf-8"))["version"]
@@ -199,9 +208,15 @@ def updated_from_old(w: World) -> None:
     expect("예전 판에서 play.bat 으로 올라와요", code == 0 and w.installed(root) == ver and w.whole(), out[-400:])
     for net in (True, False):
         w.install(*QUIET, "--name-mode", "pinyin", "--backup-dir", root / "backup", root=inner, kill=("data04.bin", 1))
+        torn = root / "updates" / "_tmp" / ".touqi-ko-patch-v0.0.1.zip.tmp.1"
+        torn.parent.mkdir(exist_ok=True)
+        torn.write_bytes(b"half")
         expect("전제: 새 판의 설치가 끊기면 팩이 어긋나요", not w.whole())
         code, out = w.online(root, a.zip, *play) if net else w.install(*PLAY, root=root)
         expect(f"그 뒤 바깥 play.bat 이 다시 깔아요({'온라인' if net else '오프라인'})", code == 0 and w.snap() == done, out[-400:])
+        expect("끊긴 설치의 임시 폴더를 치워요", w.temp_dirs() == [], w.temp_dirs())
+        if net:
+            expect("받다 만 ZIP 을 치워요", not torn.exists())
     code, out = w.online(root, a.zip, *play)
     expect("다 깔렸으면 바로 넘어가요", code == 0 and "이미 최신" in out and "[PATCH]" not in out, out[-300:])
     expect("처음 설치기는 옆에 남아요", (root / "scripts" / "install-base.py").read_bytes() == old_code)
@@ -218,11 +233,22 @@ def updated_from_old(w: World) -> None:
     expect("그다음 판도 바깥 updates 에 받아 깔고 앞 판은 치워요",
            code == 0 and w.installed(root) == "9.9.9" and left == ["v9.9.9"], (left, out[-400:]))
     expect("바깥 실행 파일도 그다음 판을 가리켜요", b"updates/v9.9.9/" in (root / "scripts" / "install.py").read_bytes()
-           and b"updates\\v9.9.9\\" in (root / "restore.bat").read_bytes()
+           and b"updates" not in (root / "restore.bat").read_bytes()
            and (root / "scripts" / "install-base.py").read_bytes() == old_code)
-    os.replace(root / "updates", root / "updates-gone")
-    code, out = w.online(root, a.zip, *play, "--name-mode", "pinyin", "--force-version")
-    expect("updates 폴더를 지워도 처음 설치기로 다시 이어져요", "Traceback" not in out and w.whole(), (code, out[-400:]))
+
+    done = w.snap()
+    shutil.rmtree(root / "updates")
+    code, out = w.install(root=root)
+    expect("updates 를 지웠고 인터넷도 없으면 그대로 두고 까닭을 알려 줘요",
+           code == 1 and w.snap() == done and "인터넷 연결을 확인" in out and "Traceback" not in out, (code, out[-400:]))
+    code, out = w.online(root, newer, *play)
+    expect("updates 를 지워도 다 깔려 있으면 play.bat 은 바로 넘어가요", code == 0 and "이미 최신" in out and w.snap() == done, (code, out[-400:]))
+    code, out = w.online(root, newer, "--yes")
+    expect("install.bat 을 누르면 같은 판을 다시 받아 깔아요",
+           code == 0 and (root / "updates" / "v9.9.9" / "mods" / "mod_gui.py").is_file() and w.installed(root) == "9.9.9" and w.snap() == done, (code, out[-400:]))
+    shutil.rmtree(root / "updates")
+    code, out = w.bat(root / "restore.bat")
+    expect("updates 를 지운 뒤에도 restore.bat 이 원본으로 되돌려요", code == 0 and w.snap() == w.clean, (code, out[-500:]))
 
 
 def update_under_running_bat(w: World) -> None:
@@ -266,6 +292,7 @@ def killed_restore(w: World) -> None:
     expect("전제: 되돌리다 끊기면 팩이 어긋나요", not w.whole())
     code, out = w.install(*PLAY)
     expect("끊긴 되돌리기 뒤 play.bat 이 다시 깔아요", code == 0 and w.snap() == done, out[-400:])
+    expect("전제: 끊긴 설치가 임시 폴더를 남기지 않아요", w.temp_dirs() == [], w.temp_dirs())
     w.install("--restore", kill=("filemap.bin", 1))
     code, out = w.restore()
     expect("끊긴 되돌리기를 다시 하면 원본이에요", code == 0 and w.snap() == w.clean, out[-400:])
@@ -289,18 +316,24 @@ def one_at_a_time(w: World) -> None:
     w.install()
     done = w.snap()
     p = subprocess.Popen([sys.executable, "-B", "-c", HOLD, str(w.ko / "scripts"), str(w.game)], stdin=subprocess.PIPE,
-                         stdout=subprocess.PIPE, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    assert p.stdout and p.stdout.readline().strip() == "ready"
-    other = w.unzip("another-folder")
-    for name, (code, out) in {
-        "설치": w.install(), "다른 폴더의 설치": w.install(root=other), "되돌리기": w.restore(),
-        "모드 매니저 되돌리기": w.mods("restore", "--target", "original"),
-    }.items():
-        expect(f"다른 작업이 도는 동안 {name}는 멈춰요", code == 1 and "진행 중" in out, (code, out[-300:]))
-    expect("멈춘 동안 게임 파일은 그대로예요", w.snap() == done)
-    code, out = w.install(*QUIET, "--dry-run")
-    expect("검사만 하는 것은 안 막아요", code == 0, out[-300:])
-    p.communicate("\n")
+                         stdout=subprocess.PIPE, text=True, env=box_env(w.box), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        assert p.stdout and p.stdout.readline().strip() == "ready"
+        other = w.unzip("another-folder")
+        for name, (code, out) in {
+            "설치": w.install(), "다른 폴더의 설치": w.install(root=other), "되돌리기": w.restore(),
+            "모드 매니저 되돌리기": w.mods("restore", "--target", "original"),
+        }.items():
+            expect(f"다른 작업이 도는 동안 {name}는 멈춰요", code == 1 and "진행 중" in out, (code, out[-300:]))
+        expect("멈춘 동안 게임 파일은 그대로예요", w.snap() == done)
+        code, out = w.install(*QUIET, "--dry-run")
+        expect("검사만 하는 것은 안 막아요", code == 0, out[-300:])
+        expect("그때까지 잠금을 쥐고 있었어요", p.poll() is None)
+        p.communicate("\n", timeout=30)
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
     code, out = w.restore()
     expect("그 작업이 끝나면 바로 돼요", code == 0 and w.snap() == w.clean, out[-300:])
 
@@ -349,6 +382,54 @@ def game_updated(w: World) -> None:
     expect("되돌리면 새 빌드 원본이에요", code == 0 and w.snap() == w.clean, out[-400:])
 
 
+def game_updated_packs_only(w: World) -> None:
+    """게임 업데이트가 팩만 새것으로 바꾸고 엔진 · 글꼴 · 셰이더는 패치된 채 둔 경우."""
+    clean = {rel: sha256_file(w.game / rel) for rel in NON_PACKS}
+    packs = {f"Asset/data/{fp.name}": fp.read_bytes() for fp in w.data.glob("*.bin")}
+    w.install()
+    patched = {rel: sha256_file(w.game / rel) for rel in NON_PACKS}
+    expect("전제: 셋 다 패치돼 있어요", not {r for r in NON_PACKS if clean[r] == patched[r]})
+    w.steam_verify(packs)
+    w.next_build(4, w.ko)
+    code, out = w.install()
+    expect("팩만 업데이트된 새 빌드에도 깔려요", code == 0 and w.whole(), out[-500:])
+    code, out = w.restore()
+    expect("되돌리면 셋 다 원본이고 남는 것이 없어요", code == 0 and {r: sha256_file(w.game / r) for r in NON_PACKS} == clean, (code, out[-400:]))
+    w.install()
+    for name in ("original/engine.cg", "msyh.ttc", "original/bitmap.cmgl"):
+        (w.ko / "backup" / name).unlink()  # v1.2.3 까지는 이런 백업이 만들어졌어요
+    code, out = w.restore()
+    expect("이미 원본이 빠진 백업도 옆 백업에서 채워 되돌려요", code == 0 and {r: sha256_file(w.game / r) for r in NON_PACKS} == clean, (code, out[-400:]))
+
+
+def game_brought_new_engine(w: World) -> None:
+    """새 빌드가 엔진까지 새로 줬으면, 옛 엔진을 「원본」으로 되살리지 않아요."""
+    packs = {f"Asset/data/{fp.name}": fp.read_bytes() for fp in w.data.glob("*.bin")}
+    w.install()
+    w.steam_verify(packs)
+    engine = w.game / "Asset/script/engine.cg"
+    engine.write_bytes(engine.read_bytes() + b"\n// new build\n")
+    new = sha256_file(engine)
+    w.next_build(4, w.ko)
+    w.install(*QUIET, "--force-version")
+    w.restore()
+    expect("새 엔진을 옛 엔진으로 덮지 않아요", sha256_file(engine) == new)
+
+
+def forced_on_other_build(w: World) -> None:
+    w.set_build(NEW_BUILD)
+    code, out = w.install()
+    expect("전제: 다른 빌드에는 그냥은 안 깔려요", code == 1, (code, out[-300:]))
+    code, out = w.install(*QUIET, "--force-version")
+    expect("--force-version 으로는 깔려요", code == 0 and w.whole(), out[-400:])
+    done = w.snap()
+    code, out = w.install(*PLAY)
+    expect("그 뒤 play.bat 이 매번 다시 깔지 않아요", code == 0 and "건너뜁니다" in out and "[PATCH]" not in out and w.snap() == done, (code, out[-400:]))
+    w.set_build("99999998")
+    code, out = w.install(*PLAY)
+    expect("게임이 또 바뀌면 다시 살펴봐요", code == 1 and w.snap() == done, (code, out[-300:]))
+
+
 def old_mods_after_update(w: World) -> None:
     w.next_build(0, w.ko)
     shader = w.game / "Asset" / "shader" / "normal.cmgl"
@@ -374,7 +455,8 @@ def old_mods_with_shader(w: World) -> None:
     (old / e["backup_rel_path"]).write_bytes(raw)
     e.update(size=len(raw), sha256=sha256_file(old / e["backup_rel_path"]))
     (old / "manifest.json").write_text(json.dumps(mf), encoding="utf-8")
-    w.install()
+    code, out = w.install()
+    expect("전제: 옛 모드팩의 백업을 이어받았어요", code == 0 and "이어받았어요" in out and (w.ko / "backup/mods/manifest.json").is_file(), (code, out[-400:]))
     expect("모드 셰이더가 「원본」으로 든 백업을 깔지 않아요", w.snap()["Asset/shader/normal.cmgl"] == w.clean["Asset/shader/normal.cmgl"])
     code, out = w.restore()
     expect("되돌리면 원본이에요", code == 0 and w.snap() == w.clean, out[-400:])
@@ -399,7 +481,8 @@ def inside_updates(w: World) -> None:
     expect("updates 안의 install.bat 도 바깥 백업을 써요", code == 0 and not (inner / "backup").exists(), out[-400:])
 
 
-TESTS = (updated_from_old, update_under_running_bat, killed_install, killed_restore, gap_from_old_version, one_at_a_time, empty_shells, game_updated, old_mods_after_update,
+TESTS = (updated_from_old, update_under_running_bat, killed_install, killed_restore, gap_from_old_version, one_at_a_time, empty_shells, game_updated,
+         game_updated_packs_only, game_brought_new_engine, forced_on_other_build, old_mods_after_update,
          old_mods_with_shader, baked_mod_without_backup, inside_updates)
 
 if __name__ == "__main__":
@@ -407,6 +490,9 @@ if __name__ == "__main__":
     root = a.sandbox.resolve()
     if root.exists() and any(root.iterdir()):
         ap.error("시험 폴더가 비어 있지 않아요. 새 이름을 주세요.")
+    unknown = set(a.names) - {t.__name__ for t in TESTS}
+    if unknown:
+        ap.error(f"없는 시험이에요: {sorted(unknown)}")
     for test in TESTS:
         if a.names and test.__name__ not in a.names:
             continue
@@ -416,6 +502,7 @@ if __name__ == "__main__":
             test(World(box))
         except Exception as exc:  # 시험 하나가 멈춰도 나머지는 돌려요
             expect(f"{test.__name__} 이 끝까지 돌아요", False, repr(exc))
-        shutil.rmtree(box, ignore_errors=True)
+        finally:  # Ctrl+C 로 멈춰도 700MB 짜리 상자를 남기지 않아요
+            shutil.rmtree(box, ignore_errors=True)
     print("[ALL PASS]" if not fails else f"[FAIL] {len(fails)}건: {fails}")
     raise SystemExit(1 if fails else 0)

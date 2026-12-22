@@ -80,6 +80,9 @@ def _check_orgdat_roundtrip(work_dir: Path) -> None:
 def _check_poc_build(work_dir: Path, mode: str) -> None:
     bk_orig = work_dir / "backups" / "original"
     out_dir = work_dir / "build" / f"poc-{mode}"
+    if not (out_dir / "poc-report.json").is_file():
+        print(f"[SKIP] {out_dir.name}: 첫 시험판 산출물이 없어 건너뛰어요(다시 보려면 patch_poc.py 로 만들어요)")
+        return
     report = json.loads((out_dir / "poc-report.json").read_text(encoding="utf-8"))
     assert report["mode"] == mode
 

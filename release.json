@@ -1,5 +1,5 @@
 {
-  "version": "1.2.3",
+  "version": "1.2.4",
   "github_repo": "zlgbalrsum/touqi-ko-patch",
-  "notes_ko": "자동 업데이트로 올라온 폴더에서도, 설치가 도중에 끊긴 뒤 play.bat 을 누르면 알아채고 다시 깔아요."
+  "notes_ko": "updates 폴더를 지워도 되돌리기와 다시 받기가 되고, 모드에 필요한 부품은 모드-설정.bat 이 알아서 받아 줘요. 도중에 끊긴 작업이 남긴 임시 파일도 치워요."
 }

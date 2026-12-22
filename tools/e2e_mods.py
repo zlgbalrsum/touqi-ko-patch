@@ -19,13 +19,12 @@ sys.dont_write_bytecode = True
 
 import argparse
 import json
-import os
 import shutil
 import subprocess
 import zipfile
 from pathlib import Path
 
-from e2e_install import make_game, snapshot
+from e2e_install import box_env, make_game, snapshot
 from pack import check_pack_contiguity, default_work_dir, load_index_and_map, sha256_file
 
 APPID, BUILD = 3686930, "26153083"
@@ -64,7 +63,7 @@ def main() -> int:
     with zipfile.ZipFile(a.zip) as z:
         version = json.loads(z.read("patch-data/meta.json"))["patch_version"]
     fails: list[str] = []
-    env = {k: v for k, v in os.environ.items() if k not in ("TOUQI_KO_DIR", "TOUQI_STEAM_DIR")} | {"PYTHONUTF8": "1"}
+    env = box_env(box)
 
     def expect(name: str, ok: bool, detail: object = "") -> None:
         print(f"[{'PASS' if ok else 'FAIL'}] {name}{f' — {detail}' if detail else ''}", flush=True)
@@ -170,6 +169,16 @@ def main() -> int:
     py(mm, "restore", "--target", "ko", "--game-dir", game)
     d = diff(ko, without_mods(snapshot(game)))
     expect("[가] 원복(한패)하면 한패 설치 직후와 같아요", not d, d)
+    left = [k for k in snapshot(game) if k.startswith("Asset/mod/") or k == "Asset/save/touqi_mod_cfg"]
+    expect("[가] 풀어 둔 모드 그림 · 설정도 남지 않아요", not left, len(left))
+    py(mm, "apply", "--game-dir", game, *MOD_ARGS, "--name-mode", "pinyin")
+    pinyin = snapshot(game)
+    py(mm, "restore", "--target", "ko", "--game-dir", game)
+    expect("[가] 모드에서 고른 이름 표기는 원복해도 그대로예요", all(snapshot(game)[k] == pinyin[k] for k in ko if k.startswith("Asset/data/"))
+           and pinyin["Asset/data/data04.bin"] != ko["Asset/data/data04.bin"])
+    out = py(root / "scripts" / "install.py", "--yes", "--no-update", "--game-dir", game)
+    expect("[가] 다시 깔아도(자동 업데이트) 고른 표기를 써요", "인물 이름 표기: 중국어 발음" in out)
+    py(mm, "restore", "--target", "ko", "--name-mode", "hanja", "--game-dir", game)
     py(mm, "apply", "--game-dir", game, "--no-ingame-menu", "--theme", "pastel", "--ribbon", "auto", "--font", "gothic", "--horror-calm", "zero")
     expect("[가] 팩에 직접 굽는 방식 · 다른 글꼴도 돼요", packs_ok(game))
     bat(root / "install.bat", *quiet)
@@ -209,7 +218,7 @@ def main() -> int:
     here = root / "updates" / f"v{version}"
     text = {p.name: p.read_text(encoding="utf-8") for p in root.glob("*.bat")}
     expect("[나] 바깥 실행 파일이 새 판을 가리켜요", {"모드-설정.bat", "원복.bat", "컴패니언-열기.bat"} <= set(text)
-           and all(f"updates\\v{version}\\" in text[n] for n in text if n not in ("install.bat", "play.bat")), sorted(text))
+           and all(f"updates\\v{version}\\" in text[n] for n in text if n not in ("install.bat", "play.bat", "restore.bat")), sorted(text))
     copy_caches(box / "fresh" / f"touqi-ko-patch-v{version}" / "mods", here / "mods")
     py(here / "mods" / "mod_manager.py", "apply", "--game-dir", game, *MOD_ARGS)
     expect("[나] 새 판에서 모드가 다시 켜져요", packs_ok(game) and all(snapshot(game)[k] == modded[k] for k in packs))
