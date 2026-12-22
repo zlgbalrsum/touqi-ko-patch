@@ -169,7 +169,7 @@ class World:
         for fp in out.glob("*.bin"):
             shutil.copyfile(fp, self.data / fp.name)
         self.set_build(NEW_BUILD)
-        self.clean = self.snap()
+        self.clean = {k: v for k, v in self.snap().items() if not k.startswith("Asset/mod/")}  # 설정 화면이 풀어 둔 것은 원본이 아니에요
         mp = root / "patch-data" / "meta.json"
         meta = json.loads(mp.read_text(encoding="utf-8")) | {"steam_buildid": NEW_BUILD}
         for fn, e in meta["expected_originals"].items():

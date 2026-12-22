@@ -578,7 +578,6 @@ def deploy_loose_assets(
     if not dry_run:
         index_payload = {
             **compact_index,
-            "generated_at_utc": _utc_now(),
             "skin_themes": skin_themes_found,
             "counts": {
                 "standing": len(standing_map),
@@ -593,9 +592,6 @@ def deploy_loose_assets(
                 "fonts": len(fonts),
             },
         }
-        # 내용이 같으면 만든 시각도 그대로 둬요. 다시 깔아도 파일이 안 바뀌어요
-        if {**old_index, "generated_at_utc": ""} == {**index_payload, "generated_at_utc": ""}:
-            index_payload["generated_at_utc"] = old_index["generated_at_utc"]
         _atomic_write_bytes(
             index_path,
             (json.dumps(index_payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),

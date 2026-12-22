@@ -187,11 +187,11 @@ def main() -> int:
     expect("[가] 모드 그림이 깔렸어요", sum(k.startswith("Asset/mod/") for k in modded) > 2000)
     expect("[가] 상태는 한패 백업 안에 있어요", (root / "backup/mods/active-mods.json").is_file() and not (root / "mods/backups").exists())
     index = game / "Asset/mod/mod-index.json"
-    first = json.loads(index.read_text(encoding="utf-8")) | {"generated_at_utc": ""}
+    first = index.read_bytes()
     py(mm, "apply", "--game-dir", game, *MOD_ARGS)
     d = [k for k in diff(modded, snapshot(game)) if k != "Asset/mod/mod-index.json"]
-    same_index = first == json.loads(index.read_text(encoding="utf-8")) | {"generated_at_utc": ""}
-    expect("[가] 다시 적용해도 결과가 같아요(만든 시각만 빼고)", not d and same_index, d)
+    same_index = first == index.read_bytes()
+    expect("[가] 다시 적용해도 결과가 같아요", not d and same_index, d)
     py(mm, "restore", "--target", "ko", "--game-dir", game)
     d = diff(plain, without_mods(snapshot(game)))
     expect("[가] 원복(한패)하면 설정 화면까지 빠진 한패와 같아요", not d, d)
