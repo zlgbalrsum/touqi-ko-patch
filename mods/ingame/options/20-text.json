@@ -22,39 +22,41 @@
       "type": "choice",
       "values": [
         { "value": "pixel", "text": "도트" },
-        { "value": "notosans", "text": "Noto Sans KR", "needs": "fonts/notosans", "ready": false },
-        { "value": "presentation", "text": "프리젠테이션", "needs": "fonts/presentation", "ready": false },
-        { "value": "notoserif", "text": "Noto Serif KR", "needs": "fonts/notoserif", "ready": false },
-        { "value": "gowunbatang", "text": "고운바탕", "needs": "fonts/gowunbatang", "ready": false },
-        { "value": "jua", "text": "주아", "needs": "fonts/jua", "ready": false }
+        { "value": "notosans", "text": "Noto Sans KR", "needs": "fonts/notosans" },
+        { "value": "presentation", "text": "프리젠테이션", "needs": "fonts/presentation" },
+        { "value": "notoserif", "text": "Noto Serif KR", "needs": "fonts/notoserif" },
+        { "value": "gowunbatang", "text": "고운바탕", "needs": "fonts/gowunbatang" },
+        { "value": "gowundodum", "text": "고운돋움", "needs": "fonts/gowundodum" },
+        { "value": "jua", "text": "주아", "needs": "fonts/jua" },
+        { "value": "gaegu", "text": "개구", "needs": "fonts/gaegu" },
+        { "value": "gamjaflower", "text": "감자꽃", "needs": "fonts/gamjaflower" }
       ],
       "default": "pixel",
-      "apply": "restart",
-      "ready": false
+      "apply": "restart"
     },
     {
       "key": "fontWeight",
       "label": "굵기",
+      "help": "도트는 굵기와 크기가 하나예요",
       "type": "choice",
       "values": [
         { "value": "regular", "text": "보통" },
         { "value": "bold", "text": "굵게" }
       ],
       "default": "regular",
-      "apply": "restart",
-      "ready": false
+      "apply": "restart"
     },
     {
       "key": "fontSize",
       "label": "글자 크기",
+      "help": "도트는 굵기와 크기가 하나예요",
       "type": "choice",
       "values": [
         { "value": "normal", "text": "보통" },
         { "value": "large", "text": "크게" }
       ],
       "default": "normal",
-      "apply": "restart",
-      "ready": false
+      "apply": "restart"
     },
     {
       "key": "textColor",
@@ -62,24 +64,38 @@
       "type": "choice",
       "values": [
         { "value": "auto", "text": "스킨 따라" },
+        { "value": "white", "text": "흰색" },
         { "value": "warm", "text": "따뜻한 흰색" },
         { "value": "paper", "text": "종이색" },
-        { "value": "cool", "text": "차가운 흰색" }
+        { "value": "cool", "text": "차가운 흰색" },
+        { "value": "pink", "text": "연분홍" },
+        { "value": "mint", "text": "연민트" }
       ],
       "default": "auto",
-      "apply": "next",
-      "ready": false
+      "apply": "next"
+    },
+    {
+      "key": "textShadow",
+      "label": "글자 그림자",
+      "type": "choice",
+      "values": [
+        { "value": "off", "text": "꺼짐" },
+        { "value": "soft", "text": "옅게" },
+        { "value": "strong", "text": "진하게" }
+      ],
+      "default": "off",
+      "apply": "next"
     },
     {
       "key": "letterSpacing",
       "label": "자간",
+      "help": "도트와 큰 글자는 -2 까지만 좁아져요",
       "type": "range",
       "min": -4,
       "max": 0,
       "step": 1,
       "default": 0,
-      "apply": "next",
-      "ready": false
+      "apply": "next"
     },
     {
       "key": "lineHeight",
@@ -90,8 +106,23 @@
       "max": 44,
       "step": 1,
       "default": 39,
-      "apply": "next",
-      "ready": false
+      "apply": "next"
+    }
+  ],
+  "bundles": [
+    {
+      "label": "★ 폰으로 볼 때 큰 글자",
+      "set": {
+        "font": "notosans", "fontWeight": "bold", "fontSize": "large", "textOutline": "strong",
+        "qteMult": 2, "cautionHints": true, "puzzleMoves": true
+      }
+    },
+    {
+      "label": "큰 글자 묶음 풀기",
+      "set": {
+        "font": "pixel", "fontWeight": "regular", "fontSize": "normal", "textOutline": "standard",
+        "qteMult": 1, "cautionHints": false, "puzzleMoves": false
+      }
     }
   ]
 }
