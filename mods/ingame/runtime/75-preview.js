@@ -1,40 +1,168 @@
   // =========================================================================
   // 75. 설정 창 오른쪽 견본. 「적용」 전에 고른 값(draft)을 보여 줘요
-  //   더 그릴 것은 addPreview(fn(box)) 로 등록해요.
-  //   box = { x, y, w, h, tab, draft, pal, add(그림 조각) }. 좌표는 화면 기준이에요
+  //   여기서 그리는 것: 스킨과 부분별 색 · 글자 색 · 자간 · 줄 간격 · 외곽선 · 그림자 · 대화 창 진하기 · 글꼴 견본 그림 ·
+  //   화면 어둡게 · 노란 기 · 번쩍임 색 · 대사 속도 · 마스코트. 더 그릴 것은 addPreview(fn(box)) 로 등록하면 이 위에 얹혀요.
+  //   box = { x, y, w, h, tab, draft, pal, add(그림 조각) }. 좌표는 화면 기준이고, 「잠깐 끄기」 면 draft 가 원작이에요
   // =========================================================================
-  function renderPreview(overlay, x, y, w, h, tab, draft) {
-    var palette = paletteOf(draft.paused ? "original" : draft.theme);
+  // 글자 색 견본. options/20-text.json 의 값에 "color" 가 있으면 그것을 써요
+  var TEXT_COLORS = { warm: "#e8ddd5", paper: "#c8b8a6", cool: "#d3dee8" };
+  var FLASH_ORIGINAL = [255, 0, 0]; // 원작 번쩍임은 거의 순적색이에요
+  var WARM_RGB = [250, 150, 62];
+  var SAMPLE_LINES = ["견본 대사예요.", "편히 읽혀요?"];
+  var typing = null; // 색·효과 탭: 대사 속도대로 견본 글자를 찍어요
+
+  function textColorOf(value) {
+    var hit = (OPTION_BY_KEY.textColor.values || []).filter(function (v) { return v.value === value; })[0];
+    var hex = (hit && hit.color) || TEXT_COLORS[value];
+    return /^#[0-9a-f]{6}$/i.test(hex || "") ? hexToRgb(hex) : null;
+  }
+
+  // 판의 색 자리가 비어 있으면(공주풍 · 햇살 · 파스텔) 설정 창 색으로 대신해요
+  function dialogColors(pal) {
+    var c = pal.colors;
+    return { bg: c.dialogBg || pal.modal.headerBg, fg: c.dialogText || pal.modal.text };
+  }
+
+  // 게임 글꼴로 적은 견본 한 줄. 자간이 있으면 한 글자씩 놓아요. 놓은 글자 묶음을 순서대로 돌려줘요
+  function drawSampleLine(box, str, x, y, rgb) {
+    var sys = root.tv && root.tv.data && root.tv.data.System;
+    var size = Number(sys && sys.FontSize) || 26;
+    var spacing = Number(box.draft.letterSpacing) || 0;
+    var units = spacing || box.tab === "effect" ? str.split("") : [str];
+    var cells = [];
+    var at = x;
+    units.forEach(function (ch) {
+      if (ch === " ") {
+        at += Math.round(size * 0.3) + spacing;
+        return;
+      }
+      function put(dx, dy, color, alpha) {
+        var lbl = new root.OText(ch, true, size);
+        lbl._touqiModUiText = true;
+        if (typeof root.SAL_setTextColor === "function") root.SAL_setTextColor(lbl.element, rgbCol(color, alpha));
+        lbl.setPosition(at + dx, y + dy);
+        return box.add(lbl);
+      }
+      var cell = [];
+      if (box.draft.textShadow && box.draft.textShadow !== "off") cell.push(put(2, 2, [0, 0, 0], 250));
+      var main = put(0, 0, rgb, getTextOutlineAlphaByte(box.draft));
+      cell.push(main);
+      cells.push(cell);
+      at += (Number(main.textWidth) || size) + spacing;
+    });
+    return cells;
+  }
+
+  function drawSampleImage(box, path, x, y, w, h) {
+    if (!path || typeof root.OBitmap !== "function") return;
+    var bmp = new root.OBitmap("", function () {
+      try {
+        var s = Math.min(1, w / bmp.width, h / bmp.height);
+        if (s > 0) bmp.setScale(s, s);
+      } catch (_e) {}
+    });
+    bmp.setPosition(x, y);
+    setSpriteDirectPath(bmp, path);
+    box.add(bmp);
+  }
+
+  function fontSamplePath(c) {
+    if (c.font === "pixel") return "";
+    return probeModFile("preview/font-" + c.font + "-" + c.fontWeight + ".png") || probeModFile("preview/font-" + c.font + ".png");
+  }
+
+  function drawPreviewBase(box, modal) {
+    var c = box.draft;
+    var graphic = typeof root.SALGraphic === "function";
+    function rect(x, y, w, h, rgb, alpha, r) {
+      if (graphic) box.add(root.SALGraphic(r ? 4 : 0, r ? [x, y, w, h, r] : [x, y, w, h], rgbCol(rgb, alpha == null ? 255 : alpha)));
+    }
+    function label(str, size, rgb, x, y) {
+      var lbl = makeUiText(str, size, rgb);
+      lbl.setPosition(x, y);
+      box.add(lbl);
+    }
+    function partPal(part) { return paletteOf(partPaletteId(c, part)); }
+
+    rect(box.x, box.y, box.w, box.h, modal.border, 255, 12);
+    rect(box.x + 2, box.y + 2, box.w - 4, box.h - 4, modal.headerBg, 255, 10);
+    label("견본", 15, modal.text, box.x + 14, box.y + 8);
+
+    // 뒤 그림: 진하기와 덮는 색이 보이게 밝고 어두운 것을 섞어요
+    var sx = box.x + 10;
+    var sy = box.y + 32;
+    var sw = box.w - 20;
+    var sh = box.h - 42;
+    rect(sx, sy, sw, sh, [38, 40, 48]);
+    rect(sx, sy + 96, sw, sh - 96, [70, 72, 80]);
+    [[14, 30, 40, 150], [62, 52, 52, 100], [122, 18, 46, 190], [178, 44, 62, 120]].forEach(function (b) {
+      rect(sx + b[0], sy + b[1], b[2], sh - b[1], [b[3], b[3], b[3]]);
+    });
+
+    if (box.tab === "screen") {
+      [["선택지", "choice", 14], ["메뉴", "menu", 134]].forEach(function (b) {
+        var m = partPal(b[1]).modal;
+        rect(sx + b[2], sy + 40, 106, 36, m.btnBorder, 255, 8);
+        rect(sx + b[2] + 2, sy + 42, 102, 32, m.btnBg, 255, 6);
+        label(b[0], 16, m.btnText, sx + b[2] + 30, sy + 47);
+      });
+    }
+
+    var dialog = dialogColors(partPal("dialog"));
+    var namePal = partPal("name");
+    var name = dialogColors(namePal);
+    var dy = sy + sh - 100;
+    rect(sx + 4, dy, sw - 8, 96, dialog.bg, Math.round((Number(c.dialogOpacity) || 100) * 2.55), 8);
+    rect(sx + 12, dy - 26, 84, 32, namePal.colors.nameBg || name.bg, 255, 6);
+    label("이름", 17, namePal.colors.nameText || name.fg, sx + 36, dy - 21);
+
+    typing = null;
+    var fontPic = box.tab === "text" ? fontSamplePath(c) : "";
+    if (fontPic) {
+      drawSampleImage(box, fontPic, sx + 12, dy + 10, sw - 24, 76);
+    } else {
+      var rgb = textColorOf(c.textColor) || dialog.fg;
+      var gap = Number(c.lineHeight) || 39;
+      var cells = drawSampleLine(box, SAMPLE_LINES[0], sx + 14, dy + 12, rgb)
+        .concat(drawSampleLine(box, SAMPLE_LINES[1], sx + 14, dy + 12 + gap, rgb));
+      if (box.tab === "effect") typing = { cells: cells, speed: c.textSpeed, at: 0 };
+    }
+
+    if (box.tab === "effect") {
+      label("번쩍임", 14, [255, 255, 255], sx + 14, sy + 8);
+      if (c.flashCalm === "zero") label("안 나와요", 14, [255, 255, 255], sx + 70, sy + 8);
+      else rect(sx + 70, sy + 8, 60, 18, c.flashCalm === "soft" ? paletteOf(c.theme).flash.split(",").map(Number) : FLASH_ORIGINAL, 255, 4);
+    }
+    if (box.tab === "deco" && c.miniMascot !== "off") {
+      drawSampleImage(box, probeModFile("cute/mascot_" + c.miniMascot + "_normal.png") || probeModFile("cute/mascot_" + c.miniMascot + ".png"),
+        sx + sw - 92, dy - 84, 84, 84);
+    }
+    if (c.dim > 0) rect(sx, sy, sw, sh, [0, 0, 0], Math.round(c.dim * 2.55));
+    if (c.warm > 0) rect(sx, sy, sw, sh, WARM_RGB, Math.round(c.warm * 2.55));
+  }
+
+  // 원작은 한 장면에 한 글자예요. 다 찍으면 1초 쉬고 다시 찍어요
+  function tickTyping() {
+    if (!typing || !activeModModal) return;
+    var speed = FX_SPEED[typing.speed];
+    var perTick = !speed ? 1 : speed.type === 1 ? typing.cells.length : speed.gap ? 1 / (speed.gap + 1) : 1 + speed.extra;
+    var shown = Math.floor(typing.at * perTick);
+    typing.cells.forEach(function (cell, i) {
+      cell.forEach(function (node) { setNodeVisible(node, i < shown); });
+    });
+    typing.at = shown >= typing.cells.length + 60 * perTick ? 0 : typing.at + 1;
+  }
+  onTick(tickTyping);
+
+  function renderPreview(add, x, y, w, h, tab, draft) {
+    var shown = draft.paused ? FACTORY : draft;
     var box = {
-      x: x, y: y, w: w, h: h, tab: tab, draft: draft, pal: palette,
+      x: x, y: y, w: w, h: h, tab: tab, draft: shown, pal: paletteOf(partPaletteId(shown, "dialog")),
       add: function (node) {
-        overlay.addChild(node);
+        add(node);
         return node;
       }
     };
+    drawPreviewBase(box, paletteOf(draft.theme).modal);
     runHook("preview", box);
   }
-
-  // 밑그림: 이름표와 대사 두 줄
-  addPreview(function (box) {
-    var modal = paletteOf(box.draft.theme).modal;
-    var c = box.pal.colors;
-    var bg = c.dialogBg || box.pal.modal.headerBg;
-    var fg = c.dialogText || box.pal.modal.text;
-    if (typeof root.SALGraphic === "function") {
-      box.add(root.SALGraphic(4, [box.x, box.y, box.w, box.h, 12], rgbCol(modal.border, 255)));
-      box.add(root.SALGraphic(4, [box.x + 2, box.y + 2, box.w - 4, box.h - 4, 10], rgbCol(modal.headerBg, 255)));
-      box.add(root.SALGraphic(4, [box.x + 14, box.y + 92, box.w - 28, 116, 8], rgbCol(bg, 255)));
-      box.add(root.SALGraphic(4, [box.x + 24, box.y + 72, 92, 34, 6], rgbCol(c.nameBg || bg, 255)));
-    }
-    [
-      ["견본", 15, modal.text, 14, 14],
-      ["이름", 17, c.nameText || fg, 50, 78],
-      ["견본 대사예요. 이렇게 보여요.", 16, fg, 28, 122],
-      ["눈이 편한지 봐 주세요.", 16, fg, 28, 122 + (box.draft.lineHeight - 39) + 30]
-    ].forEach(function (t) {
-      var lbl = makeUiText(t[0], t[1], t[2]);
-      lbl.setPosition(box.x + t[3], box.y + t[4]);
-      box.add(lbl);
-    });
-  });

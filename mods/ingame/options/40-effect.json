@@ -42,21 +42,9 @@
       "apply": "now"
     },
     {
-      "key": "menuMotion",
-      "label": "메뉴 전환",
-      "type": "choice",
-      "values": [
-        { "value": "original", "text": "원작" },
-        { "value": "fast", "text": "빠르게" },
-        { "value": "off", "text": "바로" }
-      ],
-      "default": "original",
-      "apply": "next",
-      "ready": false
-    },
-    {
       "key": "textSpeed",
       "label": "대사 속도",
+      "help": "대사 글자가 찍히는 빠르기예요. 견본에서 바로 보여요",
       "type": "choice",
       "values": [
         { "value": "original", "text": "원작" },
@@ -65,9 +53,38 @@
         { "value": "instant", "text": "한 번에" }
       ],
       "default": "original",
-      "apply": "next",
-      "ready": false
+      "apply": "now"
     },
-    { "key": "reduceMotion", "label": "움직임 줄이기", "type": "bool", "default": false, "apply": "now", "ready": false }
+    {
+      "key": "menuMotion",
+      "label": "메뉴 나타나기",
+      "help": "메뉴 · 저장 · 설정 화면이 확 뜨지 않고 서서히 나타나요. 원작은 바로 떠요",
+      "type": "choice",
+      "values": [
+        { "value": "original", "text": "원작" },
+        { "value": "soft", "text": "부드럽게" },
+        { "value": "slow", "text": "천천히" }
+      ],
+      "default": "original",
+      "apply": "now"
+    },
+    {
+      "key": "reduceMotion",
+      "label": "움직임 줄이기",
+      "help": "되풀이해 움직이는 그림 · 빠른 미끄러짐 · 꽃잎을 멈춰요",
+      "type": "bool",
+      "default": false,
+      "apply": "now"
+    }
+  ],
+  "bundles": [
+    {
+      "label": "★ 눈 편하게 한 번에",
+      "set": { "flashCalm": "soft", "shakeCalm": "soft", "effectCalm": "soft", "menuMotion": "soft", "reduceMotion": true }
+    },
+    {
+      "label": "효과 모두 원작으로",
+      "set": { "flashCalm": "off", "shakeCalm": "off", "effectCalm": "off", "textSpeed": "original", "menuMotion": "original", "reduceMotion": false }
+    }
   ]
 }

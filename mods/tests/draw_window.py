@@ -1,6 +1,8 @@
 """`[모드 설정]` 창을 게임 없이 그림으로 그려 봐요. 자리 · 겹침 · 색을 볼 때 써요(글자 모양은 게임과 달라요).
 
-  python -B mods/tests/draw_window.py --out 폴더 [--cfg '{"theme":"night"}'] [--no-assets]
+  python -B mods/tests/draw_window.py --out 폴더 [--cfg '{"theme":"night"}'] [--no-assets] [--all] [--keys down,down]
+
+--all 은 아직 못 고르는 항목(ready:false)까지 다 켜서 그려요. --keys 는 탭마다 그 키를 누른 뒤의 모습이에요.
 """
 
 from __future__ import annotations
@@ -24,10 +26,23 @@ DUMP = r"""
 const fs = require("fs");
 const { buildHarness, openTab } = require(process.env.HARNESS);
 const none = { v: 2, standing: {}, eyes: {}, skin: {}, symbols: null, audio: null, have: [] };
-const ctx = buildHarness({ touqi_mod_cfg: process.env.WINDOW_CFG }, [], process.env.NO_ASSETS ? none : null);
+const before = (c) => { c.OnKeyDown = () => {}; };
+const ctx = buildHarness({ touqi_mod_cfg: process.env.WINDOW_CFG }, [], process.env.NO_ASSETS ? none : null, { before });
+if (process.env.SHOW_ALL) {
+  for (const o of ctx.__TOUQI_MODS__.schema.options) {
+    delete o.ready;
+    for (const v of o.values || []) if (!String(v.value).startsWith("mine")) delete v.ready;
+  }
+  ctx.__TOUQI_MODS__.loadCfg();
+}
+const CODE = { up: 265, down: 264, left: 263, right: 262, ok: 257 };
+const tap = (name) => { for (const status of [1, 0]) ctx.OnKeyDown(JSON.stringify({ data: [{ key: CODE[name], status }] })); };
 const ui = openTab(ctx);
-const flat = (list, dx, dy) => list.flatMap((c) => {
-  if (c._kind === "graphic") return [{ rect: [c.rect[0] + dx, c.rect[1] + dy, c.rect[2], c.rect[3]], r: c.shape === 4 ? c.rect[4] : 0, color: c.color }];
+const flat = (list, dx, dy) => list.filter((c) => c.visible !== false).flatMap((c) => {
+  if (c._kind === "graphic") {
+    const now = c.url ? { rect: c.url.info, shape: c.url.type, color: c.url.color } : c; // 막대처럼 자리만 고쳐 그린 것
+    return [{ rect: [now.rect[0] + dx, now.rect[1] + dy, now.rect[2], now.rect[3]], r: now.shape === 4 ? now.rect[4] : 0, color: now.color }];
+  }
   if (c.childList) return flat(c.childList, dx + c.x, dy + c.y);
   if (c.text !== undefined) return [{ text: c.text, x: c.x + dx, y: c.y + dy, size: c.size, color: c.element.color }];
   return c.imageUrl ? [{ image: c.imageUrl, x: c.x + dx, y: c.y + dy }] : [];
@@ -35,12 +50,16 @@ const flat = (list, dx, dy) => list.flatMap((c) => {
 const out = {};
 for (const t of ctx.__TOUQI_MODS__.schema.tabs) {
   ui.press(t.label);
+  (process.env.WINDOW_KEYS || "").split(",").filter(Boolean).forEach(tap);
+  for (let i = 0; i < 40; i++) ctx.oaudio.update();
   const pages = ui.texts().map((s) => /^1 \/ (\d+)$/.exec(s)).find(Boolean);
   for (let p = 1; p <= (pages ? Number(pages[1]) : 1); p++) {
     if (p > 1) ui.btns("▶").at(-1)._touqiClick();
     out[`${t.id}-${p}`] = flat(ui.sys._touqiModal.childList, 0, 0);
   }
 }
+const errors = ctx.__TOUQI_MODS__.getStatus().errors;
+if (errors.length) throw new Error(errors.join("\n"));
 fs.writeFileSync(process.env.WINDOW_OUT, JSON.stringify(out));
 console.log("{}");
 """
@@ -51,13 +70,15 @@ def main() -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--cfg", default="{}")
     ap.add_argument("--no-assets", action="store_true", help="그림 재료가 하나도 없는 PC 처럼")
+    ap.add_argument("--all", action="store_true", help="아직 준비 중인 항목까지 다 켜서")
+    ap.add_argument("--keys", default="", help="탭마다 누를 키(up,down,left,right,ok)")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="touqi_draw_") as tmp:
         js, dump = Path(tmp) / "dump.js", Path(tmp) / "dump.json"
         js.write_text(DUMP, encoding="utf-8")
         os.environ.update(HARNESS=str(Path(__file__).with_name("engine_harness.js")), WINDOW_CFG=a.cfg, WINDOW_OUT=str(dump),
-                          NO_ASSETS="1" if a.no_assets else "")
+                          NO_ASSETS="1" if a.no_assets else "", SHOW_ALL="1" if a.all else "", WINDOW_KEYS=a.keys)
         run_node_suite(js)
         pages = json.loads(dump.read_text(encoding="utf-8"))
     for name, nodes in pages.items():

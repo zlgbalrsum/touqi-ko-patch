@@ -55,18 +55,24 @@
     lbl.setPosition(tx, ty);
   }
 
-  function makeRoundButton(x, y, w, h, radius, label, fontSize, fillRgb, borderRgb, textRgb, onClick) {
+  // extra.chips: 단추 아래쪽에 깔 색 띠 [[R,G,B], …]
+  function makeRoundButton(x, y, w, h, radius, label, fontSize, fillRgb, borderRgb, textRgb, onClick, extra) {
     var btn = new root.OContainer(w, h);
+    var chips = (extra && extra.chips) || [];
     btn.setPosition(x, y);
     if (typeof root.SALGraphic === "function") {
       var borderG = root.SALGraphic(4, [0, 0, w, h, radius], rgbCol(borderRgb, 255));
       var fillG = root.SALGraphic(4, [2, 2, w - 4, h - 4, Math.max(0, radius - 2)], rgbCol(fillRgb, 255));
       btn.addChild(borderG);
       btn.addChild(fillG);
+      var chipW = Math.floor((w - 24) / Math.max(1, chips.length));
+      chips.forEach(function (rgb, i) {
+        btn.addChild(root.SALGraphic(0, [12 + i * chipW, h - 13, chipW, 7], rgbCol(rgb, 255)));
+      });
     }
     var size = fitFontSize(label, fontSize, w - 10);
     var lbl = makeUiText(label, size, textRgb);
-    centerTextInBox(lbl, w, h, size);
+    centerTextInBox(lbl, w, chips.length ? h - 10 : h, size);
     btn.addChild(lbl);
     btn._touqiLabel = label;
 
