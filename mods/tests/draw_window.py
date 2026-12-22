@@ -22,12 +22,13 @@ from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tests.node_suite import run_node_suite  # noqa: E402
 
+PREVIEWS = Path(__file__).resolve().parent.parent / "assets" / "preview"
 DUMP = r"""
 const fs = require("fs");
 const { buildHarness, openTab } = require(process.env.HARNESS);
 const none = { v: 2, standing: {}, eyes: {}, skin: {}, symbols: null, audio: null, have: [] };
 const before = (c) => { c.OnKeyDown = () => {}; };
-const ctx = buildHarness({ touqi_mod_cfg: process.env.WINDOW_CFG }, [], process.env.NO_ASSETS ? none : null, { before });
+const ctx = buildHarness({ touqi_mod_cfg: process.env.WINDOW_CFG }, process.env.NO_ASSETS ? [] : JSON.parse(process.env.WINDOW_DISK), process.env.NO_ASSETS ? none : null, { before });
 if (process.env.SHOW_ALL) {
   for (const o of ctx.__TOUQI_MODS__.schema.options) {
     delete o.ready;
@@ -37,6 +38,7 @@ if (process.env.SHOW_ALL) {
 }
 const CODE = { up: 265, down: 264, left: 263, right: 262, ok: 257 };
 const tap = (name) => { for (const status of [1, 0]) ctx.OnKeyDown(JSON.stringify({ data: [{ key: CODE[name], status }] })); };
+ctx.oaudio.update(); // 재료 자리(Asset/mod)는 첫 장면에 찾아요
 const ui = openTab(ctx);
 const flat = (list, dx, dy) => list.filter((c) => c.visible !== false).flatMap((c) => {
   if (c._kind === "graphic") {
@@ -77,6 +79,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="touqi_draw_") as tmp:
         js, dump = Path(tmp) / "dump.js", Path(tmp) / "dump.json"
         js.write_text(DUMP, encoding="utf-8")
+        os.environ["WINDOW_DISK"] = json.dumps([f"Asset/mod/preview/{p.name}" for p in PREVIEWS.glob("*.png")])
         os.environ.update(HARNESS=str(Path(__file__).with_name("engine_harness.js")), WINDOW_CFG=a.cfg, WINDOW_OUT=str(dump),
                           NO_ASSETS="1" if a.no_assets else "", SHOW_ALL="1" if a.all else "", WINDOW_KEYS=a.keys)
         run_node_suite(js)
@@ -94,6 +97,9 @@ def main() -> int:
             elif "text" in n:
                 c = n["color"] or {"r": 255, "g": 0, "b": 255}
                 ImageDraw.Draw(img).text((n["x"], n["y"]), n["text"], fill=(c["r"], c["g"], c["b"]), font=ImageFont.truetype("malgun.ttf", n["size"]))
+            elif (pic := PREVIEWS / Path(n["image"]).name).is_file():
+                src = Image.open(pic).convert("RGBA")
+                img.paste(src, (round(n["x"]), round(n["y"])), src)
         img.save(a.out / f"{name}.png")
     print(f"{len(pages)}장을 그렸어요: {a.out}")
     return 0

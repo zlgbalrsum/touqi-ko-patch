@@ -511,7 +511,7 @@ def _render_html() -> str:
   .font-pixel .font-sample { font-family: "Courier New", monospace; letter-spacing: 0.04em; }
   .font-gothic .font-sample { font-family: "Malgun Gothic", sans-serif; }
   .font-serif .font-sample { font-family: "HANBatang", "Batang", Georgia, serif; }
-  .font-phone .font-sample { font-family: "Malgun Gothic", sans-serif; font-weight: 700; font-size: 17px; }
+  .font-phone .font-sample img { display: block; max-width: 100%; background: #3a0a0d; border-radius: 4px; padding: 2px 6px; box-sizing: border-box; }
   .font-meta { font-size: 12px; color: var(--muted); }
 
   /* 실행 바 & 로그 */
@@ -929,8 +929,8 @@ def _render_html() -> str:
         <div class="font-meta"><strong>우아한 명조</strong> · 함초롬바탕 기반 (공주풍 추천)</div>
       </div>
       <div class="font-card font-phone" data-font="phone">
-        <div class="font-sample">두칠괴담 — 다정하게 읽어 봐요</div>
-        <div class="font-meta"><strong>굵고 큰 고딕</strong> · 폰처럼 작은 화면용</div>
+        <div class="font-sample"><img src="/files/assets/preview/font-notosans-bold-large.png" alt="게임에 들어가는 글자 그대로예요" /></div>
+        <div class="font-meta"><strong>굵고 큰 고딕</strong> · Noto Sans KR · 폰처럼 작은 화면용</div>
       </div>
     </div>
 

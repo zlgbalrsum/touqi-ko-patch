@@ -51,7 +51,8 @@ MODS_REQUIRED = (
     "companion/server.py", "companion/build_data.py", "companion/web/index.html",
     "cute/cutout_cute.py", "cute/build_blush.py", "ingame/patch_ingame_menu.py", "ingame/settings.py",
     "ingame/palettes.json", "ingame/options/10-skin.json", "ingame/runtime/00-base.js", "ingame/runtime/90-bridge.js",
-    "qol/patch_qol.py", "qol/font_preset.py", "ribbon/build_ribbons.py", "skins/build_skins.py",
+    "assets/fonts/fonts.json", "assets/preview/font-pixel.png",
+    "qol/patch_qol.py", "qol/font_preset.py", "ribbon/build_ribbons.py", "skins/build_skins.py", "skins/calm_skins.py",
 )
 
 FORBIDDEN_BASENAMES = {
