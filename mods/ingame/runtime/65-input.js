@@ -105,7 +105,9 @@
         s.fired = uiTick;
         uiSend(act, true, "pad");
       }
-      if (s.ours) delete pass[name];
+      if (!s.ours) return;
+      if (name.indexOf("STICK_") === 0) pass.AXIS_LEFT_X = pass.AXIS_LEFT_Y = 0; // 창에서 기울인 스틱은 놓을 때까지 우리 것이에요
+      else delete pass[name];
     });
     return pass;
   }

@@ -581,6 +581,30 @@ function talkEngine(c) {
     };`, c);
 }
 
+tests["묶음: 재료가 없는 글꼴은 빼고 나머지만 골라요"] = () => {
+  const none = { v: 2, standing: {}, eyes: {}, skin: {}, symbols: null, audio: null, have: [] };
+  const ctx = buildHarness({}, [], none, { before: (c) => { c.OnKeyDown = () => {}; } });
+  const ui = openTab(ctx, "글자");
+  while (!ui.btn("★ 폰으로 볼 때 큰 글자")) ui.btns("▶").at(-1)._touqiClick();
+  ui.press("★ 폰으로 볼 때 큰 글자");
+  assert.strictEqual(ui.sys._touqiModalDraft.font, "pixel");
+  assert.strictEqual(ui.sys._touqiModalDraft.fontSize, "large");
+};
+
+tests["창에서 기울인 스틱은 창을 닫은 뒤에도 놓을 때까지 게임으로 안 가요"] = () => {
+  const got = [];
+  const ctx = buildHarness({}, [], null, { before: (c) => { c.OnKeyDown = (p) => got.push(typeof p === "string" ? JSON.parse(p) : p); } });
+  const ui = openTab(ctx, "스킨");
+  const pad = (y) => ctx.OnKeyDown(JSON.stringify({ joysticks: [{ AXIS_LEFT_X: 0, AXIS_LEFT_Y: y }] }));
+  pad(0.8);
+  ui.press("닫기");
+  pad(0.8);
+  assert.strictEqual(got.at(-1).joysticks[0].AXIS_LEFT_Y, 0);
+  pad(0);
+  pad(0.8);
+  assert.strictEqual(got.at(-1).joysticks[0].AXIS_LEFT_Y, 0.8);
+};
+
 tests["대사 속도: 원작이면 그대로, 고르면 그만큼만 달라지고 엔진 값은 되돌려요"] = () => {
   const run = (speed, talk = {}) => {
     const ctx = stage(save({ textSpeed: speed }), { engine: talkEngine });

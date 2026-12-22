@@ -308,7 +308,8 @@
                 for (var k in b.set) {
                   if (!hasOwn(b.set, k)) continue;
                   var o = OPTION_BY_KEY[k];
-                  if (valueReady(o, { value: b.set[k] })) draft[k] = b.set[k];
+                  var v = (o.values || []).filter(function (x) { return sameValue(x.value, b.set[k]); })[0] || { value: b.set[k] };
+                  if (v.ready !== false && valueReady(o, v)) draft[k] = b.set[k];
                   else missing = true;
                 }
                 if (missing) message = NEED_FILES;
@@ -477,6 +478,7 @@
           drag = null;
           if (name === "back") {
             if (!list) return closeModal();
+            asking = message = "";
             list = null;
           } else if (name === "apply") act(applyDraft)();
           else if (name === "tabPrev" || name === "tabNext") {
@@ -507,7 +509,7 @@
         },
         wheel: function (dir) {
           if ((drag && drag.bar) || !turnPage(dir, false)) return;
-          asking = message = "";
+          asking = message = device = "";
           focus = null;
           redraw = true;
         }
