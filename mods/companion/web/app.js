@@ -1,0 +1,1867 @@
+"use strict";
+
+/* ==========================================================================
+   두칠괴담 로컬 컴패니언 프론트엔드 (바닐라 JS, 오프라인 완결, XSS 안전 DOM 렌더)
+   ========================================================================== */
+
+const STORAGE_KEYS = {
+  theme: "touqi_companion_theme",
+  nameMode: "touqi_companion_name_mode",
+  spoiler: "touqi_companion_spoiler",
+};
+
+const state = {
+  theme: localStorage.getItem(STORAGE_KEYS.theme) || "royal",
+  nameMode: localStorage.getItem(STORAGE_KEYS.nameMode) || "hanja",
+  spoilerShield: localStorage.getItem(STORAGE_KEYS.spoiler) !== "0",
+  activeTab: "forum",
+
+  // 캐시 데이터
+  forumData: null,
+  graphData: null,
+  codexData: null,
+  glossaryData: null,
+  audioData: null,
+  storyIndex: new Map(),
+
+  // 포럼 상태
+  forumKind: "all",
+  forumTag: "",
+  forumQuery: "",
+  selectedForumId: null,
+
+  // 분기 지도 상태
+  graphChapter: "all",
+  graphQuery: "",
+  graphFilters: { choice: false, ending: false, forum: false },
+  selectedStoryId: null,
+  graphHistory: [],
+
+  // 엔딩·CG 도감 상태
+  codexSub: "endings",
+  codexQuery: "",
+  codexChapter: "all",
+  revealedSpoilers: new Set(),
+
+  // 인물·용어 사전 상태
+  glossarySub: "speakers",
+  glossaryQuery: "",
+  glossaryCat: "all",
+  glossarySpriteOnly: false,
+
+  // 스탠딩 모달 상태
+  spriteSpeaker: null,
+  spriteVariantIdx: 0,
+  spriteRibbonMode: "orig",
+
+  // 오디오 플레이어 상태
+  audioSub: "bgm",
+  audioQuery: "",
+  playlist: [],
+  playIndex: -1,
+  shuffle: false,
+  loopMode: "all", // "all" | "one"
+};
+
+// ---------------------------------------------------------------------------
+// 유틸리티 & 안전한 DOM 헬퍼 (innerHTML 미사용 원칙으로 XSS 완전 차단)
+// ---------------------------------------------------------------------------
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on") && typeof v === "function") {
+      node.addEventListener(k.slice(2).toLowerCase(), v);
+    } else if (k === "dataset" && typeof v === "object") {
+      for (const [dk, dv] of Object.entries(v)) node.dataset[dk] = dv;
+    } else if (k === "style" && typeof v === "object") {
+      Object.assign(node.style, v);
+    } else {
+      node.setAttribute(k, v === true ? "" : String(v));
+    }
+  }
+  for (const ch of children) {
+    if (ch === null || ch === undefined || ch === false) continue;
+    if (typeof ch === "string" || typeof ch === "number") {
+      node.appendChild(document.createTextNode(String(ch)));
+    } else if (Array.isArray(ch)) {
+      for (const sub of ch) {
+        if (sub) node.appendChild(typeof sub === "string" ? document.createTextNode(sub) : sub);
+      }
+    } else {
+      node.appendChild(ch);
+    }
+  }
+  return node;
+}
+
+function clear(node) {
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+
+function assetUrl(logicalPath, opts = {}) {
+  if (!logicalPath) return "";
+  const params = new URLSearchParams({ path: logicalPath });
+  if (opts.ribbon) params.set("ribbon", "1");
+  if (opts.orig) params.set("orig", "1");
+  return `/api/asset?${params.toString()}`;
+}
+
+function pickMode(obj, hanjaKey, pinyinKey) {
+  if (!obj) return "";
+  return state.nameMode === "pinyin" ? (obj[pinyinKey] || obj[hanjaKey] || "") : (obj[hanjaKey] || obj[pinyinKey] || "");
+}
+
+function formatBytes(bytes) {
+  if (!bytes) return "0 KB";
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function formatTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function appendHighlighted(parent, text, query) {
+  if (!query) {
+    parent.appendChild(document.createTextNode(text));
+    return;
+  }
+  const low = text.toLowerCase();
+  const qLow = query.toLowerCase();
+  let pos = 0;
+  while (pos < text.length) {
+    const idx = low.indexOf(qLow, pos);
+    if (idx < 0) {
+      parent.appendChild(document.createTextNode(text.slice(pos)));
+      break;
+    }
+    if (idx > pos) parent.appendChild(document.createTextNode(text.slice(pos, idx)));
+    parent.appendChild(el("mark", { class: "hl", text: text.slice(idx, idx + query.length) }));
+    pos = idx + query.length;
+  }
+}
+
+function renderRuns(container, runs, highlightQuery = "") {
+  for (const run of runs || []) {
+    const txt = run[0];
+    const color = run[1] || null;
+    const varKind = run[2] || null;
+    if (txt === "\n") {
+      container.appendChild(document.createElement("br"));
+      continue;
+    }
+    if (varKind) {
+      const chip = el("span", { class: "var-chip" });
+      appendHighlighted(chip, txt, highlightQuery);
+      container.appendChild(chip);
+      continue;
+    }
+    if (color) {
+      const parts = color.split(",").map((x) => Math.max(0, Math.min(255, parseInt(x, 10) || 0)));
+      const span = document.createElement("span");
+      span.style.color = `rgb(${parts[0]},${parts[1]},${parts[2]})`;
+      if (parts[0] < 40 && parts[1] < 40 && parts[2] < 40) {
+        span.className = "cc-dark-fix";
+      }
+      appendHighlighted(span, txt, highlightQuery);
+      container.appendChild(span);
+      continue;
+    }
+    appendHighlighted(container, txt, highlightQuery);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 글로벌 컨트롤: 테마 / 이름 표기 / 스포일러 가림막 / 탭 전환
+// ---------------------------------------------------------------------------
+function applyTheme(theme) {
+  if (!["royal", "sunny", "mint", "dark"].includes(theme)) theme = "royal";
+  state.theme = theme;
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem(STORAGE_KEYS.theme, theme);
+  document.querySelectorAll("[data-theme-btn]").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.themeBtn === theme);
+  });
+}
+
+function applyNameMode(mode) {
+  state.nameMode = mode === "pinyin" ? "pinyin" : "hanja";
+  localStorage.setItem(STORAGE_KEYS.nameMode, state.nameMode);
+  document.getElementById("btn-name-hanja").classList.toggle("is-active", state.nameMode === "hanja");
+  document.getElementById("btn-name-pinyin").classList.toggle("is-active", state.nameMode === "pinyin");
+  rerenderActiveView();
+}
+
+function applySpoilerShield(on) {
+  state.spoilerShield = Boolean(on);
+  localStorage.setItem(STORAGE_KEYS.spoiler, state.spoilerShield ? "1" : "0");
+  const btn = document.getElementById("btn-spoiler");
+  btn.classList.toggle("is-active", state.spoilerShield);
+  btn.setAttribute("aria-pressed", state.spoilerShield ? "true" : "false");
+  btn.textContent = state.spoilerShield ? "🛡️ 스포일러 가림 ON" : "🔓 스포일러 표시 중";
+  const hint = document.getElementById("codex-spoiler-hint");
+  if (hint) {
+    hint.textContent = state.spoilerShield
+      ? "🛡️ 스포일러 가림막이 켜져 있어요. 가려진 카드를 누르면 그 항목만 개별 해제돼요."
+      : "🔓 스포일러 가림막이 꺼져 있어 모든 엔딩·CG·후반 분기가 바로 보여요.";
+  }
+  rerenderActiveView();
+}
+
+async function switchTab(tabName) {
+  state.activeTab = tabName;
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    const active = b.dataset.tab === tabName;
+    b.classList.toggle("is-active", active);
+    b.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  document.querySelectorAll(".tab-panel").forEach((p) => {
+    const active = p.id === `tab-${tabName}`;
+    p.classList.toggle("is-active", active);
+    p.hidden = !active;
+  });
+
+  if (tabName === "forum") {
+    await ensureForumLoaded();
+    renderForumList();
+    if (state.selectedForumId !== null) renderForumDetail(state.selectedForumId);
+  } else if (tabName === "graph") {
+    await ensureGraphLoaded();
+    renderGraphList();
+    if (state.selectedStoryId !== null) renderGraphDetail(state.selectedStoryId);
+  } else if (tabName === "codex") {
+    await ensureCodexLoaded();
+    renderCodex();
+  } else if (tabName === "glossary") {
+    await ensureGlossaryLoaded();
+    renderGlossary();
+  } else if (tabName === "audio") {
+    await ensureAudioLoaded();
+    renderAudioList();
+  }
+}
+
+function rerenderActiveView() {
+  if (state.activeTab === "forum" && state.forumData) {
+    renderForumList();
+    if (state.selectedForumId !== null) renderForumDetail(state.selectedForumId);
+  } else if (state.activeTab === "graph" && state.graphData) {
+    renderGraphList();
+    if (state.selectedStoryId !== null) renderGraphDetail(state.selectedStoryId);
+  } else if (state.activeTab === "codex" && state.codexData) {
+    renderCodex();
+  } else if (state.activeTab === "glossary" && state.glossaryData) {
+    renderGlossary();
+  } else if (state.activeTab === "audio" && state.audioData) {
+    renderAudioList();
+  }
+  if (state.spriteSpeaker) {
+    renderSpriteModal();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 데이터 로딩
+// ---------------------------------------------------------------------------
+async function fetchJson(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`불러오기 실패 (${res.status}): ${url}`);
+  return res.json();
+}
+
+async function loadHealth() {
+  const badge = document.getElementById("health-badge");
+  try {
+    const h = await fetchJson("/api/health");
+    const c = h.counts || {};
+    document.getElementById("cnt-forum").textContent = String(c.forum_stories || 150);
+    document.getElementById("cnt-graph").textContent = String(c.graph_stories || 512);
+    document.getElementById("cnt-codex").textContent = `${c.endings || 19}·${c.cgs || 125}`;
+    document.getElementById("cnt-glossary").textContent = `${c.speakers || 404}·${c.terms || 148}`;
+    document.getElementById("cnt-audio").textContent = String(c.bgm || 71);
+    const packState = h.steam_connected ? `스팀 팩 연결 (${(h.available_packs || []).length}/6)` : "백업 팩 연결";
+    const ribbonState = h.ribbon_cache_available ? ` · 리본 ${h.ribbon_cache_count}장` : "";
+    badge.textContent = `● ${packState} · 한패 이미지 ${h.patch_images_count}장${ribbonState}`;
+  } catch (err) {
+    badge.textContent = "⚠️ 서버 상태 확인 실패";
+  }
+}
+
+async function ensureForumLoaded() {
+  if (state.forumData) return;
+  state.forumData = await fetchJson("/data/forum.json");
+  const bk = state.forumData.meta.by_kind || {};
+  document.getElementById("fkind-all").textContent = String(state.forumData.meta.total_stories);
+  document.getElementById("fkind-forum").textContent = String(bk.forum || 0);
+  document.getElementById("fkind-dm").textContent = String(bk.dm || 0);
+  document.getElementById("fkind-other").textContent = String((bk.special || 0) + (bk.letter || 0));
+
+  // 말머리 칩 구성
+  const tags = new Set();
+  for (const s of state.forumData.stories) {
+    if (s.kind === "forum" && s.tag) tags.add(s.tag);
+  }
+  const wrap = document.getElementById("forum-tag-chips");
+  clear(wrap);
+  const mkChip = (label, val) =>
+    el("button", {
+      type: "button",
+      class: `chip-btn${state.forumTag === val ? " is-active" : ""}`,
+      text: label,
+      dataset: { ftag: val },
+      onclick: () => {
+        state.forumTag = val;
+        wrap.querySelectorAll(".chip-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.ftag === val));
+        renderForumList();
+      },
+    });
+  wrap.appendChild(mkChip("말머리 전체", ""));
+  for (const t of Array.from(tags)) wrap.appendChild(mkChip(t, t));
+
+  if (state.selectedForumId === null && state.forumData.stories.length > 0) {
+    const firstForum = state.forumData.stories.find((s) => s.kind === "forum") || state.forumData.stories[0];
+    state.selectedForumId = firstForum.story_id;
+  }
+}
+
+async function ensureGraphLoaded() {
+  if (state.graphData) return;
+  state.graphData = await fetchJson("/data/graph.json");
+  state.storyIndex.clear();
+  for (const st of state.graphData.stories) {
+    state.storyIndex.set(st.story_id, st);
+  }
+  const sel = document.getElementById("graph-chapter-select");
+  clear(sel);
+  sel.appendChild(el("option", { value: "all", text: `전체 챕터 (${state.graphData.stories.length})` }));
+  for (const ch of state.graphData.chapters) {
+    sel.appendChild(el("option", { value: ch.id, text: `${ch.title} (${ch.count})` }));
+  }
+  if (state.selectedStoryId === null && state.graphData.stories.length > 0) {
+    state.selectedStoryId = state.graphData.stories[0].story_id;
+  }
+}
+
+async function ensureCodexLoaded() {
+  if (state.codexData) return;
+  state.codexData = await fetchJson("/data/endings_codex.json");
+  const sel = document.getElementById("codex-chapter-filter");
+  clear(sel);
+  sel.appendChild(el("option", { value: "all", text: "전체 챕터" }));
+  const seen = new Map();
+  for (const it of [...state.codexData.endings, ...state.codexData.cgs]) {
+    if (!seen.has(it.chapter_id)) seen.set(it.chapter_id, it.chapter_title);
+  }
+  for (const [id, title] of seen.entries()) {
+    sel.appendChild(el("option", { value: id, text: title }));
+  }
+}
+
+async function ensureGlossaryLoaded() {
+  if (state.glossaryData) return;
+  state.glossaryData = await fetchJson("/data/glossary.json");
+}
+
+async function ensureAudioLoaded() {
+  if (state.audioData) return;
+  state.audioData = await fetchJson("/data/audio.json");
+}
+
+// ---------------------------------------------------------------------------
+// TAB 1: 두칠 포럼 아카이브
+// ---------------------------------------------------------------------------
+function getFilteredForumStories() {
+  const q = state.forumQuery.trim().toLowerCase();
+  const out = [];
+  for (const s of state.forumData.stories) {
+    if (state.forumKind === "forum" && s.kind !== "forum") continue;
+    if (state.forumKind === "dm" && s.kind !== "dm") continue;
+    if (state.forumKind === "other" && s.kind !== "special" && s.kind !== "letter") continue;
+    if (state.forumTag && s.tag !== state.forumTag) continue;
+
+    let hitCount = 0;
+    if (q) {
+      const titleH = (s.title_hanja || "").toLowerCase();
+      const titleP = (s.title_pinyin || "").toLowerCase();
+      const nameZ = (s.name_zh || "").toLowerCase();
+      const tagL = (s.tag || "").toLowerCase();
+      const partL = (s.part_label || "").toLowerCase();
+      const metaHit =
+        titleH.includes(q) || titleP.includes(q) || nameZ.includes(q) || tagL.includes(q) || partL.includes(q);
+      for (const m of s.messages) {
+        const txt = (state.nameMode === "pinyin" ? m.text_pinyin : m.text_hanja) || "";
+        const snd = (state.nameMode === "pinyin" ? m.sender_pinyin : m.sender_hanja) || "";
+        if (txt.toLowerCase().includes(q) || snd.toLowerCase().includes(q) || (m.sender_zh || "").toLowerCase().includes(q)) {
+          hitCount++;
+        }
+      }
+      if (!metaHit && hitCount === 0) continue;
+    }
+    out.push({ story: s, hitCount });
+  }
+  return out;
+}
+
+function renderForumList() {
+  if (!state.forumData) return;
+  const listEl = document.getElementById("forum-list");
+  const infoEl = document.getElementById("forum-match-info");
+  const filtered = getFilteredForumStories();
+  const q = state.forumQuery.trim();
+
+  infoEl.textContent = q
+    ? `검색 결과 ${filtered.length}개 스레드`
+    : `표시 중 ${filtered.length} / 전체 ${state.forumData.stories.length}개`;
+
+  clear(listEl);
+  if (filtered.length === 0) {
+    listEl.appendChild(el("div", { class: "empty-state", text: "조건에 맞는 스레드가 없어요." }));
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const { story: s, hitCount } of filtered) {
+    const title = pickMode(s, "title_hanja", "title_pinyin");
+    const isSel = s.story_id === state.selectedForumId;
+    const item = el(
+      "button",
+      {
+        type: "button",
+        class: `list-item${isSel ? " is-selected" : ""}`,
+        role: "option",
+        "aria-selected": isSel ? "true" : "false",
+        onclick: () => {
+          state.selectedForumId = s.story_id;
+          document.getElementById("forum-layout").classList.add("mobile-show-detail");
+          renderForumList();
+          renderForumDetail(s.story_id);
+        },
+      },
+      el(
+        "div",
+        { class: "list-item-top" },
+        el("span", { class: "tag-pill", text: s.tag || (s.kind === "forum" ? "포럼" : s.kind) }),
+        s.badge ? el("span", { class: "tag-pill live", text: s.badge }) : null,
+        el("span", { class: "list-item-meta", text: `메시지 ${s.message_count}` })
+      ),
+      el("div", { class: "list-item-title" }),
+      el(
+        "div",
+        { class: "list-item-meta" },
+        s.part_label ? el("span", { class: "tag-pill gold", text: s.part_label }) : null,
+        el("span", { text: `#${s.story_id} · ${s.chapter_title}` }),
+        hitCount > 0 ? el("span", { class: "tag-pill", text: `본문 ${hitCount}건 일치` }) : null
+      )
+    );
+    appendHighlighted(item.querySelector(".list-item-title"), title, q);
+    frag.appendChild(item);
+  }
+  listEl.appendChild(frag);
+}
+
+function renderForumDetail(storyId) {
+  if (!state.forumData) return;
+  const s = state.forumData.stories.find((x) => x.story_id === storyId);
+  const reader = document.getElementById("forum-reader");
+  clear(reader);
+  if (!s) {
+    reader.appendChild(el("div", { class: "empty-state", text: "스레드를 선택해 주세요." }));
+    return;
+  }
+
+  const q = state.forumQuery.trim();
+  const title = pickMode(s, "title_hanja", "title_pinyin");
+
+  const backBtn = el("button", {
+    type: "button",
+    class: "action-btn secondary mobile-back-btn",
+    text: "← 목록으로",
+    onclick: () => document.getElementById("forum-layout").classList.remove("mobile-show-detail"),
+  });
+
+  const header = el("div", { class: "thread-header" }, backBtn);
+
+  if (s.banner) {
+    header.appendChild(
+      el("img", {
+        class: "thread-banner",
+        src: assetUrl(s.banner),
+        alt: `${title} 게시글 배너`,
+        loading: "lazy",
+        onclick: () => openLightbox(assetUrl(s.banner), title, `${s.tag} · ${s.chapter_title}`),
+      })
+    );
+  }
+
+  header.appendChild(
+    el(
+      "div",
+      { class: "thread-title-row" },
+      el(
+        "div",
+        {},
+        el(
+          "div",
+          { class: "pill-row", style: { marginBottom: "6px" } },
+          s.tag ? el("span", { class: "tag-pill", text: s.tag }) : null,
+          s.badge ? el("span", { class: "tag-pill live", text: s.badge }) : null,
+          s.part_label ? el("span", { class: "tag-pill gold", text: s.part_label }) : null,
+          el("span", { class: "tag-pill", text: `스토리 #${s.story_id}` }),
+          el("span", { class: "tag-pill", text: s.chapter_title })
+        ),
+        el("h2", { class: "thread-title", text: title })
+      ),
+      el("button", {
+        type: "button",
+        class: "action-btn secondary",
+        text: "🗺️ 분기 지도에서 보기",
+        onclick: () => jumpToStoryInGraph(s.story_id),
+      })
+    )
+  );
+
+  if (s.participants && s.participants.length > 0) {
+    const pRow = el("div", { class: "participant-row" });
+    for (const p of s.participants.slice(0, 14)) {
+      pRow.appendChild(el("span", { class: "tag-pill gold", text: pickMode(p, "ko_hanja", "ko_pinyin") }));
+    }
+    if (s.participants.length > 14) {
+      pRow.appendChild(el("span", { class: "tag-pill", text: `외 ${s.participants.length - 14}명` }));
+    }
+    header.appendChild(pRow);
+  }
+
+  reader.appendChild(header);
+
+  const stream = el("div", { class: "msg-stream" });
+  const firstAuthor = s.messages.find((m) => m.align !== "center")?.sender_zh || "";
+
+  if (s.kind === "letter") {
+    const sheet = el("article", { class: "msg-letter-sheet" });
+    for (const m of s.messages) {
+      const runs = state.nameMode === "pinyin" ? m.runs_pinyin : m.runs_hanja;
+      const p = el("div", { class: "msg-body" });
+      if (m.sender_zh && m.sender_zh !== "提示") {
+        p.appendChild(el("strong", { text: `${pickMode(m, "sender_hanja", "sender_pinyin")}: ` }));
+      }
+      renderRuns(p, runs, q);
+      if (m.thumb) p.appendChild(makeMsgThumb(m, title));
+      sheet.appendChild(p);
+    }
+    stream.appendChild(sheet);
+  } else if (s.kind === "forum") {
+    let floor = 0;
+    for (const m of s.messages) {
+      const isSys = m.align === "center" || m.sender_zh === "提示";
+      if (!isSys) floor++;
+      const senderName = pickMode(m, "sender_hanja", "sender_pinyin");
+      const runs = state.nameMode === "pinyin" ? m.runs_pinyin : m.runs_hanja;
+      const isOp = !isSys && m.sender_zh === firstAuthor;
+
+      const card = el("article", {
+        class: `msg-forum-card${isOp ? " is-op" : ""}${isSys ? " is-system" : ""}`,
+      });
+
+      if (!isSys) {
+        const authorBox = el("div", { class: "msg-author" });
+        if (m.avatar) {
+          authorBox.appendChild(el("img", { class: "msg-avatar", src: assetUrl(m.avatar), alt: "", loading: "lazy" }));
+        }
+        authorBox.appendChild(el("span", { text: senderName || "익명" }));
+        if (isOp) authorBox.appendChild(el("span", { class: "tag-pill", text: "글쓴이" }));
+        if (m.sender_zh === "\\t[1]") authorBox.appendChild(el("span", { class: "tag-pill gold", text: "나" }));
+
+        card.appendChild(el("div", { class: "msg-head" }, authorBox, el("span", { class: "msg-floor", text: `#${floor}층` })));
+      }
+
+      const bodyEl = el("div", { class: "msg-body" });
+      if (m.type === "image" && m.thumb) {
+        bodyEl.appendChild(makeMsgThumb(m, `${title} — ${senderName}`));
+      } else {
+        renderRuns(bodyEl, runs, q);
+      }
+      card.appendChild(bodyEl);
+      stream.appendChild(card);
+    }
+  } else {
+    // DM / 특수채팅 말풍선
+    for (const m of s.messages) {
+      const senderName = pickMode(m, "sender_hanja", "sender_pinyin");
+      const runs = state.nameMode === "pinyin" ? m.runs_pinyin : m.runs_hanja;
+      const row = el("div", { class: `msg-bubble-row align-${m.align}` });
+
+      if (m.align !== "center" && m.avatar) {
+        row.appendChild(el("img", { class: "msg-avatar", src: assetUrl(m.avatar), alt: "", loading: "lazy" }));
+      }
+      const bubble = el("div", { class: "msg-bubble" });
+      if (m.align !== "center" && senderName) {
+        bubble.appendChild(el("div", { class: "msg-sender-label", text: senderName }));
+      }
+      const bodyEl = el("div", { class: "msg-body" });
+      if (m.type === "image" && m.thumb) {
+        bodyEl.appendChild(makeMsgThumb(m, `${title} — ${senderName}`));
+      } else {
+        renderRuns(bodyEl, runs, q);
+      }
+      bubble.appendChild(bodyEl);
+      row.appendChild(bubble);
+      stream.appendChild(row);
+    }
+  }
+
+  reader.appendChild(stream);
+}
+
+function makeMsgThumb(m, caption) {
+  const fullPath = m.img || m.thumb;
+  return el(
+    "button",
+    {
+      type: "button",
+      class: "msg-thumb-btn",
+      title: "클릭해서 크게 보기",
+      onclick: () => openLightbox(assetUrl(fullPath), caption, fullPath),
+    },
+    el("img", {
+      class: "msg-thumb-img",
+      src: assetUrl(m.thumb),
+      alt: "첨부 이미지",
+      loading: "lazy",
+    })
+  );
+}
+
+// ---------------------------------------------------------------------------
+// TAB 2: 분기 지도 & 스토리 탐색 (512개 스토리)
+// ---------------------------------------------------------------------------
+function getStoryDepth(st) {
+  let depth = 0;
+  let cur = st;
+  const seen = new Set([st.story_id]);
+  while (cur && cur.parent_id && !seen.has(cur.parent_id) && depth < 4) {
+    seen.add(cur.parent_id);
+    cur = state.storyIndex.get(cur.parent_id);
+    if (cur) depth++;
+  }
+  return depth;
+}
+
+function renderGraphList() {
+  if (!state.graphData) return;
+  const listEl = document.getElementById("graph-list");
+  const infoEl = document.getElementById("graph-match-info");
+  const q = state.graphQuery.trim().toLowerCase();
+
+  const filtered = state.graphData.stories.filter((st) => {
+    if (state.graphChapter !== "all" && st.chapter_id !== state.graphChapter) return false;
+    if (state.graphFilters.choice && st.choice_count === 0) return false;
+    if (state.graphFilters.ending && st.endings.length === 0 && st.cgs.length === 0) return false;
+    if (state.graphFilters.forum && !st.has_forum) return false;
+    if (q) {
+      const hitMeta =
+        String(st.story_id) === q ||
+        `#${st.story_id}` === q ||
+        st.name_hanja.toLowerCase().includes(q) ||
+        st.name_pinyin.toLowerCase().includes(q) ||
+        st.name_zh.toLowerCase().includes(q) ||
+        st.chapter_title.toLowerCase().includes(q);
+      if (hitMeta) return true;
+      for (const cb of st.choices) {
+        for (const o of cb.options) {
+          if (o.hanja.toLowerCase().includes(q) || o.pinyin.toLowerCase().includes(q)) return true;
+        }
+      }
+      return false;
+    }
+    return true;
+  });
+
+  infoEl.textContent = `표시 중 ${filtered.length} / 전체 ${state.graphData.stories.length}개 스토리`;
+  clear(listEl);
+
+  if (filtered.length === 0) {
+    listEl.appendChild(el("div", { class: "empty-state", text: "조건에 맞는 스토리가 없어요." }));
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  let lastCh = "";
+  for (const st of filtered) {
+    if (st.chapter_id !== lastCh) {
+      lastCh = st.chapter_id;
+      frag.appendChild(el("div", { class: "tree-chapter-divider", text: st.chapter_title }));
+    }
+    const depth = getStoryDepth(st);
+    const isSel = st.story_id === state.selectedStoryId;
+    const title = pickMode(st, "name_hanja", "name_pinyin");
+
+    const item = el(
+      "button",
+      {
+        type: "button",
+        class: `list-item story-tree-item${st.is_folder ? " is-folder" : ""}${isSel ? " is-selected" : ""}`,
+        style: { marginLeft: `${depth * 10}px`, width: `calc(100% - ${depth * 10}px)` },
+        onclick: () => selectStoryNode(st.story_id, true),
+      },
+      el(
+        "div",
+        { class: "list-item-top" },
+        el("span", { class: "list-item-title", text: `${st.is_folder ? "📁 " : ""}#${st.story_id} ${title}` }),
+        el(
+          "span",
+          { class: "list-item-meta" },
+          st.endings.length ? el("span", { class: "tag-pill live", text: `🎴${st.endings.length}` }) : null,
+          st.cgs.length ? el("span", { class: "tag-pill gold", text: `🖼️${st.cgs.length}` }) : null,
+          st.has_forum ? el("span", { class: "tag-pill", text: "💬" }) : null,
+          st.choice_count ? el("span", { class: "tag-pill", text: `⚡${st.choice_count}` }) : null
+        )
+      ),
+      !st.is_folder
+        ? el("div", {
+            class: "list-item-meta",
+            text: `대사 ${st.dialogue_count} · ←${st.incoming.length} / →${st.jumps_to.length + st.calls_to.length}`,
+          })
+        : null
+    );
+    frag.appendChild(item);
+  }
+  listEl.appendChild(frag);
+}
+
+function selectStoryNode(storyId, pushHistory = true) {
+  state.selectedStoryId = storyId;
+  if (pushHistory) {
+    if (state.graphHistory[state.graphHistory.length - 1] !== storyId) {
+      state.graphHistory.push(storyId);
+      if (state.graphHistory.length > 14) state.graphHistory.shift();
+    }
+  }
+  document.getElementById("graph-layout").classList.add("mobile-show-detail");
+  renderGraphList();
+  renderGraphDetail(storyId);
+}
+
+function isLateChapterSpoiler(chapterId) {
+  return chapterId.startsWith("ch2") || chapterId.startsWith("ch3");
+}
+
+function renderGraphDetail(storyId) {
+  const detail = document.getElementById("graph-detail");
+  clear(detail);
+  const st = state.storyIndex.get(storyId);
+  if (!st) {
+    detail.appendChild(el("div", { class: "empty-state", text: "스토리를 선택해 주세요." }));
+    return;
+  }
+
+  detail.appendChild(
+    el("button", {
+      type: "button",
+      class: "action-btn secondary mobile-back-btn",
+      text: "← 스토리 목록",
+      onclick: () => document.getElementById("graph-layout").classList.remove("mobile-show-detail"),
+    })
+  );
+
+  // 이동 발자취 빵부스러기
+  if (state.graphHistory.length > 1) {
+    const bc = el("div", { class: "graph-breadcrumbs" }, el("span", { text: "이동 기록:" }));
+    for (const hid of state.graphHistory) {
+      const hst = state.storyIndex.get(hid);
+      if (!hst) continue;
+      bc.appendChild(
+        el("button", {
+          type: "button",
+          class: "crumb-btn",
+          text: `#${hid} ${pickMode(hst, "name_hanja", "name_pinyin")}`,
+          onclick: () => selectStoryNode(hid, false),
+        })
+      );
+    }
+    detail.appendChild(bc);
+  }
+
+  const title = pickMode(st, "name_hanja", "name_pinyin");
+  const parentSt = st.parent_id ? state.storyIndex.get(st.parent_id) : null;
+
+  // 상단 히어로 카드
+  const quickBtns = el("div", { class: "pill-row" });
+  if (st.has_forum) {
+    quickBtns.appendChild(
+      el("button", {
+        type: "button",
+        class: "action-btn",
+        text: "💬 포럼/채팅 원문 보기",
+        onclick: () => jumpToForumStory(st.story_id),
+      })
+    );
+  }
+  if (parentSt) {
+    quickBtns.appendChild(
+      el("button", {
+        type: "button",
+        class: "action-btn secondary",
+        text: `⬆️ 상위: #${parentSt.story_id} ${pickMode(parentSt, "name_hanja", "name_pinyin")}`,
+        onclick: () => selectStoryNode(parentSt.story_id, true),
+      })
+    );
+  }
+
+  detail.appendChild(
+    el(
+      "div",
+      { class: "graph-hero" },
+      el(
+        "div",
+        { class: "graph-hero-top" },
+        el(
+          "div",
+          {},
+          el(
+            "div",
+            { class: "pill-row", style: { marginBottom: "6px" } },
+            el("span", { class: "tag-pill", text: `Story #${st.story_id}` }),
+            el("span", { class: "tag-pill gold", text: st.chapter_title }),
+            el("span", { class: "tag-pill", text: `원제: ${st.name_zh}` })
+          ),
+          el("h2", { text: title })
+        ),
+        quickBtns
+      ),
+      el(
+        "div",
+        { class: "stat-pills" },
+        el("span", { class: "tag-pill", text: `이벤트 ${st.event_count.toLocaleString()}` }),
+        el("span", { class: "tag-pill", text: `대사 ${st.dialogue_count.toLocaleString()}` }),
+        st.chat_count ? el("span", { class: "tag-pill", text: `채팅 ${st.chat_count}` }) : null,
+        el("span", { class: "tag-pill", text: `선택지 ${st.choice_count}` }),
+        st.endings.length ? el("span", { class: "tag-pill live", text: `엔딩 ${st.endings.map((n) => `End ${n}`).join(", ")}` }) : null,
+        st.cgs.length ? el("span", { class: "tag-pill gold", text: `CG ${st.cgs.length}종 해금` }) : null
+      )
+    )
+  );
+
+  // 3열 인터랙티브 플로우 그리드: 들어오는 길 | 선택지·조건·연결 | 나가는 길
+  const flowGrid = el("div", { class: "graph-flow-grid" });
+
+  // 1) 들어오는 길
+  const inCol = el(
+    "div",
+    { class: "flow-col" },
+    el("h3", { class: "flow-col-title", text: `← 들어오는 길 (${st.incoming.length})` })
+  );
+  if (st.incoming.length === 0) {
+    inCol.appendChild(el("div", { class: "match-info", text: "직접 점프·호출하는 이전 스토리가 없어요." }));
+  } else {
+    for (const edge of st.incoming) {
+      const src = state.storyIndex.get(edge.story_id);
+      if (!src) continue;
+      inCol.appendChild(makeNodeLinkCard(src, edge.kind === "jump" ? "점프로 진입" : "서브 호출", edge.count));
+    }
+  }
+
+  // 2) 중앙: 선택지 + 분기 조건 + 연결된 BGM/엔딩/CG
+  const midCol = el("div", { class: "flow-col" });
+  const spKey = `graph_${st.story_id}`;
+  const shouldHideSpoiler =
+    state.spoilerShield &&
+    !state.revealedSpoilers.has(spKey) &&
+    (st.endings.length > 0 || isLateChapterSpoiler(st.chapter_id));
+
+  midCol.appendChild(el("h3", { class: "flow-col-title", text: `⚡ 선택지 (${st.choices.length}) · 조건 (${st.conditions.length})` }));
+
+  const midBody = el("div", {
+    class: `spoiler-box${shouldHideSpoiler ? " is-hidden" : ""}`,
+    style: { display: "flex", flexDirection: "column", gap: "10px" },
+  });
+  const midInner = el("div", {
+    class: "spoiler-blur",
+    style: { display: "flex", flexDirection: "column", gap: "8px" },
+  });
+
+  if (st.choices.length > 0) {
+    st.choices.forEach((cb, ci) => {
+      const block = el(
+        "div",
+        { class: "choice-block" },
+        el("div", { class: "match-info", text: `선택지 묶음 #${ci + 1} (op=${cb.op}, 위치 ${cb.ei})` })
+      );
+      for (const opt of cb.options) {
+        const optEl = el("div", { class: "choice-option", text: `▸ ${pickMode(opt, "hanja", "pinyin")}` });
+        if (opt.cond) optEl.appendChild(el("div", { class: "choice-cond", text: `조건: ${opt.cond}` }));
+        block.appendChild(optEl);
+      }
+      midInner.appendChild(block);
+    });
+  } else {
+    midInner.appendChild(el("div", { class: "match-info", text: "이 스토리에는 플레이어 선택지가 없어요." }));
+  }
+
+  if (st.conditions.length > 0) {
+    midInner.appendChild(el("h4", { style: { margin: "6px 0 0", fontSize: "13px" }, text: "주요 분기 조건 (op=200 / 217)" }));
+    for (const c of st.conditions.slice(0, 12)) {
+      midInner.appendChild(el("div", { class: "cond-row", text: pickMode(c, "hanja", "pinyin") }));
+    }
+  }
+
+  if (st.children && st.children.length > 0) {
+    midInner.appendChild(el("h4", { style: { margin: "6px 0 0", fontSize: "13px" }, text: `하위 스토리 (${st.children.length})` }));
+    const chWrap = el("div", { class: "story-chips-wrap" });
+    for (const cid of st.children.slice(0, 30)) {
+      const cst = state.storyIndex.get(cid);
+      if (!cst) continue;
+      chWrap.appendChild(
+        el("button", {
+          type: "button",
+          class: "story-chip-link",
+          text: `#${cid} ${pickMode(cst, "name_hanja", "name_pinyin")}`,
+          onclick: () => selectStoryNode(cid, true),
+        })
+      );
+    }
+    midInner.appendChild(chWrap);
+  }
+
+  midBody.appendChild(midInner);
+  if (shouldHideSpoiler) {
+    midBody.appendChild(
+      el("div", {
+        class: "spoiler-overlay",
+        text: "🛡️ 후반 분기/엔딩 스포일러 가림 중\n눌러서 이 스토리 분기 보기",
+        onclick: () => {
+          state.revealedSpoilers.add(spKey);
+          renderGraphDetail(storyId);
+        },
+      })
+    );
+  }
+  midCol.appendChild(midBody);
+
+  // 연결된 BGM 바로 재생 버튼
+  if (st.bgms && st.bgms.length > 0) {
+    midCol.appendChild(el("h4", { style: { margin: "8px 0 0", fontSize: "13px" }, text: `🎵 이 스토리의 BGM (${st.bgms.length})` }));
+    const bgmWrap = el("div", { class: "story-chips-wrap" });
+    for (const bpath of st.bgms) {
+      const stem = bpath.split("/").pop().replace(/\.mp3$/i, "");
+      bgmWrap.appendChild(
+        el("button", {
+          type: "button",
+          class: "story-chip-link",
+          text: `▶️ ${stem}`,
+          onclick: () => playTrackByPath(bpath),
+        })
+      );
+    }
+    midCol.appendChild(bgmWrap);
+  }
+
+  // 3) 나가는 길
+  const outTotal = st.jumps_to.length + st.calls_to.length;
+  const outCol = el(
+    "div",
+    { class: "flow-col" },
+    el("h3", { class: "flow-col-title", text: `→ 나가는 길 (${outTotal})` })
+  );
+  if (outTotal === 0) {
+    outCol.appendChild(el("div", { class: "match-info", text: "다른 스토리로 점프하거나 호출하는 경로가 없어요." }));
+  } else {
+    for (const edge of st.jumps_to) {
+      const dst = state.storyIndex.get(edge.story_id);
+      if (dst) outCol.appendChild(makeNodeLinkCard(dst, "op=206 점프 →", edge.count));
+    }
+    for (const edge of st.calls_to) {
+      const dst = state.storyIndex.get(edge.story_id);
+      if (dst) outCol.appendChild(makeNodeLinkCard(dst, "op=251 호출 ↗", edge.count));
+    }
+  }
+
+  flowGrid.append(inCol, midCol, outCol);
+  detail.appendChild(flowGrid);
+}
+
+function makeNodeLinkCard(st, kindLabel, count) {
+  return el(
+    "button",
+    {
+      type: "button",
+      class: "node-link-card",
+      onclick: () => selectStoryNode(st.story_id, true),
+    },
+    el(
+      "div",
+      { class: "list-item-top" },
+      el("span", { class: "tag-pill", text: kindLabel }),
+      el("span", { class: "match-info", text: count > 1 ? `${count}회` : `#${st.story_id}` })
+    ),
+    el("div", { class: "list-item-title", text: `#${st.story_id} ${pickMode(st, "name_hanja", "name_pinyin")}` }),
+    el("div", { class: "match-info", text: st.chapter_title })
+  );
+}
+
+async function jumpToStoryInGraph(storyId) {
+  await ensureGraphLoaded();
+  state.selectedStoryId = storyId;
+  await switchTab("graph");
+  selectStoryNode(storyId, true);
+}
+
+async function jumpToForumStory(storyId) {
+  await ensureForumLoaded();
+  state.selectedForumId = storyId;
+  state.forumKind = "all";
+  state.forumTag = "";
+  state.forumQuery = "";
+  document.getElementById("forum-search").value = "";
+  document.querySelectorAll("#forum-kind-pills .pill-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.fkind === "all"));
+  await switchTab("forum");
+  document.getElementById("forum-layout").classList.add("mobile-show-detail");
+  renderForumDetail(storyId);
+}
+
+// ---------------------------------------------------------------------------
+// TAB 3: 엔딩(19) · CG 도감(125)
+// ---------------------------------------------------------------------------
+function renderCodex() {
+  if (!state.codexData) return;
+  const endGrid = document.getElementById("codex-endings-grid");
+  const cgGrid = document.getElementById("codex-cgs-grid");
+  const isEndings = state.codexSub === "endings";
+  endGrid.hidden = !isEndings;
+  cgGrid.hidden = isEndings;
+
+  const q = state.codexQuery.trim().toLowerCase();
+  const ch = state.codexChapter;
+
+  if (isEndings) {
+    clear(endGrid);
+    const items = state.codexData.endings.filter((e) => {
+      if (ch !== "all" && e.chapter_id !== ch) return false;
+      if (!q) return true;
+      return (
+        String(e.num) === q ||
+        e.name_hanja.toLowerCase().includes(q) ||
+        e.name_pinyin.toLowerCase().includes(q) ||
+        e.name_zh.toLowerCase().includes(q) ||
+        e.story_name_hanja.toLowerCase().includes(q) ||
+        e.hint_hanja.toLowerCase().includes(q)
+      );
+    });
+    const frag = document.createDocumentFragment();
+    for (const e of items) {
+      const spKey = `end_${e.num}`;
+      const hidden = state.spoilerShield && !state.revealedSpoilers.has(spKey);
+      const name = pickMode(e, "name_hanja", "name_pinyin");
+      const storyName = pickMode(e, "story_name_hanja", "story_name_pinyin");
+      const hint = pickMode(e, "hint_hanja", "hint_pinyin");
+
+      const card = el("article", { class: `ending-card spoiler-box${hidden ? " is-hidden" : ""}` });
+      const inner = el("div", { class: "spoiler-blur", style: { display: "flex", flexDirection: "column", flex: "1" } });
+
+      inner.appendChild(
+        el(
+          "div",
+          {
+            class: "ending-img-wrap",
+            onclick: () => openLightbox(assetUrl(e.card_path), `엔딩 ${e.num} 【${name}】`, `${e.chapter_title} · #${e.story_id} ${storyName}`, { storyId: e.story_id }),
+          },
+          el("img", { src: assetUrl(e.card_path), alt: `엔딩 ${e.num} 카드`, loading: "lazy" })
+        )
+      );
+
+      inner.appendChild(
+        el(
+          "div",
+          { class: "ending-body" },
+          el(
+            "div",
+            { class: "pill-row" },
+            el("span", { class: "tag-pill live", text: `End ${e.num}` }),
+            el("span", { class: "tag-pill gold", text: `EX[${e.ex_id}]` }),
+            el("span", { class: "tag-pill", text: e.chapter_title })
+          ),
+          el("h3", { class: "ending-title", text: `【${name}】` }),
+          el("p", { class: "ending-hint", text: hint }),
+          el(
+            "div",
+            { class: "list-item-top", style: { marginTop: "auto", paddingTop: "6px" } },
+            el("span", { class: "match-info", text: `#${e.story_id} ${storyName} (이벤트 ${e.event_index})` }),
+            el("button", {
+              type: "button",
+              class: "story-chip-link",
+              text: "🗺️ 스토리 이동",
+              onclick: () => jumpToStoryInGraph(e.story_id),
+            })
+          )
+        )
+      );
+
+      card.appendChild(inner);
+      if (hidden) {
+        card.appendChild(
+          el("div", {
+            class: "spoiler-overlay",
+            text: `🛡️ 엔딩 ${e.num} 가림 중\n눌러서 이 엔딩만 살짝 보기`,
+            onclick: () => {
+              state.revealedSpoilers.add(spKey);
+              renderCodex();
+            },
+          })
+        );
+      }
+      frag.appendChild(card);
+    }
+    endGrid.appendChild(frag);
+  } else {
+    clear(cgGrid);
+    const items = state.codexData.cgs.filter((c) => {
+      if (ch !== "all" && c.chapter_id !== ch) return false;
+      if (!q) return true;
+      return (
+        String(c.num) === q ||
+        String(c.ex_id) === q ||
+        c.name_hanja.toLowerCase().includes(q) ||
+        c.name_pinyin.toLowerCase().includes(q) ||
+        c.name_zh.toLowerCase().includes(q) ||
+        c.story_name_hanja.toLowerCase().includes(q)
+      );
+    });
+    const frag = document.createDocumentFragment();
+    for (const c of items) {
+      const spKey = `cg_${c.ex_id}`;
+      const hidden = state.spoilerShield && !state.revealedSpoilers.has(spKey);
+      const name = pickMode(c, "name_hanja", "name_pinyin");
+      const storyName = pickMode(c, "story_name_hanja", "story_name_pinyin");
+
+      const card = el("article", { class: `cg-card spoiler-box${hidden ? " is-hidden" : ""}` });
+      const inner = el("div", { class: "spoiler-blur" });
+
+      const frames = [c.full_path, ...(c.extra_paths || [])].filter(Boolean);
+      inner.appendChild(
+        el(
+          "div",
+          {
+            class: "cg-thumb-wrap",
+            onclick: () =>
+              openLightbox(
+                assetUrl(c.full_path || c.thumb_path),
+                `CG #${c.num} · ${name}`,
+                `EX[${c.ex_id}] · ${c.chapter_title} · #${c.story_id} ${storyName}`,
+                { storyId: c.story_id, frames }
+              ),
+          },
+          el("img", { src: assetUrl(c.thumb_path || c.full_path), alt: name, loading: "lazy" })
+        )
+      );
+      inner.appendChild(
+        el(
+          "div",
+          { class: "cg-body" },
+          el(
+            "div",
+            { class: "list-item-top" },
+            el("span", { class: "tag-pill gold", text: `#${c.num} · EX[${c.ex_id}]` }),
+            el("button", {
+              type: "button",
+              class: "story-chip-link",
+              text: `#${c.story_id}`,
+              onclick: () => jumpToStoryInGraph(c.story_id),
+            })
+          ),
+          el("h3", { class: "cg-title", text: name }),
+          el("div", { class: "match-info", text: `${storyName} (${c.name_zh})` })
+        )
+      );
+
+      card.appendChild(inner);
+      if (hidden) {
+        card.appendChild(
+          el("div", {
+            class: "spoiler-overlay",
+            text: `🛡️ CG #${c.num}\n눌러서 확인`,
+            onclick: () => {
+              state.revealedSpoilers.add(spKey);
+              renderCodex();
+            },
+          })
+        );
+      }
+      frag.appendChild(card);
+    }
+    cgGrid.appendChild(frag);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// TAB 4: 인물(404) · 용어(148) 사전 + 스탠딩 리본/원본 비교 모달
+// ---------------------------------------------------------------------------
+const CATEGORY_LABELS = {
+  all: "전체",
+  person: "인물",
+  nickname: "닉네임",
+  role: "역할",
+  unknown: "정체불명",
+  system: "시스템",
+  code: "제어코드",
+  folklore: "민속·괴담",
+  place: "지명",
+  org: "기관·단체",
+  forum: "포럼",
+  item: "소품·작품",
+  title: "호칭",
+  ui: "UI",
+};
+
+function renderGlossary() {
+  if (!state.glossaryData) return;
+  const isSpk = state.glossarySub === "speakers";
+  const source = isSpk ? state.glossaryData.speakers : state.glossaryData.terms;
+  document.getElementById("glossary-sprite-only").hidden = !isSpk;
+
+  // 카테고리 칩 갱신
+  const catWrap = document.getElementById("glossary-cat-pills");
+  const cats = new Map([["all", source.length]]);
+  for (const row of source) {
+    cats.set(row.category, (cats.get(row.category) || 0) + 1);
+  }
+  clear(catWrap);
+  for (const [cat, cnt] of cats.entries()) {
+    catWrap.appendChild(
+      el("button", {
+        type: "button",
+        class: `pill-btn${state.glossaryCat === cat ? " is-active" : ""}`,
+        text: `${CATEGORY_LABELS[cat] || cat} (${cnt})`,
+        onclick: () => {
+          state.glossaryCat = cat;
+          renderGlossary();
+        },
+      })
+    );
+  }
+
+  const q = state.glossaryQuery.trim().toLowerCase();
+  const filtered = source.filter((row) => {
+    if (state.glossaryCat !== "all" && row.category !== state.glossaryCat) return false;
+    if (isSpk && state.glossarySpriteOnly && !row.sprite) return false;
+    if (!q) return true;
+    return (
+      row.ko_hanja.toLowerCase().includes(q) ||
+      row.ko_pinyin.toLowerCase().includes(q) ||
+      row.zh.toLowerCase().includes(q) ||
+      (row.note || "").toLowerCase().includes(q)
+    );
+  });
+
+  document.getElementById("glossary-match-info").textContent = `표시 중 ${filtered.length} / 전체 ${source.length}건`;
+  const grid = document.getElementById("glossary-grid");
+  clear(grid);
+
+  const frag = document.createDocumentFragment();
+  for (const row of filtered) {
+    const mainName = pickMode(row, "ko_hanja", "ko_pinyin");
+    const altName = state.nameMode === "pinyin" ? row.ko_hanja : row.ko_pinyin;
+    const altLabel = state.nameMode === "pinyin" ? "독음" : "발음";
+    const hasSp = isSpk && Boolean(row.sprite);
+
+    const card = el("article", {
+      class: `gloss-card${hasSp ? " has-sprite" : ""}`,
+      onclick: hasSp ? () => openSpriteModal(row) : null,
+    });
+
+    if (hasSp) {
+      card.appendChild(
+        el(
+          "div",
+          { class: "gloss-sprite-thumb" },
+          el("img", { src: assetUrl(row.sprite), alt: mainName, loading: "lazy" })
+        )
+      );
+    }
+
+    const info = el(
+      "div",
+      { class: "gloss-info" },
+      el(
+        "div",
+        { class: "list-item-top" },
+        el("h3", { class: "gloss-name", text: mainName }),
+        el("span", { class: "tag-pill", text: `${row.count.toLocaleString()}회` })
+      ),
+      el(
+        "div",
+        { class: "gloss-alt" },
+        `원문: ${row.zh}${altName && altName !== mainName ? ` · ${altLabel}: ${altName}` : ""}`
+      ),
+      el(
+        "div",
+        { class: "pill-row" },
+        el("span", { class: "tag-pill gold", text: CATEGORY_LABELS[row.category] || row.category }),
+        hasSp ? el("span", { class: "tag-pill", text: `🎀 스탠딩 ${row.sprite_variants.length}종` }) : null
+      ),
+      row.note ? el("p", { class: "gloss-note", text: row.note }) : null
+    );
+    card.appendChild(info);
+    frag.appendChild(card);
+  }
+  grid.appendChild(frag);
+}
+
+function openSpriteModal(speaker) {
+  state.spriteSpeaker = speaker;
+  state.spriteVariantIdx = 0;
+  state.spriteRibbonMode = "orig";
+  document.getElementById("sprite-modal").hidden = false;
+  renderSpriteModal();
+}
+
+async function renderSpriteModal() {
+  const sp = state.spriteSpeaker;
+  if (!sp) return;
+  const variants = sp.sprite_variants && sp.sprite_variants.length ? sp.sprite_variants : [sp.sprite];
+  const curPath = variants[state.spriteVariantIdx] || sp.sprite;
+
+  const mainName = pickMode(sp, "ko_hanja", "ko_pinyin");
+  document.getElementById("sprite-title").textContent = `${mainName} (${sp.zh})`;
+  document.getElementById("sprite-sub").textContent = `파일 경로: ${curPath}`;
+  document.getElementById("sprite-note").textContent = sp.note || "등록된 설명이 없어요.";
+
+  document.querySelectorAll("[data-ribbon-mode]").forEach((b) => {
+    b.classList.toggle("is-active", b.dataset.ribbonMode === state.spriteRibbonMode);
+  });
+
+  // 리본 캐시 보유 여부 확인
+  const badge = document.getElementById("sprite-source-badge");
+  badge.textContent = "리본 캐시 확인 중…";
+  let ribbonAvail = false;
+  try {
+    const r = await fetchJson(`/api/ribbon-status?path=${encodeURIComponent(curPath)}`);
+    ribbonAvail = Boolean(r.available);
+  } catch {
+    ribbonAvail = false;
+  }
+  badge.textContent = ribbonAvail
+    ? "🎀 리본 캐시 적용 가능!"
+    : "리본 캐시 미생성 — 원본 스탠딩으로 표시돼요";
+
+  const stage = document.getElementById("sprite-stage");
+  clear(stage);
+
+  if (state.spriteRibbonMode === "compare") {
+    stage.appendChild(
+      el(
+        "figure",
+        { class: "sprite-figure" },
+        el("img", { src: assetUrl(curPath, { orig: true }), alt: `${mainName} 원본` }),
+        el("figcaption", { text: "원본 스탠딩" })
+      )
+    );
+    stage.appendChild(
+      el(
+        "figure",
+        { class: "sprite-figure" },
+        el("img", { src: assetUrl(curPath, { ribbon: true }), alt: `${mainName} 리본판` }),
+        el("figcaption", { text: ribbonAvail ? "🎀 리본판 (캐시)" : "🎀 리본판 (미생성 시 원본)" })
+      )
+    );
+  } else {
+    const useRibbon = state.spriteRibbonMode === "ribbon";
+    stage.appendChild(
+      el(
+        "figure",
+        { class: "sprite-figure" },
+        el("img", { src: assetUrl(curPath, useRibbon ? { ribbon: true } : { orig: true }), alt: mainName }),
+        el("figcaption", { text: useRibbon ? (ribbonAvail ? "🎀 리본판 적용됨" : "🎀 리본 캐시 대기 중 (원본)") : "원본 스탠딩" })
+      )
+    );
+  }
+
+  // 표정/의상 바리에이션 선택 바
+  const varWrap = document.getElementById("sprite-variants");
+  clear(varWrap);
+  variants.forEach((vp, idx) => {
+    const stem = vp.split("/").pop().replace(/\.[^.]+$/, "");
+    varWrap.appendChild(
+      el(
+        "button",
+        {
+          type: "button",
+          class: `variant-btn${idx === state.spriteVariantIdx ? " is-active" : ""}`,
+          onclick: () => {
+            state.spriteVariantIdx = idx;
+            renderSpriteModal();
+          },
+        },
+        el("img", { src: assetUrl(vp), alt: stem, loading: "lazy" }),
+        el("span", { text: stem })
+      )
+    );
+  });
+}
+
+// ---------------------------------------------------------------------------
+// TAB 5: BGM 감상실 & 하단 미니 오디오 플레이어
+// ---------------------------------------------------------------------------
+function getCurrentAudioTracks() {
+  if (!state.audioData) return [];
+  return state.audioData[state.audioSub] || [];
+}
+
+function renderAudioList() {
+  if (!state.audioData) return;
+  const listEl = document.getElementById("audio-list");
+  const tracks = getCurrentAudioTracks();
+  const q = state.audioQuery.trim().toLowerCase();
+
+  const filtered = tracks.filter((t) => {
+    if (!q) return true;
+    if (t.title_ko.toLowerCase().includes(q) || t.title_zh.toLowerCase().includes(q)) return true;
+    return t.stories.some(
+      (s) => s.name_hanja.toLowerCase().includes(q) || s.name_pinyin.toLowerCase().includes(q) || String(s.story_id) === q
+    );
+  });
+
+  document.getElementById("audio-match-info").textContent = `표시 중 ${filtered.length} / 전체 ${tracks.length}곡`;
+  clear(listEl);
+
+  const playingTrack = state.playIndex >= 0 ? state.playlist[state.playIndex] : null;
+  const frag = document.createDocumentFragment();
+  for (const t of filtered) {
+    const isNow = playingTrack && playingTrack.path === t.path;
+    const card = el("article", { class: `audio-card${isNow ? " is-playing" : ""}` });
+
+    card.appendChild(
+      el(
+        "div",
+        { class: "audio-card-top" },
+        el("button", {
+          type: "button",
+          class: "audio-play-btn",
+          title: `${t.title_ko} 재생`,
+          text: isNow && !audioEl.paused ? "⏸️" : "▶️",
+          onclick: () => {
+            if (isNow) {
+              togglePlayPause();
+            } else {
+              startPlaylist(filtered, filtered.indexOf(t));
+            }
+          },
+        }),
+        el(
+          "div",
+          { class: "audio-meta" },
+          el("div", { class: "audio-title", text: `${String(t.num).padStart(2, "0")}. ${t.title_ko}` }),
+          el("div", { class: "audio-sub", text: `${t.title_zh} · ${formatBytes(t.size)} · 등장 ${t.story_count}곳` })
+        )
+      )
+    );
+
+    if (t.stories.length > 0) {
+      const chips = el("div", { class: "story-chips-wrap" });
+      for (const s of t.stories.slice(0, 6)) {
+        chips.appendChild(
+          el("button", {
+            type: "button",
+            class: "story-chip-link",
+            text: `#${s.story_id} ${pickMode(s, "name_hanja", "name_pinyin")}`,
+            onclick: () => jumpToStoryInGraph(s.story_id),
+          })
+        );
+      }
+      if (t.stories.length > 6) {
+        chips.appendChild(el("span", { class: "match-info", text: `외 ${t.stories.length - 6}곳` }));
+      }
+      card.appendChild(chips);
+    } else {
+      card.appendChild(el("div", { class: "match-info", text: "스토리 직접 호출 기록 없음 (시스템/미사용 트랙)" }));
+    }
+
+    frag.appendChild(card);
+  }
+  listEl.appendChild(frag);
+}
+
+const audioEl = document.getElementById("audio-el");
+
+function startPlaylist(tracks, index = 0) {
+  if (!tracks || tracks.length === 0) return;
+  state.playlist = [...tracks];
+  state.playIndex = Math.max(0, Math.min(index, tracks.length - 1));
+  loadAndPlayCurrent();
+}
+
+async function playTrackByPath(logicalPath) {
+  await ensureAudioLoaded();
+  const allBgm = state.audioData.bgm || [];
+  const idx = allBgm.findIndex((t) => t.path === logicalPath);
+  if (idx >= 0) {
+    startPlaylist(allBgm, idx);
+    return;
+  }
+  const single = { num: 0, path: logicalPath, title_ko: logicalPath.split("/").pop(), title_zh: "" };
+  startPlaylist([single], 0);
+}
+
+function loadAndPlayCurrent() {
+  const track = state.playlist[state.playIndex];
+  if (!track) return;
+  audioEl.src = assetUrl(track.path);
+  audioEl.play().catch(() => {});
+  updatePlayerUI();
+  if (state.activeTab === "audio") renderAudioList();
+}
+
+function togglePlayPause() {
+  if (!audioEl.src) {
+    if (state.audioData && state.audioData.bgm.length) {
+      startPlaylist(state.audioData.bgm, 0);
+    }
+    return;
+  }
+  if (audioEl.paused) audioEl.play().catch(() => {});
+  else audioEl.pause();
+  updatePlayerUI();
+  if (state.activeTab === "audio") renderAudioList();
+}
+
+function playNextTrack() {
+  if (!state.playlist.length) return;
+  if (state.shuffle && state.playlist.length > 1) {
+    let next = state.playIndex;
+    while (next === state.playIndex) next = Math.floor(Math.random() * state.playlist.length);
+    state.playIndex = next;
+  } else {
+    state.playIndex = (state.playIndex + 1) % state.playlist.length;
+  }
+  loadAndPlayCurrent();
+}
+
+function playPrevTrack() {
+  if (!state.playlist.length) return;
+  if (audioEl.currentTime > 3) {
+    audioEl.currentTime = 0;
+    return;
+  }
+  state.playIndex = (state.playIndex - 1 + state.playlist.length) % state.playlist.length;
+  loadAndPlayCurrent();
+}
+
+function updatePlayerUI() {
+  const track = state.playlist[state.playIndex];
+  const isPlaying = Boolean(track && !audioEl.paused);
+  document.getElementById("player-title").textContent = track ? track.title_ko : "재생 중인 곡이 없어요";
+  document.getElementById("player-sub").textContent = track
+    ? `${track.title_zh || track.path} (${state.playIndex + 1}/${state.playlist.length})`
+    : "BGM 감상실에서 곡을 눌러 재생해 보세요";
+  document.getElementById("player-play").textContent = isPlaying ? "⏸️" : "▶️";
+  document.getElementById("player-disc").classList.toggle("spinning", isPlaying);
+  document.getElementById("player-shuffle").classList.toggle("is-active", state.shuffle);
+  document.getElementById("player-shuffle").setAttribute("aria-pressed", state.shuffle ? "true" : "false");
+  const loopBtn = document.getElementById("player-loop");
+  loopBtn.textContent = state.loopMode === "one" ? "🔂" : "🔁";
+  loopBtn.title = state.loopMode === "one" ? "한 곡 반복 중" : "전체 연속 재생 중";
+}
+
+// ---------------------------------------------------------------------------
+// 이미지 라이트박스 모달
+// ---------------------------------------------------------------------------
+function openLightbox(src, title, sub = "", opts = {}) {
+  const modal = document.getElementById("lightbox-modal");
+  document.getElementById("lightbox-title").textContent = title || "이미지 보기";
+  document.getElementById("lightbox-sub").textContent = sub || "";
+  const img = document.getElementById("lightbox-img");
+  img.src = src;
+
+  const stBtn = document.getElementById("lightbox-story-btn");
+  if (opts.storyId) {
+    stBtn.hidden = false;
+    stBtn.onclick = () => {
+      closeModals();
+      jumpToStoryInGraph(opts.storyId);
+    };
+  } else {
+    stBtn.hidden = true;
+  }
+
+  const framesWrap = document.getElementById("lightbox-frames");
+  clear(framesWrap);
+  if (opts.frames && opts.frames.length > 1) {
+    framesWrap.hidden = false;
+    opts.frames.forEach((fp, idx) => {
+      framesWrap.appendChild(
+        el("button", {
+          type: "button",
+          class: `pill-btn${idx === 0 ? " is-active" : ""}`,
+          text: `장면 ${idx + 1}`,
+          onclick: (ev) => {
+            img.src = assetUrl(fp);
+            framesWrap.querySelectorAll(".pill-btn").forEach((b) => b.classList.remove("is-active"));
+            ev.currentTarget.classList.add("is-active");
+          },
+        })
+      );
+    });
+  } else {
+    framesWrap.hidden = true;
+  }
+
+  modal.hidden = false;
+}
+
+function closeModals() {
+  document.getElementById("lightbox-modal").hidden = true;
+  document.getElementById("sprite-modal").hidden = true;
+  state.spriteSpeaker = null;
+}
+
+// ---------------------------------------------------------------------------
+// 이벤트 바인딩 & 초기화
+// ---------------------------------------------------------------------------
+function bindEvents() {
+  // 테마 스위처
+  document.querySelectorAll("[data-theme-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => applyTheme(btn.dataset.themeBtn));
+  });
+
+  // 이름 표기 토글
+  document.querySelectorAll("[data-name-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => applyNameMode(btn.dataset.nameMode));
+  });
+
+  // 스포일러 가림막 토글
+  document.getElementById("btn-spoiler").addEventListener("click", () => {
+    applySpoilerShield(!state.spoilerShield);
+  });
+
+  // 5탭 전환
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  // Tab 1: 포럼 검색/필터
+  const fSearch = document.getElementById("forum-search");
+  const fClear = document.getElementById("forum-search-clear");
+  fSearch.addEventListener("input", () => {
+    state.forumQuery = fSearch.value;
+    fClear.hidden = !fSearch.value;
+    renderForumList();
+    if (state.selectedForumId !== null) renderForumDetail(state.selectedForumId);
+  });
+  fClear.addEventListener("click", () => {
+    fSearch.value = "";
+    state.forumQuery = "";
+    fClear.hidden = true;
+    renderForumList();
+    if (state.selectedForumId !== null) renderForumDetail(state.selectedForumId);
+  });
+  document.querySelectorAll("[data-fkind]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.forumKind = btn.dataset.fkind;
+      if (state.forumKind !== "all" && state.forumKind !== "forum") state.forumTag = "";
+      document.querySelectorAll("[data-fkind]").forEach((b) => b.classList.toggle("is-active", b === btn));
+      document.querySelectorAll("[data-ftag]").forEach((b) => b.classList.toggle("is-active", b.dataset.ftag === state.forumTag));
+      renderForumList();
+    });
+  });
+
+  // Tab 2: 분기 지도 검색/필터
+  const gSearch = document.getElementById("graph-search");
+  const gClear = document.getElementById("graph-search-clear");
+  gSearch.addEventListener("input", () => {
+    state.graphQuery = gSearch.value;
+    gClear.hidden = !gSearch.value;
+    renderGraphList();
+  });
+  gClear.addEventListener("click", () => {
+    gSearch.value = "";
+    state.graphQuery = "";
+    gClear.hidden = true;
+    renderGraphList();
+  });
+  document.getElementById("graph-chapter-select").addEventListener("change", (e) => {
+    state.graphChapter = e.target.value;
+    renderGraphList();
+  });
+  document.querySelectorAll("[data-gfilter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const k = btn.dataset.gfilter;
+      state.graphFilters[k] = !state.graphFilters[k];
+      btn.classList.toggle("is-active", state.graphFilters[k]);
+      renderGraphList();
+    });
+  });
+
+  // Tab 3: 엔딩·CG 도감
+  document.querySelectorAll("[data-codex-sub]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.codexSub = btn.dataset.codexSub;
+      document.querySelectorAll("[data-codex-sub]").forEach((b) => b.classList.toggle("is-active", b === btn));
+      renderCodex();
+    });
+  });
+  document.getElementById("codex-search").addEventListener("input", (e) => {
+    state.codexQuery = e.target.value;
+    renderCodex();
+  });
+  document.getElementById("codex-chapter-filter").addEventListener("change", (e) => {
+    state.codexChapter = e.target.value;
+    renderCodex();
+  });
+
+  // Tab 4: 인물·용어 사전
+  document.querySelectorAll("[data-gloss-sub]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.glossarySub = btn.dataset.glossSub;
+      state.glossaryCat = "all";
+      document.querySelectorAll("[data-gloss-sub]").forEach((b) => b.classList.toggle("is-active", b === btn));
+      renderGlossary();
+    });
+  });
+  document.getElementById("glossary-search").addEventListener("input", (e) => {
+    state.glossaryQuery = e.target.value;
+    renderGlossary();
+  });
+  document.getElementById("glossary-sprite-only").addEventListener("click", (e) => {
+    state.glossarySpriteOnly = !state.glossarySpriteOnly;
+    e.currentTarget.classList.toggle("is-active", state.glossarySpriteOnly);
+    renderGlossary();
+  });
+  document.querySelectorAll("[data-ribbon-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.spriteRibbonMode = btn.dataset.ribbonMode;
+      renderSpriteModal();
+    });
+  });
+
+  // Tab 5: 오디오 감상실
+  document.querySelectorAll("[data-audio-sub]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.audioSub = btn.dataset.audioSub;
+      document.querySelectorAll("[data-audio-sub]").forEach((b) => b.classList.toggle("is-active", b === btn));
+      renderAudioList();
+    });
+  });
+  document.getElementById("audio-search").addEventListener("input", (e) => {
+    state.audioQuery = e.target.value;
+    renderAudioList();
+  });
+  document.getElementById("btn-audio-play-all").addEventListener("click", () => {
+    state.shuffle = false;
+    startPlaylist(getCurrentAudioTracks(), 0);
+  });
+  document.getElementById("btn-audio-shuffle-all").addEventListener("click", () => {
+    const list = getCurrentAudioTracks();
+    if (!list.length) return;
+    state.shuffle = true;
+    startPlaylist(list, Math.floor(Math.random() * list.length));
+  });
+
+  // 미니 플레이어 컨트롤
+  document.getElementById("player-play").addEventListener("click", togglePlayPause);
+  document.getElementById("player-next").addEventListener("click", playNextTrack);
+  document.getElementById("player-prev").addEventListener("click", playPrevTrack);
+  document.getElementById("player-shuffle").addEventListener("click", () => {
+    state.shuffle = !state.shuffle;
+    updatePlayerUI();
+  });
+  document.getElementById("player-loop").addEventListener("click", () => {
+    state.loopMode = state.loopMode === "all" ? "one" : "all";
+    updatePlayerUI();
+  });
+
+  const seek = document.getElementById("player-seek");
+  const vol = document.getElementById("player-vol");
+  const muteBtn = document.getElementById("player-mute");
+  audioEl.volume = parseFloat(vol.value);
+
+  seek.addEventListener("input", () => {
+    if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+      audioEl.currentTime = (parseFloat(seek.value) / 100) * audioEl.duration;
+    }
+  });
+  vol.addEventListener("input", () => {
+    audioEl.volume = parseFloat(vol.value);
+    audioEl.muted = audioEl.volume === 0;
+    muteBtn.textContent = audioEl.muted ? "🔇" : "🔊";
+  });
+  muteBtn.addEventListener("click", () => {
+    audioEl.muted = !audioEl.muted;
+    muteBtn.textContent = audioEl.muted ? "🔇" : "🔊";
+  });
+
+  audioEl.addEventListener("timeupdate", () => {
+    document.getElementById("player-cur-time").textContent = formatTime(audioEl.currentTime);
+    if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+      document.getElementById("player-dur-time").textContent = formatTime(audioEl.duration);
+      seek.value = String((audioEl.currentTime / audioEl.duration) * 100);
+    }
+  });
+  audioEl.addEventListener("loadedmetadata", () => {
+    document.getElementById("player-dur-time").textContent = formatTime(audioEl.duration);
+  });
+  audioEl.addEventListener("play", () => {
+    updatePlayerUI();
+    if (state.activeTab === "audio") renderAudioList();
+  });
+  audioEl.addEventListener("pause", () => {
+    updatePlayerUI();
+    if (state.activeTab === "audio") renderAudioList();
+  });
+  audioEl.addEventListener("ended", () => {
+    if (state.loopMode === "one") {
+      audioEl.currentTime = 0;
+      audioEl.play().catch(() => {});
+    } else {
+      playNextTrack();
+    }
+  });
+
+  // 모달 닫기
+  document.getElementById("lightbox-close").addEventListener("click", closeModals);
+  document.getElementById("sprite-close").addEventListener("click", closeModals);
+  document.getElementById("lightbox-modal").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeModals();
+  });
+  document.getElementById("sprite-modal").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeModals();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeModals();
+  });
+}
+
+function syncLayoutOffsets() {
+  const header = document.getElementById("app-header");
+  if (header && header.offsetHeight > 0) {
+    document.documentElement.style.setProperty("--header-h", `${Math.ceil(header.offsetHeight)}px`);
+  }
+}
+
+function observeLayoutOffsets() {
+  syncLayoutOffsets();
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(() => syncLayoutOffsets());
+    const header = document.getElementById("app-header");
+    if (header) ro.observe(header);
+  }
+  window.addEventListener("resize", syncLayoutOffsets);
+  window.addEventListener("load", syncLayoutOffsets);
+}
+
+async function init() {
+  applyTheme(state.theme);
+  applyNameMode(state.nameMode);
+  applySpoilerShield(state.spoilerShield);
+  observeLayoutOffsets();
+  bindEvents();
+  await loadHealth();
+  syncLayoutOffsets();
+  await switchTab("forum");
+  syncLayoutOffsets();
+}
+
+init();

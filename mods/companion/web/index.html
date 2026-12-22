@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="royal">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>두칠괴담 컴패니언 — 서봉잡지사 통합 아카이브</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header id="app-header" class="app-header">
+    <div class="header-top">
+      <div class="brand-area">
+        <div class="brand-crest" aria-hidden="true">👑</div>
+        <div class="brand-text">
+          <h1 class="brand-title">두칠괴담 컴패니언</h1>
+          <p class="brand-sub">서봉잡지사 통합 아카이브 · 로컬 전용</p>
+        </div>
+        <span id="health-badge" class="health-badge" title="로컬 서버 및 게임 팩 연결 상태">연결 확인 중…</span>
+      </div>
+
+      <div class="global-controls">
+        <div class="control-group theme-switcher" role="group" aria-label="테마 선택">
+          <button type="button" class="ctrl-btn" data-theme-btn="royal" title="로얄 공주풍 테마">👑 로얄 공주풍</button>
+          <button type="button" class="ctrl-btn" data-theme-btn="sunny" title="햇살 잡지사 테마">☀️ 햇살 잡지사</button>
+          <button type="button" class="ctrl-btn" data-theme-btn="mint" title="파스텔 민트 테마">🌿 파스텔 민트</button>
+          <button type="button" class="ctrl-btn" data-theme-btn="dark" title="원작 다크 테마">🕯️ 원작 다크</button>
+        </div>
+
+        <div class="control-group name-switcher" role="group" aria-label="이름 표기 모드">
+          <button type="button" id="btn-name-hanja" class="ctrl-btn is-active" data-name-mode="hanja">한자 독음</button>
+          <button type="button" id="btn-name-pinyin" class="ctrl-btn" data-name-mode="pinyin">중국어 발음</button>
+        </div>
+
+        <button type="button" id="btn-spoiler" class="ctrl-btn spoiler-btn is-active" aria-pressed="true" title="엔딩 조건·후반 분기·CG 가림막 전환">
+          🛡️ 스포일러 가림 ON
+        </button>
+      </div>
+    </div>
+
+    <nav id="main-tabs" class="main-tabs" role="tablist" aria-label="주요 메뉴">
+      <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="forum">
+        <span>💬 두칠 포럼 아카이브</span>
+        <span id="cnt-forum" class="tab-badge">150</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="graph">
+        <span>🗺️ 분기 지도 &amp; 스토리</span>
+        <span id="cnt-graph" class="tab-badge">512</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="codex">
+        <span>🎴 엔딩 · CG 도감</span>
+        <span id="cnt-codex" class="tab-badge">19·125</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="glossary">
+        <span>📖 인물 · 용어 사전</span>
+        <span id="cnt-glossary" class="tab-badge">404·148</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="audio">
+        <span>🎵 BGM 감상실</span>
+        <span id="cnt-audio" class="tab-badge">71</span>
+      </button>
+    </nav>
+  </header>
+
+  <main id="app-main" class="app-main">
+    <!-- ==================== TAB 1: 두칠 포럼 아카이브 ==================== -->
+    <section id="tab-forum" class="tab-panel is-active" role="tabpanel">
+      <div id="forum-layout" class="split-layout">
+        <aside id="forum-sidebar" class="sidebar-pane card-surface">
+          <div class="pane-toolbar">
+            <div class="search-wrap">
+              <input type="search" id="forum-search" class="search-input" placeholder="제목·화자·본문 키워드 실시간 검색…">
+              <button type="button" id="forum-search-clear" class="search-clear" hidden aria-label="검색어 지우기">✕</button>
+            </div>
+            <div class="pill-row" id="forum-kind-pills">
+              <button type="button" class="pill-btn is-active" data-fkind="all">전체 <span class="pill-num" id="fkind-all">150</span></button>
+              <button type="button" class="pill-btn" data-fkind="forum">포럼 <span class="pill-num" id="fkind-forum">80</span></button>
+              <button type="button" class="pill-btn" data-fkind="dm">개인 DM <span class="pill-num" id="fkind-dm">57</span></button>
+              <button type="button" class="pill-btn" data-fkind="other">특수·편지 <span class="pill-num" id="fkind-other">13</span></button>
+            </div>
+            <div class="chip-row" id="forum-tag-chips"></div>
+            <div id="forum-match-info" class="match-info">불러오는 중이에요…</div>
+          </div>
+          <div id="forum-list" class="item-list" role="listbox" aria-label="포럼 및 메시지 목록"></div>
+        </aside>
+
+        <section id="forum-reader" class="detail-pane card-surface">
+          <div class="empty-state">
+            <div class="empty-icon">💬</div>
+            <p>왼쪽 목록에서 게시글이나 메시지를 골라 읽어 보세요.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 분기 지도 & 스토리 탐색 ==================== -->
+    <section id="tab-graph" class="tab-panel" role="tabpanel" hidden>
+      <div id="graph-layout" class="split-layout">
+        <aside id="graph-sidebar" class="sidebar-pane card-surface">
+          <div class="pane-toolbar">
+            <div class="search-wrap">
+              <input type="search" id="graph-search" class="search-input" placeholder="스토리 번호·제목·선택지 검색…">
+              <button type="button" id="graph-search-clear" class="search-clear" hidden aria-label="검색어 지우기">✕</button>
+            </div>
+            <select id="graph-chapter-select" class="select-input" aria-label="챕터 필터"></select>
+            <div class="pill-row">
+              <button type="button" class="pill-btn" id="gfilter-choice" data-gfilter="choice">⚡ 선택지</button>
+              <button type="button" class="pill-btn" id="gfilter-ending" data-gfilter="ending">🎴 엔딩·CG</button>
+              <button type="button" class="pill-btn" id="gfilter-forum" data-gfilter="forum">💬 포럼</button>
+            </div>
+            <div id="graph-match-info" class="match-info">불러오는 중이에요…</div>
+          </div>
+          <div id="graph-list" class="item-list" role="listbox" aria-label="512개 스토리 목록"></div>
+        </aside>
+
+        <section id="graph-detail" class="detail-pane card-surface">
+          <div class="empty-state">
+            <div class="empty-icon">🗺️</div>
+            <p>왼쪽 트리에서 스토리를 선택하면 들어오는 길·선택지·나가는 길을 한눈에 볼 수 있어요.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: 엔딩(19) · CG 도감(125) ==================== -->
+    <section id="tab-codex" class="tab-panel" role="tabpanel" hidden>
+      <div class="panel-header-bar card-surface">
+        <div class="subtab-row">
+          <button type="button" class="subtab-btn is-active" data-codex-sub="endings">🎴 엔딩 가이드 (19)</button>
+          <button type="button" class="subtab-btn" data-codex-sub="cgs">🖼️ CG 도감 (125)</button>
+        </div>
+        <div class="toolbar-inline">
+          <input type="search" id="codex-search" class="search-input" placeholder="엔딩·CG 이름 또는 스토리 검색…">
+          <select id="codex-chapter-filter" class="select-input" aria-label="챕터 필터"></select>
+        </div>
+        <p id="codex-spoiler-hint" class="helper-note">🛡️ 스포일러 가림막이 켜져 있어요. 가려진 카드를 누르면 그 항목만 개별 해제돼요.</p>
+      </div>
+      <div id="codex-endings-grid" class="endings-grid"></div>
+      <div id="codex-cgs-grid" class="cgs-grid" hidden></div>
+    </section>
+
+    <!-- ==================== TAB 4: 인물(404) · 용어(148) 사전 ==================== -->
+    <section id="tab-glossary" class="tab-panel" role="tabpanel" hidden>
+      <div class="panel-header-bar card-surface">
+        <div class="subtab-row">
+          <button type="button" class="subtab-btn is-active" data-gloss-sub="speakers">👤 인물 사전 (404)</button>
+          <button type="button" class="subtab-btn" data-gloss-sub="terms">📚 용어 사전 (148)</button>
+        </div>
+        <div class="toolbar-inline">
+          <input type="search" id="glossary-search" class="search-input" placeholder="한자 독음·중국어 발음·원문·설명 검색…">
+          <button type="button" id="glossary-sprite-only" class="pill-btn">🎀 스탠딩 있는 인물만</button>
+        </div>
+        <div id="glossary-cat-pills" class="pill-row"></div>
+        <div id="glossary-match-info" class="match-info"></div>
+      </div>
+      <div id="glossary-grid" class="glossary-grid"></div>
+    </section>
+
+    <!-- ==================== TAB 5: BGM(71곡) 감상실 ==================== -->
+    <section id="tab-audio" class="tab-panel" role="tabpanel" hidden>
+      <div class="panel-header-bar card-surface">
+        <div class="subtab-row">
+          <button type="button" class="subtab-btn is-active" data-audio-sub="bgm">🎵 BGM (71)</button>
+          <button type="button" class="subtab-btn" data-audio-sub="bgs">🌧️ 환경음 BGS (12)</button>
+          <button type="button" class="subtab-btn" data-audio-sub="voice">🎙️ 음성 Voice (11)</button>
+        </div>
+        <div class="toolbar-inline">
+          <input type="search" id="audio-search" class="search-input" placeholder="곡 제목·원문·등장 스토리 검색…">
+          <button type="button" id="btn-audio-play-all" class="action-btn">▶️ 처음부터 재생</button>
+          <button type="button" id="btn-audio-shuffle-all" class="action-btn secondary">🔀 셔플 재생</button>
+        </div>
+        <div id="audio-match-info" class="match-info"></div>
+      </div>
+      <div id="audio-list" class="audio-grid"></div>
+    </section>
+  </main>
+
+  <!-- ==================== 하단 고정 미니 오디오 플레이어 ==================== -->
+  <footer id="audio-player" class="audio-player" aria-label="미니 오디오 플레이어">
+    <audio id="audio-el" preload="metadata"></audio>
+    <div class="player-track-info">
+      <div class="player-disc" id="player-disc" aria-hidden="true">🎵</div>
+      <div class="player-titles">
+        <div id="player-title" class="player-title">재생 중인 곡이 없어요</div>
+        <div id="player-sub" class="player-sub">BGM 감상실에서 곡을 눌러 재생해 보세요</div>
+      </div>
+    </div>
+
+    <div class="player-controls-center">
+      <div class="player-buttons">
+        <button type="button" id="player-shuffle" class="icon-btn" title="셔플 전환" aria-pressed="false">🔀</button>
+        <button type="button" id="player-prev" class="icon-btn" title="이전 곡">⏮️</button>
+        <button type="button" id="player-play" class="icon-btn primary-play" title="재생 / 일시정지">▶️</button>
+        <button type="button" id="player-next" class="icon-btn" title="다음 곡">⏭️</button>
+        <button type="button" id="player-loop" class="icon-btn" title="반복 모드 전환">🔁</button>
+      </div>
+      <div class="player-progress-row">
+        <span id="player-cur-time" class="time-label">0:00</span>
+        <input type="range" id="player-seek" class="seek-slider" min="0" max="100" value="0" step="0.1" aria-label="재생 위치">
+        <span id="player-dur-time" class="time-label">0:00</span>
+      </div>
+    </div>
+
+    <div class="player-volume-area">
+      <button type="button" id="player-mute" class="icon-btn" title="음소거">🔊</button>
+      <input type="range" id="player-vol" class="vol-slider" min="0" max="1" value="0.75" step="0.02" aria-label="음량">
+    </div>
+  </footer>
+
+  <!-- ==================== 이미지 라이트박스 모달 ==================== -->
+  <div id="lightbox-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="이미지 확대 보기">
+    <div class="modal-box lightbox-box">
+      <div class="modal-header">
+        <div>
+          <h2 id="lightbox-title" class="modal-title">이미지 보기</h2>
+          <p id="lightbox-sub" class="modal-sub"></p>
+        </div>
+        <div class="modal-header-actions">
+          <button type="button" id="lightbox-story-btn" class="action-btn secondary" hidden>🗺️ 발생 스토리로</button>
+          <button type="button" id="lightbox-close" class="icon-btn" aria-label="닫기">✕</button>
+        </div>
+      </div>
+      <div class="lightbox-stage">
+        <img id="lightbox-img" alt="확대 이미지">
+      </div>
+      <div id="lightbox-frames" class="lightbox-frames" hidden></div>
+    </div>
+  </div>
+
+  <!-- ==================== 인물 스탠딩 미리보기 (리본/원본 비교) 모달 ==================== -->
+  <div id="sprite-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="인물 스탠딩 미리보기">
+    <div class="modal-box sprite-box">
+      <div class="modal-header">
+        <div>
+          <h2 id="sprite-title" class="modal-title">인물 스탠딩</h2>
+          <p id="sprite-sub" class="modal-sub"></p>
+        </div>
+        <button type="button" id="sprite-close" class="icon-btn" aria-label="닫기">✕</button>
+      </div>
+      <div class="sprite-toolbar">
+        <div class="pill-row" role="group" aria-label="리본 비교 모드">
+          <button type="button" class="pill-btn is-active" data-ribbon-mode="orig">원본 스탠딩</button>
+          <button type="button" class="pill-btn" data-ribbon-mode="ribbon">🎀 리본판 보기</button>
+          <button type="button" class="pill-btn" data-ribbon-mode="compare">🎀 나란히 비교</button>
+        </div>
+        <span id="sprite-source-badge" class="status-pill">확인 중…</span>
+      </div>
+      <div id="sprite-stage" class="sprite-stage"></div>
+      <div id="sprite-note" class="sprite-note"></div>
+      <div id="sprite-variants" class="sprite-variants"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
