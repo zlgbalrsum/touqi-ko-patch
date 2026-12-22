@@ -4,7 +4,10 @@
   - `"pixel"`: 기존 한패(`touqi/fonts/built-size24/`) 도트 픽셀 폰트 그대로 사용
   - `"gothic"`: 시스템 고딕(맑은 고딕 `malgun.ttf` 또는 `NotoSansKR`) 기반 로컬 빌드
   - `"serif"`: 시스템 명조(함초롬바탕 `HANBatang.ttf` 또는 `NotoSerifKR`) 기반 공주풍 명조체 빌드
-  - `"phone"`: 원격 플레이로 작은 화면에서 볼 때 쓰는 굵고 큰 고딕(맑은 고딕 Bold · 칸을 가득 채움)
+  - `"phone"`: 원격 플레이로 작은 화면에서 볼 때 쓰는 굵고 큰 고딕(미리 구워 둔 Noto Sans KR · 칸을 가득 채움)
+
+미리 구운 글꼴(`mods/assets/fonts/`)은 `tools/bake_fonts.py`가 만들어요. `"phone"`은 언제나 그것을 쓰고,
+`"gothic"` · `"serif"`는 PC에 맞는 글꼴이 하나도 없을 때만 써요.
 
 핵심 해결 사항:
   - 비고정폭 한글 폰트를 `$26`/`$18` 비트맵 아틀라스로 구울 때,
@@ -24,6 +27,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
+import hashlib
 import io
 import json
 import math
@@ -44,6 +48,14 @@ FONT_PRESETS: tuple[str, ...] = ("pixel", "gothic", "serif", "phone")
 # 프리셋별 글자 크기(px) — ($18 칸, $26 칸). 칸 크기와 줄바꿈 폭은 그대로 두고 칸 안의 글자만 키워요.
 RENDER_PX: dict[str, tuple[int, int]] = {"gothic": (15, 22), "serif": (15, 22), "phone": (17, 25)}
 BUILDER_VERSION = 1
+
+# 프리셋 → 미리 구운 글꼴 (글꼴 폴더, 굵기 · 크기, 함께 쓰는 셋째 장의 쪽)
+BAKED_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+BAKED: dict[str, tuple[str, str, str]] = {
+    "phone": ("notosans", "bold-large", "sans"),
+    "gothic": ("notosans", "regular", "sans"),
+    "serif": ("notoserif", "regular", "serif"),
+}
 
 FONT_BASE_NAME = "Fusion Pixel monospaced"
 BITMAP_FONT_FILES: tuple[str, ...] = (
@@ -650,6 +662,74 @@ def _verify_preset_dir(
     }
 
 
+def _baked_files(preset: str) -> dict[str, Path]:
+    """미리 구운 한 벌을 게임이 읽는 파일 이름에 맞춰 돌려줘요. 하나라도 없으면 빈 dict."""
+    font, variant, fill = BAKED[preset]
+    root = BAKED_DIR / font
+    found = {
+        BITMAP_FONT_FILES[0]: root / "18.xfi",
+        BITMAP_FONT_FILES[1]: root / variant / "18-1.png",
+        BITMAP_FONT_FILES[2]: root / "26.xfi",
+        BITMAP_FONT_FILES[3]: root / variant / "26-1.png",
+        BITMAP_FONT_FILES[4]: root / variant / "26-2.png",
+        BITMAP_FONT_FILES[5]: BAKED_DIR / "shared" / fill / variant / "26-3.png",
+    }
+    return found if all(p.is_file() for p in found.values()) else {}
+
+
+def _use_baked(preset: str, files: dict[str, Path], out_dir: Path, touqi_dir: Path, force: bool) -> dict[str, Any]:
+    """미리 구운 글꼴을 캐시 폴더에 놓고 검사해요. 번역문의 글자가 하나라도 없으면 AssertionError."""
+    data = {name: path.read_bytes() for name, path in files.items()}
+    digest = hashlib.sha256(b"".join(data[name] for name in BITMAP_FONT_FILES)).hexdigest()
+    try:
+        meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
+        same = meta["verified"] and meta["baked_sha256"] == digest and all(
+            (out_dir / f["name"]).stat().st_size == f["bytes"] for f in meta["files"])
+    except Exception:
+        same = False
+    if same and not force:
+        return meta | {"cached": True}
+
+    _ensure_touqi_tools(touqi_dir)
+    import build_font as bf  # type: ignore
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    _invalidate_cache_meta(out_dir)
+    for name, raw in data.items():
+        if name.endswith(".png"):  # 데이터 팩 안의 글꼴 그림은 원작과 같은 RGBA 로 맞춰요
+            buf = io.BytesIO()
+            Image.open(io.BytesIO(raw)).convert("RGBA").save(buf, "PNG", optimize=True)
+            raw = data[name] = buf.getvalue()
+        (out_dir / name).write_bytes(raw)
+    verify = _verify_preset_dir(out_dir, bf, _collect_required_extra_chars(touqi_dir, bf))
+    baked = json.loads((BAKED_DIR / "fonts.json").read_text(encoding="utf-8"))
+    entry = next(e for e in baked["fonts"] if e["id"] == BAKED[preset][0])
+    numbers = entry["variants"][BAKED[preset][1]]
+
+    def stats(cell: str) -> dict[str, int]:
+        n = numbers[cell]
+        return {"total": n["glyphs"], "rendered_primary": n["own"], "rendered_fallback_ttf": n["filled"],
+                "copied_orig": 0, "scaled_from_orig26": 0, "missing_all": 0, "shifted_or_fitted": n["squeezed_hangul"]}
+
+    meta = {
+        "builder_version": BUILDER_VERSION,
+        "preset": preset,
+        "cached": False,
+        "verified": True,
+        "ttf_name": f"{entry['label']} ({BAKED[preset][1]})",
+        "ttf_size": 0,
+        "baked_sha256": digest,
+        "render_px_18": numbers["18"]["px"],
+        "render_px_26": numbers["26"]["px"],
+        "stats_18": stats("18"),
+        "stats_26": stats("26"),
+        "files": [{"name": name, "bytes": len(raw)} for name, raw in data.items()],
+        "verify": verify,
+    }
+    _atomic_write_json(out_dir / "meta.json", meta)
+    return meta
+
+
 def _is_cache_valid(cache_dir: Path, preset: str, ttf_path: Path) -> bool:
     meta_path = cache_dir / "meta.json"
     if not meta_path.is_file():
@@ -699,7 +779,20 @@ def build_font_preset(
 
     mods_root = Path(__file__).resolve().parent.parent
     out_dir = (cache_root or (mods_root / "cache" / "fonts")) / preset
-    ttf_path = detect_system_font(preset, custom_ttf=custom_ttf)
+    baked = {} if custom_ttf is not None else _baked_files(preset)
+    try:
+        ttf_path = detect_system_font(preset, custom_ttf=custom_ttf)
+    except FileNotFoundError:
+        if not baked:
+            raise
+        ttf_path = None
+    if baked and (preset == "phone" or ttf_path is None):
+        try:
+            return out_dir, _use_baked(preset, baked, out_dir, touqi_dir, force_rebuild)
+        except (AssertionError, RuntimeError):
+            if ttf_path is None:
+                raise
+            # 번역이 바뀌어 새 글자가 생겼는데 글꼴을 아직 다시 안 구운 때예요. PC 글꼴로 구워요
 
     if not force_rebuild and _is_cache_valid(out_dir, preset, ttf_path):
         meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))

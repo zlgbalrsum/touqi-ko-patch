@@ -1,0 +1,1890 @@
+{
+ "bake_version": 1,
+ "fonts": [
+  {
+   "id": "notosans",
+   "label": "Noto Sans KR",
+   "group": "고딕",
+   "license": "OFL-1.1",
+   "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
+   "bytes": 2065515,
+   "variants": {
+    "regular": {
+     "26": {
+      "px": 22.5,
+      "glyphs": 4563,
+      "own": 3039,
+      "filled": 1520,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 825,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 15.5,
+      "glyphs": 3093,
+      "own": 2903,
+      "filled": 186,
+      "filled_from": {
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "regular-large": {
+     "26": {
+      "px": 25.75,
+      "glyphs": 4563,
+      "own": 3039,
+      "filled": 1520,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 825,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 88
+     },
+     "18": {
+      "px": 17.75,
+      "glyphs": 3093,
+      "own": 2903,
+      "filled": 186,
+      "filled_from": {
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold": {
+     "26": {
+      "px": 22.25,
+      "glyphs": 4563,
+      "own": 3039,
+      "filled": 1520,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 825,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 15.25,
+      "glyphs": 3093,
+      "own": 2903,
+      "filled": 186,
+      "filled_from": {
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold-large": {
+     "26": {
+      "px": 25.5,
+      "glyphs": 4563,
+      "own": 3039,
+      "filled": 1520,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 825,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 244
+     },
+     "18": {
+      "px": 17.5,
+      "glyphs": 3093,
+      "own": 2903,
+      "filled": 186,
+      "filled_from": {
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    }
+   },
+   "sha256": {
+    "18.xfi": "1728d951463d7049a85c07ccf27034404ce3886c639d18e8b34c95c9526559fe",
+    "26.xfi": "b92e9bfd97db4041c58c50c7869f79371e4e2e084001f8b9a65a2072e6855de3",
+    "bold-large/18-1.png": "f6a3b491dc125389718fefd21d13082af3639ec9da55289332a3b648108ae1fc",
+    "bold-large/26-1.png": "d1b02df3dafd0f405d81fb3dc01496c7a180e7b605244c9493c79a54ff3631d5",
+    "bold-large/26-2.png": "5ef3a3964946a5d2945264324a8be1fd21c49e86984068afce356391451aa509",
+    "bold/18-1.png": "bb9af663600c540feb4ed47d94659b8c6a6508a25efd41b3f4aa44932154aba9",
+    "bold/26-1.png": "ea83cf0a0053f965ac94e04b776d514b2ff5a85692aafa0634b5b88d9bf8b10d",
+    "bold/26-2.png": "b6b76f7646bf814f2b8603918e94be684b8bdf7bd9e66bf7766ee6cd2b1833ae",
+    "regular-large/18-1.png": "90eac0ad58291ee6fe998fb54e9735b8190650018b486725c61223ccd7dfe2a6",
+    "regular-large/26-1.png": "e45357d0d03e5d1cc6b7363bac6892c78bd55f1d7e2eb9b6dec282edeef5be05",
+    "regular-large/26-2.png": "a3b6e9aa3a9304574223c25258b0b05ff30702112093c0ca0663458b3558c824",
+    "regular/18-1.png": "95d500224fcab9c3ac8897c4a785a32cf60c69ac0f209a5e6733040327cbb7c2",
+    "regular/26-1.png": "d1386bae76d34e130a3eec6c5e1706f46b9eaf5c7266e82ecc348b6606aa32a1",
+    "regular/26-2.png": "8570a338fd49e276320e3bb66e715425eb925cb6d6f69735fa87bd0ad49c95c3"
+   }
+  },
+  {
+   "id": "presentation",
+   "label": "프리젠테이션",
+   "group": "고딕",
+   "license": "OFL-1.1",
+   "source": "https://raw.githubusercontent.com/Freesentation/freesentation/98f6b841fca55a23fbb0f9eb91acda0e16a676ea/FreesentationVF-2.001.zip#FreesentationVF.ttf",
+   "bytes": 2089314,
+   "variants": {
+    "regular": {
+     "26": {
+      "px": 25.25,
+      "glyphs": 4563,
+      "own": 2998,
+      "filled": 1561,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 866,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 17.5,
+      "glyphs": 3093,
+      "own": 2771,
+      "filled": 318,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 132,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "regular-large": {
+     "26": {
+      "px": 29.0,
+      "glyphs": 4563,
+      "own": 2998,
+      "filled": 1561,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 866,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 444
+     },
+     "18": {
+      "px": 20.0,
+      "glyphs": 3093,
+      "own": 2771,
+      "filled": 318,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 132,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold": {
+     "26": {
+      "px": 24.5,
+      "glyphs": 4563,
+      "own": 2998,
+      "filled": 1561,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 866,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 17.0,
+      "glyphs": 3093,
+      "own": 2771,
+      "filled": 318,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 132,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold-large": {
+     "26": {
+      "px": 28.0,
+      "glyphs": 4563,
+      "own": 2998,
+      "filled": 1561,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 866,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 128
+     },
+     "18": {
+      "px": 19.25,
+      "glyphs": 3093,
+      "own": 2771,
+      "filled": 318,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 132,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    }
+   },
+   "sha256": {
+    "18.xfi": "1728d951463d7049a85c07ccf27034404ce3886c639d18e8b34c95c9526559fe",
+    "26.xfi": "b92e9bfd97db4041c58c50c7869f79371e4e2e084001f8b9a65a2072e6855de3",
+    "bold-large/18-1.png": "71792f9bd11eeb69a517972133c9beaa3b16d51e93ef4e00f77e85a911762442",
+    "bold-large/26-1.png": "51d0e5a5cc9feab0cdc85ef604b88474d5fa281e5b95fa4ec382ccc4e82644a8",
+    "bold-large/26-2.png": "7d7687af8d2b3743454420e410697896cd4f893f3f710a106f34b92994cdeef6",
+    "bold/18-1.png": "f0823fc8b65a3a56966ea87a102a90046cefb503e4eb49dda197c9d993da697b",
+    "bold/26-1.png": "50c478367e1abbb0bcc04347a717e74a86d8f3fe503c814ac4eedc969fcd57bf",
+    "bold/26-2.png": "9b056ea9c430f780fdf109431f5157a5e1f6e16cddd593f76eefd3aa507246d5",
+    "regular-large/18-1.png": "462d1699d8ffb5d9aeb23c839ba56407e4fcd5eca24587cbbccc177243841510",
+    "regular-large/26-1.png": "c75b9d5b021a57a0c6088affa8cbdeba9a0bfaa4872f77bd57deac297bd5328c",
+    "regular-large/26-2.png": "8f4fb38b90a0770b305937461ffb0117600fddf5c9631f8f7efc573e00b2e225",
+    "regular/18-1.png": "48050411fc003f10c9cf3fd8d4480d9847e45a81d17233daa7c55b34e30fec89",
+    "regular/26-1.png": "412cc8718bcea93372d425a836c5bac5eb4d5266fae3bd3b6bb747fad9ab3bd0",
+    "regular/26-2.png": "07bd60df3e00689ab992f0425c605d16054d46652236b16eab61267fd6d6bdd6"
+   }
+  },
+  {
+   "id": "notoserif",
+   "label": "Noto Serif KR",
+   "group": "명조",
+   "license": "OFL-1.1",
+   "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notoserifkr/NotoSerifKR%5Bwght%5D.ttf",
+   "bytes": 2461635,
+   "variants": {
+    "regular": {
+     "26": {
+      "px": 21.25,
+      "glyphs": 4563,
+      "own": 3039,
+      "filled": 1520,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 826,
+       "23ab657169-NotoSerifSC-wght.ttf": 619,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 14.5,
+      "glyphs": 3093,
+      "own": 2903,
+      "filled": 186,
+      "filled_from": {
+       "23ab657169-NotoSerifSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "regular-large": {
+     "26": {
+      "px": 24.25,
+      "glyphs": 4563,
+      "own": 3039,
+      "filled": 1520,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 826,
+       "23ab657169-NotoSerifSC-wght.ttf": 619,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 23
+     },
+     "18": {
+      "px": 16.5,
+      "glyphs": 3093,
+      "own": 2903,
+      "filled": 186,
+      "filled_from": {
+       "23ab657169-NotoSerifSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold": {
+     "26": {
+      "px": 21.0,
+      "glyphs": 4563,
+      "own": 3039,
+      "filled": 1520,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 826,
+       "23ab657169-NotoSerifSC-wght.ttf": 619,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 14.5,
+      "glyphs": 3093,
+      "own": 2903,
+      "filled": 186,
+      "filled_from": {
+       "23ab657169-NotoSerifSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold-large": {
+     "26": {
+      "px": 24.0,
+      "glyphs": 4563,
+      "own": 3039,
+      "filled": 1520,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 826,
+       "23ab657169-NotoSerifSC-wght.ttf": 619,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 24
+     },
+     "18": {
+      "px": 16.5,
+      "glyphs": 3093,
+      "own": 2903,
+      "filled": 186,
+      "filled_from": {
+       "23ab657169-NotoSerifSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    }
+   },
+   "sha256": {
+    "18.xfi": "1728d951463d7049a85c07ccf27034404ce3886c639d18e8b34c95c9526559fe",
+    "26.xfi": "b92e9bfd97db4041c58c50c7869f79371e4e2e084001f8b9a65a2072e6855de3",
+    "bold-large/18-1.png": "a175c723407e0bee58fd1fde8fc8e8949dae4089b521057f3ac9a3f3dff6d776",
+    "bold-large/26-1.png": "6b3578b60b692c5c40bb411370c8ea8e99627bdce7f6f4ccfeb32a40c848dfc8",
+    "bold-large/26-2.png": "ce3257be96716ec939f910aa5d16458e8bb010b13979f0a892337c8c8bfcde5e",
+    "bold/18-1.png": "ad30eca884732b908a5a8331a1a849e0865b738bd42d700abf28b94b7e35a8a7",
+    "bold/26-1.png": "043b6dbf9bf9b1b06222b7a93cce3c224641c23fcd31d31dc50ed693f31818cc",
+    "bold/26-2.png": "992cd50c1ca2a6b8a167313c67c31ac410c94aa1e4f2b2f8fa716d55795d280b",
+    "regular-large/18-1.png": "8cf78178264df8b8a1767a8185dff9553ad60c0d1d41c3cd2e2cc9be2fa1f136",
+    "regular-large/26-1.png": "186e107bfece4702a23815c3310a464d4380bf104a5e97f9b7e39066f8da497d",
+    "regular-large/26-2.png": "81f887d3a16225fd1133f13684297375526221441dcec6d74fbb05ac9a9bf3ca",
+    "regular/18-1.png": "2767b6414edd9da3539e8b6817c68853a809ffb5f3c4deabe74070ba5b63f2fb",
+    "regular/26-1.png": "e211106d1cea1df30930226feeecdc4594e05f33f8226b3e06f5cbd48230905d",
+    "regular/26-2.png": "a731ffd21cec47e04c3a8ef4b48d3b5562c08661c95aa921a8a8bbb7b250ecfa"
+   }
+  },
+  {
+   "id": "gowunbatang",
+   "label": "고운바탕",
+   "group": "명조",
+   "license": "OFL-1.1",
+   "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/gowunbatang/GowunBatang-Regular.ttf",
+   "bytes": 2290973,
+   "variants": {
+    "regular": {
+     "26": {
+      "px": 21.75,
+      "glyphs": 4563,
+      "own": 2596,
+      "filled": 1963,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 1269,
+       "23ab657169-NotoSerifSC-wght.ttf": 619,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 15.0,
+      "glyphs": 3093,
+      "own": 2594,
+      "filled": 495,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 314,
+       "23ab657169-NotoSerifSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 27,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "regular-large": {
+     "26": {
+      "px": 24.75,
+      "glyphs": 4563,
+      "own": 2596,
+      "filled": 1963,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 1269,
+       "23ab657169-NotoSerifSC-wght.ttf": 619,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 409
+     },
+     "18": {
+      "px": 17.0,
+      "glyphs": 3093,
+      "own": 2594,
+      "filled": 495,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 314,
+       "23ab657169-NotoSerifSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 27,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 3
+     }
+    },
+    "bold": {
+     "26": {
+      "px": 21.5,
+      "glyphs": 4563,
+      "own": 2596,
+      "filled": 1963,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 1269,
+       "23ab657169-NotoSerifSC-wght.ttf": 619,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 14.75,
+      "glyphs": 3093,
+      "own": 2594,
+      "filled": 495,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 314,
+       "23ab657169-NotoSerifSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 27,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold-large": {
+     "26": {
+      "px": 24.5,
+      "glyphs": 4563,
+      "own": 2596,
+      "filled": 1963,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 1269,
+       "23ab657169-NotoSerifSC-wght.ttf": 619,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 773
+     },
+     "18": {
+      "px": 16.75,
+      "glyphs": 3093,
+      "own": 2594,
+      "filled": 495,
+      "filled_from": {
+       "a3e5fd592a-NotoSerifKR-wght.ttf": 314,
+       "23ab657169-NotoSerifSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 27,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    }
+   },
+   "sha256": {
+    "18.xfi": "1728d951463d7049a85c07ccf27034404ce3886c639d18e8b34c95c9526559fe",
+    "26.xfi": "b92e9bfd97db4041c58c50c7869f79371e4e2e084001f8b9a65a2072e6855de3",
+    "bold-large/18-1.png": "7d09faf723ed07a63974e41d86598ab9da9cbfe55e882ebbef59a978d9ef0cb5",
+    "bold-large/26-1.png": "2fb2821439361327d5c29ec3520792ee8dbbdbb05c7e713a8221a06144b3bec7",
+    "bold-large/26-2.png": "7d134068d382f3d8a1624c3fec19fb6e68e7a8590459e91ff91b02379ecb6017",
+    "bold/18-1.png": "1a7cc522de32e8c3fe297aeb79def63cde4a72fde2fd729a33c8c0fc29a012de",
+    "bold/26-1.png": "14d2d32a97d3ef6da9645754f7e7cdee897a4bf84956cdbf48ab2b4543d56c15",
+    "bold/26-2.png": "68f91f06b94f625018ba2303077a7753390a4a2bf62563ad13bc24e6656221c7",
+    "regular-large/18-1.png": "56b87e42dda11518661fb730f58cb17793280296778e374e785fe4c2f5a6f3e8",
+    "regular-large/26-1.png": "50067c4d05ccb2746e88bdb08378818b2279cdf1cf4b5f246ff6c1a2c5a58dae",
+    "regular-large/26-2.png": "5feeae1375413e0b3f53450a23b4f90a9110d30a54a8ac5a725fa6fb112545af",
+    "regular/18-1.png": "5c8f55db04e7854af764d0926ea8c4eb53d2d51f5edb0fb515e2ef89245b9373",
+    "regular/26-1.png": "e07bf69acf3d36ec94ed0c0cf6d97edef613bca23b32e52d0623087a39a30d49",
+    "regular/26-2.png": "f3113c872c00cd4f4575b73da847617461c42a06871111edd394aed0cf9d6102"
+   }
+  },
+  {
+   "id": "gowundodum",
+   "label": "고운돋움",
+   "group": "둥근",
+   "license": "OFL-1.1",
+   "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/gowundodum/GowunDodum-Regular.ttf",
+   "bytes": 2196446,
+   "variants": {
+    "regular": {
+     "26": {
+      "px": 22.0,
+      "glyphs": 4563,
+      "own": 2596,
+      "filled": 1963,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1268,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 15.25,
+      "glyphs": 3093,
+      "own": 2594,
+      "filled": 495,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 314,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 27,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "regular-large": {
+     "26": {
+      "px": 25.25,
+      "glyphs": 4563,
+      "own": 2596,
+      "filled": 1963,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1268,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 588
+     },
+     "18": {
+      "px": 17.25,
+      "glyphs": 3093,
+      "own": 2594,
+      "filled": 495,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 314,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 27,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 2
+     }
+    },
+    "bold": {
+     "26": {
+      "px": 21.25,
+      "glyphs": 4563,
+      "own": 2596,
+      "filled": 1963,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1268,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 14.5,
+      "glyphs": 3093,
+      "own": 2594,
+      "filled": 495,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 314,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 27,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold-large": {
+     "26": {
+      "px": 24.25,
+      "glyphs": 4563,
+      "own": 2596,
+      "filled": 1963,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1268,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 51
+     },
+     "18": {
+      "px": 16.5,
+      "glyphs": 3093,
+      "own": 2594,
+      "filled": 495,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 314,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 27,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    }
+   },
+   "sha256": {
+    "18.xfi": "1728d951463d7049a85c07ccf27034404ce3886c639d18e8b34c95c9526559fe",
+    "26.xfi": "b92e9bfd97db4041c58c50c7869f79371e4e2e084001f8b9a65a2072e6855de3",
+    "bold-large/18-1.png": "51393af450c904427446275e6c4986358983ce798ff1d9328864dc862edc6d43",
+    "bold-large/26-1.png": "36b08055ad2063a0ae0de66f1df7f74f8ade186625307f62b07b3d77cdfee07c",
+    "bold-large/26-2.png": "d558b732fe69fb4bfcfb9a7084d31dcf9886c6b20ebc38a12645d76c3dc2dfc1",
+    "bold/18-1.png": "ee0bf92dde16816643be551002ad0afe62cff9756d9b3c1d0e9d4cc7cc895571",
+    "bold/26-1.png": "acd64d0248e973fb317bcce94111ab760d80651c682e409140410f2c819c97d1",
+    "bold/26-2.png": "3c98ddc6ff3d634453e90c338287f44fb09c8d5b87f6782d433102daeead63b7",
+    "regular-large/18-1.png": "dffc1b9825f569e7be4fb8863450b9d8449a185b721e7a04950e779d3b4c0f57",
+    "regular-large/26-1.png": "38034500cf6af8a9ddbe9a5a5e1ea4d4bc99d96168159cd9e4f10804d08dbb38",
+    "regular-large/26-2.png": "a6208601683745626349e91857549049f66450cd058a05ab77993d1a70d09bd6",
+    "regular/18-1.png": "5cf69cd6813cbaaace5a0dcc94a375cee0f752e8f539b977d4982cfea8aaf6dc",
+    "regular/26-1.png": "1908d3369a9ff64ff5af16460c436cb90d98628b09c3d27d38992919d85d3c51",
+    "regular/26-2.png": "d51423925f874e4af7143ab71b7aa980e8fe54b5dd2345829367c11538513c4e"
+   }
+  },
+  {
+   "id": "jua",
+   "label": "주아",
+   "group": "둥근",
+   "license": "OFL-1.1",
+   "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/jua/Jua-Regular.ttf",
+   "bytes": 2058128,
+   "variants": {
+    "regular": {
+     "26": {
+      "px": 24.25,
+      "glyphs": 4563,
+      "own": 2498,
+      "filled": 2061,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1366,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 16.75,
+      "glyphs": 3093,
+      "own": 2498,
+      "filled": 591,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 405,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "regular-large": {
+     "26": {
+      "px": 27.75,
+      "glyphs": 4563,
+      "own": 2498,
+      "filled": 2061,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1366,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 296
+     },
+     "18": {
+      "px": 19.0,
+      "glyphs": 3093,
+      "own": 2498,
+      "filled": 591,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 405,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold": {
+     "26": {
+      "px": 23.5,
+      "glyphs": 4563,
+      "own": 2498,
+      "filled": 2061,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1366,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 16.25,
+      "glyphs": 3093,
+      "own": 2498,
+      "filled": 591,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 405,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold-large": {
+     "26": {
+      "px": 27.0,
+      "glyphs": 4563,
+      "own": 2498,
+      "filled": 2061,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1366,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 160
+     },
+     "18": {
+      "px": 18.5,
+      "glyphs": 3093,
+      "own": 2498,
+      "filled": 591,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 405,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 1
+     }
+    }
+   },
+   "sha256": {
+    "18.xfi": "1728d951463d7049a85c07ccf27034404ce3886c639d18e8b34c95c9526559fe",
+    "26.xfi": "b92e9bfd97db4041c58c50c7869f79371e4e2e084001f8b9a65a2072e6855de3",
+    "bold-large/18-1.png": "ab8050d38cee11c39d6f5354479913337e4880347897662f8d2d100aea5ca0ee",
+    "bold-large/26-1.png": "d601f25420f9faa4c20450335cc26c90bb05d88b626ef4d5fa9d23c880a92d65",
+    "bold-large/26-2.png": "7819df311733d92a12562f28ad2090c6ef1ab1b4b7c10b74cddfc1fba668ee54",
+    "bold/18-1.png": "9194f0d0d87d106cf2ba05a85e0ea3eecd7624e57baaa21357736fdc5a51f98f",
+    "bold/26-1.png": "e4d6087e46fa5e1d2ab91151ad621da666c1011419d59b97dbd5238ec8ea7229",
+    "bold/26-2.png": "4b1e3e157149c526dbd1e641eb54a345442b84fe0802ffbf85544aea049ef59d",
+    "regular-large/18-1.png": "be30d92a3637a06d9c0f66d5b3e6dc729d6c29b73182621df35de9ef03f27ee3",
+    "regular-large/26-1.png": "9ae76d88f9732cd94f574634b32cc11565e505b5937fce408ce674fd9a418f4b",
+    "regular-large/26-2.png": "831f6c8cbeb4a457a19eae964c50d98d03867c98fbaac678eb0981596fd969ac",
+    "regular/18-1.png": "f476244d52602b385fb71a85a4d47209575f50fd0a919b65cdf96a6659bf7be2",
+    "regular/26-1.png": "464e9bd8f1c4dbd284bca6330bc3036ca0b5f7d24356cf7a60479cfd029caa05",
+    "regular/26-2.png": "d3bd0bfb0b93b5e4dfb4e7599aa697593b56c5df55951ada77da2d83712f9b98"
+   }
+  },
+  {
+   "id": "gaegu",
+   "label": "개구",
+   "group": "손글씨",
+   "license": "OFL-1.1",
+   "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/gaegu/Gaegu-Regular.ttf",
+   "bytes": 1773821,
+   "variants": {
+    "regular": {
+     "26": {
+      "px": 23.0,
+      "glyphs": 4563,
+      "own": 2517,
+      "filled": 2042,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1347,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     },
+     "18": {
+      "px": 15.75,
+      "glyphs": 3093,
+      "own": 2512,
+      "filled": 577,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 391,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "regular-large": {
+     "26": {
+      "px": 26.25,
+      "glyphs": 4563,
+      "own": 2517,
+      "filled": 2042,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1347,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 741
+     },
+     "18": {
+      "px": 18.0,
+      "glyphs": 3093,
+      "own": 2512,
+      "filled": 577,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 391,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 289
+     }
+    },
+    "bold": {
+     "26": {
+      "px": 23.5,
+      "glyphs": 4563,
+      "own": 2517,
+      "filled": 2042,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1347,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 83
+     },
+     "18": {
+      "px": 16.25,
+      "glyphs": 3093,
+      "own": 2512,
+      "filled": 577,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 391,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold-large": {
+     "26": {
+      "px": 27.0,
+      "glyphs": 4563,
+      "own": 2517,
+      "filled": 2042,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1347,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 703
+     },
+     "18": {
+      "px": 18.5,
+      "glyphs": 3093,
+      "own": 2512,
+      "filled": 577,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 391,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 374
+     }
+    }
+   },
+   "sha256": {
+    "18.xfi": "1728d951463d7049a85c07ccf27034404ce3886c639d18e8b34c95c9526559fe",
+    "26.xfi": "b92e9bfd97db4041c58c50c7869f79371e4e2e084001f8b9a65a2072e6855de3",
+    "bold-large/18-1.png": "945e14dce3cc6318c592f4f02a55cc809c8d286b6d61a10fae011b8a8b2ee5d7",
+    "bold-large/26-1.png": "91ed12ad350cb1baa6eefa618ffd2f658f1473e6cdebf8a0c941536725dc05f0",
+    "bold-large/26-2.png": "eef564b78655019a7cb2f833f752ed8f4f10827d9eee7abc4b4a9416e92d73e1",
+    "bold/18-1.png": "c408dc1118e31cae2bad8a599fabc4029d212ce6dd1779ffd1c77618c6bed181",
+    "bold/26-1.png": "e78c81f30e406c24c69c737ce98cb3a14668ea758048e98d032b9eb63be5886b",
+    "bold/26-2.png": "ae59e9cf1268f508f092995a3b6eb313f39e1ff70dd9e8f427031b22a29b2227",
+    "regular-large/18-1.png": "8c8bb7f2f087e431b7c6eaab38f3ce7077c3498ffcbc7dba85001834ea197d75",
+    "regular-large/26-1.png": "02ea94e2a032065584a10510eecdb40b6d5e78350ad92f61ebc6adaefe91e6f6",
+    "regular-large/26-2.png": "59dd85beddbdbad3acc5938af95650d7cac061bf7e0e1c695d80c6c1f862a5a2",
+    "regular/18-1.png": "def6934d5405332fc1fe1ea35e1123467b1f23fa5a909306d2140ef0ffa532b2",
+    "regular/26-1.png": "4409af4f9eff8b07befa3a57ed83e6262bda8b30c0d73a1ef91ce267a69e9319",
+    "regular/26-2.png": "9d5c970f3ff5b7fbee582b503a54ab0f93965b7427dd609d30b4bd2529750bbf"
+   }
+  },
+  {
+   "id": "gamjaflower",
+   "label": "감자꽃",
+   "group": "손글씨",
+   "license": "OFL-1.1",
+   "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/gamjaflower/GamjaFlower-Regular.ttf",
+   "bytes": 1875954,
+   "variants": {
+    "regular": {
+     "26": {
+      "px": 24.25,
+      "glyphs": 4563,
+      "own": 2599,
+      "filled": 1960,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1265,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 17
+     },
+     "18": {
+      "px": 16.75,
+      "glyphs": 3093,
+      "own": 2586,
+      "filled": 503,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 317,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "regular-large": {
+     "26": {
+      "px": 27.75,
+      "glyphs": 4563,
+      "own": 2599,
+      "filled": 1960,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1265,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 872
+     },
+     "18": {
+      "px": 19.0,
+      "glyphs": 3093,
+      "own": 2586,
+      "filled": 503,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 317,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 115
+     }
+    },
+    "bold": {
+     "26": {
+      "px": 23.25,
+      "glyphs": 4563,
+      "own": 2599,
+      "filled": 1960,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1265,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 7
+     },
+     "18": {
+      "px": 16.0,
+      "glyphs": 3093,
+      "own": 2586,
+      "filled": 503,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 317,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 0
+     }
+    },
+    "bold-large": {
+     "26": {
+      "px": 26.5,
+      "glyphs": 4563,
+      "own": 2599,
+      "filled": 1960,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 1265,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 620,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 719
+     },
+     "18": {
+      "px": 18.25,
+      "glyphs": 3093,
+      "own": 2586,
+      "filled": 503,
+      "filled_from": {
+       "f96f1e1740-NotoSansKR-wght.ttf": 317,
+       "9c5d4b6e9f-NotoSansSC-wght.ttf": 111,
+       "db6d10c95b-NotoSans-wdth-wght.ttf": 32,
+       "7f24a37978-NotoSansMath-Regular.ttf": 10,
+       "28e6eb24fd-NotoSansYi-Regular.ttf": 8,
+       "0c0d5b74b9-NotoSansCanadianAboriginal-wght.ttf": 6,
+       "d4bd061d7b-NotoSansThai-wdth-wght.ttf": 4,
+       "382a8782d6-NotoSansSymbols2-Regular.ttf": 4,
+       "1f13439f68-NotoSerifTibetan-wght.ttf": 3,
+       "9266bf2c50-NotoSansLao-wdth-wght.ttf": 2,
+       "bb2635cc44-NotoSansBengali-wdth-wght.ttf": 1,
+       "73b8421b26-NotoSansGurmukhi-wdth-wght.ttf": 1,
+       "545de24dab-NotoSansArmenian-wdth-wght.ttf": 1,
+       "165d805150-NotoSansOriya-wdth-wght.ttf": 1,
+       "62e372d274-NotoSansTelugu-wdth-wght.ttf": 1,
+       "12a3f00532-NotoSansSymbols-wght.ttf": 1
+      },
+      "squeezed_hangul": 190
+     }
+    }
+   },
+   "sha256": {
+    "18.xfi": "1728d951463d7049a85c07ccf27034404ce3886c639d18e8b34c95c9526559fe",
+    "26.xfi": "b92e9bfd97db4041c58c50c7869f79371e4e2e084001f8b9a65a2072e6855de3",
+    "bold-large/18-1.png": "e879096edef06721bb3d3e4943e5e6b4d88e7df622463c8375feaf76bc561152",
+    "bold-large/26-1.png": "6f38b05d42c9154948d7b5372c9d99155b584c63c58e5ca1389fae9d001d3bf8",
+    "bold-large/26-2.png": "756cbb5f6e55f19ba77c1520a0443a2ec2a46e21f9e850c5189b8ca3cb46508a",
+    "bold/18-1.png": "d2de37beb9f5400bc6b8eca873ec0cdf76fd5f078e315659ef27a8549a3fb0b7",
+    "bold/26-1.png": "79906b33b44aab78130da6c8d3df0ba8e2d60544053841b04c2d979c4ae64287",
+    "bold/26-2.png": "363ef178143c284309582c1b74ffc6bd9ed9cc0a8d8fff91b3818e1fde863d10",
+    "regular-large/18-1.png": "9bb636fca35cb004221ac8c0db5a12b06037106c451ac73ed5c56c9a7b568888",
+    "regular-large/26-1.png": "a0e7bdbc8b0fe180cb8708cd598315aa0690ba0d2ba2d39867b8c1cd2b1d6488",
+    "regular-large/26-2.png": "86db2c22a89666035a7053115545c93e3cb39323bb5e91279e2787a4e73913f7",
+    "regular/18-1.png": "0929b690c0cc8a2fbf1431dd14fb8de30ff821acdd1c6cdaa2a1b05b1912afde",
+    "regular/26-1.png": "93ea5060b03cb4e17c3439ebbbf824cb0edcdeb911ef0527131c2792d8f782e1",
+    "regular/26-2.png": "197b32cfed153ae8a1ff8e952444c601ed5c66a447d4c2d63f30e5c36a7f7040"
+   }
+  },
+  {
+   "id": "shared",
+   "label": "함께 쓰는 한자 · 기호",
+   "group": "공용",
+   "license": "OFL-1.1",
+   "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
+   "bytes": 1894027,
+   "variants": {},
+   "sha256": {
+    "18.xfi": "1728d951463d7049a85c07ccf27034404ce3886c639d18e8b34c95c9526559fe",
+    "26.xfi": "b92e9bfd97db4041c58c50c7869f79371e4e2e084001f8b9a65a2072e6855de3",
+    "sans/bold-large/26-3.png": "b4d687f3852b95a8366091ee13bf81220e9e965948e1582005aa42702e15850c",
+    "sans/bold/26-3.png": "3f5d1a811cdbb8e8e9a187b7a1b27a927563542dd80b616422eb6bd45857c72d",
+    "sans/regular-large/26-3.png": "8e75337cd35342844fa9cd60d8b3357b267cd50d4c0238f307d87a53d572e921",
+    "sans/regular/26-3.png": "f45436ba686d5ef108e973519eeda95ef583fc22a22c8aa9c71ccb43d992089d",
+    "serif/bold-large/26-3.png": "51195cf1535a26abaeb528d4c39d4a1928beadb68963a101931a35b083f3c220",
+    "serif/bold/26-3.png": "04544c1a80ac09621054bef044620241eb88760352926ad9fd1b0f05463f203a",
+    "serif/regular-large/26-3.png": "aeaabcb75a4e94bd1f9ad36a4d832a44748e25a04baba6199f59689138ee116b",
+    "serif/regular/26-3.png": "6baa865cc9db2a8bbff1ba5afa8e3443172bd06e4e4ca6f9164622a10ef9e204"
+   }
+  }
+ ]
+}
