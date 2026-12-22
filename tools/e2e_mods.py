@@ -1,0 +1,253 @@
+"""한패와 모드팩을 함께 쓰는 길을 가짜 Steam 폴더에서 끝까지 돌려 보는 시험.
+
+진짜 Steam 폴더는 건드리지 않아요. 실행 창도 띄우지 않아요. 시험 폴더는 지우지 않고 남겨 둬요.
+
+  가. 새 사용자      : ZIP 설치 → 모드 적용 → 다시 적용 → 원복(한패) → 다시 적용 → restore.bat → 원작 복구
+  나. 기존 사용자    : 옛 한패 + 옛 모드팩 적용 → 자동 업데이트 → 모드 다시 적용 → 바깥 restore.bat
+  다. 새 폴더에 푼 분: 옛 한패 + 옛 모드팩 적용 → 옆 폴더에 새 ZIP 설치 → 복구
+  라. 게임이 업데이트된 뒤에는 복구가 아무것도 안 바꾸고 멈춰요
+  마. 옛 모드팩을 「팩에 굽는 방식」으로 쓴 분: 폴더 이름을 바꿔도 이어받고, 폴더가 없으면 그대로 멈춰 안내해요
+
+  python tools/e2e_mods.py --zip 새.zip --old-zip 이전.zip --old-mods 예전-모드팩-폴더 --sandbox 빈폴더
+"""
+
+from __future__ import annotations
+
+import sys
+
+sys.dont_write_bytecode = True
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import zipfile
+from pathlib import Path
+
+from e2e_install import make_game, snapshot
+from pack import check_pack_contiguity, default_work_dir, load_index_and_map, sha256_file
+
+APPID, BUILD = 3686930, "26153083"
+MOD_ARGS = (
+    "--theme princess --ribbon auto --replace-eyes --horror-calm soft --timeout-mult 2 --caution-hints "
+    "--cute-particles soft --cheek-blush --mini-mascot fox --speaker-symbol --cute-audio cute"
+).split()
+CACHES = ("skins/cache", "ribbon/cache", "cute/cache", "assets/cutout", "assets/cutout_v2", "assets/cute_cutout")
+# 옛 판의 진짜 업데이트 코드로 새 ZIP 을 풀고 넘겨받는 부분을 그대로 불러요(내려받기만 빼요)
+OLD_UPDATE = """
+import sys, argparse, hashlib
+from pathlib import Path
+root, zip_path, game = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+ver = sys.argv[4]
+sys.path.insert(0, str(root / "scripts"))
+import install as old
+target = root / "updates" / f"v{ver}"
+old._extract_update_atomically(root, zip_path, root / "updates", target, ver,
+    hashlib.sha256(zip_path.read_bytes()).hexdigest(),
+    (root / "backup", root / "install.bat", root / "restore.bat", root / "play.bat"))
+args = argparse.Namespace(no_text=False, no_fonts=False, no_images=False, no_shader=False,
+                          force_version=False, yes=True, name_mode=None)
+raise SystemExit(old._run_forwarded_installer(target / "scripts" / "install.py", root / "backup", game, args))
+"""
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="한패 + 모드팩 시험(가짜 게임 폴더)")
+    for name in ("--zip", "--old-zip", "--old-mods", "--sandbox"):
+        ap.add_argument(name, type=Path, required=True)
+    ap.add_argument("--work-dir", type=Path, default=default_work_dir())
+    a = ap.parse_args()
+    box = a.sandbox.resolve()
+    if box.exists() and any(box.iterdir()):
+        ap.error("시험 폴더가 비어 있지 않아요. 새 이름을 주세요.")
+    with zipfile.ZipFile(a.zip) as z:
+        version = json.loads(z.read("patch-data/meta.json"))["patch_version"]
+    fails: list[str] = []
+    env = {k: v for k, v in os.environ.items() if k not in ("TOUQI_KO_DIR", "TOUQI_STEAM_DIR")} | {"PYTHONUTF8": "1"}
+
+    def expect(name: str, ok: bool, detail: object = "") -> None:
+        print(f"[{'PASS' if ok else 'FAIL'}] {name}{f' — {detail}' if detail else ''}", flush=True)
+        if not ok:
+            fails.append(name)
+
+    def run(*cmd: object, want: int = 0) -> str:
+        r = subprocess.run(
+            [str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace",
+            stdin=subprocess.DEVNULL, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        out = r.stdout + r.stderr
+        if r.returncode != want:
+            expect(f"종료 코드 {want}", False, f"{cmd[1:4]} → {r.returncode}\n{out[-2500:]}")
+        return out
+
+    def py(script: Path, *args: object, want: int = 0) -> str:
+        return run(sys.executable, "-B", script, *args, want=want)
+
+    def bat(path: Path, *args: object, want: int = 0) -> str:
+        return run("cmd", "/d", "/c", path, *args, want=want)
+
+    def diff(x: dict[str, str], y: dict[str, str]) -> list[str]:
+        return sorted(k for k in x.keys() | y.keys() if x.get(k) != y.get(k))
+
+    def without_mods(snap: dict[str, str]) -> dict[str, str]:
+        return {k: v for k, v in snap.items() if not k.startswith("Asset/mod/") and k != "Asset/save/touqi_mod_cfg"}
+
+    def new_game(name: str) -> Path:
+        """원본 백업으로 만든 `steamapps/common/頭七`. data00~01 과 셰이더 전부까지 원본이에요."""
+        lib = box / name / "steamapps"
+        game = lib / "common" / "頭七"
+        make_game(a.work_dir, game)
+        state = a.work_dir / "backups" / "mods"
+        for e in json.loads((state / "manifest.json").read_text(encoding="utf-8"))["files"]:
+            dst = game / e["game_rel_path"]
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(state / e["backup_rel_path"], dst)
+        (game / "Asset" / "save").mkdir()
+        (game / "Asset" / "save" / "save-user").write_bytes(b"my save")
+        (game / "Touqi.exe").write_bytes(b"fake")
+        set_build(game, BUILD)
+        return game
+
+    def set_build(game: Path, build: str) -> None:
+        acf = game.parent.parent / f"appmanifest_{APPID}.acf"
+        acf.write_text(f'"AppState"\n{{\n\t"appid"\t\t"{APPID}"\n\t"buildid"\t\t"{build}"\n}}\n', encoding="utf-8")
+
+    def packs_ok(game: Path) -> bool:
+        data = game / "Asset" / "data"
+        entries, _, _ = load_index_and_map(data)
+        try:
+            for i in range(6):
+                check_pack_contiguity(entries, i, (data / f"data{i:02d}.bin").stat().st_size)
+        except ValueError as exc:
+            print(exc)
+            return False
+        return True
+
+    def unzip(src: Path, dst: Path) -> Path:
+        with zipfile.ZipFile(src) as z:
+            z.extractall(dst)
+        return dst
+
+    def copy_caches(src: Path, dst: Path) -> None:
+        for rel in CACHES:
+            if (src / rel).is_dir():
+                shutil.copytree(src / rel, dst / rel, dirs_exist_ok=True)
+
+    def old_setup(name: str, mod_args: tuple[str, ...] | list[str] = MOD_ARGS) -> tuple[Path, dict[str, str], Path]:
+        """옛 한패와 옛 모드팩을 따로 깔아 쓰던 PC."""
+        game = new_game(name)
+        base = snapshot(game)
+        root = unzip(a.old_zip, box / name / "touqi-ko-patch")
+        py(root / "scripts" / "install.py", "--yes", "--no-update", "--game-dir", game)
+        mods = box / name / "touqi-mods"
+        shutil.copytree(a.old_mods, mods, ignore=shutil.ignore_patterns(".git", "backups", "data", "__pycache__"))
+        py(mods / "mod_manager.py", "apply", "--game-dir", game, *mod_args)
+        expect(f"[{name}] 옛 한패 + 옛 모드팩이 깔렸어요", (mods / "backups/active-mods.json").is_file() and packs_ok(game))
+        return game, base, root
+
+    # ---- 가. 새 사용자
+    game = new_game("fresh")
+    base = snapshot(game)
+    root = unzip(a.zip, box / "fresh" / f"touqi-ko-patch-v{version}")
+    mm = root / "mods" / "mod_manager.py"
+    quiet = ("--yes", "--no-update", "--game-dir", game)
+    bat(root / "install.bat", *quiet)
+    ko = snapshot(game)
+    expect("[가] 한패 설치", packs_ok(game) and bool(diff(base, ko)), f"바뀐 파일 {len(diff(base, ko))}개")
+    py(mm, "apply", "--game-dir", game, *MOD_ARGS)
+    modded = snapshot(game)
+    packs = [k for k in ko if k.startswith("Asset/data/")]
+    expect("[가] 모드를 켜도 팩은 한패 그대로예요(한자 이름 그림까지)", all(ko[k] == modded[k] for k in packs))
+    expect("[가] 모드 그림이 깔렸어요", sum(k.startswith("Asset/mod/") for k in modded) > 2000)
+    expect("[가] 상태는 한패 백업 안에 있어요", (root / "backup/mods/active-mods.json").is_file() and not (root / "mods/backups").exists())
+    index = game / "Asset/mod/mod-index.json"
+    first = json.loads(index.read_text(encoding="utf-8")) | {"generated_at_utc": ""}
+    py(mm, "apply", "--game-dir", game, *MOD_ARGS)
+    d = [k for k in diff(modded, snapshot(game)) if k != "Asset/mod/mod-index.json"]
+    same_index = first == json.loads(index.read_text(encoding="utf-8")) | {"generated_at_utc": ""}
+    expect("[가] 다시 적용해도 결과가 같아요(만든 시각만 빼고)", not d and same_index, d)
+    py(mm, "restore", "--target", "ko", "--game-dir", game)
+    d = diff(ko, without_mods(snapshot(game)))
+    expect("[가] 원복(한패)하면 한패 설치 직후와 같아요", not d, d)
+    py(mm, "apply", "--game-dir", game, "--no-ingame-menu", "--theme", "pastel", "--ribbon", "auto", "--font", "gothic", "--horror-calm", "zero")
+    expect("[가] 팩에 직접 굽는 방식 · 다른 글꼴도 돼요", packs_ok(game))
+    bat(root / "install.bat", *quiet)
+    d = diff(ko, without_mods(snapshot(game)))
+    expect("[가] 모드 위에 한패를 다시 깔면 한패 설치 직후와 같아요", not d, d)
+    py(mm, "apply", "--game-dir", game, "--no-ingame-menu", "--theme", "pastel", "--ribbon", "auto", "--horror-calm", "zero")
+    set_build(game, "99999999")
+    before = snapshot(game)
+    out = bat(root / "restore.bat", "--game-dir", game, want=1)
+    expect("[라] 게임이 업데이트됐으면 멈추고 안내해요", not diff(before, snapshot(game)) and "무결성 검사" in out)
+    set_build(game, BUILD)
+    bat(root / "restore.bat", "--game-dir", game)
+    d = diff(base, snapshot(game))
+    expect("[가] restore.bat 뒤 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
+    bat(root / "install.bat", *quiet)
+    py(mm, "apply", "--game-dir", game, *MOD_ARGS)
+    py(mm, "restore", "--target", "original", "--game-dir", game)
+    d = diff(base, snapshot(game))
+    expect("[가] 모드팩의 원작 복구 뒤 원본과 다른 파일 0개", not d, d)
+    out = py(root / "mods/companion/build_data.py", "--steam-dir", game, "--out-dir", box / "fresh/companion-data")
+    expect("[가] 컴패니언 자료가 만들어져요", len(list((box / "fresh/companion-data").glob("*.json"))) == 5)
+
+    # ---- 나. 기존 사용자 + 자동 업데이트
+    game, base, root = old_setup("update")
+    old_state = snapshot(box / "update" / "touqi-mods" / "backups")
+    active = json.loads((box / "update/touqi-mods/backups/active-mods.json").read_text(encoding="utf-8"))
+    for name, keep in (("v1.1.8", "backup/original"), ("v1.1.9", "scripts")):  # 예전 업데이트가 남긴 옛 판 폴더
+        (root / "updates" / name / keep).mkdir(parents=True)
+        (root / "updates" / name / ".verified.json").write_text("{}", encoding="utf-8")
+    run(sys.executable, "-B", "-c", OLD_UPDATE, root, a.zip.resolve(), game, version)
+    left = sorted(p.name for p in (root / "updates").iterdir() if p.name != "_tmp")
+    expect("[나] 옛 판 폴더는 치우고 원본 백업이 든 것은 남겨요", left == sorted(["v1.1.8", f"v{version}"]), left)
+    expect("[나] 업데이트 뒤 팩이 맞고 새 한패 그대로예요", packs_ok(game) and all(snapshot(game)[k] == ko[k] for k in packs))
+    state = json.loads((root / "backup/mods/active-mods.json").read_text(encoding="utf-8"))
+    expect("[나] 고른 옵션을 이어받았어요", state["options"] == active["options"] and state["mode"] == "ko_vanilla")
+    expect("[나] 옛 모드팩 폴더는 그대로예요", not diff(old_state, snapshot(box / "update" / "touqi-mods" / "backups")))
+    here = root / "updates" / f"v{version}"
+    text = {p.name: p.read_text(encoding="utf-8") for p in root.glob("*.bat")}
+    expect("[나] 바깥 실행 파일이 새 판을 가리켜요", {"모드-설정.bat", "원복.bat", "컴패니언-열기.bat"} <= set(text)
+           and all(f"updates\\v{version}\\" in text[n] for n in text if n not in ("install.bat", "play.bat")), sorted(text))
+    copy_caches(box / "fresh" / f"touqi-ko-patch-v{version}" / "mods", here / "mods")
+    py(here / "mods" / "mod_manager.py", "apply", "--game-dir", game, *MOD_ARGS)
+    expect("[나] 새 판에서 모드가 다시 켜져요", packs_ok(game) and all(snapshot(game)[k] == modded[k] for k in packs))
+    bat(root / "restore.bat", "--game-dir", game)
+    d = diff(base, snapshot(game))
+    expect("[나] 바깥 restore.bat 뒤 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
+
+    # ---- 다. 새 폴더에 새로 푼 기존 사용자
+    game, base, _ = old_setup("beside")
+    root = unzip(a.zip, box / "beside" / f"touqi-ko-patch-v{version}")
+    out = bat(root / "install.bat", "--yes", "--no-update", "--game-dir", game)
+    expect("[다] 옆 폴더의 백업 둘을 이어받아요", out.count("이어받았어요") == 2 and packs_ok(game))
+    bat(root / "restore.bat", "--game-dir", game)
+    d = diff(base, snapshot(game))
+    expect("[다] 복구 뒤 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
+
+    # ---- 마. 옛 모드팩을 팩에 굽는 방식으로 쓰던 사용자
+    baked = "--no-ingame-menu --theme pastel --ribbon auto --horror-calm zero --replace-eyes".split()
+    game, base, root = old_setup("baked", baked)
+    mods = box / "baked" / "touqi-mods"
+    away = box / "away"
+    away.mkdir()
+    mods.rename(away / "touqi-mods")
+    before = snapshot(game)
+    out = py(unzip(a.zip, box / "baked" / "new") / "scripts/install.py", "--yes", "--no-update", "--game-dir", game,
+             "--backup-dir", root / "backup", want=1)
+    expect("[마] 옛 모드팩 폴더가 없으면 아무것도 안 바꾸고 안내해요", not diff(before, snapshot(game))
+           and str(root.parent) in out and "무결성 검사" in out)
+    (away / "touqi-mods").rename(box / "baked" / "이름 바꾼 모드 폴더")
+    py(box / "baked/new/scripts/install.py", "--yes", "--no-update", "--game-dir", game, "--backup-dir", root / "backup")
+    expect("[마] 이름을 바꾼 옛 모드팩 폴더도 찾아 이어받아요", packs_ok(game) and all(snapshot(game)[k] == ko[k] for k in packs))
+    bat(box / "baked/new/restore.bat", "--game-dir", game, "--backup-dir", root / "backup")
+    d = diff(base, snapshot(game))
+    expect("[마] 복구 뒤 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
+
+    print("[ALL PASS] 한패 + 모드팩 시험을 모두 통과했어요." if not fails else f"[실패] {fails}")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

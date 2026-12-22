@@ -1,0 +1,897 @@
+"""《두칠(頭七)》 공유용 한국어 패치 배포 ZIP 빌더.
+
+- 원본 게임 파일(data00~05.bin, filemap.bin, Touqi.exe, config.bin, engine.cg 등)은
+  단 1바이트도 포함하지 않습니다.
+- 번역 텍스트는 원본 중국어 대사를 싣지 않고 d_/c_/v_ SHA-1 해시 키만 배포해
+  사용자의 로컬 원본 Data/Game.bin에 직접 매칭·적용합니다.
+- 모든 ZIP 경로는 '/' 구분자(zipfile.ZIP_DEFLATED)로 저장하며 출고 전 안전 검사를 수행합니다.
+"""
+
+from __future__ import annotations
+
+import sys
+
+sys.dont_write_bytecode = True
+
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import subprocess
+import time
+import zipfile
+from pathlib import Path
+
+from apply_translations import BITMAP_FONT_FILES, HEADER_TITLE_KO
+from check_batches import load_done_items, load_speaker_glossary
+from make_batches import CTRL_RE, SYSTEM_SENTINELS
+import mods_link
+from pack import default_work_dir
+from sync_version import load_release, sync, zip_name
+
+BUNDLE_SCRIPTS = (
+    "orgdat.py",
+    "pack.py",
+    "make_batches.py",
+    "check_batches.py",
+    "apply_translations.py",
+    "restore.py",
+    "mods_link.py",
+    "install.py",
+    # 모드팩이 불러 쓰는 도구 (한패 설치만 할 때는 안 써요)
+    "build_font.py",
+    "render_posts.py",
+)
+# 모드팩에서 ZIP 에 안 넣는 것: 시험과 저장소용 파일
+MODS_SKIP_RE = re.compile(r"(^|/)(tests/|docs/|test_[^/]*\.py$|\.git[^/]*$)")
+MODS_REQUIRED = (
+    "LICENSE", "requirements.txt", "ko_patch.py", "mod_manager.py", "mod_gui.py", "safe_io.py",
+    "companion/server.py", "companion/build_data.py", "companion/web/index.html",
+    "cute/cutout_cute.py", "cute/build_blush.py", "ingame/patch_ingame_menu.py", "ingame/mod_runtime.js",
+    "qol/patch_qol.py", "qol/font_preset.py", "ribbon/build_ribbons.py", "skins/build_skins.py",
+)
+
+FORBIDDEN_BASENAMES = {
+    "filemap.bin",
+    "map.bin",
+    "touqi.exe",
+    "config.bin",
+    "engine.cg",
+    "bitmap.cmgl",
+    "msyh.ttc",
+    "malgun.ttf",
+    "game.bin",
+    "project.bin",
+    "var.bin",
+    "story.bin",
+    "dress.bin",
+    "welfare.bin",
+    "mall.bin",
+    "mallnew.bin",
+    "malllimite.bin",
+    "name.bin",
+    "steam_api64.dll",
+    "steam_api.dll",
+    "sdkencryptedappticket64.dll",
+    "secrets" + ".json",
+    "desktop.ini",
+    "latest.json",
+    "hanja-map.json",
+}
+EXPECTED_MSYH_SHA256 = "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f"
+GITHUB_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+FORBIDDEN_PACK_RE = re.compile(r"^data\d+\.bin$", re.I)
+IMAGE_EXTS = {".png", ".jpg", ".jpeg"}
+TEXT_EXTS = {".py", ".json", ".txt", ".md", ".bat", ".js", ".css", ".html"}
+
+# 개인 경로/민감 파일명 오탐·유출 검사 (도구 자체 문자열에 실제 경로가 남지 않도록 패턴 조합)
+LEAK_PATTERNS = (
+    re.compile(r"[A-Za-z]:[/\\]Users[/\\]", re.I),
+    re.compile(r"/home/[A-Za-z0-9._-]+/", re.I),
+    re.compile(r"secrets\.json", re.I),
+    re.compile(r'"LastOwner"', re.I),
+)
+
+
+def _now_utc() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _sha256_file_stream(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _validate_github_repo(repo: str) -> str:
+    cleaned = (repo or "").strip()
+    if not cleaned:
+        return ""
+    if not GITHUB_REPO_RE.fullmatch(cleaned):
+        raise ValueError(f"올바르지 않은 --github-repo 형식입니다(OWNER/REPO 필요): {repo!r}")
+    owner, name = cleaned.split("/", 1)
+    if owner in (".", "..") or name in (".", ".."):
+        raise ValueError(f"허용되지 않은 --github-repo 세그먼트입니다: {repo!r}")
+    return cleaned
+
+
+def _git(work_dir: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "core.quotepath=off", "-C", str(work_dir), *args],
+        capture_output=True, text=True, encoding="utf-8", check=True,
+    ).stdout
+
+
+def _check_ready(work_dir: Path, version: str) -> None:
+    """이미 나간 판 번호를 다시 쓰거나, 판 번호가 서로 어긋난 채로 나가지 않게 막아요."""
+    if _git(work_dir, "tag", "--list", f"v{version}").strip():
+        raise RuntimeError(f"v{version} 은 이미 나간 판이에요. release.json 의 version 을 올려 주세요.")
+    stale = sync(work_dir, check=True)
+    if stale:
+        raise RuntimeError(f"판 번호가 어긋난 파일이 있어요: {stale} — python tools/sync_version.py 를 먼저 돌려 주세요.")
+    for name in ("translations-hanja-delta.json", "glossary-hanja.json"):
+        obj = json.loads((work_dir / "translations" / name).read_text(encoding="utf-8"))
+        found = (obj.get("meta") or obj).get("patch_version")
+        if found != version:
+            raise RuntimeError(f"{name} 이 v{found} 자료예요 — python tools/build_hanja_delta.py --verify 를 먼저 돌려 주세요.")
+
+
+def _mod_files(work_dir: Path) -> dict[str, Path]:
+    """ZIP 에 넣을 모드팩 파일. 내려받는 사람 PC 에서 만드는 캐시 · 백업은 .gitignore 가 걸러 줘요."""
+    mods = work_dir / "mods"
+    names = _git(mods, "ls-files", "--cached", "--others", "--exclude-standard").splitlines()
+    files = {n: mods / n for n in sorted(names) if not MODS_SKIP_RE.search(n) and (mods / n).is_file()}
+    missing = [n for n in MODS_REQUIRED if n not in files]
+    if missing or not any(n.endswith(".bat") for n in files) or not any(n.startswith("assets/raw_v2/") for n in files):
+        raise RuntimeError(f"모드팩에 빠진 파일이 있어요: {missing or '실행 파일 또는 그림'}")
+    return files
+
+
+def _is_done_batch_file(fp: Path) -> bool:
+    name = fp.name
+    if not fp.is_file():
+        return False
+    if name.startswith(".") or name.endswith(".error.json") or ".tmp" in name:
+        return False
+    return name.startswith("batch_") and name.endswith(".json")
+
+
+def _validate_arcname(arcname: str) -> None:
+    if "\\" in arcname:
+        raise ValueError(f"ZIP 경로에 역슬래시가 포함됨: {arcname}")
+    if arcname.startswith("/") or re.match(r"^[A-Za-z]:", arcname):
+        raise ValueError(f"ZIP 절대 경로 금지: {arcname}")
+    parts = arcname.split("/")
+    if any(p in ("", ".", "..", "__pycache__") for p in parts):
+        raise ValueError(f"허용되지 않은 ZIP 경로 세그먼트: {arcname}")
+    base = parts[-1].lower()
+    if base in FORBIDDEN_BASENAMES or FORBIDDEN_PACK_RE.match(base) or base.endswith(".pyc"):
+        raise ValueError(f"배포 금지 파일명 감지: {arcname}")
+
+
+def _scan_text_leaks(arcname: str, raw: bytes) -> None:
+    if Path(arcname).suffix.lower() not in TEXT_EXTS:
+        return
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"텍스트 파일 UTF-8 디코드 실패: {arcname} ({exc})") from exc
+    for pat in LEAK_PATTERNS:
+        if pat.search(text):
+            raise ValueError(f"개인 경로/민감 패턴 감지 ({pat.pattern}): {arcname}")
+
+
+def _merge_translations(
+    done_dir: Path,
+    input_dir: Path,
+    version: str,
+    include_partial: bool,
+) -> tuple[dict, dict]:
+    index_path = input_dir / "index.json"
+    if not index_path.is_file():
+        raise FileNotFoundError(f"index.json이 없습니다: {index_path}")
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    index_batches: list[dict] = index["batches"]
+    meta_by_id = {b["batch_id"]: b for b in index_batches}
+    total_batches = len(index_batches)
+    total_items = int(index["summary"]["total_items"])
+    total_cjk = int(index["summary"]["total_cjk"])
+
+    merged: dict[str, str] = {}
+    done_batch_ids: list[str] = []
+    done_cjk = 0
+
+    if done_dir.is_dir():
+        for fp in sorted(done_dir.glob("batch_*.json")):
+            if not _is_done_batch_file(fp):
+                continue
+            bid = fp.stem
+            items, errs = load_done_items(fp)
+            if errs:
+                raise ValueError(f"{fp.name} 파싱 오류: {errs}")
+            done_batch_ids.append(bid)
+            if bid in meta_by_id:
+                done_cjk += int(meta_by_id[bid]["cjk_chars"])
+            for rid, val in items.items():
+                if not isinstance(val, str) or not val.strip():
+                    continue
+                if any(s in val for s in SYSTEM_SENTINELS):
+                    raise ValueError(f"{fp.name}에 시스템 마커가 포함된 항목이 있습니다: {rid}")
+                if rid.startswith(("d_", "c_", "v_")):
+                    merged[rid] = val
+
+    is_partial = len(done_batch_ids) < total_batches or len(merged) < total_items
+    if is_partial and not include_partial:
+        raise RuntimeError(
+            f"부분 번역 상태입니다(배치 {len(done_batch_ids)}/{total_batches}, "
+            f"항목 {len(merged)}/{total_items}). 부분 패치를 만들려면 --include-partial을 지정하세요."
+        )
+    if len(merged) == 0:
+        raise RuntimeError("완료된 번역 항목이 0건이라 배포본을 생성할 수 없습니다.")
+
+    ordered_items = dict(sorted(merged.items()))
+    counts = {
+        "d_": sum(1 for k in ordered_items if k.startswith("d_")),
+        "c_": sum(1 for k in ordered_items if k.startswith("c_")),
+        "v_": sum(1 for k in ordered_items if k.startswith("v_")),
+    }
+    pct_items = round(len(ordered_items) / max(1, total_items) * 100, 2)
+    pct_cjk = round(done_cjk / max(1, total_cjk) * 100, 2)
+    built_at = _now_utc()
+
+    progress = {
+        "is_partial": is_partial,
+        "done_batches": len(done_batch_ids),
+        "total_batches": total_batches,
+        "done_items": len(ordered_items),
+        "total_items": total_items,
+        "items_pct": pct_items,
+        "done_cjk": done_cjk,
+        "total_cjk": total_cjk,
+        "cjk_pct": pct_cjk,
+    }
+    key_map = {
+        "source_text_included": False,
+        "counts": counts,
+        "rules": {
+            "d_": "sha1(f'{op}\\x1f{speaker}\\x1f{text}')[:16]",
+            "c_": "sha1(f'choice\\x1f{text}')[:16]",
+            "v_": "sha1(f'dyn\\x1f{text}')[:16]",
+        },
+        "header_title_ko": HEADER_TITLE_KO,
+    }
+    payload = {
+        "meta": {
+            "schema_version": 1,
+            "patch_version": version,
+            "built_at_utc": built_at,
+            **progress,
+        },
+        "key_map": key_map,
+        "items": ordered_items,
+    }
+    return payload, progress
+
+
+def _build_minimal_glossary(glossary_path: Path) -> tuple[dict, int]:
+    """화자 ko 치환에 필요한 최소 맵만 추출합니다(note/스포일러 주석/terms 제외)."""
+    full_map = load_speaker_glossary(glossary_path)
+    minimal: dict[str, str] = {}
+    for zh, ko in sorted(full_map.items()):
+        if not zh or not ko.strip():
+            continue
+        if not CTRL_RE.sub("", zh).strip():
+            continue
+        if zh == ko:
+            continue
+        minimal[zh] = ko
+    return {"schema_version": 1, "speakers": minimal}, len(full_map)
+
+
+def _render_launcher_bat(restore: bool) -> str:
+    """Windows 더블클릭 실행용 ASCII 이름 런처(CRLF, UTF-8 no BOM)를 생성한다."""
+    args = "--restore %*" if restore else "%*"
+    lines = [
+        "@echo off",
+        "setlocal",
+        'set "ERRORLEVEL="',
+        'set "PYTHONUTF8=1"',
+        "chcp 65001 >nul",
+        'cd /d "%~dp0" || goto :cd_fail',
+        'if not exist "scripts\\install.py" goto :no_script',
+        'py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1',
+        'if "%ERRORLEVEL%"=="0" goto :use_py',
+        'python -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1',
+        'if "%ERRORLEVEL%"=="0" goto :use_python',
+        "echo [오류] Python 3.10 이상을 찾을 수 없습니다.",
+        "echo 아래 주소에서 Python을 설치한 뒤 다시 실행해 주세요.",
+        "echo https://www.python.org/downloads/",
+        'echo 참고: 설치 시 "Add python.exe to PATH" 항목을 체크하는 것을 권장합니다.',
+        'set "RC=1"',
+        "goto :done",
+        ":cd_fail",
+        "echo [오류] 패치 폴더로 이동할 수 없습니다.",
+        'set "RC=1"',
+        "goto :done",
+        ":no_script",
+        "echo [오류] scripts\\install.py 파일을 찾을 수 없습니다.",
+        "echo ZIP 압축을 한 폴더에 모두 푼 뒤 다시 실행해 주세요.",
+        'set "RC=1"',
+        "goto :done",
+        ":use_py",
+        f"py -3 -B scripts\\install.py {args}",
+        'set "RC=%ERRORLEVEL%"',
+        "goto :done",
+        ":use_python",
+        f"python -B scripts\\install.py {args}",
+        'set "RC=%ERRORLEVEL%"',
+        "goto :done",
+        ":done",
+        "echo.",
+        "pause",
+        "endlocal & exit /b %RC%",
+    ]
+    return "\r\n".join(lines) + "\r\n"
+
+
+def _render_play_bat() -> str:
+    """자동 업데이트 확인 후 Steam 정품 게임을 실행하는 선택용 런처(CRLF, UTF-8 no BOM)를 생성한다."""
+    lines = [
+        "@echo off",
+        "setlocal",
+        'set "ERRORLEVEL="',
+        'set "PYTHONUTF8=1"',
+        "chcp 65001 >nul",
+        'cd /d "%~dp0" || goto :cd_fail',
+        'if not exist "scripts\\install.py" goto :no_script',
+        'py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1',
+        'if "%ERRORLEVEL%"=="0" goto :use_py',
+        'python -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1',
+        'if "%ERRORLEVEL%"=="0" goto :use_python',
+        "echo [안내] Python 3.10 이상을 찾을 수 없어 업데이트 확인을 건너뜁니다.",
+        "echo 참고: https://www.python.org/downloads/",
+        'choice /c YN /n /m "그래도 Steam으로 게임을 실행할까요? [Y/N]: "',
+        'if "%ERRORLEVEL%"=="1" goto :launch',
+        "goto :end_fail",
+        ":cd_fail",
+        "echo [오류] 패치 폴더로 이동할 수 없습니다.",
+        "endlocal & exit /b 1",
+        ":no_script",
+        "echo [안내] scripts\\install.py 파일을 찾을 수 없어 업데이트 확인을 건너뜁니다.",
+        "echo ZIP 압축을 한 폴더에 모두 푼 뒤 실행해 주세요.",
+        'choice /c YN /n /m "그래도 Steam으로 게임을 실행할까요? [Y/N]: "',
+        'if "%ERRORLEVEL%"=="1" goto :launch',
+        "goto :end_fail",
+        ":use_py",
+        'set "PY_CMD=py -3"',
+        "goto :check_update",
+        ":use_python",
+        'set "PY_CMD=python"',
+        "goto :check_update",
+        ":check_update",
+        '%PY_CMD% -B "%~dp0scripts\\install.py" --yes --update-only %*',
+        'set "RC=%ERRORLEVEL%"',
+        'if "%RC%"=="0" goto :launch',
+        'if "%RC%"=="-1073741510" goto :end_cancel',
+        'if "%RC%"=="3221225786" goto :end_cancel',
+        'if "%RC%"=="130" goto :end_cancel',
+        "echo [오류] 업데이트 확인 또는 적용 중 오류가 발생했습니다 (코드 %RC%).",
+        "echo 위 오류 메시지를 확인해 주세요. 게임이 실행 중이었다면 종료 후 다시 시도해 주세요.",
+        'choice /c YN /n /m "그래도 Steam으로 게임을 실행할까요? [Y/N]: "',
+        'if "%ERRORLEVEL%"=="1" goto :launch',
+        "goto :end_fail_rc",
+        ":launch",
+        "echo Steam으로 게임을 실행합니다...",
+        'start "" "steam://rungameid/3686930"',
+        'set "LRC=%ERRORLEVEL%"',
+        'if not "%LRC%"=="0" goto :launch_fail',
+        "timeout /t 1 /nobreak >nul 2>&1",
+        "endlocal & exit /b 0",
+        ":launch_fail",
+        "echo [오류] Steam 실행에 실패했습니다 (코드 %LRC%).",
+        "pause",
+        "endlocal & exit /b %LRC%",
+        ":end_cancel",
+        "echo [안내] 사용자가 취소하여 실행을 중단했습니다.",
+        "endlocal & exit /b %RC%",
+        ":end_fail_rc",
+        "endlocal & exit /b %RC%",
+        ":end_fail",
+        "endlocal & exit /b 1",
+    ]
+    return "\r\n".join(lines) + "\r\n"
+
+
+def _render_readme(meta: dict) -> str:
+    prog = meta["progress"]
+    status = "부분 번역판 (일부 미번역 구간은 중국어 원문 유지)" if prog["is_partial"] else "전체 번역판"
+    eng_included = bool(meta.get("engine_ui_included"))
+    eng_cnt = int(meta.get("engine_ui_patches") or 0)
+    eng_summary = f" / 엔진 UI 패치: {eng_cnt}곳" if (eng_included and eng_cnt > 0) else ""
+    shader_included = bool(meta.get("bitmap_shader_included"))
+    shader_summary = " / $26 밝은 글자 외곽선 셰이더 포함" if shader_included else ""
+    shader_note = (
+        "- 밝은 배경에서도 대사가 잘 보이도록 Asset/shader/bitmap.cmgl에 $26 고휘도(흰색·기본 회색·밝은 노랑/금색)\n"
+        "  8방향 1px 검정 외곽선 패치가 함께 적용됩니다($18 저장 화면 및 빨강·파랑·검정 글자는 원본 유지).\n"
+        "  (원본 셰이더 파일 미포함, 자동 백업/restore.bat 원복 포함 / 제외하려면 --no-shader 옵션 사용)\n"
+        if shader_included
+        else ""
+    )
+    if eng_included and eng_cnt > 0:
+        engine_note = (
+            f"- 엔진 공용 시스템 팝업(이어보기·확인·취소·저장완료 등 {eng_cnt}곳)도 "
+            f"원본 파일·키 미포함 동일 바이트 델타 방식으로 함께 한글화됩니다.\n"
+            f"  (게임 업데이트로 engine.cg 버전이 다르면 안전하게 중단되며, --force-version 시 "
+            f"엔진 UI 패치만 건너뛰고 설치할 수 있습니다.)\n"
+            f"  ※ 팝업 본문 한글 표시를 위해 로컬에 기본 설치된 Asset/font/malgun.ttf를 복제해 "
+            f"Asset/font/msyh.ttc에 적용합니다(배포 ZIP에 폰트 파일 미포함, 백업/원복 포함).\n"
+        )
+    else:
+        engine_note = (
+            f"- 실행 시 나타날 수 있는 흰색 시스템 팝업은 청광 엔진 공용 난독화 스크립트 안의 기본 창이라 "
+            f"패치 대상에서 제외되어 있으며, 버튼 의미는 아래와 같습니다.\n"
+            f"  · 상단 안내 문구 = \"마지막으로 본 곳에서 이어서 보시겠습니까?\"\n"
+            f"  · 왼쪽 회색 버튼 = 처음부터 시작 / 오른쪽 주황 버튼 = 이어서 보기\n"
+        )
+    img_cnt = int(meta.get("included_images") or 0)
+    img_entries = int(meta.get("included_image_entries") or 0)
+    img_manifest_note = f" (매니페스트 {img_entries}건)" if img_entries > 0 else ""
+    if img_cnt > 0:
+        img_license_note = (
+            f"- 이미지 한글화 {img_cnt}장{img_manifest_note}은 무료 재배포 가능 폰트(SIL OFL 1.1)\n"
+            f"  (Fusion Pixel / Hahmlet / East Sea Dokdo / Song Myung / Noto Sans KR)로 제작·식자되었습니다.\n"
+        )
+    else:
+        img_license_note = "- 본 배포본에는 UI 이미지 교체가 포함되어 있지 않습니다.\n"
+    partial_note = (
+        "- 본 배포본은 부분 번역판이므로 일부 미번역 구간이 원문으로 표시될 수 있습니다.\n"
+        if prog["is_partial"]
+        else ""
+    )
+    github_repo = str(meta.get("github_repo") or "").strip()
+    if github_repo:
+        update_section = (
+            f"3-1. 업데이트 방법\n"
+            f"  - install.bat을 다시 더블클릭하면 https://github.com/{github_repo}에서 최신 버전을\n"
+            f"    자동으로 확인·다운로드하고 SHA-256 무결성을 검증한 뒤 업데이트합니다.\n"
+            f"  - 인터넷에 연결되지 않은 환경에서는 자동으로 건너뛰고 현재 버전으로 진행합니다.\n"
+            f"  - 업데이트 확인을 건너뛰려면 install.bat --no-update\n"
+            f"    (또는 python -B scripts/install.py --no-update)를 실행하세요.\n"
+            f"  - 기존 backup/ 폴더의 원본 파일은 업데이트 후에도 그대로 유지됩니다.\n"
+            f"  - 선택: play.bat을 더블클릭하면 최신 버전만 확인(이미 최신이면 스킵)한 뒤 바로 Steam으로 게임을 실행합니다.\n\n"
+        )
+    else:
+        update_section = ""
+    return (
+        f"============================================================\n"
+        f"  《두칠(頭七)》 비공식 한국어 팬 패치 v{meta['patch_version']}\n"
+        f"============================================================\n\n"
+        f"1. 패치 정보\n"
+        f"- 대상 게임: Steam 《頭七》 (AppID: {meta['steam_appid']})\n"
+        f"- 기준 빌드: buildid {meta['steam_buildid']}\n"
+        f"- 상태: {status}\n"
+        f"- 번역 진행률: 배치 {prog['done_batches']}/{prog['total_batches']}, "
+        f"고유 줄 {prog['done_items']:,}/{prog['total_items']:,} ({prog['items_pct']:.2f}%), "
+        f"한자 {prog['done_cjk']:,}/{prog['total_cjk']:,} ({prog['cjk_pct']:.2f}%)\n"
+        f"- 포함 폰트: {len(meta['included_fonts'])}개 / 포함 이미지: {img_cnt}장{img_manifest_note}{eng_summary}{shader_summary}\n"
+        f"- 빌드 시각(UTC): {meta['built_at_utc']}\n\n"
+        f"2. 사전 준비\n"
+        f"- Python 3.10 이상 (Windows)\n"
+        f"- 패치 적용 전 게임(Touqi.exe)을 완전히 종료하세요.\n\n"
+        f"3. 설치 방법\n"
+        f"  (1) 이 ZIP 파일의 압축을 원하는 폴더에 풉니다.\n"
+        f"  (2) 압축을 푼 폴더의 install.bat 파일을 더블클릭합니다.\n"
+        f"      (터미널에서 직접 실행할 수도 있습니다: python -B scripts/install.py)\n"
+        f"  ※ 스팀 폴더를 자동으로 찾지 못하면 터미널에서 --game-dir로 지정하세요.\n"
+        f"      python -B scripts/install.py --game-dir \"C:\\Program Files (x86)\\Steam\\steamapps\\common\\頭七\"\n"
+        f"  ※ 최초 실행 시 패치 폴더 안의 backup/ 폴더에 원본 파일이 자동 백업됩니다.\n"
+        f"  ※ 먼저 검사만 하려면 터미널에서 --dry-run 옵션을 붙이세요.\n"
+        f"  ※ 인물 이름 표기는 설치 시 1. 한국 한자 독음 (기본) / 2. 중국어 발음 중 선택할 수 있습니다.\n"
+        f"     (터미널 지정: --name-mode hanja 또는 --name-mode pinyin / --yes·play.bat 자동 업데이트 시 기존 선택 유지, 미설치·구버전 업그레이드는 기본 한자 독음)\n"
+        + (
+            f"     ※ 이미지 속 이름도 고른 표기를 따릅니다(한자 독음판 이미지 {meta['included_images_hanja']}장).\n\n"
+            if meta.get("included_images_hanja")
+            else "\n"
+        )
+        + f"{update_section}"
+        f"3-2. 모드 쓰기 (선택)\n"
+        f"  - 한국어 패치를 설치한 뒤에 쓸 수 있어요. 안 쓰면 아무것도 달라지지 않아요.\n"
+        f"  (1) 처음 한 번만: 터미널에서 python -m pip install -r mods/requirements.txt\n"
+        f"  (2) 모드-설정.bat 더블클릭 -> 원하는 옵션을 고르고 「적용」 (테마 · 리본 · 공포 완화 · 편의 기능 · 폰트)\n"
+        f"  (3) 원복.bat: 모드만 빼거나 원작까지 되돌리기 / 컴패니언-열기.bat: 포럼 · 분기 · 도감 보기\n"
+        f"  - 예전 모드팩(touqi-mods)을 쓰던 분: 그 폴더를 이 폴더 옆에 둔 채 실행하면 백업과 설정을 이어받아요.\n\n"
+        f"4. 원본 복구(원복) 방법\n"
+        f"  압축을 푼 폴더의 restore.bat 파일을 더블클릭합니다.\n"
+        f"  (터미널 실행: python -B scripts/install.py --restore)\n"
+        f"  (또는 Steam 라이브러리 -> 게임 우클릭 -> 속성 -> 설치된 파일 -> 게임 파일 무결성 검사)\n\n"
+        f"5. DLC 지원 안내\n"
+        f"- 頭七-樱桃小姐 DLC(3장 하)는 별도 다운로드 파일 없이 본편 buildid {meta['steam_buildid']} 데이터에 "
+        f"함께 포함된 권한 해제형 DLC(스팀 속성 -> DLC 탭 크기 공란)이므로, "
+        f"단일 패치 ZIP으로 현재 빌드 기준 DLC 구간까지 함께 적용됩니다.\n"
+        f"- 본 패치는 스팀 DLC 구매·잠금·인증 확인을 일절 변경하지 않으며, DLC를 정식 구매한 계정에서만 해금됩니다.\n"
+        f"- 3장(하)은 연재 중이므로 추후 스팀 업데이트로 새 에피소드가 추가되면 패치 업데이트가 필요합니다.\n\n"
+        f"6. 폰트·이미지 라이선스 및 저작권 안내\n"
+        f"- 본 패치는 비공식 팬 패치이며, 원작 게임의 권리는 원저작자 및 유통사에 있습니다.\n"
+        f"- 본 패치의 배포 스크립트·번역 데이터·문서는 MIT 라이선스(LICENSE.txt)로, 모드팩은 mods/LICENSE로 제공되며, 원작 게임의 리소스·스토리·상표·저작권은 제외됩니다.\n"
+        f"- 이 배포본에는 원작 게임의 원본 리소스 파일이나 전체 대사 원문이 포함되어 있지 않습니다.\n"
+        f"- 포함된 한국어 비트맵 폰트는 SIL Open Font License 1.1(OFL 1.1) 기반 오픈소스 폰트"
+        f"(Fusion Pixel / Ark Pixel / Cubic 11 / Galmuri / BoutiqueBitmap9x9)를 바탕으로 생성되었습니다.\n"
+        f"{img_license_note}"
+        f"  각 폰트의 전문 라이선스는 licenses/ 폴더를 확인해 주세요.\n\n"
+        f"7. 주의사항 및 원작 보존·미확인 항목\n"
+        f"- 게임이 업데이트되어 원본 SHA-256이 달라지면 설치가 자동으로 중단됩니다.\n"
+        f"{partial_note}"
+        f"- 원작 그대로 유지되는 항목:\n"
+        f"  · 판독 불가한 반전 벽면 낙서 1장(handwritten_wall), 초소형 탐색 소품 2장, 비표준 파일 헤더 원본 PNG 2장\n"
+        f"  · 타이틀 원작 로고(頭七) 및 일부 배경 장식\n"
+        f"- 실게임 화면 확인 완료 항목:\n"
+        f"  · 하얀 이어보기 팝업(본문·버튼), 표지·메뉴·대사기록(EastSeaDokdo 붓글씨)\n"
+        f"  · 저장/불러오기($18·뒤로 버튼), 설정, 상점(보유·0원·1원) 및 상품 상세 팝업(가격 :·2줄 설명)\n"
+        f"  · 시작 선택지, 포럼 홈·회원가입, 이름·별명 입력 창, 사원증(동적 텍스트·한글 도장)\n"
+        f"  · 쪽지(뒤로·답장) 및 2~4줄 채팅 말풍선·스크롤, 2줄 픽셀 대사창($26), engine.log 오류 0건\n"
+        f"- 실게임 화면 미확인 항목:\n"
+        f"  · 하단 테두리 대사창(TalkWin) 3줄 이상 세로 여백·장문 자동 줄바꿈\n"
+        f"  · 포럼 개별 게시글 내부, 괴담·특전 등 하위 메뉴 일부\n"
+        f"  · Dress.bin·Welfare.bin 보조 템플릿\n"
+        f"  · 후반부 및 DLC 구간 전수 실제 화면 확인\n"
+        f"{engine_note}"
+        f"{shader_note}"
+        f"- 패치 적용 후 문제가 발생하면 언제든 restore.bat(--restore) 또는 스팀 무결성 검사로 원복할 수 있습니다.\n"
+    )
+
+
+def _audit_zip(zip_path: Path, expect_fonts: bool) -> dict:
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        bad_member = zf.testzip()
+        if bad_member is not None:
+            raise ValueError(f"ZIP CRC 손상 감지: {bad_member}")
+        names = zf.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError("ZIP 내 중복 파일 경로가 있습니다.")
+        for name in names:
+            _validate_arcname(name)
+            _scan_text_leaks(name, zf.read(name))
+        name_set = set(names)
+        required = {
+            "patch-data/meta.json",
+            "patch-data/translations.json",
+            "patch-data/glossary.json",
+            "scripts/install.py",
+            "install.bat",
+            "restore.bat",
+            "play.bat",
+            "README.txt",
+            "LICENSE.txt",
+            "patch-data/translations-hanja-delta.json",
+            "patch-data/glossary-hanja.json",
+            "patch-data/images/manifest.json",
+            "patch-data/images-hanja/manifest.json",
+            "patch-data/engine-ui.json",
+            *(f"patch-data/fonts/{fn}" for fn in BITMAP_FONT_FILES),
+            *(f"mods/{fn}" for fn in MODS_REQUIRED),
+        }
+        missing = sorted(required - name_set)
+        if missing:
+            raise ValueError(f"ZIP 필수 파일 누락: {missing}")
+        if expect_fonts and not any(n.startswith("licenses/") for n in names):
+            raise ValueError("폰트가 포함되었지만 licenses/ 파일이 누락되었습니다.")
+        if ("patch-data/engine-ui.json" in name_set) != ("scripts/patch_engine_cg.py" in name_set):
+            raise ValueError("ZIP 내 engine-ui.json과 patch_engine_cg.py는 반드시 함께 포함되어야 합니다.")
+        meta_obj = json.loads(zf.read("patch-data/meta.json").decode("utf-8"))
+        # 하나라도 빠지면 설치는 되지만 그림이 중국어로 남거나 자동 업데이트가 끊겨요
+        for key in ("github_repo", "included_images", "included_images_hanja", "hanja_delta_items", "included_mod_files"):
+            if not meta_obj.get(key):
+                raise ValueError(f"배포본에 빠진 것이 있어요: meta.json {key}")
+        for folder in ("images", "images-hanja"):
+            listed = json.loads(zf.read(f"patch-data/{folder}/manifest.json").decode("utf-8"))
+            lost = sorted({v for v in listed.values() if f"patch-data/{folder}/{v}" not in name_set})
+            if lost:
+                raise ValueError(f"{folder} 목록에는 있는데 ZIP 에 없는 그림: {lost[:5]}")
+        if bool(meta_obj.get("bitmap_shader_included")) != ("scripts/patch_bitmap_shader.py" in name_set):
+            raise ValueError("ZIP 내 meta.json bitmap_shader_included와 scripts/patch_bitmap_shader.py가 일치하지 않습니다.")
+    return {"entries": len(names), "zip_bytes": zip_path.stat().st_size}
+
+
+def build_release(
+    work_dir: Path,
+    out_zip: Path,
+    version: str,
+    font_dir: Path,
+    image_dir: Path,
+    include_partial: bool,
+    *,
+    github_repo: str,
+    release_notes: str = "",
+    out_latest: Path | None = None,
+) -> dict:
+    github_repo = _validate_github_repo(github_repo)
+    if not github_repo:
+        raise ValueError("release.json 의 github_repo 가 비어 있어요. 없으면 자동 업데이트가 끊겨요.")
+    _check_ready(work_dir, version)
+    bk_manifest_path = work_dir / "backups" / "manifest.json"
+    if not bk_manifest_path.is_file():
+        raise FileNotFoundError(f"백업 manifest.json이 없습니다: {bk_manifest_path}")
+    bk_manifest = json.loads(bk_manifest_path.read_text(encoding="utf-8"))
+    expected_order = ("filemap.bin", "data02.bin", "data03.bin", "data04.bin", "data05.bin")
+    by_name = {e["name"]: e for e in bk_manifest["files"]}
+    expected_originals = {
+        fn: {"size": by_name[fn]["size"], "sha256": by_name[fn]["sha256"]}
+        for fn in expected_order
+        if fn in by_name
+    }
+    missing_req = [fn for fn in ("filemap.bin", "data04.bin", "data05.bin") if fn not in expected_originals]
+    if missing_req:
+        raise ValueError(f"기대 원본 필수 파일이 manifest.json에 없습니다: {missing_req}")
+
+    tr_dir = work_dir / "translations"
+    tr_payload, progress = _merge_translations(
+        done_dir=tr_dir / "done",
+        input_dir=tr_dir / "input",
+        version=version,
+        include_partial=include_partial,
+    )
+    glossary_payload, total_spk = _build_minimal_glossary(tr_dir / "glossary.json")
+
+    entries: list[tuple[str, bytes]] = []
+
+    def add_bytes(arcname: str, raw: bytes) -> None:
+        _validate_arcname(arcname)
+        _scan_text_leaks(arcname, raw)
+        entries.append((arcname, raw))
+
+    def add_json(arcname: str, obj: object, compact: bool = False) -> None:
+        if compact:
+            txt = json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n"
+        else:
+            txt = json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
+        add_bytes(arcname, txt.encode("utf-8"))
+
+    # 1) 번역 · 최소 용어집 · 선택 한자 독음 델타
+    add_json("patch-data/translations.json", tr_payload, compact=True)
+    add_json("patch-data/glossary.json", glossary_payload, compact=False)
+    hanja_delta_path = tr_dir / "translations-hanja-delta.json"
+    hanja_glossary_path = tr_dir / "glossary-hanja.json"
+    hanja_delta_included = False
+    hanja_delta_items = 0
+    hanja_glossary_speakers = 0
+    if hanja_delta_path.is_file() and hanja_glossary_path.is_file():
+        hd_raw = hanja_delta_path.read_bytes()
+        hg_raw = hanja_glossary_path.read_bytes()
+        hd_obj = json.loads(hd_raw.decode("utf-8"))
+        hg_obj = json.loads(hg_raw.decode("utf-8"))
+        hanja_delta_items = len(hd_obj.get("items") or {})
+        hanja_glossary_speakers = len(hg_obj.get("speakers") or {})
+        add_bytes("patch-data/translations-hanja-delta.json", hd_raw)
+        add_bytes("patch-data/glossary-hanja.json", hg_raw)
+        hanja_delta_included = True
+
+    # 2) 폰트 + 라이선스
+    included_fonts: list[str] = []
+    included_licenses: list[str] = []
+    if font_dir is not None:
+        if not font_dir.is_dir():
+            raise FileNotFoundError(f"폰트 폴더가 없습니다: {font_dir}")
+        for fn in BITMAP_FONT_FILES:
+            fp = font_dir / fn
+            if fp.is_file():
+                add_bytes(f"patch-data/fonts/{fn}", fp.read_bytes())
+                included_fonts.append(fn)
+        if not included_fonts:
+            raise RuntimeError(f"폰트 폴더에 포함할 비트맵 폰트 파일이 없습니다: {font_dir}")
+
+        src_ofl = work_dir / "fonts" / "source" / "OFL.txt"
+        if src_ofl.is_file():
+            add_bytes("licenses/fusion-pixel/OFL.txt", src_ofl.read_bytes())
+            included_licenses.append("licenses/fusion-pixel/OFL.txt")
+        lic_root = work_dir / "fonts" / "licenses"
+        if lic_root.is_dir():
+            for fp in sorted(lic_root.rglob("*")):
+                if fp.is_file():
+                    rel = fp.relative_to(lic_root).as_posix()
+                    arc = f"licenses/{rel}"
+                    add_bytes(arc, fp.read_bytes())
+                    included_licenses.append(arc)
+        if not included_licenses:
+            raise RuntimeError("SIL OFL 1.1 라이선스 파일이 없어 폰트를 배포할 수 없습니다.")
+
+    # 3) 선택 이미지
+    included_images = 0
+    included_image_entries = 0
+    if image_dir is not None:
+        if not image_dir.is_dir():
+            raise FileNotFoundError(f"이미지 폴더가 없습니다: {image_dir}")
+        for fp in sorted(image_dir.rglob("*")):
+            if not fp.is_file():
+                continue
+            rel = fp.relative_to(image_dir).as_posix()
+            if fp.name == "manifest.json" or fp.suffix.lower() in IMAGE_EXTS:
+                raw_img = fp.read_bytes()
+                add_bytes(f"patch-data/images/{rel}", raw_img)
+                if fp.name == "manifest.json":
+                    mf_obj = json.loads(raw_img.decode("utf-8"))
+                    if isinstance(mf_obj, (dict, list)):
+                        included_image_entries += len(mf_obj)
+                elif fp.suffix.lower() in IMAGE_EXTS:
+                    included_images += 1
+
+    # 3-0) 선택 한자 독음판 이미지: 이름이 달라지는 장만, 자체 manifest와 함께
+    included_images_hanja = 0
+    hanja_image_dir = image_dir.parent / "hanja" if image_dir is not None else None
+    if hanja_delta_included and hanja_image_dir is not None and hanja_image_dir.is_dir():
+        base_map = json.loads((image_dir / "manifest.json").read_text(encoding="utf-8"))
+        have = {fp.name: fp for fp in sorted(hanja_image_dir.iterdir()) if fp.suffix.lower() in IMAGE_EXTS}
+        sub_map = {k: v for k, v in base_map.items() if v in have}
+        unknown = sorted(set(have) - set(sub_map.values()))
+        if unknown:
+            raise ValueError(f"images/hanja에 manifest에 없는 파일이 있습니다: {unknown[:5]}")
+        for name, fp in have.items():
+            add_bytes(f"patch-data/images-hanja/{name}", fp.read_bytes())
+        if sub_map:
+            add_json("patch-data/images-hanja/manifest.json", sub_map)
+            included_images_hanja = len(have)
+
+    # 3-1) 선택 엔진 공용 UI Δ=0 델타 패치 (원본 engine.cg·키 미포함)
+    tools_dir = work_dir / "tools"
+    engine_ui_path = tr_dir / "engine-ui.json"
+    engine_tool_path = tools_dir / "patch_engine_cg.py"
+    engine_ui_included = False
+    engine_ui_patches = 0
+    if engine_ui_path.is_file() and engine_tool_path.is_file():
+        from patch_engine_cg import load_patch_spec
+
+        engine_spec = load_patch_spec(engine_ui_path)
+        engine_ui_patches = len(engine_spec.patches)
+        add_bytes("patch-data/engine-ui.json", engine_ui_path.read_bytes())
+        engine_ui_included = True
+
+    # 3-2) 선택 비트맵 글자 외곽선 셰이더 패처 (원본 bitmap.cmgl 미포함)
+    shader_tool_path = tools_dir / "patch_bitmap_shader.py"
+    bitmap_shader_included = False
+    expected_bitmap_shader_sha256 = ""
+    patched_bitmap_shader_sha256 = ""
+    if shader_tool_path.is_file():
+        import patch_bitmap_shader as pbs
+
+        if "bitmap.cmgl" in by_name:
+            bm_entry = by_name["bitmap.cmgl"]
+            if bm_entry["sha256"] != pbs.ORIGINAL_SHA256 or bm_entry["size"] != pbs.ORIGINAL_SIZE:
+                raise ValueError("backups/manifest.json의 bitmap.cmgl 기준 해시/크기가 patch_bitmap_shader.py와 다릅니다.")
+        bitmap_shader_included = True
+        expected_bitmap_shader_sha256 = pbs.ORIGINAL_SHA256
+        patched_bitmap_shader_sha256 = pbs.PATCHED_SHA256
+
+    # 4) 메타데이터
+    meta = {
+        "schema_version": 1,
+        "patch_version": version,
+        "steam_appid": int(bk_manifest.get("steam_appid", 3686930)),
+        "steam_buildid": str(bk_manifest.get("buildid", "26153083")),
+        "expected_originals": expected_originals,
+        "progress": progress,
+        "glossary_speaker_overrides": len(glossary_payload["speakers"]),
+        "glossary_total_speakers": total_spk,
+        "included_fonts": included_fonts,
+        "included_licenses": included_licenses,
+        "included_images": included_images,
+        "included_image_entries": included_image_entries,
+        "included_images_hanja": included_images_hanja,
+        "engine_ui_included": engine_ui_included,
+        "engine_ui_patches": engine_ui_patches,
+        "bitmap_shader_included": bitmap_shader_included,
+        "expected_bitmap_shader_sha256": expected_bitmap_shader_sha256,
+        "patched_bitmap_shader_sha256": patched_bitmap_shader_sha256,
+        "hanja_delta_included": hanja_delta_included,
+        "hanja_delta_items": hanja_delta_items,
+        "hanja_glossary_speakers": hanja_glossary_speakers,
+        "default_name_mode": "hanja" if hanja_delta_included else "pinyin",
+        "expected_msyh_sha256": EXPECTED_MSYH_SHA256,
+        "github_repo": github_repo,
+        "included_mod_files": len(_mod_files(work_dir)),
+        "built_at_utc": _now_utc(),
+    }
+    add_json("patch-data/meta.json", meta, compact=False)
+
+    # 5) 독립 실행 스크립트 + install.py
+    for sname in BUNDLE_SCRIPTS:
+        sp = tools_dir / sname
+        if not sp.is_file():
+            raise FileNotFoundError(f"필수 스크립트 누락: tools/{sname}")
+        add_bytes(f"scripts/{sname}", sp.read_bytes())
+    if engine_ui_included:
+        add_bytes("scripts/patch_engine_cg.py", engine_tool_path.read_bytes())
+    if bitmap_shader_included:
+        add_bytes("scripts/patch_bitmap_shader.py", shader_tool_path.read_bytes())
+    mod_files = _mod_files(work_dir)
+    for name, fp in mod_files.items():
+        add_bytes(f"mods/{name}", fp.read_bytes())
+    for name, raw in mods_link.launchers(work_dir / "mods", "mods\\").items():
+        add_bytes(name, raw)
+    add_bytes("LICENSE.txt", (work_dir / "LICENSE").read_bytes())
+    add_bytes("install.bat", _render_launcher_bat(restore=False).encode("utf-8"))
+    add_bytes("restore.bat", _render_launcher_bat(restore=True).encode("utf-8"))
+    add_bytes("play.bat", _render_play_bat().encode("utf-8"))
+
+    # 6) README.txt
+    add_bytes("README.txt", _render_readme(meta).encode("utf-8"))
+
+    # 7) ZIP 기록 (전부 '/' 구분자, ZIP_DEFLATED)
+    out_zip.parent.mkdir(parents=True, exist_ok=True)
+    part = out_zip.with_name(out_zip.name + ".part")  # 검사를 통과해야 진짜 이름을 붙여요
+    with zipfile.ZipFile(part, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for arcname, raw in entries:
+            zf.writestr(arcname, raw)
+
+    # 8) 출고 전 ZIP 재열기 안전 검사
+    audit = _audit_zip(part, expect_fonts=bool(included_fonts))
+    os.replace(part, out_zip)
+    zip_sha256 = _sha256_file_stream(out_zip)
+    zip_size = out_zip.stat().st_size
+    result: dict = {"out_zip": out_zip.name, "zip_sha256": zip_sha256, "audit": audit, "meta": meta}
+
+    # 9) 선택 latest.json 생성 (ZIP 바깥)
+    if github_repo:
+        latest_path = out_latest or (out_zip.parent / "latest.json")
+        latest_obj = {
+            "schema_version": 1,
+            "version": version,
+            "steam_buildid": meta["steam_buildid"],
+            "asset_name": out_zip.name,
+            "download_url": f"https://github.com/{github_repo}/releases/download/v{version}/{out_zip.name}",
+            "sha256": zip_sha256,
+            "size_bytes": zip_size,
+            "released_at_utc": meta["built_at_utc"],
+            "notes_ko": release_notes,
+        }
+        latest_raw = (json.dumps(latest_obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        _scan_text_leaks("latest.json", latest_raw)
+        latest_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_latest = latest_path.parent / f".{latest_path.name}.tmp.{os.getpid()}.{time.time_ns()}"
+        try:
+            tmp_latest.write_bytes(latest_raw)
+            os.replace(tmp_latest, latest_path)
+        except BaseException:
+            tmp_latest.unlink(missing_ok=True)
+            raise
+        result["latest_json"] = latest_path.name
+    return result
+
+
+def main() -> int:
+    work = default_work_dir()
+    parser = argparse.ArgumentParser(description="《두칠(頭七)》 공유용 패치 배포 ZIP 빌더")
+    parser.add_argument("--work-dir", type=Path, default=work, help="작업 루트 폴더 (기본: touqi/)")
+    parser.add_argument("--out-zip", type=Path, default=None, help="출력 ZIP 경로 (기본: build/release/ 아래 판 이름)")
+    parser.add_argument(
+        "--font-dir",
+        type=Path,
+        default=None,
+        help="포함할 비트맵 폰트 폴더 (기본: fonts/built-size24)",
+    )
+    parser.add_argument("--image-dir", type=Path, default=None, help="이미지 폴더 (기본: images/all)")
+    parser.add_argument("--include-partial", action="store_true", help="부분 번역판 빌드 허용")
+    parser.add_argument("--out-latest", type=Path, default=None, help="latest.json 저장 경로 (기본: ZIP 옆 latest.json)")
+    args = parser.parse_args()
+
+    # 판 번호 · 저장소 · 변경 내용은 release.json 한 곳에서만 정해요
+    info = load_release(args.work_dir)
+    res = build_release(
+        work_dir=args.work_dir,
+        out_zip=args.out_zip or args.work_dir / "build" / "release" / zip_name(info["version"]),
+        version=info["version"],
+        font_dir=args.font_dir or args.work_dir / "fonts" / "built-size24",
+        image_dir=args.image_dir or args.work_dir / "images" / "all",
+        include_partial=args.include_partial,
+        github_repo=info["github_repo"],
+        release_notes=info["notes_ko"],
+        out_latest=args.out_latest,
+    )
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
