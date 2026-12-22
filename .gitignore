@@ -1,0 +1,19 @@
+# 원작 에셋·원문·백업·산출물은 절대 저장소에 넣지 않아요 (공개 저장소)
+backups/
+build/
+extract/
+images/
+translations/input/
+fonts/built-*/
+fonts/source/
+__pycache__/
+*.pyc
+desktop.ini
+*.bin
+*.cg
+*.cmgl
+*.ttc
+*.zip
+latest.json
+translations/glossary.json
+translations/hanja-map.json
