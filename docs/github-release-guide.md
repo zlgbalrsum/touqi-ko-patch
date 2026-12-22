@@ -17,6 +17,7 @@ python tools/sync_version.py
 python tools/build_hanja_delta.py --verify
 python tools/check_glyphs.py
 python tools/bake_fonts.py --check
+python tools/pixel_fill.py --check
 python tools/verify.py
 ```
 

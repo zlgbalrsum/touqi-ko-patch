@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 import json
 import os
 import re
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -47,6 +48,24 @@ def cells(font: bake.Font, variant: str, cell: int) -> dict[str, np.ndarray]:
 
 def missing(glyphs: dict[str, np.ndarray], want: list[str]) -> list[str]:
     return [c for c in want if c not in glyphs or not glyphs[c].any()]
+
+
+def test_pixel_font_gate_catches_copied_glyphs() -> None:
+    """도트 글꼴의 채움 글자가 하나라도 약속과 다르면(원작 글꼴 그림이 남은 옛 폴더) 배포가 멈춰야 해요."""
+    import pixel_fill
+
+    font_dir = ROOT / "fonts" / "built-size24"
+    if not font_dir.is_dir():
+        print("  (건너뜀) fonts/built-size24 가 없어요")
+        return
+    assert pixel_fill.check(font_dir) == []
+    with tempfile.TemporaryDirectory(prefix="touqi_fill_") as tmp:
+        atlas = bf.load_built_atlas(str(font_dir), 26)
+        rec = next(r for r in atlas.records if chr(r.codepoint) == "∀")
+        atlas.get_cell(rec.idx)[3, 3, 3] ^= 255
+        bf.save_atlas(atlas, tmp, 26)
+        bf.save_atlas(bf.load_built_atlas(str(font_dir), 18), tmp, 18)
+        assert len(pixel_fill.check(Path(tmp))) == 1
 
 
 def test_every_font_has_all_hangul_and_marks() -> None:

@@ -97,6 +97,14 @@ tests["덮는 색: 설정 창보다 아래, 원작은 15%까지, 0 이면 사라
   assert.deepStrictEqual([warm.alpha, dim.alpha, dim.blockTouch], [0.08, 0.15, false]);
   set({ dim: 30, warm: 0, theme: "night" });
   assert.deepStrictEqual([warm.visible, dim.alpha], [false, 0.3]);
+  for (const part of ["partDialog", "partName", "partMenu", "partChoice"]) {
+    set({ dim: 30, theme: "night", [part]: "original" }); // 한 부분만 원작이어도 그 글자가 묻혀요
+    assert.strictEqual(dim.alpha, 0.15, part);
+    set({ dim: 30, theme: "night", [part]: "eyeease" });
+    assert.strictEqual(dim.alpha, 0.3, part);
+    set({ dim: 30, theme: "original", [part]: "night" });
+    assert.strictEqual(dim.alpha, 0.15, part);
+  }
   set({ dim: 30, warm: 8, paused: true });
   assert.deepStrictEqual([warm.alpha, dim.alpha, dim.visible], [0, 0, false]);
   assert.strictEqual(veils().length, 2);

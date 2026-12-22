@@ -5,7 +5,7 @@
   2. 원본 크기·포맷 100% 일치: 모든 출력 이미지는 원본과 정확히 같은 (W, H) 해상도와 PNG/JPG 포맷을 유지합니다.
   3. Map.bin 해시 공유 무충돌: 같은 `hash_str`을 공유하는 논리 경로들은 동일한 캐시 파일을 가리키도록 통합합니다.
   4. 공포 눈알 애니메이션 교체(`replace_eyes=True`): `对话框眼睛`, `背景眼`, `直播眼`, `番外眼` 프레임을
-     장미·하트·반짝이 애니메이션으로 교체합니다.
+     장미·반짝이 애니메이션으로 교체합니다.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from skins import calm_skins  # noqa: E402
 
 CUTE_THEMES = ("princess", "daylight", "pastel")
 THEMES = CUTE_THEMES + calm_skins.CALM_THEMES
-CACHE_SCHEMA_VERSION = 6  # 6: 대화 머리 그림(눈 초상)도 눈알 바꾸기에 포함(2026-12-22)
+CACHE_SCHEMA_VERSION = 7  # 7: 리본·하트·꽃잎 장식을 뺌(2026-12-23)
 
 # ---------------------------------------------------------------------------
 # 테마 팔레트 정의
@@ -229,7 +229,7 @@ def chroma_key_extract(raw_path: Path, out_path: Path, pad: int = 6) -> Path:
         out_r[spill_band] = np.clip(out_r[spill_band] + cut * 0.14, 0.0, 255.0)
         out_b[spill_band] = np.clip(out_b[spill_band] + cut * 0.10, 0.0, 255.0)
 
-    # 떨어져 나온 먼지 조각(8px 미만 연결 성분)은 지웁니다. 의도된 반짝이·하트 조각은 48px 이상이라 남습니다.
+    # 떨어져 나온 먼지 조각(8px 미만 연결 성분)은 지웁니다. 의도된 반짝이 조각은 48px 이상이라 남습니다.
     n_cc, cc_labels, cc_stats, _ = cv2.connectedComponentsWithStats((alpha > 0).astype(np.uint8), connectivity=8)
     for cc in range(1, n_cc):
         if int(cc_stats[cc, cv2.CC_STAT_AREA]) < 8:
@@ -260,20 +260,22 @@ def chroma_key_extract(raw_path: Path, out_path: Path, pad: int = 6) -> Path:
 
 
 def extract_all_ornaments(mods_root: Path, force: bool = False) -> dict[str, Path]:
-    """`assets/raw/` 원본 3종에서 `assets/cutout/ornament_*.png` 누끼를 생성합니다."""
+    """`assets/raw/` 원본 2종에서 `assets/cutout/ornament_*.png` 누끼를 생성합니다.
+
+    파일 이름에 원본 지문을 붙여요. 원본 그림을 고치면 옛 판이 만들어 둔 누끼를 다시 쓰지 않아요.
+    """
     raw_dir = mods_root / "assets" / "raw"
     cut_dir = mods_root / "assets" / "cutout"
     mapping = {
-        "corner": ("princess_corner.jpg", "ornament_corner.png"),
-        "floral": ("floral_charm.jpg", "ornament_floral.png"),
-        "bow": ("ribbon_pink.jpg", "ornament_bow.png"),
+        "corner": ("princess_corner.jpg", "ornament_corner"),
+        "floral": ("floral_charm.jpg", "ornament_floral"),
     }
     result: dict[str, Path] = {}
     for key, (src_name, dst_name) in mapping.items():
         src = raw_dir / src_name
-        dst = cut_dir / dst_name
         if not src.is_file():
             raise FileNotFoundError(f"원본 장식 에셋이 없습니다: {src}")
+        dst = cut_dir / f"{dst_name}-{hashlib.sha256(src.read_bytes()).hexdigest()[:8]}.png"
         if force or not dst.is_file():
             chroma_key_extract(src, dst)
         result[key] = dst
@@ -281,7 +283,7 @@ def extract_all_ornaments(mods_root: Path, force: bool = False) -> dict[str, Pat
 
 
 def _tint_ornament(img: Image.Image, theme: str) -> Image.Image:
-    """테마 색감에 맞춰 장식(코너·장미·리본) 색조를 조화롭게 보정합니다."""
+    """테마 색감에 맞춰 장식(코너·장미) 색조를 조화롭게 보정합니다."""
     if theme == "princess":
         return img.copy()
 
@@ -538,7 +540,7 @@ def _render_dialog_box(
         _draw_pearl(d, tx0 + 12, (ty0 + ty1_ext) / 2, 5.0, pal)
         _draw_pearl(d, tx1 - 12, (ty0 + ty1_ext) / 2, 5.0, pal)
 
-    # 6) 하단 진주 포인트 + 상단 좌/우 코너 왕관·장미 + 중앙 리본 포인트
+    # 6) 하단 진주 포인트 + 상단 좌/우 코너 왕관·장미
     d = ImageDraw.Draw(canvas)
     for px in range(bx0 + 60, bx1 - 50, 72):
         _draw_pearl(d, px, by1 - 7, 4.2, pal)
@@ -549,15 +551,6 @@ def _render_dialog_box(
         _paste_corner_ornament(canvas, ornaments["corner"], (bx0 - 34, max(0, by0 - 38)), corner_w, flip_x=False, flip_y=False)
     # 우상단 코너 (좌우 반전 — 왕관+장미가 대화창 상단 모서리를 화사하게 감쌈)
     _paste_corner_ornament(canvas, ornaments["corner"], (bx1 - corner_w + 34, max(0, by0 - 38)), corner_w, flip_x=True, flip_y=False)
-
-    # 상단 중앙 작은 리본 포인트 (탭과 겹치지 않을 때 중앙, 겹치면 빈 쪽)
-    bow_cx = (bx0 + bx1) / 2
-    if tab_rect is not None:
-        tx0_s, _, tx1_s, _ = [v * S for v in tab_rect]
-        if tx0_s - 48 <= bow_cx <= tx1_s + 48:
-            bow_cx = bx1 - 210
-    bow_cy = max(32, by0 + 4)
-    _paste_fitted(canvas, ornaments["bow"], (bow_cx, bow_cy), 108 if not compact_top else 86)
 
     # 반짝이 포인트
     d = ImageDraw.Draw(canvas)
@@ -651,7 +644,6 @@ def _render_namebox(size: tuple[int, int], pal: dict[str, Any]) -> Image.Image:
 def _render_livestream_dialog(
     size: tuple[int, int],
     pal: dict[str, Any],
-    ornaments: dict[str, Image.Image],
     variant: int = 0,
 ) -> Image.Image:
     """생방송 대화창(`Graphics/Half/直播对话框0~2.png`, 960x161)."""
@@ -665,7 +657,7 @@ def _render_livestream_dialog(
     _fill_rounded_grad(canvas, (x0, y0, x1, y1), radius=18, top_rgba=(*pal["outer_top"], 250), bot_rgba=(*pal["outer_bot"], 248))
     # 본문 벨벳 영역
     _fill_rounded_grad(canvas, (x0 + 8, split_y, x1 - 8, y1 - 8), radius=12, top_rgba=pal["pad_top"], bot_rgba=pal["pad_bot"])
-    # 상단 헤더 파스텔 리본 바
+    # 상단 헤더 파스텔 띠
     _fill_rounded_grad(
         canvas,
         (x0 + 8, y0 + 8, x1 - 8, split_y - 4),
@@ -688,7 +680,6 @@ def _render_livestream_dialog(
         d = ImageDraw.Draw(canvas)
         d.rounded_rectangle([1614, 10, 1866, 72], radius=12, outline=(*pal["metal_hi"], 255), width=3)
 
-    _paste_fitted(canvas, ornaments["bow"], ((x0 + x1) / 2, y0 + 28), 64)
     d = ImageDraw.Draw(canvas)
     _draw_sparkle(d, x0 + 30, split_y + 24, 7.5, (*pal["sparkle_col"], 220))
     _draw_sparkle(d, x1 - 30, split_y + 24, 7.5, (*pal["sparkle_col"], 220))
@@ -716,7 +707,6 @@ def _render_choice_card(
     size: tuple[int, int],
     box_rect: tuple[int, int, int, int],
     pal: dict[str, Any],
-    ornaments: dict[str, Image.Image],
     hover: bool = False,
     sheer: bool = False,
 ) -> Image.Image:
@@ -778,12 +768,11 @@ def _render_choice_card(
         width=2,
     )
 
-    # 좌우 포인트 (진주 / 미니 리본 / 호버 반짝이 — 중앙 선택지 텍스트 영역을 넉넉히 비워둠)
+    # 좌우 포인트 (진주 / 호버 반짝이 — 중앙 선택지 텍스트 영역을 넉넉히 비워둠)
     cy = (y0 + y1) / 2.0
     if hover:
-        _paste_fitted(canvas, ornaments["bow"], (x0 + 18, cy), 42)
-        _paste_fitted(canvas, ornaments["bow"], (x1 - 18, cy), 42)
-        d = ImageDraw.Draw(canvas)
+        _draw_pearl(d, x0 + 18, cy, 6.4, pal)
+        _draw_pearl(d, x1 - 18, cy, 6.4, pal)
         _draw_sparkle(d, x0 + 42, y0 + 14, 8.0, (*pal["sparkle_col"], 250))
         _draw_sparkle(d, x1 - 42, y1 - 14, 8.0, (*pal["sparkle_col"], 250))
         _draw_sparkle(d, (x0 + x1) / 2, y0 + 7, 7.0, (*pal["glow_col"], 245))
@@ -1370,7 +1359,7 @@ def _render_floral_eye_replacement(
     pal: dict[str, Any],
     floral_img: Image.Image,
 ) -> Image.Image:
-    """원본 공포 눈알 프레임 크기·투명도·위치를 존중하며 장미·하트·반짝이 클러스터로 교체합니다.
+    """원본 공포 눈알 프레임 크기·투명도·위치를 존중하며 장미·반짝이 클러스터로 교체합니다.
 
     중요: 프레임 2와 4는 동일한 결과를 생성해 Map.bin 공유 해시(`番外眼/2&4`, `图鉴眼2&4`, `直播眼2&4`) 충돌을 100% 방지합니다!
     """
@@ -1614,27 +1603,27 @@ def _render_single_asset(
     if lpath == "Graphics/Half/鬼王立绘/对话框.png":
         return _render_ghostking_dialog(size, pal)
     if lpath == "Graphics/Half/直播对话框0.png":
-        return _render_livestream_dialog(size, pal, ornaments, variant=0)
+        return _render_livestream_dialog(size, pal, variant=0)
     if lpath == "Graphics/Half/直播对话框1.png":
-        return _render_livestream_dialog(size, pal, ornaments, variant=1)
+        return _render_livestream_dialog(size, pal, variant=1)
     if lpath == "Graphics/Half/直播对话框2.png":
-        return _render_livestream_dialog(size, pal, ornaments, variant=2)
+        return _render_livestream_dialog(size, pal, variant=2)
 
     # --- 선택지 & 말풍선 & 타이머 ---
     if lpath == "Graphics/Button/选项框A.png":
-        return _render_choice_card(size, (22, 8, 425, 54), pal, ornaments, hover=False)
+        return _render_choice_card(size, (22, 8, 425, 54), pal, hover=False)
     if lpath == "Graphics/Button/选项框B.png":
-        return _render_choice_card(size, (10, 4, 444, 57), pal, ornaments, hover=True)
+        return _render_choice_card(size, (10, 4, 444, 57), pal, hover=True)
     if lpath in ("Graphics/Button/选项框2A.png", "Graphics/Button/直播选择框A.png"):
-        return _render_choice_card(size, (4, 3, size[0] - 4, size[1] - 3), pal, ornaments, hover=False)
+        return _render_choice_card(size, (4, 3, size[0] - 4, size[1] - 3), pal, hover=False)
     if lpath in ("Graphics/Button/选项框2B.png", "Graphics/Button/直播选择框B.png"):
-        return _render_choice_card(size, (4, 3, size[0] - 4, size[1] - 3), pal, ornaments, hover=True)
+        return _render_choice_card(size, (4, 3, size[0] - 4, size[1] - 3), pal, hover=True)
     if lpath == "Graphics/Button/短选项框A.png":
-        return _render_choice_card(size, (14, 7, 213, 53), pal, ornaments, hover=False)
+        return _render_choice_card(size, (14, 7, 213, 53), pal, hover=False)
     if lpath == "Graphics/Button/短选项框B.png":
-        return _render_choice_card(size, (7, 3, 223, 56), pal, ornaments, hover=True)
+        return _render_choice_card(size, (7, 3, 223, 56), pal, hover=True)
     if lpath in ("Graphics/Button/番外按钮A.png", "Graphics/Button/番外按钮B.png"):
-        return _render_choice_card(size, (6, 4, size[0] - 6, size[1] - 4), pal, ornaments, hover=False, sheer=True)
+        return _render_choice_card(size, (6, 4, size[0] - 6, size[1] - 4), pal, hover=False, sheer=True)
     if lpath == "Graphics/UI/气泡.png":
         return _render_dm_bubble(size, pal)
     if lpath == "Graphics/Other/限时条A.png":
@@ -2125,7 +2114,7 @@ def generate_qa_and_preview(
         ("forum", "3. 포럼 홈 + 한글 게시글 목록"),
         ("menu", "4. 메인 메뉴 + 저장/불러오기 버튼"),
         ("save", "5. 세이브 / 로드 (저장 기록)"),
-        ("eyes", "6. 공포 눈알 → 장미·하트·반짝이"),
+        ("eyes", "6. 공포 눈알 → 장미·반짝이"),
     ]
 
     # 각 셀 고화질 렌더 및 preview용 개별 썸네일 저장
@@ -2340,7 +2329,7 @@ def generate_qa_and_preview(
 <body>
   <header>
     <h1>두칠(頭七) 밝은 멀티 UI/UX 스킨 3종 전후 비교</h1>
-    <div class="meta">한글 식자 UI 100% 보존 · 원본 해상도 100% 일치 · 공포 눈알 → 장미·하트·반짝이 교체 · {counts_summary}</div>
+    <div class="meta">한글 식자 UI 100% 보존 · 원본 해상도 100% 일치 · 공포 눈알 → 장미·반짝이 교체 · {counts_summary}</div>
     <div class="toolbar">
       <button class="active" data-mode="all">4종 전체 비교</button>
       <button data-mode="princess">원본 vs 로얄 공주풍</button>

@@ -6,8 +6,8 @@
 
 사용 예:
   python -B mod_manager.py status
-  python -B mod_manager.py preview --theme princess --timeout-mult 2.0
-  python -B mod_manager.py apply --theme princess --font serif --timeout-mult 2.0 --caution-hints --puzzle-moves --calm-events soft
+  python -B mod_manager.py preview --theme eyeease --timeout-mult 2.0
+  python -B mod_manager.py apply --theme eyeease --font serif --timeout-mult 2.0 --caution-hints --puzzle-moves --calm-events soft
   python -B mod_manager.py restore --target ko
   python -B mod_manager.py restore --target original
 """
@@ -83,6 +83,7 @@ EXPECTED_MSYH_SHA256 = "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e
 
 # 고를 수 있는 스킨의 원본은 mods/ingame/palettes.json(판) · options/10-skin.json(옛 이름)이에요
 VALID_THEMES: tuple[str, ...] = tuple(p["id"] for p in settings.palettes()["palettes"] if p["status"] == "ready")
+DEFAULT_THEME = "eyeease"  # 처음 고르는 스킨. 설정 화면 · 명령 · 적용 함수가 모두 이것을 봐요
 THEME_ALIASES: dict[str, str] = {t: t for t in VALID_THEMES} | next(
     o["aliases"] for o in settings.schema()["options"] if o["key"] == "theme"
 )
@@ -1511,7 +1512,7 @@ def apply_mods(
     touqi_dir: Path = TOUQI_DIR,
     mod_backups_dir: Path = MOD_BACKUPS_DIR,
     cache_dir: Path = CACHE_DIR,
-    theme: str = "princess",
+    theme: str = DEFAULT_THEME,
     replace_eyes: bool = False,
     horror_calm: str = "off",
     calm_events: str | None = None,
@@ -2308,10 +2309,10 @@ def _add_apply_options(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--theme",
         choices=tuple(THEME_ALIASES.keys()),
-        default="princess",
-        help="UI/배경 스킨 테마 (princess | daylight | pastel | original)",
+        default=DEFAULT_THEME,
+        help=f"UI/배경 스킨 테마 ({' | '.join(VALID_THEMES)} · 기본 {DEFAULT_THEME})",
     )
-    p.add_argument("--replace-eyes", action="store_true", help="공포 눈알 그래픽을 반짝이로 교체")
+    p.add_argument("--replace-eyes", action="store_true", help="공포 눈알 그래픽을 장미 그림으로 교체")
     p.add_argument("--horror-calm", choices=VALID_CALM_MODES, default="off", help="공포 연출·셰이더 완화 단계")
     p.add_argument(
         "--calm-events",

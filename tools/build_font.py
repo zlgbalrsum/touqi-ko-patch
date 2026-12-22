@@ -2,9 +2,10 @@
 """두칠괴담(頭七) 비트맵 폰트(.xfi + RGBA PNG 아틀라스) 빌더.
 
 원작 `Asset/data/filemap.bin` + `Map.bin` + `dataXX.bin`에서 기존
-`Fusion Pixel monospaced$18/$26` 비트맵 폰트를 읽기 전용으로 참조하고,
+`Fusion Pixel monospaced$18/$26` 비트맵 폰트의 글자 목록과 폭만 읽기 전용으로 참조하고,
 지정한 TTF(예: `fusion-pixel-12px-monospaced-ko.ttf`)로 한글이 포함된
-호환 `.xfi` 및 PNG 아틀라스를 생성·검증한다.
+호환 `.xfi` 및 PNG 아틀라스를 생성·검증한다. 원작 글꼴 그림은 결과에 옮기지 않는다 —
+TTF 에 없는 글자는 `pixel_fill.py` 가 공개 글꼴로 구워 채운다.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import os
 import struct
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -342,7 +344,6 @@ def build_atlas(
     render_px: int,
     dx: int,
     dy: int,
-    keep_orig_all: bool,
     keep_orig_amp_width: bool = False,
 ) -> Tuple[XfiAtlas, Dict[str, int]]:
     tt = TTFont(ttf_path)
@@ -372,8 +373,7 @@ def build_atlas(
     stats = {
         "total": total,
         "rendered_ttf": 0,
-        "copied_orig": 0,
-        "missing_both": 0,
+        "to_fill": 0,
         "shifted_for_clip": 0,
     }
     mae_sum = 0.0
@@ -387,11 +387,7 @@ def build_atlas(
         y0, x0 = r * ch, c * cw
         orig_rec = orig_by_cp.get(cp)
 
-        if keep_orig_all and orig_rec is not None:
-            alpha = orig.get_cell(orig_rec.idx)[:, :, 3]
-            adv_w = orig_rec.w
-            stats["copied_orig"] += 1
-        elif cp in cmap:
+        if cp in cmap:
             glyph_name = cmap[cp]
             raw_adv = hmtx[glyph_name][0]
             if raw_adv <= 0:
@@ -410,14 +406,10 @@ def build_atlas(
                 orig_alpha = orig.get_cell(orig_rec.idx)[:, :, 3]
                 mae_sum += float(np.abs(alpha.astype(np.int16) - orig_alpha.astype(np.int16)).mean())
                 mae_cnt += 1
-        elif orig_rec is not None:
-            alpha = orig.get_cell(orig_rec.idx)[:, :, 3]
-            adv_w = orig_rec.w
-            stats["copied_orig"] += 1
-        else:
+        else:  # 자리와 폭만 잡아 둬요. 그림은 pixel_fill.py 가 채워요
             alpha = np.zeros((ch, cw), dtype=np.uint8)
-            adv_w = cw // 2 if cp < 128 else cw
-            stats["missing_both"] += 1
+            adv_w = orig_rec.w if orig_rec is not None else cw // 2 if cp < 128 else cw
+            stats["to_fill"] += 1
 
         # RGB는 원작과 동일하게 (0, 0, 0) 고정, 알파 채널만 기록
         pages[p][y0 : y0 + ch, x0 : x0 + cw, 0:3] = 0
@@ -638,7 +630,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     ap.add_argument("--chars-file", default=None, help="우선 포함할 고유 문자 파일 (UTF-8 텍스트)")
     ap.add_argument("--preset", choices=("poc",), default="poc", help="문자 집합 프리셋 (기본 poc)")
     ap.add_argument("--max-pages-26", type=int, default=3, help="$26 최대 PNG 페이지 수 (기본 3, Map.bin 호환)")
-    ap.add_argument("--keep-orig-18", action="store_true", help="$18 원작 449자 셀을 원작 PNG에서 그대로 복사")
+    ap.add_argument("--source-dir", default=None, help="채움 글꼴 폴더 (기본: fonts/source)")
     ap.add_argument("--report", default=None, help="빌드/검증 요약 JSON 저장 경로 (선택)")
     return ap.parse_args(argv)
 
@@ -669,7 +661,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         render_px=18,
         dx=1,
         dy=-1,
-        keep_orig_all=args.keep_orig_18,
     )
     built_26, stats_26 = build_atlas(
         orig=orig_26,
@@ -678,11 +669,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         render_px=args.size26_px,
         dx=dx26,
         dy=dy26,
-        keep_orig_all=False,
     )
 
     files_18 = save_atlas(built_18, args.out_dir, 18)
     files_26 = save_atlas(built_26, args.out_dir, 26)
+
+    import pixel_fill  # 저장소에서만 써요(배포본에는 없어요)
+
+    pixel_fill.fill_dir(Path(args.out_dir), Path(args.source_dir) if args.source_dir else pixel_fill.ROOT / "fonts" / "source")
+    files_18, files_26 = ([(n, os.path.getsize(os.path.join(args.out_dir, n))) for n, _ in f] for f in (files_18, files_26))
 
     ver_18 = verify_atlas(args.out_dir, 18, orig_18.cols, orig_18.rows, orig_18.cell_w, orig_18.cell_h)
     ver_26 = verify_atlas(args.out_dir, 26, orig_26.cols, orig_26.rows, orig_26.cell_w, orig_26.cell_h)
@@ -693,7 +688,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "preset": args.preset,
         "size26_px": args.size26_px,
         "offset26": [dx26, dy26],
-        "keep_orig_18": args.keep_orig_18,
         "extra_chars_input": len(extra_chars),
         "extra_chars_skipped_non_bmp_or_ctrl": skipped_extra,
         "font18": {

@@ -19,6 +19,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -69,14 +70,9 @@ def _load_pack_index():
 
 def test_cutouts() -> None:
     orn = extract_all_ornaments(MODS_ROOT, force=False)
-    expected_names = {
-        "corner": "ornament_corner.png",
-        "floral": "ornament_floral.png",
-        "bow": "ornament_bow.png",
-    }
-    for key, fname in expected_names.items():
-        p = orn[key]
-        assert p.name == fname, f"누끼 파일명 불일치: {p.name} != {fname}"
+    assert set(orn) == {"corner", "floral"}, f"장식은 코너와 장미 둘뿐이에요(리본은 12-23 에 뺐어요): {sorted(orn)}"
+    for key, p in orn.items():
+        fname = p.name
         assert p.is_file(), f"누끼 파일 없음: {p}"
         arr = np.array(Image.open(p).convert("RGBA"), dtype=np.int16)
         r, g, b, a = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2], arr[:, :, 3]
@@ -85,11 +81,37 @@ def test_cutouts() -> None:
         # 불투명 영역에 순수 네온 #00FF00 잔여 픽셀 0개 확인
         neon_left = ((g - np.maximum(r, b)) > 110) & (g > 170) & (a > 128)
         assert int(neon_left.sum()) == 0, f"{fname}: 네온 그린 잔여 픽셀 {int(neon_left.sum())}개 발견!"
-        # corner & floral은 장미 잎사귀 보존 확인
-        if key in ("corner", "floral"):
-            leaf_px = (a > 200) & (g > r + 5) & (g > b + 15) & (r > 65) & ((g - np.maximum(r, b)) < 70)
-            assert int(leaf_px.sum()) > 1500, f"{fname}: 장미 잎사귀 픽셀 부족 ({int(leaf_px.sum())})"
-    print("[PASS] 누끼 3종(ornament_corner/floral/bow) 크로마키 무잔여 & 장미 잎사귀 보존 확인")
+        leaf_px = (a > 200) & (g > r + 5) & (g > b + 15) & (r > 65) & ((g - np.maximum(r, b)) < 70)
+        assert int(leaf_px.sum()) > 1500, f"{fname}: 장미 잎사귀 픽셀 부족 ({int(leaf_px.sum())})"
+    # 장미 그림에는 장미 한 덩어리만 있어요. 하트 · 꽃잎 · 떨어진 조각이 다시 들어오면 여기서 걸려요
+    alpha = np.array(Image.open(orn["floral"]).convert("RGBA"))[:, :, 3]
+    n, _, st, _ = cv2.connectedComponentsWithStats((alpha > 60).astype(np.uint8), connectivity=8)
+    assert n == 2, f"장미 말고 다른 조각이 {n - 2}개 있어요: {sorted(int(v) for v in st[1:, 4])}"
+    print("[PASS] 누끼 2종(ornament_corner/floral) 크로마키 무잔여 & 장미 잎사귀 보존 & 리본·하트·꽃잎 없음")
+
+
+def _symmetry_gap(img: np.ndarray, x0: int, x1: int, y0: int, y1: int) -> float:
+    """창 위 테두리가 가로로 고른지 봐요. 가운데에 무언가 얹히면 열마다 색이 달라져요."""
+    band = img[y0:y1, x0:x1, :3].astype(np.float32)
+    return float(np.abs(band - np.median(band, axis=1, keepdims=True)).max(axis=(0, 2)).mean())
+
+
+def test_no_ribbon_on_dialogs() -> None:
+    """대화 창 · 생방송 창 위 가운데에 리본이 없어요(2026-12-23 사용자 결정)."""
+    # (그림, 예전 리본 자리: x0, x1, y0, y1) — 창 안쪽 판의 가로줄만 봐요
+    spots = {
+        "Graphics/Half/对话框0.png": (440, 520, 40, 60),
+        "Graphics/Half/对话框1.png": (440, 520, 40, 60),
+        "Graphics/Half/对话框3.png": (440, 520, 400, 420),
+        "Graphics/UI/对话框.png": (440, 520, 6, 26),
+        "Graphics/Half/直播对话框0.png": (460, 500, 6, 36),
+    }
+    for theme in CUTE_THEMES:
+        ov = build_skin_overrides(theme, TOUQI_DIR, STEAM_DIR, CACHE_DIR, replace_eyes=True, force=False)
+        for lp, (x0, x1, y0, y1) in spots.items():
+            gap = _symmetry_gap(np.array(Image.open(ov[lp]).convert("RGBA")), x0, x1, y0, y1)
+            assert gap < 14.0, f"{theme} {lp}: 창 위 가운데에 장식이 얹혀 있어요(고르지 않은 정도 {gap:.1f})"
+    print("[PASS] 대화 창 · 생방송 창 위 가운데에 리본 없음(스킨 3종)")
 
 
 def test_skins_all_themes() -> None:
@@ -452,6 +474,7 @@ def main() -> int:
             pass
     test_cutouts()
     test_skins_all_themes()
+    test_no_ribbon_on_dialogs()
     test_contrast_and_dm_stretch()
     test_cache_follows_ko_patch_images()
     test_recolor_legibility()

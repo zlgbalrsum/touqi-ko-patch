@@ -7,11 +7,16 @@
     { key: "warm", rgb: [150, 100, 20], z: 6100, node: null, shown: 0 },
     { key: "dim", rgb: [0, 0, 0], z: 6101, node: null, shown: 0 }
   ];
-  var SKIN_DIM_MAX_ORIGINAL = 15; // 원작 스킨은 더 어두우면 붉은 글자가 안 읽혀요
+  var SKIN_DIM_MAX_ORIGINAL = 15; // 원작 그림은 더 어두우면 붉은 글자가 안 읽혀요
+
+  // 스킨이 원작이거나, 「화면」 탭에서 한 부분이라도 원작 그림으로 돌려 두었는지
+  function showsOriginalArt(c) {
+    return c.theme === "original" || Object.keys(PART_KEYS).some(function (part) { return partPaletteId(c, part) === "original"; });
+  }
 
   function skinVeilPercent(key, c) {
     var v = Number(c[key]) || 0;
-    if (key === "dim" && c.theme === "original") v = Math.min(v, SKIN_DIM_MAX_ORIGINAL);
+    if (key === "dim" && showsOriginalArt(c)) v = Math.min(v, SKIN_DIM_MAX_ORIGINAL);
     return v;
   }
 

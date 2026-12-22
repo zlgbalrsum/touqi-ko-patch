@@ -1,7 +1,7 @@
 """《두칠(頭七)》 모드 매니저 로컬 웹 UI (Python 표준 라이브러리 전용).
 
 `http://127.0.0.1:<빈 포트>`에서 실행되며 브라우저를 자동으로 엽니다.
-4개 테마 실시간 미리보기 카드, 공포 눈알→반짝이, 공포 완화, QoL 4종,
+테마 6가지 미리보기 카드, 공포 눈알→장미 그림, 공포 완화, QoL 4종,
 폰트 3종, 인물 이름 표기, 실시간 진행 로그, 스킨 미리보기 바로가기,
 순정 한패 복구 및 중국어 원작 복구를 지원합니다.
 """
@@ -131,6 +131,18 @@ class _JobState:
             }
 
 
+def _page() -> str:
+    """설정 화면. 판 번호 · 처음 고르는 스킨 · 눈 편한 판과 밤 판의 견본 색은 각각의 원본에서 가져와요."""
+    css = []
+    for p in mod_manager.settings.palettes()["palettes"]:
+        if p["id"] in ("eyeease", "night"):
+            c = p["colors"]
+            css.append(f"  .mini-{p['id']} {{ background: {c['inkBg']}; border: 1px solid {c['line']}; }}\n"
+                       f"  .mini-{p['id']} .mini-box {{ background: {c['dialogBg']}; border: 1.5px solid {c['line']}; color: {c['dialogText']}; }}")
+    return (_render_html().replace("__PACK_VERSION__", mod_manager.ko_patch.pack_version())
+            .replace("__DEFAULT_THEME__", mod_manager.DEFAULT_THEME).replace("__CALM_CARD_CSS__", "\n".join(css)))
+
+
 def _render_html() -> str:
     return r"""<!DOCTYPE html>
 <html lang="ko">
@@ -258,10 +270,10 @@ def _render_html() -> str:
     color: var(--muted);
   }
 
-  /* 테마 4종 미리보기 카드 */
+  /* 테마 미리보기 카드 */
   .theme-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px 14px;
   }
   @media (max-width: 920px) {
@@ -310,13 +322,6 @@ def _render_html() -> str:
     position: relative;
     overflow: hidden;
     margin-bottom: 10px;
-  }
-  .mini-sparkle {
-    position: absolute;
-    top: 8px;
-    left: 10px;
-    font-size: 12px;
-    opacity: .85;
   }
   .mini-box {
     border-radius: 8px;
@@ -367,6 +372,7 @@ def _render_html() -> str:
     border: 1.5px solid #6b586e;
     color: #ece3ee;
   }
+__CALM_CARD_CSS__
   .theme-name { font-weight: 800; font-size: 14px; }
   .theme-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
@@ -644,17 +650,40 @@ def _render_html() -> str:
     </div>
   </section>
 
-  <!-- 1. 상단 4개 테마 실시간 미리보기 카드 -->
+  <!-- 1. 테마 실시간 미리보기 카드 -->
   <section class="section">
     <div class="section-title">
       <span>1. 화면 테마 고르기</span>
       <span class="section-sub">카드를 눌러 분위기를 바로 비교해 보세요</span>
     </div>
     <div class="theme-grid" id="theme-grid">
-      <div class="theme-card active" data-theme="princess">
+      <div class="theme-card" data-theme="eyeease">
+        <span class="check-badge">선택됨</span>
+        <div class="mini-screen mini-eyeease">
+          <div class="mini-box">
+            <div class="mini-speaker">이우정</div>
+            <div class="mini-line">쨍한 붉은색을 가라앉혀 오래 봐도 편해요.</div>
+          </div>
+        </div>
+        <div class="theme-name">👓 눈 편한 판</div>
+        <div class="theme-desc">가라앉은 붉은색 · 또렷한 글자 (추천)</div>
+      </div>
+
+      <div class="theme-card" data-theme="night">
+        <span class="check-badge">선택됨</span>
+        <div class="mini-screen mini-night">
+          <div class="mini-box">
+            <div class="mini-speaker">이우정</div>
+            <div class="mini-line">불 끈 방에서 보기 좋게 더 어두워요.</div>
+          </div>
+        </div>
+        <div class="theme-name">🌙 밤 판</div>
+        <div class="theme-desc">더 어두운 바탕 · 부드러운 글자</div>
+      </div>
+
+      <div class="theme-card" data-theme="princess">
         <span class="check-badge">선택됨</span>
         <div class="mini-screen mini-princess">
-          <span class="mini-sparkle">✨🌸</span>
           <div class="mini-box">
             <div class="mini-speaker">이우정</div>
             <div class="mini-line">부드러운 로즈 크림 톤으로 편하게 읽어요.</div>
@@ -667,7 +696,6 @@ def _render_html() -> str:
       <div class="theme-card" data-theme="daylight">
         <span class="check-badge">선택됨</span>
         <div class="mini-screen mini-sunshine">
-          <span class="mini-sparkle">☀️🌼</span>
           <div class="mini-box">
             <div class="mini-speaker">이우정</div>
             <div class="mini-line">따스한 햇살 잡지사 분위기로 밝아져요.</div>
@@ -680,7 +708,6 @@ def _render_html() -> str:
       <div class="theme-card" data-theme="pastel">
         <span class="check-badge">선택됨</span>
         <div class="mini-screen mini-mint">
-          <span class="mini-sparkle">🌿🫧</span>
           <div class="mini-box">
             <div class="mini-speaker">이우정</div>
             <div class="mini-line">산뜻한 파스텔 민트와 라벤더 색감이에요.</div>
@@ -693,7 +720,6 @@ def _render_html() -> str:
       <div class="theme-card" data-theme="original">
         <span class="check-badge">선택됨</span>
         <div class="mini-screen mini-dark">
-          <span class="mini-sparkle">🕯️</span>
           <div class="mini-box">
             <div class="mini-speaker">이우정</div>
             <div class="mini-line">원작 특유의 어두운 괴담 분위기를 유지해요.</div>
@@ -715,8 +741,8 @@ def _render_html() -> str:
 
       <div class="option-row">
         <div>
-          <div class="opt-label">✨ 공포 눈알 → 반짝이 교체</div>
-          <div class="opt-hint">불쾌한 눈알 그래픽을 아기자기한 반짝이 장식으로 바꿔요.</div>
+          <div class="opt-label">👁️ 무서운 눈알 바꾸기</div>
+          <div class="opt-hint">눈알 그림을 장미 그림으로 바꿔요.</div>
         </div>
         <label class="switch">
           <input type="checkbox" id="opt-replace-eyes" />
@@ -871,7 +897,7 @@ def _render_html() -> str:
 <script>
 const state = {
   ingame_menu: true,
-  theme: "princess",
+  theme: "__DEFAULT_THEME__",
   replace_eyes: true,
   horror_calm: "soft",
   calm_events: "soft",
@@ -902,6 +928,12 @@ function useIngameCfg(c) {
 }
 
 let pollTimer = null;
+
+// 카드에 적힌 이름 그대로 보여 줘요
+function themeName(id) {
+  const card = [...document.querySelectorAll(".theme-card")].find(el => el.dataset.theme === id);
+  return card ? card.querySelector(".theme-name").textContent.trim() : (id || "직접 고른 조합");
+}
 
 function setSegValue(segId, val) {
   const seg = document.getElementById(segId);
@@ -943,10 +975,10 @@ function syncUI() {
   const spk = state.name_mode === "hanja" ? "이우정" : "리위팅";
   const cautionTag = state.caution_hints ? " [신중]" : "";
   document.querySelectorAll(".mini-speaker").forEach(el => { el.textContent = spk; });
-  document.querySelector(".mini-princess .mini-line").textContent = "부드러운 로즈 크림 톤으로 편하게 읽어요." + cautionTag;
-  document.querySelector(".mini-sunshine .mini-line").textContent = "따스한 햇살 잡지사 분위기로 밝아져요." + cautionTag;
-  document.querySelector(".mini-mint .mini-line").textContent = "산뜻한 파스텔 민트와 라벤더 색감이에요." + cautionTag;
-  document.querySelector(".mini-dark .mini-line").textContent = "원작 특유의 어두운 괴담 분위기를 유지해요." + cautionTag;
+  document.querySelectorAll(".mini-line").forEach(el => {
+    if (!el.dataset.line) el.dataset.line = el.textContent;
+    el.textContent = el.dataset.line + cautionTag;
+  });
 }
 
 function setButtonsDisabled(disabled) {
@@ -1005,7 +1037,7 @@ async function refreshStatus() {
       pMode.className = "pill";
     } else if (act.mode === "modded") {
       const opt = act.options || {};
-      pMode.textContent = "✨ 적용됨: " + (opt.theme || "custom");
+      pMode.textContent = "✨ 적용됨: " + themeName(opt.theme);
       pMode.className = "pill ok";
     } else if (act.mode === "ko_vanilla") {
       pMode.textContent = "🔄 순정 한패 v__PACK_VERSION__";
@@ -1352,7 +1384,7 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 return
 
             if path == "/" or path == "/index.html":
-                self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", _render_html().replace("__PACK_VERSION__", mod_manager.ko_patch.pack_version()).encode("utf-8"))
+                self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", _page().encode("utf-8"))
                 return
 
             if path == "/api/status":
@@ -1419,7 +1451,7 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                     try:
                         res = mod_manager.apply_mods(
                             game_dir=default_game_dir,
-                            theme=str(body.get("theme") or "princess"),
+                            theme=str(body.get("theme") or mod_manager.DEFAULT_THEME),
                             replace_eyes=bool(body.get("replace_eyes", False)),
                             horror_calm=str(body.get("horror_calm") or "off"),
                             calm_events=str(body.get("calm_events") or "off"),

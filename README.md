@@ -53,7 +53,7 @@ Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)을 �
 
 한국어 패치만 깔아도 게임 안 메뉴에 **`[모드 설정]`** 버튼이 생겨요. 처음 값은 원작 그대로이고, 게임을 끄지 않고 대부분의 옵션을 바꿀 수 있어요. 스킨처럼 그림이 필요한 것은 `모드-설정.bat`에서 적용을 한 번 해야 고를 수 있어요. 버튼이 필요 없으면 `install.bat --no-mod-menu`로 깔아요. 세이브 파일은 건드리지 않아요.
 
-v1.2.4까지 있던 리본 · 표정 스티커 · 마스코트 · 꽃잎은 뺐어요. 켜 두고 쓰던 분도 `install.bat`을 다시 누르면 게임 폴더에 남은 그림까지 알아서 지우고 원작 그림으로 돌아와요.
+v1.2.4까지 있던 리본 · 표정 스티커 · 마스코트 · 꽃잎은 뺐어요. 켜 두고 쓰던 분도 `install.bat`을 다시 누르면 게임 폴더에 남은 그림까지 알아서 지우고 원작 그림으로 돌아와요. 공주풍 · 햇살 · 파스텔 스킨의 대화 창 리본도 뺐어요 — 이 스킨을 쓰던 분은 `모드-설정.bat`에서 적용을 한 번 눌러 주세요.
 
 **`컴패니언-열기.bat`**을 더블클릭하면 포럼 글 · 스토리 분기 · 엔딩과 CG 도감 · 인물 이름을 브라우저에서 볼 수 있어요. 내 PC 안에서만 열리고, 스포일러는 가려 둬요.
 
@@ -191,7 +191,7 @@ python -B scripts/install.py --game-dir "C:\Program Files (x86)\Steam\steamapps\
 
 원작 《頭七》과 캐릭터·원본 리소스의 모든 권리는 원작사에 있고 이 라이선스에 포함되지 않아요.
 
-글꼴은 모두 SIL Open Font License 1.1이고, 전문은 배포 파일의 `licenses/`에 있어요 — Fusion Pixel, Ark Pixel, BoutiqueBitmap9x9, Cubic 11, East Sea Dokdo, Galmuri, Noto Sans KR, Song Myung, Hahmlet.
+글꼴은 모두 SIL Open Font License 1.1이고, 전문은 배포 파일의 `licenses/`에 있어요 — Fusion Pixel, Ark Pixel, BoutiqueBitmap9x9, Cubic 11, East Sea Dokdo, Galmuri, Noto Sans KR, Song Myung, Hahmlet. 도트 글꼴에 없는 기호 92자는 Noto 글꼴로 구워 채웠어요(`licenses/noto-symbols/`).
 
 게임 안에서 고르는 글꼴도 모두 SIL Open Font License 1.1이고, 전문은 `mods/assets/fonts/` 의 글꼴 폴더마다 `LICENSE.txt`로 넣었어요 — Noto Sans KR, Noto Serif KR, 프리젠테이션, 고운바탕, 고운돋움, 주아, 개구, 감자꽃.
 

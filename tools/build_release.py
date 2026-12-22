@@ -524,7 +524,7 @@ def _render_readme(meta: dict) -> str:
         f"- 본 패치의 배포 스크립트·번역 데이터·문서는 MIT 라이선스(LICENSE.txt)로, 모드팩은 mods/LICENSE로 제공되며, 원작 게임의 리소스·스토리·상표·저작권은 제외됩니다.\n"
         f"- 이 배포본에는 원작 게임의 원본 리소스 파일이나 전체 대사 원문이 포함되어 있지 않습니다.\n"
         f"- 포함된 한국어 비트맵 폰트는 SIL Open Font License 1.1(OFL 1.1) 기반 오픈소스 폰트"
-        f"(Fusion Pixel / Ark Pixel / Cubic 11 / Galmuri / BoutiqueBitmap9x9)를 바탕으로 생성되었습니다.\n"
+        f"(Fusion Pixel / Ark Pixel / Cubic 11 / Galmuri / BoutiqueBitmap9x9, 없는 기호는 Noto)를 바탕으로 생성되었습니다.\n"
         f"{img_license_note}"
         f"  각 폰트의 전문 라이선스는 licenses/ 폴더를 확인해 주세요.\n\n"
         f"7. 주의사항 및 원작 보존·미확인 항목\n"
@@ -683,6 +683,11 @@ def build_release(
     if font_dir is not None:
         if not font_dir.is_dir():
             raise FileNotFoundError(f"폰트 폴더가 없습니다: {font_dir}")
+        import pixel_fill  # 원작 글꼴에서 옮겨 온 글자가 남은 글꼴은 배포하지 않아요
+
+        stale = pixel_fill.check(font_dir)
+        if stale:
+            raise RuntimeError("\n".join(stale))
         for fn in BITMAP_FONT_FILES:
             fp = font_dir / fn
             if fp.is_file():

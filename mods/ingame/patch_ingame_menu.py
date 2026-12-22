@@ -315,6 +315,9 @@ def _load_fonts(fonts_root: Path) -> dict[str, list[Path]]:
     return out
 
 
+RIBBON_THEMES = ("princess", "daylight", "pastel")  # 옛 판에서 리본이 그려져 있던 스킨
+
+
 def _read_old_index(mod_root: Path) -> dict[str, Any]:
     try:
         obj = json.loads((mod_root / "mod-index.json").read_text(encoding="utf-8"))
@@ -379,6 +382,7 @@ def deploy_loose_assets(
     # 1) 테마 스킨 + 공포 눈알 캐시 수집 (`skins/cache/{princess,daylight,pastel}`)
     skins_cache_root = mods_path / "skins" / "cache"
     skin_themes_found: list[str] = []
+    skin_art = _read_old_index(mod_root).get("skin_art")  # 깔린 스킨 그림의 판. 설치기가 옛 그림이 남았는지 볼 때 써요
     for theme in SKIN_THEMES:
         tdir = skins_cache_root / theme
         mf_path = tdir / "cache_manifest.json"
@@ -386,6 +390,8 @@ def deploy_loose_assets(
             continue
         skin_themes_found.append(theme)
         mf = json.loads(mf_path.read_text(encoding="utf-8"))
+        if theme in RIBBON_THEMES:
+            skin_art = mf.get("schema_version")
         overrides = mf.get("overrides") or {}
         for logical_path, cache_fname in sorted(overrides.items()):
             src = tdir / cache_fname
@@ -459,6 +465,7 @@ def deploy_loose_assets(
         index_payload = {
             **compact_index,
             "skin_themes": skin_themes_found,
+            **({"skin_art": skin_art} if skin_art else {}),
             "counts": {
                 "eyes": len(eyes_map),
                 "skin": len(skin_map),

@@ -15,6 +15,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -154,6 +155,18 @@ def test_assets_deploy_carry_over_and_remove() -> None:
         (mod_root / "mod-index.json").write_text(json.dumps(idx | {"skin": {"graphics/ui/a.png": "a.png"}}), encoding="utf-8")
         res = pim.deploy_loose_assets(root, game, mods)
         assert res["compact_index"]["skin"] == {"graphics/ui/a.png": "a.png"} and "skin_princess" in res["compact_index"]["have"]
+        # 리본이 그려진 옛 그림이 남아 있는지는 목록의 그림 판(skin_art)으로 알아봐요
+        assert mods_link.has_old_skin_art(game)
+        cache = mods / "skins" / "cache" / "princess"
+        cache.mkdir(parents=True)
+        (cache / "a.png").write_bytes(b"new")
+        (cache / "cache_manifest.json").write_text(json.dumps(
+            {"schema_version": 7, "theme": "princess", "overrides": {"Graphics/ui/a.png": "a.png"}}), encoding="utf-8")
+        pim.deploy_loose_assets(root, game, mods)
+        assert not mods_link.has_old_skin_art(game)
+        shutil.rmtree(mods / "skins")
+        pim.deploy_loose_assets(root, game, mods)
+        assert not mods_link.has_old_skin_art(game)  # 재료 없이 다시 깔아도 표시는 이어져요
         # 원복은 우리 폴더만 지우고, 사용자 폴더 · 세이브 · 바로 가기 너머는 안 건드려요
         saves = game / "Asset" / "save"
         saves.mkdir(parents=True)
