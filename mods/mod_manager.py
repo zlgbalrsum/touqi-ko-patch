@@ -46,7 +46,7 @@ from safe_io import (  # noqa: E402
     atomic_write_bytes as _atomic_write_bytes,
     copy_writable,
     is_same_path,
-    make_writable,
+    keep_copy,
     remove_file,
     replace_file,
 )
@@ -192,14 +192,27 @@ def _ensure_import_paths(touqi_dir: Path = TOUQI_DIR) -> None:
     ko_patch.ensure_tools_on_path(touqi_dir)
 
 
-def adopt_old_state(log: LogFn = print) -> None:
-    """따로 받아 쓰던 모드팩(v1.0.x)의 백업 · 기록을 이어받아요. 이미 있으면 아무 일도 안 해요."""
+def _mods_link() -> Any | None:
+    """설치기와 같이 쓰는 도구(`mods_link.py`). 옛 한패(v1.1.x) 옆에 두고 쓰는 배치에는 없어요."""
     _ensure_import_paths()
     try:
         import mods_link  # type: ignore
-    except ImportError:  # 옛 한패(v1.1.x) 옆에 두고 쓰는 배치
+    except ImportError:
+        return None
+    return mods_link if hasattr(mods_link, "write_lock") else None
+
+
+def adopt_old_state(log: LogFn = print, game_dir: Path | str | None = None) -> None:
+    """따로 받아 쓰던 모드팩(v1.0.x)의 백업 · 기록을 이어받아요. 이미 있으면 아무 일도 안 해요."""
+    link = _mods_link()
+    if link is None or (MOD_BACKUPS_DIR / "manifest.json").exists() or not (MOD_BACKUPS_DIR.parent / "manifest.json").is_file():
         return
-    mods_link.adopt_old_state(MOD_BACKUPS_DIR, log)
+    game_dir = discover_steam_game_dir(game_dir)
+    try:
+        with _game_write_lock(MOD_BACKUPS_DIR, game_dir):
+            link.adopt_old_state(MOD_BACKUPS_DIR, game_dir, log)
+    except (RuntimeError, OSError) as exc:  # 못 이어받아도 창은 열어요. 적용할 때 다시 확인해요
+        log(f"[안내] 예전 모드팩의 백업을 아직 이어받지 못했어요: {exc}")
 
 
 def _require_touqi_dir(touqi_dir: Path) -> None:
@@ -249,7 +262,7 @@ class _PackSwap:
     `filemap.bin`과 `dataNN.bin`은 서로 짝이 맞아야 하므로 일부만 바뀐 상태로 남으면 게임이 깨져요.
       1. `stage()`: 새 파일을 대상과 같은 폴더(같은 볼륨)의 임시 이름으로 전부 복사합니다.
          여기서 실패(디스크 부족 등)하면 살아 있는 파일은 하나도 건드리지 않은 상태예요.
-      2. `swap()`: 이름 바꾸기만으로 이전 파일을 옆으로 치우고 새 파일을 올립니다. `filemap.bin`은 맨 마지막이에요.
+      2. `swap()`: 이전 파일을 옆 이름으로도 남겨 두고, 이름 바꾸기로 새 파일을 덮어 올립니다. `filemap.bin`은 맨 마지막이에요.
       3. `commit()`: 치워 둔 이전 파일을 지웁니다. / `rollback()`: 이전 파일을 제자리로 되돌립니다.
 
     `root`(게임 폴더)를 주면 교체하는 동안 `Asset/data/.touqi-swap.*.json` 기록을 남겨요. 도중에 전원이 꺼지면
@@ -297,8 +310,7 @@ class _PackSwap:
             prev: Path | None = None
             if dst.exists():
                 prev = dst.parent / f".{dst.name}.prev.{self._tag}"
-                make_writable(dst)
-                replace_file(dst, prev)
+                keep_copy(dst, prev)
                 self._swapped.append((dst, prev))
                 replace_file(tmp, dst)
             else:
@@ -317,6 +329,7 @@ class _PackSwap:
             try:
                 if prev is not None:
                     replace_file(prev, dst)
+                    remove_file(prev)  # 아직 안 바뀐 파일이면 두 이름이 같은 파일이라 남을 수 있어요
                 elif not remove_file(dst):
                     raise OSError(f"새로 만든 파일을 지우지 못했어요: {dst}")
             except OSError as exc:
@@ -332,8 +345,9 @@ class _PackSwap:
         return restored
 
     def commit(self) -> None:
-        if self._journal is not None:
-            remove_file(self._journal)  # 이 순간부터 「끝난 교체」예요
+        if self._journal is not None and not remove_file(self._journal):
+            _atomic_write_json(self._journal, {"schema_version": 1, "done": True, "files": []})  # 못 지우면 끝났다고 적어요
+        # 이 순간부터 「끝난 교체」예요
         for _dst, prev in self._swapped:
             if prev is not None:
                 remove_file(prev)
@@ -382,11 +396,26 @@ def recover_interrupted_swap(game_dir: Path, log: LogFn) -> None:
     restored: list[str] = []
     for journal in sorted((asset / "data").glob(f"{_SWAP_JOURNAL_PREFIX}*.json")):
         mine = prevs.pop(journal.name[len(_SWAP_JOURNAL_PREFIX) : -len(".json")], {})
-        placed = {game_dir / str(e["path"]): e for e in _load_json_object(journal, "교체 기록").get("files") or []}
+        record = _load_json_object(journal, "교체 기록")
+        if record.get("done"):
+            junk += [*mine.values(), journal]
+            continue
+        placed = {game_dir / str(e["path"]): e for e in record.get("files") or []}
 
         def is_ours(dst: Path) -> bool:
             st, entry = dst.stat(), placed.get(dst)
             return entry is not None and (st.st_size, st.st_mtime_ns) == (entry["size"], entry["mtime_ns"])
+
+        def not_yet(dst: Path, prev: Path) -> bool:
+            """이전 파일에 이름만 하나 더 붙인(또는 사본을 뜬) 참이라, 아직 새 파일로 안 바뀐 상태"""
+            if not dst.is_file():
+                return False
+            a, b = dst.stat(), prev.stat()
+            same = (a.st_size, a.st_mtime_ns) == (b.st_size, b.st_mtime_ns)
+            return os.path.samestat(a, b) or (same and not is_ours(dst))
+
+        for dst in [dst for dst, prev in mine.items() if not_yet(dst, prev)]:
+            junk.append(mine.pop(dst))
 
         if any(dst.is_file() and not is_ours(dst) for dst in mine):
             junk.extend(mine.values())
@@ -414,7 +443,7 @@ def recover_interrupted_swap(game_dir: Path, log: LogFn) -> None:
 
 
 _WRITE_LOCK_GUARD = threading.Lock()
-_WRITE_LOCK_STATE: dict[str, Any] = {"owner": None, "depth": 0, "fh": None}
+_WRITE_LOCK_STATE: dict[str, Any] = {"owner": None, "depth": 0, "held": None}
 _BUSY_MESSAGE = (
     "다른 모드 적용·복구 작업이 이미 진행 중이에요. 그 작업이 끝난 뒤 다시 실행해 주세요 "
     "(모드 설정 창이나 원복 창을 두 개 띄웠는지 확인해 주세요)."
@@ -422,8 +451,8 @@ _BUSY_MESSAGE = (
 
 
 @contextlib.contextmanager
-def _game_write_lock(mod_backups_dir: Path) -> Iterator[None]:
-    """게임 폴더에 쓰는 작업(적용·복구)이 프로세스·스레드를 넘어 한 번에 하나만 돌게 합니다.
+def _game_write_lock(mod_backups_dir: Path, game_dir: Path | None = None) -> Iterator[None]:
+    """게임 폴더에 쓰는 작업(적용·복구·한패 설치)이 프로세스·스레드를 넘어 한 번에 하나만 돌게 합니다.
 
     잠금은 열린 파일 핸들에 걸리므로 프로세스가 죽으면 운영체제가 풀어 줘요(남은 잠금 파일은 무해).
     같은 스레드 안에서 겹쳐 잡는 것(복구 → 적용)은 허용합니다.
@@ -436,39 +465,20 @@ def _game_write_lock(mod_backups_dir: Path) -> Iterator[None]:
                 raise RuntimeError(_BUSY_MESSAGE)
             st["depth"] += 1
         else:
-            lock_path = Path(mod_backups_dir) / ".write.lock"
-            lock_path.parent.mkdir(parents=True, exist_ok=True)
-            fh = lock_path.open("a+b")
-            try:
-                fh.seek(0)
-                if sys.platform == "win32":
-                    import msvcrt
-
-                    msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError as exc:
-                fh.close()
-                raise RuntimeError(_BUSY_MESSAGE) from exc
-            st.update(owner=me, depth=1, fh=fh)
+            link = _mods_link()
+            folders = [Path(mod_backups_dir), *([Path(game_dir)] if game_dir else [])]
+            held = link.write_lock(*folders) if link is not None else contextlib.nullcontext()
+            held.__enter__()
+            st.update(owner=me, depth=1, held=held)
     try:
         yield
     finally:
         with _WRITE_LOCK_GUARD:
             st["depth"] -= 1
             if st["depth"] <= 0:
-                fh = st["fh"]
-                st.update(owner=None, depth=0, fh=None)
-                if fh is not None:
-                    with contextlib.suppress(OSError):
-                        fh.seek(0)
-                        if sys.platform == "win32":
-                            import msvcrt
-
-                            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
-                    fh.close()
+                held = st["held"]
+                st.update(owner=None, depth=0, held=None)
+                held.__exit__(None, None, None)
 
 
 def _locked_when_writing(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -478,10 +488,31 @@ def _locked_when_writing(fn: Callable[..., Any]) -> Callable[..., Any]:
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         if kwargs.get("dry_run", False):
             return fn(*args, **kwargs)
-        with _game_write_lock(Path(kwargs.get("mod_backups_dir") or MOD_BACKUPS_DIR)):
+        state_dir = Path(kwargs.get("mod_backups_dir") or MOD_BACKUPS_DIR)
+        with _game_write_lock(state_dir, discover_steam_game_dir(kwargs.get("game_dir"))):
             return fn(*args, **kwargs)
 
     return wrapper
+
+
+def _mark_begin(mod_backups_dir: Path, what: str) -> bool:
+    """게임 파일을 바꾸기 직전에 `backup/in-progress.json` 을 남깁니다. 도중에 꺼지면 설치기가 이걸 보고 다시 깔아요.
+
+    반환: 지난번 표시가 이미 남아 있었는지. 그때는 이번 작업을 되돌려도 표시를 지우지 않아요.
+    """
+    link = _mods_link()
+    return bool(link and link.begin(Path(mod_backups_dir).parent, what))
+
+
+def _mark_finish(mod_backups_dir: Path) -> None:
+    link = _mods_link()
+    if link is not None:
+        link.finish(Path(mod_backups_dir).parent)
+
+
+def _stop_if_running(touqi_dir: Path) -> None:
+    if check_touqi_running(touqi_dir):
+        raise RuntimeError("Touqi.exe가 현재 실행 중입니다. 게임을 완전히 종료한 뒤 다시 실행해 주세요.")
 
 
 def _has_game_data(game_dir: Path) -> bool:
@@ -583,8 +614,8 @@ def _steam_build_mismatch_message(backup_build: str | None, game_build: str | No
     return (
         f"Steam 업데이트로 게임 원본이 바뀐 것 같아요(한패 백업 빌드 {backup_build} ≠ 지금 설치된 빌드 {game_build}). "
         "옛 백업으로 적용하면 새 게임에 옛 데이터가 덮여요.\n"
-        "  - Steam 「게임 파일 무결성 검사」 뒤 새 빌드를 지원하는 한국어 패치를 다시 설치하고, "
-        f"{MOD_BACKUPS_DIR} 폴더를 다른 이름으로 옮긴 다음 다시 적용해 주세요.\n"
+        f"  - {STEAM_VERIFY_HELP}를 돌리고 install.bat 을 다시 누른 다음, 여기서 다시 적용해 주세요. "
+        "예전 백업은 설치기가 알아서 옆으로 옮겨요.\n"
         "  - 데이터가 바뀌지 않은 업데이트라고 확신하면 환경변수 TOUQI_IGNORE_BUILDID=1 로 이 검사를 건너뛸 수 있어요."
     )
 
@@ -797,6 +828,8 @@ def ensure_mod_backups(
             "schema_version": 1,
             "game_title": "頭七",
             "created_at_utc": _utc_now(),
+            # 어느 게임 빌드의 원본인지 적어 둬요. 게임이 업데이트된 뒤 옛 파일로 덮지 않으려고요
+            "steam_buildid": read_steam_buildid(game_dir) or "",
             "files": [],
         }
 
@@ -1114,9 +1147,15 @@ def _prepare_and_apply_engine_and_msyh(
         if _sha256_file(msyh_path) == _sha256_file(malgun_path):
             log("  -> Asset/font/msyh.ttc: 한패(malgun.ttf) 상태 유지")
         else:
-            if dry_run:
+            bk_root = _touqi_backups_dir(touqi_dir)
+            backed = any((bk_root / rel).is_file() for rel in ("msyh.ttc", "original/msyh.ttc"))
+            if not backed and _sha256_file(msyh_path) != EXPECTED_MSYH_SHA256:
+                log("  -> Asset/font/msyh.ttc: 원본 백업이 없는 다른 글꼴이라 바꾸지 않고 그대로 둬요")
+            elif dry_run:
                 log("  -> [미리보기] Asset/font/msyh.ttc <- malgun.ttf 복제 예정")
             else:
+                if not backed:
+                    _atomic_copy2(msyh_path, bk_root / "msyh.ttc")
                 touched_rollback.append((msyh_path, msyh_path.read_bytes()))
                 _atomic_copy2(malgun_path, msyh_path)
                 log("  -> 적용됨: Asset/font/msyh.ttc (malgun.ttf 복제)")
@@ -1668,8 +1707,8 @@ def apply_mods(
 
     mode_label = "인게임 실시간 메뉴 모드" if ingame_menu else "정적 팩 베이킹 모드(V1)"
     emit(f"[1/6] 게임 폴더 확인: {resolved_game} ({mode_label})")
-    if not dry_run and check_touqi_running(touqi_dir):
-        raise RuntimeError("Touqi.exe가 현재 실행 중입니다. 게임을 완전히 종료한 뒤 다시 실행해 주세요.")
+    if not dry_run:
+        _stop_if_running(touqi_dir)
 
     # Steam 업데이트로 원본이 바뀌었는지 확인 (옛 백업으로 새 게임을 덮어쓰지 않게)
     build_ok, backup_build, game_build = check_steam_build(resolved_game, touqi_dir)
@@ -1949,6 +1988,8 @@ def apply_mods(
         ingame_runtime_report = None
         save_cfg_sync = None
         shader_report: dict[str, Any] = {}
+        _stop_if_running(touqi_dir)  # 만드는 사이에 게임을 켰을 수 있어요
+        was_broken = _mark_begin(mod_backups_dir, "mods")
 
         try:
             # 6-a) 변경된 팩 교체 + 이전에 다른 모드가 건드렸다가 이번엔 미변경된 팩은 원본으로 정돈
@@ -2057,12 +2098,16 @@ def apply_mods(
 
         except BaseException as exc:
             emit(f"[경고] 적용 중 오류가 발생해 변경 파일을 이전 상태로 자동 롤백합니다: {exc}")
+            undone = True
             for fp, prev_bytes in reversed(rollback_snapshots):
                 try:
                     _atomic_write_bytes(fp, prev_bytes)
                 except BaseException as rb_exc:
+                    undone = False
                     emit(f"  [경고] 파일 롤백 실패({fp.name}): {rb_exc}")
             _report_rollback(pack_swap, emit)
+            if undone and not pack_swap.failed and not was_broken:
+                _mark_finish(mod_backups_dir)
             raise
         else:
             pack_swap.commit()
@@ -2109,6 +2154,7 @@ def apply_mods(
         "backup_added": bk_info["added"],
     }
     _atomic_write_json(mod_backups_dir / "active-mods.json", active_state)
+    _mark_finish(mod_backups_dir)
     emit("[완료] 선택한 모드 적용과 검증을 모두 마쳤어요!")
     return active_state
 
@@ -2141,8 +2187,8 @@ def restore_mods(
     if resolved_game is None or not resolved_game.is_dir():
         raise FileNotFoundError("Steam 《頭七》 설치 폴더를 찾지 못했습니다. --game-dir로 지정해 주세요.")
 
-    if not dry_run and check_touqi_running(touqi_dir):
-        raise RuntimeError("Touqi.exe가 현재 실행 중입니다. 게임을 완전히 종료한 뒤 다시 실행해 주세요.")
+    if not dry_run:
+        _stop_if_running(touqi_dir)
 
     # 게임이 업데이트됐으면 옛 백업으로 덮지 않아요(적용과 같은 규칙)
     build_ok, backup_build, game_build = check_steam_build(resolved_game, touqi_dir)
@@ -2163,6 +2209,7 @@ def restore_mods(
         emit(f"[복구] 순정 한국어 패치({eff_name_mode}) 상태로 되돌립니다...")
         if ingame_mod is not None and hasattr(ingame_mod, "restore_ingame_runtime") and not dry_run:
             if (mod_backups_dir / "ingame").is_dir():
+                _mark_begin(mod_backups_dir, "restore-ko")  # 아래 다시 굽기가 끝나야 지워져요
                 try:
                     ig_res = ingame_mod.restore_ingame_runtime(
                         resolved_game, mod_backups_dir, keep_v112_ko=True
@@ -2228,8 +2275,10 @@ def restore_mods(
     else:
         # 팩 · 셰이더 · 엔진 · 글꼴을 한 묶음으로 바꿔요. 하나라도 실패하면 전부 이전 그대로예요
         swap = _PackSwap(resolved_game)
+        was_broken = _mark_begin(mod_backups_dir, "restore")
         try:
             swap.stage([(src, resolved_game / g_rel) for g_rel, src, _sha in todo])
+            _stop_if_running(touqi_dir)
             swap.swap()
             for g_rel, _src, sha in todo:
                 if _sha256_file(resolved_game / g_rel) != sha:
@@ -2238,6 +2287,8 @@ def restore_mods(
         except BaseException as exc:
             emit(f"[경고] 복구 중 오류가 발생해 이전 상태로 되돌립니다: {exc}")
             _report_rollback(swap, emit)
+            if not swap.failed and not was_broken:
+                _mark_finish(mod_backups_dir)
             raise
         swap.commit()
 
@@ -2259,6 +2310,7 @@ def restore_mods(
     }
     if not dry_run:
         _atomic_write_json(mod_backups_dir / "active-mods.json", result)
+        _mark_finish(mod_backups_dir)
     if font_problem:
         message = (
             f"글꼴 Asset/font/msyh.ttc 는 {font_problem} 상태라 되돌릴 수 없어요. 나머지 {len(todo)}개 파일은 원본으로 "

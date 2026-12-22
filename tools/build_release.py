@@ -88,7 +88,7 @@ TEXT_EXTS = {".py", ".json", ".txt", ".md", ".bat", ".js", ".css", ".html"}
 
 # 개인 경로/민감 파일명 오탐·유출 검사 (도구 자체 문자열에 실제 경로가 남지 않도록 패턴 조합)
 LEAK_PATTERNS = (
-    re.compile(r"[A-Za-z]:[/\\]Users[/\\]", re.I),
+    re.compile(r"[A-Za-z]:[/\\]{1,4}Users[/\\]", re.I),
     re.compile(r"/home/[A-Za-z0-9._-]+/", re.I),
     re.compile(r"secrets\.json", re.I),
     re.compile(r'"LastOwner"', re.I),
@@ -143,7 +143,10 @@ def _check_ready(work_dir: Path, version: str) -> None:
 def _mod_files(work_dir: Path) -> dict[str, Path]:
     """ZIP 에 넣을 모드팩 파일. 내려받는 사람 PC 에서 만드는 캐시 · 백업은 .gitignore 가 걸러 줘요."""
     mods = work_dir / "mods"
-    names = _git(mods, "ls-files", "--cached", "--others", "--exclude-standard").splitlines()
+    stray = [n for n in _git(mods, "ls-files", "--others", "--exclude-standard").splitlines() if not MODS_SKIP_RE.search(n)]
+    if stray:
+        raise RuntimeError(f"mods 폴더에 커밋하지 않은 새 파일이 있어요. 커밋하거나 치운 뒤 다시 만들어 주세요: {stray[:5]}")
+    names = _git(mods, "ls-files", "--cached").splitlines()
     files = {n: mods / n for n in sorted(names) if not MODS_SKIP_RE.search(n) and (mods / n).is_file()}
     missing = [n for n in MODS_REQUIRED if n not in files]
     if missing or not any(n.endswith(".bat") for n in files) or not any(n.startswith("assets/raw_v2/") for n in files):
@@ -425,7 +428,7 @@ def _render_readme(meta: dict) -> str:
         engine_note = (
             f"- 엔진 공용 시스템 팝업(이어보기·확인·취소·저장완료 등 {eng_cnt}곳)도 "
             f"원본 파일·키 미포함 동일 바이트 델타 방식으로 함께 한글화됩니다.\n"
-            f"  (게임 업데이트로 engine.cg 버전이 다르면 안전하게 중단되며, --force-version 시 "
+            f"  (engine.cg 가 다른 도구로 바뀌어 있으면 안전하게 중단되며, --force-version 시 "
             f"엔진 UI 패치만 건너뛰고 설치할 수 있습니다.)\n"
             f"  ※ 팝업 본문 한글 표시를 위해 로컬에 기본 설치된 Asset/font/malgun.ttf를 복제해 "
             f"Asset/font/msyh.ttc에 적용합니다(배포 ZIP에 폰트 파일 미포함, 백업/원복 포함).\n"
@@ -523,7 +526,9 @@ def _render_readme(meta: dict) -> str:
         f"{img_license_note}"
         f"  각 폰트의 전문 라이선스는 licenses/ 폴더를 확인해 주세요.\n\n"
         f"7. 주의사항 및 원작 보존·미확인 항목\n"
-        f"- 게임이 업데이트되어 원본 SHA-256이 달라지면 설치가 자동으로 중단됩니다.\n"
+        f"- 게임이 업데이트되어 원본이 달라지면 아무것도 바꾸지 않고 멈춥니다. 새 패치가 나오면 Steam 무결성 검사 후\n"
+        f"  install.bat을 다시 누르면 되고, 예전 백업은 backup-빌드번호 폴더로 자동으로 옮겨 둡니다.\n"
+        f"- 설치·복구·모드 적용은 한 번에 하나만 돌아갑니다. 도중에 꺼졌으면 install.bat(또는 play.bat)을 다시 누르세요.\n"
         f"{partial_note}"
         f"- 원작 그대로 유지되는 항목:\n"
         f"  · 판독 불가한 반전 벽면 낙서 1장(handwritten_wall), 초소형 탐색 소품 2장, 비표준 파일 헤더 원본 PNG 2장\n"
@@ -560,7 +565,8 @@ def _audit_zip(zip_path: Path, expect_fonts: bool) -> dict:
             "patch-data/meta.json",
             "patch-data/translations.json",
             "patch-data/glossary.json",
-            "scripts/install.py",
+            *(f"scripts/{fn}" for fn in ("install.py", "restore.py", "pack.py", "mods_link.py", "patch_bitmap_shader.py")),
+            *(f"{fn}.bat" for fn in ("모드-설정", "원복", "컴패니언-열기")),
             "install.bat",
             "restore.bat",
             "play.bat",

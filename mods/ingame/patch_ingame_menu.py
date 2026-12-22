@@ -57,6 +57,19 @@ INDEX_PLACEHOLDER = "/*__TOUQI_MOD_INDEX__*/null"
 RUNTIME_JS_PATH = Path(__file__).resolve().parent / "mod_runtime.js"
 SKIN_THEMES: tuple[str, ...] = ("princess", "daylight", "pastel")
 EYE_GROUPS: tuple[str, ...] = ("对话框眼睛", "背景眼", "直播眼", "番外眼")
+# 주인공 머리 그림의 눈. 목록 원본은 skins/build_skins.py 의 AVATAR_EYE_PATHS 와 같아야 해요(시험이 대조해요).
+AVATAR_EYE_PATHS: frozenset[str] = frozenset(
+    p.lower()
+    for p in (
+        "Graphics/Button/眼.png",
+        "Graphics/Face/眼.png",
+        "Graphics/Half/头像/眼.png",
+        "Graphics/Half/头像/眼-90%.png",
+        *(f"Graphics/Other/头像详情/眼{i}.png" for i in range(1, 5)),
+        *(f"Graphics/Oafs/{g}/{i}.png" for g in ("眼", "眼-80%", "眼-90%") for i in range(1, 5)),
+        *(f"Graphics/Oafs/{g}_容错.png" for g in ("眼", "眼-80%", "眼-90%")),
+    )
+)
 
 DEFAULT_MOD_CFG: dict[str, Any] = {
     "theme": "original",
@@ -121,7 +134,7 @@ def _check_touqi_not_running() -> None:
             text=True,
             encoding="utf-8",
             errors="ignore",
-            timeout=5,
+            timeout=30,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if proc.returncode == 0 and any(
@@ -142,6 +155,8 @@ def _norm_logical_path(path: str) -> str:
 
 def _is_eye_logical_path(logical_path: str) -> bool:
     norm = logical_path.replace("\\", "/").lstrip("/")
+    if norm.lower() in AVATAR_EYE_PATHS:
+        return True
     if not norm.lower().startswith("graphics/oafs/"):
         return False
     return any(group in norm for group in EYE_GROUPS)

@@ -1505,6 +1505,69 @@ def test_51_missing_packages_are_explained_on_screen() -> None:
     assert mod_manager.missing_packages_help() is None
 
 
+def test_53_finished_swap_is_not_undone_when_journal_stays() -> None:
+    """교체는 끝났는데 기록 파일만 못 지웠을 때, 다음 실행이 끝난 교체를 되돌리면 안 돼요."""
+    game, plan = _swap_plan(_tmp("t53"))
+    swap = mm._PackSwap(game)
+    swap.stage(plan)
+    swap.swap()
+    real, mm.remove_file = mm.remove_file, lambda _p: False
+    try:
+        swap.commit()
+    finally:
+        mm.remove_file = real
+    mm.recover_interrupted_swap(game, lambda _m: None)
+    assert _pack_state(game) == {"NEW"} and _leftovers(game) == [], (_pack_state(game), _leftovers(game))
+
+
+def test_54_font_without_backup_is_saved_first_or_left_alone() -> None:
+    root = _tmp("t54")
+    ko, game = root / "ko", root / "game"
+    (ko / "backup").mkdir(parents=True)
+    font = game / "Asset" / "font"
+    _write(font / "malgun.ttf", b"malgun")
+    _write(font / "msyh.ttc", b"original font")
+    old = mm.EXPECTED_MSYH_SHA256
+
+    def apply() -> None:
+        mm._prepare_and_apply_engine_and_msyh(game, ko, dry_run=False, log=lambda _m: None)
+
+    real, mm._ensure_import_paths = mm._ensure_import_paths, lambda *_a: None
+    real(TOUQI_DIR)
+    try:
+        apply()
+        assert (font / "msyh.ttc").read_bytes() == b"original font", "모르는 글꼴은 백업 없이 덮으면 안 돼요"
+        mm.EXPECTED_MSYH_SHA256 = hashlib.sha256(b"original font").hexdigest()
+        apply()
+        assert (font / "msyh.ttc").read_bytes() == b"malgun"
+        assert (ko / "backup" / "msyh.ttc").read_bytes() == b"original font", "바꾸기 전에 원본을 백업해야 해요"
+    finally:
+        mm.EXPECTED_MSYH_SHA256, mm._ensure_import_paths = old, real
+
+
+def test_55_avatar_eye_lists_match() -> None:
+    """그림을 만드는 쪽과 게임 안 모드가 아는 「눈 그림」 목록이 같아야 옵션이 먹어요."""
+    from skins import build_skins
+
+    assert {p.lower() for p in build_skins.AVATAR_EYE_PATHS} == set(pim.AVATAR_EYE_PATHS)
+    assert "graphics/oafs/眼-90%/1.png" in pim.AVATAR_EYE_PATHS
+    assert all(pim._is_eye_logical_path(p) for p in build_skins.AVATAR_EYE_PATHS)
+
+
+def test_56_wide_narration_fits_the_black_band() -> None:
+    """두 줄짜리 검은 띠 해설이 번역으로 세 줄이 되면, 첫 줄이 배경 위로 나가지 않게 넓은 두 줄로 적어요."""
+    if not HAS_TOUQI:
+        raise Skip("한글패치 폴더가 없어요")
+    mm._ensure_import_paths(TOUQI_DIR)
+    import apply_translations as at  # type: ignore
+
+    ko = "아주 긴 해설이라 예전 너비로는 세 줄이 되던 글이에요 그래서 첫 줄이 검은 띠 위로 올라가 배경과 겹쳐 보였어요 이제는 두 줄로 들어가요"
+    out = at._op100_two_wide_lines([ko])
+    assert out is not None and len(out) == 2 and " ".join(out) == ko, out
+    assert all(at._op100_line_width(ln) <= at._OP100_BAND_MAX_W for ln in out), out
+    assert at._op100_two_wide_lines([" ".join([ko] * 2)]) is None, "넓은 두 줄에도 안 들어가는 글은 건드리지 않아요"
+
+
 def test_52_raw_images_have_no_hidden_metadata() -> None:
     """배포하는 JPG 에는 그림을 그리는 데 필요한 칸만 있어야 해요."""
     for fp in sorted((MODS_DIR / "assets").rglob("*.jpg")):
@@ -1570,6 +1633,10 @@ TESTS: list[Callable[[], None]] = [
     test_50_blush_builder_uses_given_korean_patch_and_game_folders,
     test_51_missing_packages_are_explained_on_screen,
     test_52_raw_images_have_no_hidden_metadata,
+    test_53_finished_swap_is_not_undone_when_journal_stays,
+    test_54_font_without_backup_is_saved_first_or_left_alone,
+    test_55_avatar_eye_lists_match,
+    test_56_wide_narration_fits_the_black_band,
 ]
 
 

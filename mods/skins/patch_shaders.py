@@ -174,7 +174,7 @@ def _check_touqi_not_running() -> None:
             text=True,
             encoding="utf-8",
             errors="ignore",
-            timeout=5,
+            timeout=30,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if proc.returncode == 0 and any(

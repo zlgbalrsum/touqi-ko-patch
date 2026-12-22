@@ -1610,7 +1610,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--game-dir", type=Path, default=None, help="Steam 게임 폴더 직접 지정")
     args = parser.parse_args(argv)
 
-    mod_manager.adopt_old_state()
+    mod_manager.adopt_old_state(game_dir=args.game_dir)
     server, url = create_server(port=args.port, game_dir=args.game_dir)
     print(f"[모드 설정] 로컬 서버가 열렸어요: {url}")
     print("[안내] 설정을 마치면 이 창을 닫거나 Ctrl+C를 눌러 종료할 수 있어요.")

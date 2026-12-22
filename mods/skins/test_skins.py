@@ -189,7 +189,7 @@ def test_skins_all_themes() -> None:
     # replace_eyes=False 시 Oafs 눈알 제외 확인 (임시 캐시 사용)
     with tempfile.TemporaryDirectory() as tmp:
         no_eyes = build_skin_overrides("princess", TOUQI_DIR, STEAM_DIR, Path(tmp), replace_eyes=False, force=True)
-        oafs_left = [lp for lp in no_eyes if lp.startswith("Graphics/Oafs/")]
+        oafs_left = [lp for lp in no_eyes if lp.startswith("Graphics/Oafs/") and not lp.endswith("/对话头像框.png")]
         assert not oafs_left, f"replace_eyes=False인데 Oafs 항목이 포함됨: {oafs_left}"
     print("[PASS] replace_eyes=False 옵션 분기 정상 동작 확인")
 

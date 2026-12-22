@@ -82,6 +82,17 @@ def copy_writable(src: Path, dst: Path) -> None:
         make_writable(dst)
 
 
+def keep_copy(path: Path, prev: Path) -> None:
+    """지금 파일을 `prev` 이름으로도 남겨요. 제자리를 비우지 않아서, 언제 꺼져도 게임 파일은 그대로 있어요."""
+    make_writable(path)
+    if not remove_file(prev):
+        raise OSError(f"예전에 남은 파일을 지우지 못했어요: {prev}")
+    try:
+        os.link(path, prev)
+    except OSError:  # 하드 링크를 못 쓰는 드라이브(exFAT 등)
+        atomic_copy2(path, prev)
+
+
 def is_same_path(a: Path, b: Path) -> bool:
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 

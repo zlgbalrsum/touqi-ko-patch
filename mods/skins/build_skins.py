@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ko_patch  # noqa: E402
 
 THEMES = ("princess", "daylight", "pastel")
-CACHE_SCHEMA_VERSION = 5  # 5: 포럼·방송 틀·막대 버튼·호버 표식 리컬러 개편(2026-12-22)
+CACHE_SCHEMA_VERSION = 6  # 6: 대화 머리 그림(눈 초상)도 눈알 바꾸기에 포함(2026-12-22)
 
 # ---------------------------------------------------------------------------
 # 테마 팔레트 정의
@@ -1333,6 +1333,23 @@ def _recolor_cinema_frame(img: Image.Image, pal: dict[str, Any]) -> Image.Image:
 # ---------------------------------------------------------------------------
 
 
+# 주인공 머리 그림으로 고를 수 있는 「눈」. 대화창 오른쪽 동그라미·인물 상세·쪽지 단추에 나와요.
+AVATAR_EYE_WITH_BG = ("Graphics/Button/眼.png", "Graphics/Face/眼.png")
+AVATAR_EYE_PATHS = AVATAR_EYE_WITH_BG + (
+    "Graphics/Half/头像/眼.png",
+    "Graphics/Half/头像/眼-90%.png",
+    *(f"Graphics/Other/头像详情/眼{i}.png" for i in range(1, 5)),
+    *(f"Graphics/Oafs/{g}/{i}.png" for g in ("眼", "眼-80%", "眼-90%") for i in range(1, 5)),
+    *(f"Graphics/Oafs/{g}_容错.png" for g in ("眼", "眼-80%", "眼-90%")),
+)
+# 머리 그림 애니메이션 묶음마다 따로 들어 있는 테두리(대화창 테두리와 같은 그림)
+AVATAR_FRAME_PATHS = tuple(f"Graphics/Oafs/{g}-90%/对话头像框.png" for g in ("耳", "鼻", "嘴", "眼"))
+
+
+def _is_avatar_eye(lpath: str) -> bool:
+    return lpath in AVATAR_EYE_PATHS
+
+
 def _parse_frame_idx(lpath: str) -> int:
     """파일명 끝의 프레임 번호(1~4)를 추출합니다. `_容错`은 2 반환."""
     stem = Path(lpath).stem
@@ -1368,6 +1385,27 @@ def _render_floral_eye_replacement(
     # `背景眼/底图.png`는 눈알 뒤의 검정 네모 배경이므로 부드러운 테마 벨벳 창으로 변환
     if lpath.endswith("背景眼/底图.png"):
         return _recolor_cinema_frame(orig_img, pal)
+
+    # 대화 머리 그림의 눈(바탕 투명)과 그 눈이 박힌 작은 단추·얼굴 그림
+    if _is_avatar_eye(lpath):
+        canvas = orig_img.convert("RGBA") if lpath in AVATAR_EYE_WITH_BG else Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        if lpath in AVATAR_EYE_WITH_BG:
+            # 눈 획(어두운 점)만 둘레의 바탕색으로 메우고, 테두리는 그대로 둬요
+            arr = np.array(canvas)
+            yy, xx = np.mgrid[0:h, 0:w]
+            inner = (xx - (w - 1) / 2.0) ** 2 + (yy - (h - 1) / 2.0) ** 2 <= (min(w, h) * 0.415) ** 2
+            bright = inner & (arr[:, :, 0] > 90) & (arr[:, :, 3] > 200)
+            if bright.any():
+                arr[inner] = np.median(arr[bright], axis=0).astype(np.uint8)
+                canvas = Image.fromarray(arr, mode="RGBA")
+        d = ImageDraw.Draw(canvas)
+        sz = int(round(min(w, h) * (0.66 if lpath in AVATAR_EYE_WITH_BG else 0.80) * scale_f))
+        _paste_fitted(canvas, floral_img, (w / 2.0, h / 2.0), sz)
+        if sparkle_stage >= 1:
+            _draw_sparkle(d, w * 0.78, h * 0.24, min(w, h) * 0.055 * scale_f, (*pal["sparkle_col"], 245))
+        if sparkle_stage >= 2:
+            _draw_sparkle(d, w * 0.22, h * 0.76, min(w, h) * 0.045 * scale_f, (*pal["glow_col"], 240))
+        return canvas
 
     canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(canvas)
@@ -1459,6 +1497,7 @@ def _collect_target_paths(map_paths: set[str], ko_manifest: dict[str, str], repl
         "Graphics/UI/姓名框.png",
         "Graphics/Half/对话头像框.png",
         "Graphics/Other/对话头像框.png",
+        *AVATAR_FRAME_PATHS,
         "Graphics/UI/气泡.png",
     ]
     # 2) 선택지 버튼 & 타이머 바
@@ -1517,8 +1556,9 @@ def _collect_target_paths(map_paths: set[str], ko_manifest: dict[str, str], repl
         if lp.startswith("Graphics/Other/帖子/") or lp.startswith("Graphics/Button/"):
             targets.add(lp)
 
-    # 6) 공포 눈알 애니메이션 4그룹 (replace_eyes=True)
+    # 6) 공포 눈알 애니메이션 4그룹 + 머리 그림의 눈 (replace_eyes=True)
     if replace_eyes:
+        targets.update(p for p in AVATAR_EYE_PATHS if p in map_paths)
         eye_prefixes = (
             "Graphics/Oafs/对话框眼睛/",
             "Graphics/Oafs/对话框眼睛_",
@@ -1566,7 +1606,7 @@ def _render_single_asset(
         return _render_dialog_box(size, (125, 2, 836, 143), pal, ornaments, compact_top=True)
     if lpath == "Graphics/UI/姓名框.png":
         return _render_namebox(size, pal)
-    if lpath in ("Graphics/Half/对话头像框.png", "Graphics/Other/对话头像框.png"):
+    if lpath in ("Graphics/Half/对话头像框.png", "Graphics/Other/对话头像框.png") or lpath in AVATAR_FRAME_PATHS:
         return _render_cameo_frame(size, pal, ornaments)
     if lpath == "Graphics/Half/鬼王立绘/对话框.png":
         return _render_ghostking_dialog(size, pal)
@@ -1600,7 +1640,7 @@ def _render_single_asset(
         return _render_timer_pips(size, pal, filled=True)
 
     # --- 공포 눈알 교체 ---
-    if lpath.startswith("Graphics/Oafs/"):
+    if lpath.startswith("Graphics/Oafs/") or _is_avatar_eye(lpath):
         return _render_floral_eye_replacement(base_img, lpath, pal, ornaments["floral"])
 
     # --- 포럼 홈 & 게시글 뷰 ---

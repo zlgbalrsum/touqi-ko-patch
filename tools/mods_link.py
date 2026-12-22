@@ -5,18 +5,148 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import os
 import re
 import shutil
+import sys
+import tempfile
 import time
 from pathlib import Path
+from typing import Callable, Iterator
 
-from pack import sha256_file
+from pack import check_pack_contiguity, parse_filemap, sha256_file
 
 # 모드팩이 게임 폴더 Asset/mod 안에 만드는 것만 지워요
 _ASSET_DIRS = re.compile(r"^(ribbon|blush|ribbon_blush|cute|symbols|audio|(skin|eyes)_[a-z]+)$")
 _STEAM_VERIFY = "Steam의 「게임 파일 무결성 검사」"
+_PROGRESS = "in-progress.json"
+_BUSY = (
+    "다른 창에서 설치 · 모드 적용 · 복구가 이미 진행 중이에요. 그 작업이 끝난 뒤 다시 실행해 주세요 "
+    "(설치 창이나 모드 설정 창을 두 개 띄웠는지 확인해 주세요)."
+)
+
+
+# ---- 한 번에 하나만: 설치기 · 복구 · 모드 매니저가 같이 잡는 잠금
+
+
+def _lock_byte(fh, *, on: bool) -> None:
+    fh.seek(0)
+    if sys.platform == "win32":
+        import msvcrt
+
+        msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK if on else msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(fh.fileno(), (fcntl.LOCK_EX | fcntl.LOCK_NB) if on else fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def write_lock(*folders: Path) -> Iterator[None]:
+    """`folders`(게임 폴더 · 모드 상태 폴더)를 쓰는 작업이 동시에 하나만 돌게 해요. 이미 도는 중이면 RuntimeError.
+
+    잠금 파일은 임시 폴더에 둬요. 백업 폴더에 두면 빈 껍데기 폴더가 생겨 옛 백업 이어받기가 막혀요.
+    프로세스가 죽으면 운영체제가 잠금을 풀어 줘요(남은 파일은 무해해요).
+    """
+    keys = {hashlib.sha1(os.path.normcase(os.path.realpath(f)).encode("utf-8", "surrogatepass")).hexdigest()[:20] for f in folders}
+    held = []
+    try:
+        for key in sorted(keys):
+            fh = (Path(tempfile.gettempdir()) / f"touqi-ko-{key}.lock").open("a+b")
+            try:
+                _lock_byte(fh, on=True)
+            except OSError as exc:
+                fh.close()
+                raise RuntimeError(_BUSY) from exc
+            held.append(fh)
+        for folder in folders:  # v1.2.1 까지의 모드 매니저는 이 자리의 파일을 잠가요. 쓰는 중인지만 봐요
+            old = Path(folder) / ".write.lock"
+            if old.is_file():
+                with old.open("a+b") as fh:
+                    try:
+                        _lock_byte(fh, on=True)
+                        _lock_byte(fh, on=False)
+                    except OSError as exc:
+                        raise RuntimeError(_BUSY) from exc
+        yield
+    finally:
+        for fh in held:
+            with contextlib.suppress(OSError):
+                _lock_byte(fh, on=False)
+            fh.close()
+
+
+# ---- 도중에 끊긴 작업 알아보기
+
+
+def begin(backup_root: Path, what: str) -> bool:
+    """게임 파일을 바꾸기 직전에 「진행 중」이라고 적어요. 지난번 표시가 이미 남아 있었으면 True."""
+    fp = Path(backup_root) / _PROGRESS
+    had = fp.is_file()
+    fp.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(fp, (json.dumps({"what": what, "pid": os.getpid()}, ensure_ascii=False) + "\n").encode("utf-8"))
+    return had
+
+
+def finish(backup_root: Path) -> None:
+    (Path(backup_root) / _PROGRESS).unlink(missing_ok=True)
+
+
+def unfinished(backup_root: Path, game_dir: Path) -> bool:
+    """지난 설치 · 모드 적용 · 복구가 끝까지 못 갔는지 봐요. 그렇다면 「이미 최신」으로 넘기면 안 돼요."""
+    data = Path(game_dir) / "Asset" / "data"
+    if (Path(backup_root) / _PROGRESS).is_file():
+        return True
+    if any(not _load(fp).get("done") for fp in data.glob(".touqi-swap.*.json")):
+        return True
+    # 흔적이 없어도(옛 판에서 끊김) 위치표와 팩의 짝이 어긋나 있으면 깨진 상태예요
+    entries = pack_entries(data / "filemap.bin")
+    return entries is not None and any(
+        fp.is_file() and not pack_fits(entries, fp) for fp in (data / f"data{i:02d}.bin" for i in range(6))
+    )
+
+
+def pack_entries(filemap: Path) -> list | None:
+    try:
+        return parse_filemap(Path(filemap).read_bytes())
+    except (OSError, ValueError):
+        return None
+
+
+def pack_fits(entries: list, fp: Path, name: str | None = None) -> bool:
+    """팩 `fp` 의 크기가 위치표 `entries` 와 빈틈없이 맞는지 봐요."""
+    try:
+        check_pack_contiguity(entries, int((name or fp.name)[4:6]), fp.stat().st_size)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+# ---- 모드 셰이더 가려내기
+
+
+def is_mod_shader(rel: str, fp: Path) -> bool:
+    """`fp` 가 모드팩이 만들어 내는 셰이더와 바이트까지 같은지 봐요. 이런 파일은 「원본」이 아니에요."""
+    prefix = "Asset/shader/"
+    if not rel.startswith(prefix) or rel == prefix + "bitmap.cmgl":
+        return False
+    mods = str(Path(__file__).resolve().parent.parent / "mods")
+    if mods not in sys.path:
+        sys.path.append(mods)
+    try:
+        from skins import patch_shaders as ps  # type: ignore
+
+        data, name = fp.read_bytes(), rel[len(prefix):]
+        if name == "normal.cmgl":
+            return any(ps.build_normal_shader(b"", t) == data for t in ps.THEMES if t != "original")
+        if name in ps.EFFECT_SHADERS:
+            return any(ps.build_effect_shader(name, b"", v) == data for v in ps.HORROR_CALM_LEVELS if v != "off")
+    except (ImportError, OSError, ValueError):
+        pass
+    return False
 
 
 def _load(path: Path) -> dict:
@@ -48,8 +178,11 @@ def _entries(state_dir: Path) -> list[tuple[str, Path, dict]] | None:
     return out
 
 
-def adopt_old_state(state_dir: Path, log=print) -> bool:
+def adopt_old_state(state_dir: Path, game_dir: Path | None = None, log=print) -> bool:
     """따로 받아 쓰던 모드팩(v1.0.x)의 원본 백업과 적용 기록을 이어받아요. 옛 폴더는 읽기만 해요.
+
+    백업의 팩이 지금 한패의 원본 위치표와 맞을 때만 이어받아요. 게임이 업데이트된 뒤라면 옛 게임의 파일이라서,
+    이어받으면 새 게임을 덮어 깨뜨려요.
 
     `state_dir` 는 `<한패 폴더>/backup/mods` 예요. 옛 모드팩은 한패 폴더 옆에 두게 되어 있었어요.
     이름을 바꿨거나 한패 폴더 안에 둔 경우까지 찾아요.
@@ -57,6 +190,8 @@ def adopt_old_state(state_dir: Path, log=print) -> bool:
     if (state_dir / "manifest.json").exists() or not (state_dir.parent / "manifest.json").is_file():
         return False
     root = state_dir.resolve().parent.parent
+    entries = pack_entries(state_dir.parent / "original" / "filemap.bin")
+    build = str(_load(state_dir.parent / "manifest.json").get("buildid") or "")
     seen: set[Path] = set()
     for base, pattern in (
         (root.parent, "touqi-mods*/backups"),
@@ -70,23 +205,63 @@ def adopt_old_state(state_dir: Path, log=print) -> bool:
             if old in seen or not (old / "manifest.json").is_file() or not (old.parent / "mod_manager.py").is_file():
                 continue
             seen.add(old)
-            if _entries(old) is None:
+            files = _entries(old)
+            if files is None:
                 log(f"[안내] 예전 모드팩의 백업이 온전하지 않아 이어받지 않았어요: {old}")
                 continue
-            copy_tree_atomically(old, state_dir)
+            old_build = str(_load(old / "manifest.json").get("steam_buildid") or "")
+            if (old_build and build and old_build != build) or (
+                entries is not None
+                and any(rel.startswith("Asset/data/data") and not pack_fits(entries, fp, Path(rel).name) for rel, fp, _ in files)
+            ):
+                log(f"[안내] 예전 모드팩의 백업은 업데이트되기 전 게임의 것이라 이어받지 않았어요: {old}")
+                continue
+            copy_tree_atomically(old, state_dir, lambda tmp: _drop_stale_shaders(tmp, game_dir))
             log(f"[안내] 예전 모드팩의 원본 백업과 설정을 이어받았어요: {old}")
             return True
     return False
 
 
-def copy_tree_atomically(src: Path, dst: Path) -> None:
-    """폴더를 옆 이름으로 다 복사한 뒤 이름만 바꿔요. 도중에 끊겨도 반쪽짜리가 남지 않아요."""
+def _drop_stale_shaders(state_dir: Path, game_dir: Path | None) -> None:
+    """이어받은 셰이더 백업 가운데 지금 게임의 깨끗한 셰이더와 다른 것을 목록에서 빼요.
+
+    게임이 업데이트됐거나, 백업에 모드 셰이더가 「원본」으로 잘못 들어 있는 경우예요. 뺀 것은 다음 모드 적용 때 새로 백업해요.
+    """
+    if game_dir is None:
+        return
+    manifest = _load(state_dir / "manifest.json")
+    drop = []
+    for rel, fp, e in _entries(state_dir) or []:
+        cur = Path(game_dir) / rel
+        if not rel.startswith("Asset/shader/") or rel == "Asset/shader/bitmap.cmgl" or not cur.is_file():
+            continue
+        if sha256_file(cur) != e["sha256"] and not is_mod_shader(rel, cur):
+            drop.append(rel)
+            for old in (fp, state_dir / "original" / "shader" / rel[len("Asset/shader/"):], state_dir / "original/shader/manifest.json"):
+                old.unlink(missing_ok=True)
+    if drop:
+        manifest["files"] = [e for e in manifest["files"] if str(e["game_rel_path"]).replace("\\", "/") not in drop]
+        write_atomic(state_dir / "manifest.json", (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+
+
+def copy_tree_atomically(src: Path, dst: Path, fix: Callable[[Path], None] | None = None) -> None:
+    """폴더를 옆 이름으로 다 복사한 뒤 이름만 바꿔요. 도중에 끊겨도 반쪽짜리가 남지 않아요.
+
+    `dst` 에 백업 목록(manifest.json)이 없는 껍데기 폴더가 남아 있으면, 지우지 않고 옆 이름으로 치워요.
+    """
+    if (dst / "manifest.json").exists():
+        raise RuntimeError(f"이미 백업이 있는 폴더라 덮지 않았어요: {dst}")
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.parent / f".{dst.name}.tmp.{os.getpid()}.{time.time_ns()}"
     try:
-        shutil.copytree(src, tmp, ignore=shutil.ignore_patterns(".write.lock", "*.tmp.*"))
+        shutil.copytree(src, tmp, ignore=shutil.ignore_patterns(".write.lock", "*.tmp.*", _PROGRESS))
+        if fix is not None:
+            fix(tmp)
         if dst.is_dir():
-            dst.rmdir()  # 빈 폴더일 때만 성공해요
+            if any(dst.iterdir()):
+                os.replace(dst, dst.with_name(f"{dst.name}.old-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"))
+            else:
+                dst.rmdir()
         os.replace(tmp, dst)
     finally:
         if tmp.exists():
@@ -118,7 +293,10 @@ def is_modded(state_dir: Path) -> bool:
 
 
 def leftovers(state_dir: Path, game_dir: Path) -> dict[str, Path]:
-    """모드가 바꿔 둔 파일 중 한패가 안 다루는 것(`data00~01.bin` · 셰이더) → 원본 백업."""
+    """모드가 바꿔 둔 파일 중 한패가 안 다루는 것(`data00~01.bin` · 셰이더) → 원본 백업.
+
+    지금 게임과 짝이 안 맞는 백업(업데이트되기 전 게임의 것 · 모드 셰이더가 든 것)은 내놓지 않아요.
+    """
     entries = _entries(state_dir)
     if entries is None:
         if not is_modded(state_dir):
@@ -127,14 +305,33 @@ def leftovers(state_dir: Path, game_dir: Path) -> dict[str, Path]:
             f"모드의 원본 백업이 없거나 손상돼서 아무것도 바꾸지 않고 멈췄어요: {state_dir}\n"
             f"  {_STEAM_VERIFY}로 원본을 되돌린 뒤, 이 폴더를 다른 곳으로 옮기고 다시 실행해 주세요."
         )
+    build = str(_load(state_dir.parent / "manifest.json").get("buildid") or "")
+    same_build = bool(build) and str(_load(state_dir / "manifest.json").get("steam_buildid") or "") == build
+    index = pack_entries(state_dir.parent / "original" / "filemap.bin")
     out: dict[str, Path] = {}
     for rel, fp, e in entries:
         if rel == "Asset/shader/bitmap.cmgl":
             continue  # 한패가 직접 다뤄요
         cur = game_dir / rel
-        if not cur.is_file() or cur.stat().st_size != e["size"] or sha256_file(cur) != e["sha256"]:
-            out[rel] = fp
+        if cur.is_file() and cur.stat().st_size == e["size"] and sha256_file(cur) == e["sha256"]:
+            continue
+        if rel.startswith("Asset/data/data") and index is not None:
+            if not pack_fits(index, fp, cur.name):
+                continue  # 다른 게임 빌드의 백업이에요
+            if not same_build and cur.is_file() and pack_fits(index, cur):
+                continue  # 지금 파일이 원본 위치표와 맞아요. 어느 빌드의 백업인지 모르면 덮지 않아요
+        elif is_mod_shader(rel, fp) or (not same_build and cur.is_file() and not is_mod_shader(rel, cur)):
+            continue
+        out[rel] = fp
     return out
+
+
+def stuck_shaders(state_dir: Path, game_dir: Path) -> list[str]:
+    """모드 셰이더가 깔려 있는데 되돌릴 원본 백업이 없는 것."""
+    root = Path(game_dir) / "Asset" / "shader"
+    good = {rel for rel, fp, _ in _entries(state_dir) or [] if not is_mod_shader(rel, fp)}
+    rels = [f"Asset/shader/{fp.relative_to(root).as_posix()}" for fp in sorted(root.rglob("*.cmgl"))]
+    return [rel for rel in rels if rel not in good and is_mod_shader(rel, Path(game_dir) / rel)]
 
 
 def remove_assets(game_dir: Path, *, settings: bool) -> int:

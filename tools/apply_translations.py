@@ -336,6 +336,11 @@ _OP100_NAR_MAX_TX = 220
 _OP100_BOTTOM_TY_MIN = 340
 _OP100_BOTTOM_TY_MAX = 460
 _OP100_TY_FLOOR = 350
+# 화면 아래 검은 띠(y=452~540)에 놓이는 해설은 두 줄(줄 간격 39px)까지만 들어갑니다.
+# 세 줄로 늘어나면 첫 줄이 배경 그림 위로 올라가므로, 화면 폭 안에서 넓은 두 줄로 먼저 담아 봅니다.
+_OP100_BAND_TY_MIN = 395  # 원문이 검은 띠 안에 놓은 해설(y0 >= 450)
+_OP100_BAND_TWO_LINE_TY = 405
+_OP100_BAND_MAX_W = 900  # x0 = 30 ~ 930
 
 
 def _op100_char_width(ch: str) -> int:
@@ -511,6 +516,28 @@ def _op100_reflow_doc_lines(lines_in: list[str], max_w: int) -> list[str]:
     return out or list(lines_in)
 
 
+def _op100_two_wide_lines(lines_in: list[str]) -> list[str] | None:
+    """해설 본문을 검은 띠 안의 고른 두 줄로 담습니다. 안 담기거나 합치면 안 되는 글이면 None."""
+    if len(lines_in) > 1 and not _op100_can_reflow(lines_in):
+        return None
+    joined = " ".join(ln.strip(" ") for ln in lines_in if ln.strip(" ") != "")
+    if len(_op100_wrap_single_line(joined, _OP100_BAND_MAX_W)) != 2:
+        return None
+    lo, hi = max(1, _op100_line_width(joined) // 2), _OP100_BAND_MAX_W
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if len(_op100_wrap_single_line(joined, mid)) <= 2:
+            hi = mid
+        else:
+            lo = mid + 1
+    out = _op100_wrap_single_line(joined, hi)
+    # 어절 안에서 끊기면 쓰지 않습니다
+    words = set(_OP100_CTRL_RE.sub("", joined).split())
+    if len(out) != 2 or not all(w in words for x in out for w in _OP100_CTRL_RE.sub("", x).split()):
+        return None
+    return out
+
+
 def _layout_op100(orig_spk: str, ko_text: str, args16: str) -> tuple[str, str, bool, bool, bool, bool]:
     """번역된 op=100 대사의 줄바꿈과 args[16](tx, ty)을 보정합니다.
 
@@ -582,6 +609,23 @@ def _layout_op100(orig_spk: str, ko_text: str, args16: str) -> tuple[str, str, b
     else:
         lines_out = lines_in
 
+    band_two_lines = False
+    if (
+        te == 1
+        and is_nar
+        and is_bottom
+        and ty >= _OP100_BAND_TY_MIN
+        and orig_lines <= 2
+        and len(lines_out) >= 3
+        and not is_special_right
+        and not is_special_left
+    ):
+        wide = _op100_two_wide_lines(lines_in)
+        if wide is not None:
+            lines_out = wide
+            reflowed = True
+            band_two_lines = True
+
     new_text = "\\n".join(lines_out) + trailing_nl
     wrapped = new_text != ko_text
     new_lines = len(lines_out)
@@ -595,7 +639,7 @@ def _layout_op100(orig_spk: str, ko_text: str, args16: str) -> tuple[str, str, b
                 pass
             elif is_nar:
                 new_tx = max(
-                    _OP100_NAR_MIN_TX,
+                    (_OP100_CENTER_X - _OP100_BAND_MAX_W // 2 - _OP100_BASE_X) if band_two_lines else _OP100_NAR_MIN_TX,
                     min(_OP100_NAR_MAX_TX, round(_OP100_CENTER_X - _OP100_BASE_X - max_line_w / 2)),
                 )
             elif is_rspk:
@@ -603,7 +647,9 @@ def _layout_op100(orig_spk: str, ko_text: str, args16: str) -> tuple[str, str, b
                 new_tx = min(tx, target_tx)
             # 좌측 화자는 기존 tx(음수/0) 유지
 
-            if new_lines > orig_lines:
+            if band_two_lines:
+                new_ty = min(ty, _OP100_BAND_TWO_LINE_TY)
+            elif new_lines > orig_lines:
                 if new_lines >= 4:
                     # 4줄 이상 하단 장문은 하단(y=540) 초과 방지를 위해 ty=340(y0=395)으로 보정
                     new_ty = min(ty, 340)

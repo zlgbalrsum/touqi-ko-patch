@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
+from typing import Callable
 
 from pack import default_work_dir, sha256_file
 
@@ -93,7 +94,7 @@ def check_touqi_running() -> tuple[bool | None, str]:
             text=True,
             encoding="utf-8",
             errors="ignore",
-            timeout=5,
+            timeout=30,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if proc.returncode != 0:
@@ -178,7 +179,15 @@ def _build_changed_message(manifest: dict, game_dir: Path) -> str | None:
     )
 
 
-def restore(backup_root: Path, game_dir: Path, apply: bool, force_version: bool = False) -> int:
+def restore(
+    backup_root: Path,
+    game_dir: Path,
+    apply: bool,
+    force_version: bool = False,
+    extra: dict[str, Path] | None = None,
+    before_write: Callable[[], object] | None = None,
+) -> int:
+    """백업으로 되돌려요. `extra` 는 같이 되돌릴 모드의 원본(`{게임 안 경로: 원본}`), `before_write` 는 첫 파일을 바꾸기 직전에 불러요."""
     assert_distinct_paths(backup_root, game_dir, "backup/game")
     manifest_path = resolve_safe_rel(backup_root, "manifest.json", "manifest.json")
     if not manifest_path.is_file():
@@ -190,7 +199,7 @@ def restore(backup_root: Path, game_dir: Path, apply: bool, force_version: bool 
 
     changed_build = _build_changed_message(manifest, game_dir)
     if changed_build:
-        if apply and not force_version:
+        if apply:  # 옛 게임의 파일로 새 게임을 덮는 일은 --force-version 으로도 하지 않아요
             raise RuntimeError(changed_build)
         print(f"[WARN] {changed_build}", file=sys.stderr)
 
@@ -210,6 +219,11 @@ def restore(backup_root: Path, game_dir: Path, apply: bool, force_version: bool 
             raise ValueError(f"백업 SHA-256 불일치: {entry['name']}")
         resolved_pairs.append((entry, src, dst))
     print(f"[OK] 백업 무결성 검증 통과 ({len(resolved_pairs)}개 파일)")
+    for rel, src in (extra or {}).items():
+        entry = {"name": Path(rel).name, "game_rel_path": rel, "size": src.stat().st_size, "sha256": sha256_file(src)}
+        resolved_pairs.append((entry, src, resolve_safe_rel(game_dir, rel, "game_rel_path")))
+    # 위치표(filemap.bin)는 맨 마지막이에요
+    resolved_pairs.sort(key=lambda item: str(item[0]["game_rel_path"]).endswith("filemap.bin"))
 
     if apply:
         try:
@@ -225,6 +239,8 @@ def restore(backup_root: Path, game_dir: Path, apply: bool, force_version: bool 
             return 1
 
     # 2) 게임 폴더 대조 및 복구
+    if apply and before_write is not None:
+        before_write()
     changed = 0
     restored_list: list[str] = []
     for idx, (entry, src, dst) in enumerate(resolved_pairs):

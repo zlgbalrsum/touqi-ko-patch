@@ -360,7 +360,7 @@ def test_manager_dry_run_and_gui() -> None:
         assert res["ingame_menu"] is False
         assert res["qol_report"]["qte_changed"] == 195
         assert res["qol_report"]["puzzle_moves_replaced"] == 2
-        assert res["layer_counts"]["skins"] == 189
+        assert res["layer_counts"]["skins"] == 216
         assert res["layer_counts"]["ribbon"] == 718
         assert "data04.bin" in res["repack"]["written_files"]
         assert "data05.bin" in res["repack"]["written_files"]
@@ -513,8 +513,8 @@ def test_ingame_menu_dry_run() -> None:
         assert la["ribbon_count"] == 718, la
         assert la["blush_count"] == 718, la
         assert la["ribbon_blush_count"] == 718, la
-        assert la["skin_count"] == 168, la
-        assert la["eyes_count"] == 21, la
+        assert la["skin_count"] == 172, la
+        assert la["eyes_count"] == 44, la
         assert la["cute_sprites_count"] >= 25, la
         assert la["symbols_count"] >= 25, la
         assert la["audio_count"] >= 6, la

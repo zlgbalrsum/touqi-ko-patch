@@ -75,10 +75,14 @@ def install_root(touqi_dir: Path) -> Path:
 
 def backups_dir(touqi_dir: Path) -> Path:
     d = Path(touqi_dir)
-    for root in (d, install_root(d)):
-        for name in ("backups", "backup"):
-            if (root / name).is_dir():
-                return root / name
+    # 바깥 폴더의 백업이 먼저예요. updates/vX.Y.Z 안에 생긴 빈 backup 이 진짜 백업을 가리면 안 돼요
+    places = [root / name for root in dict.fromkeys((install_root(d), d)) for name in ("backups", "backup")]
+    for place in places:
+        if (place / "manifest.json").is_file():
+            return place
+    for place in places:
+        if place.is_dir():
+            return place
     return install_root(d) / ("backup" if (d / "scripts").is_dir() else "backups")
 
 
