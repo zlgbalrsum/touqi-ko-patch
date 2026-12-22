@@ -2,7 +2,7 @@
 
 진짜 Steam 폴더는 건드리지 않아요. 시험마다 `--sandbox` 안에 게임 폴더를 새로 만들고, 끝나면 그 시험 폴더만 지워요.
 
-  python tools/e2e_edge.py --zip 새.zip --sandbox 빈폴더 [시험 이름 …]
+  python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --sandbox 빈폴더 [시험 이름 …]
 """
 
 from __future__ import annotations
@@ -53,8 +53,19 @@ with mods_link.write_lock(Path(sys.argv[2])):
     sys.stdin.readline()
 """
 
+# 인터넷 대신 `latest.json` 과 ZIP 을 이 컴퓨터의 파일로 내줘요
+NET = """
+import os, runpy, sys, urllib.request
+latest, new_zip, script = sys.argv[1:4]
+sys.argv = sys.argv[3:]
+sys.path.insert(0, os.path.dirname(script))
+urllib.request.urlopen = lambda req, timeout=None: open(latest if req.full_url.endswith("latest.json") else new_zip, "rb")
+runpy.run_path(script, run_name="__main__")
+"""
+
 ap = argparse.ArgumentParser(description="끊김 · 겹침 · 게임 업데이트 시험(가짜 게임 폴더)")
 ap.add_argument("--zip", type=Path, required=True)
+ap.add_argument("--old-zip", type=Path, required=True, help="바깥 폴더에 깔아 둘 이전 배포본")
 ap.add_argument("--sandbox", type=Path, required=True, help="비어 있는 시험 폴더")
 ap.add_argument("--work-dir", type=Path, default=default_work_dir())
 ap.add_argument("names", nargs="*", help="이 시험만 돌려요")
@@ -87,8 +98,8 @@ class World:
     def set_build(self, build: str) -> None:
         (self.box / "steamapps" / f"appmanifest_{APPID}.acf").write_text(f'"AppState"\n{{\n\t"buildid"\t\t"{build}"\n}}\n', encoding="utf-8")
 
-    def unzip(self, folder: str) -> Path:
-        with zipfile.ZipFile(a.zip) as z:
+    def unzip(self, folder: str, src: Path | None = None) -> Path:
+        with zipfile.ZipFile(src or a.zip) as z:
             z.extractall(self.box / folder)
         return self.box / folder
 
@@ -96,11 +107,34 @@ class World:
         return snapshot(self.game)
 
     def run(self, script: Path, *args: object, kill: tuple[str, int] | None = None) -> tuple[int, str]:
-        cmd = [sys.executable, "-B", *(["-c", KILL] if kill else []), script, *(kill or ()), *args, "--game-dir", self.game]
+        return self.call(sys.executable, "-B", *(["-c", KILL] if kill else []), script, *(kill or ()), *args, "--game-dir", self.game)
+
+    def call(self, *cmd: object) -> tuple[int, str]:
         env = {k: v for k, v in os.environ.items() if not k.startswith("TOUQI_")} | {"PYTHONUTF8": "1"}
         r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL,
                            env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return r.returncode, r.stdout + r.stderr
+
+    def online(self, root: Path, new_zip: Path, *args: object) -> tuple[int, str]:
+        """공개된 최신 판이 `new_zip` 일 때 `root` 의 설치기를 돌려요."""
+        ver, repo = meta_of(new_zip)
+        latest = self.box / "latest.json"
+        latest.write_text(json.dumps({
+            "version": ver, "asset_name": f"touqi-ko-patch-v{ver}.zip", "sha256": sha256_file(new_zip), "size_bytes": new_zip.stat().st_size,
+            "download_url": f"https://github.com/{repo}/releases/download/v{ver}/touqi-ko-patch-v{ver}.zip", "notes_ko": "",
+            "steam_buildid": OLD_BUILD}), encoding="utf-8")
+        return self.call(sys.executable, "-B", "-c", NET, latest, new_zip, root / "scripts" / "install.py", *args, "--game-dir", self.game)
+
+    def bat(self, fp: Path, *args: object) -> tuple[int, str]:
+        """진짜 bat 을 돌려요. Steam 을 켜는 줄은 길이가 같은 빈 줄로 바꿔요."""
+        raw = fp.read_bytes()
+        line = b'start "" "steam://rungameid/3686930"'
+        fp.write_bytes(raw.replace(line, b"rem ".ljust(len(line), b"-")))
+        assert b"steam://" not in fp.read_bytes()
+        return self.call("cmd", "/c", fp, *args, "--game-dir", self.game)
+
+    def installed(self, root: Path) -> str:
+        return json.loads((root / "backup" / "installed-version.json").read_text(encoding="utf-8"))["version"]
 
     def install(self, *args: object, root: Path | None = None, kill: tuple[str, int] | None = None) -> tuple[int, str]:
         return self.run((root or self.ko) / "scripts" / "install.py", *(args or QUIET), kill=kill)
@@ -144,6 +178,70 @@ class World:
         (d / "active-mods.json").write_text('{"mode": "modded", "options": {}}', encoding="utf-8")
         (d.parent / "mod_manager.py").write_text("# 옛 모드팩\n", encoding="utf-8")
         return d
+
+
+def meta_of(src: Path) -> tuple[str, str]:
+    with zipfile.ZipFile(src) as z:
+        meta = json.loads(z.read("patch-data/meta.json"))
+    return meta["patch_version"], meta["github_repo"]
+
+
+def updated_from_old(w: World) -> None:
+    """예전 ZIP 을 푼 폴더에서 자동 업데이트로 올라온 사용자."""
+    ver, _ = meta_of(a.zip)
+    root = w.unzip("old-user", a.old_zip)
+    play = ("--yes", "--update-only")
+    old_code = (root / "scripts" / "install.py").read_bytes()
+    w.install(root=root)
+    inner = root / "updates" / f"v{ver}"
+    code, out = w.online(root, a.zip, *play)
+    done = w.snap()
+    expect("예전 판에서 play.bat 으로 올라와요", code == 0 and w.installed(root) == ver and w.whole(), out[-400:])
+    for net in (True, False):
+        w.install(*QUIET, "--name-mode", "pinyin", "--backup-dir", root / "backup", root=inner, kill=("data04.bin", 1))
+        expect("전제: 새 판의 설치가 끊기면 팩이 어긋나요", not w.whole())
+        code, out = w.online(root, a.zip, *play) if net else w.install(*PLAY, root=root)
+        expect(f"그 뒤 바깥 play.bat 이 다시 깔아요({'온라인' if net else '오프라인'})", code == 0 and w.snap() == done, out[-400:])
+    code, out = w.online(root, a.zip, *play)
+    expect("다 깔렸으면 바로 넘어가요", code == 0 and "이미 최신" in out and "[PATCH]" not in out, out[-300:])
+    expect("처음 설치기는 옆에 남아요", (root / "scripts" / "install-base.py").read_bytes() == old_code)
+
+    newer = w.box / "newer.zip"  # 그다음 판
+    with zipfile.ZipFile(a.zip) as src, zipfile.ZipFile(newer, "w", zipfile.ZIP_DEFLATED) as dst:
+        for i in src.infolist():
+            raw = src.read(i)
+            if i.filename == "patch-data/meta.json":
+                raw = json.dumps(json.loads(raw) | {"patch_version": "9.9.9"}, ensure_ascii=False).encode("utf-8")
+            dst.writestr(i, raw)
+    code, out = w.online(root, newer, *play)
+    left = sorted(p.name for p in (root / "updates").iterdir() if p.name != "_tmp")
+    expect("그다음 판도 바깥 updates 에 받아 깔고 앞 판은 치워요",
+           code == 0 and w.installed(root) == "9.9.9" and left == ["v9.9.9"], (left, out[-400:]))
+    expect("바깥 실행 파일도 그다음 판을 가리켜요", b"updates/v9.9.9/" in (root / "scripts" / "install.py").read_bytes()
+           and b"updates\\v9.9.9\\" in (root / "restore.bat").read_bytes()
+           and (root / "scripts" / "install-base.py").read_bytes() == old_code)
+    os.replace(root / "updates", root / "updates-gone")
+    code, out = w.online(root, a.zip, *play, "--name-mode", "pinyin", "--force-version")
+    expect("updates 폴더를 지워도 처음 설치기로 다시 이어져요", "Traceback" not in out and w.whole(), (code, out[-400:]))
+
+
+def update_under_running_bat(w: World) -> None:
+    """업데이트가 바깥 파일을 바꾸는 동안에도 돌고 있던 play.bat · install.bat 이 끝까지 가요."""
+    ver, _ = meta_of(a.zip)
+    for name, args in (("play.bat", ()), ("install.bat", ("--yes",))):
+        root = w.unzip(f"old-{name[:-4]}", a.old_zip)
+        w.install(root=root)
+        inner = w.unzip(f"{root.name}/updates/v{ver}")
+        (inner / ".verified.json").write_text(json.dumps(
+            {"version": ver, "files": {"scripts/install.py": sha256_file(inner / "scripts" / "install.py")}}), encoding="utf-8")
+        code, out = w.bat(root / name, *args, "--no-update", "--name-mode", "pinyin")
+        tail = "Steam으로 게임을 실행합니다" if name == "play.bat" else "패치 설치가 완료되었습니다"
+        expect(f"{name} 이 새 판을 깔고 끝까지 돌아요", code == 0 and w.installed(root) == ver and w.whole() and tail in out
+               and "is not recognized" not in out and "배치 파일이 아닙니다" not in out, (code, out[-500:]))
+        code, out = w.bat(root / name, *args, "--no-update")
+        expect(f"이어진 {name} 도 끝까지 돌아요", code == 0 and tail in out and w.whole(), (code, out[-500:]))
+        w.restore(root=root)
+        expect(f"{name} 폴더에서 되돌리면 원본이에요", w.snap() == w.clean)
 
 
 def killed_install(w: World) -> None:
@@ -301,7 +399,7 @@ def inside_updates(w: World) -> None:
     expect("updates 안의 install.bat 도 바깥 백업을 써요", code == 0 and not (inner / "backup").exists(), out[-400:])
 
 
-TESTS = (killed_install, killed_restore, gap_from_old_version, one_at_a_time, empty_shells, game_updated, old_mods_after_update,
+TESTS = (updated_from_old, update_under_running_bat, killed_install, killed_restore, gap_from_old_version, one_at_a_time, empty_shells, game_updated, old_mods_after_update,
          old_mods_with_shader, baked_mod_without_backup, inside_updates)
 
 if __name__ == "__main__":

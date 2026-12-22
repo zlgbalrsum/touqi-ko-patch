@@ -684,6 +684,7 @@ def _check_and_run_update(
     game_dir: Path,
     args: argparse.Namespace,
 ) -> int | None:
+    home = _home()
     github_repo = str(meta.get("github_repo") or "").strip()
     if not github_repo or not GITHUB_REPO_RE.fullmatch(github_repo):
         return None
@@ -735,7 +736,7 @@ def _check_and_run_update(
             print(f"[UPDATE] 업데이트 서버에 연결할 수 없어 재패치를 건너뜁니다 (현재 v{installed_rec}).")
             return 0
         if mode_changed or (installed_rec and _compare_versions(installed_rec, patch_ver) > 0):
-            cached = _find_newer_cached_installer(PATCH_ROOT, patch_ver, installed_rec)
+            cached = _find_newer_cached_installer(home, patch_ver, installed_rec)
             if cached is not None:
                 cver, cscript = cached
                 print(
@@ -775,7 +776,7 @@ def _check_and_run_update(
             return 0
         if _compare_versions(installed_ver, patch_ver) > 0:
             print(f"[UPDATE] 이미 더 새로운 버전(v{installed_ver})이 설치되어 있습니다.")
-            cached = _find_newer_cached_installer(PATCH_ROOT, patch_ver, installed_ver)
+            cached = _find_newer_cached_installer(home, patch_ver, installed_ver)
             if cached is not None:
                 cver, cached_script = cached
                 if _prompt_yes_no(
@@ -799,17 +800,17 @@ def _check_and_run_update(
         print("[UPDATE] 업데이트를 건너뛰고 현재 버전으로 계속 진행합니다.")
         return None
 
-    updates_root = PATCH_ROOT / "updates"
+    updates_root = home / "updates"
     tmp_dir = updates_root / "_tmp"
     target_dir = updates_root / f"v{new_ver}"
     try:
-        ensure_safe_subdir(PATCH_ROOT, updates_root, "updates")
-        ensure_safe_subdir(PATCH_ROOT, tmp_dir, "updates/_tmp")
-        ensure_safe_subdir(PATCH_ROOT, target_dir, f"updates/v{new_ver}")
+        ensure_safe_subdir(home, updates_root, "updates")
+        ensure_safe_subdir(home, tmp_dir, "updates/_tmp")
+        ensure_safe_subdir(home, target_dir, f"updates/v{new_ver}")
     except ValueError as exc:
         print(f"[ERROR] {exc}")
         return 1
-    if target_dir.resolve() == PATCH_ROOT.resolve() or updates_root.resolve() not in target_dir.resolve().parents:
+    if target_dir.resolve() == home.resolve() or updates_root.resolve() not in target_dir.resolve().parents:
         print("[ERROR] 허용되지 않은 업데이트 대상 폴더입니다.")
         return 1
 
@@ -822,7 +823,7 @@ def _check_and_run_update(
                 print(f"[UPDATE] 다운로드 중 오류가 발생해 재패치를 건너뜁니다 (현재 v{installed_rec}): {exc}")
                 return 0
             if installed_rec and _compare_versions(installed_rec, patch_ver) > 0:
-                cached = _find_newer_cached_installer(PATCH_ROOT, patch_ver, installed_rec)
+                cached = _find_newer_cached_installer(home, patch_ver, installed_rec)
                 if cached is not None:
                     print(f"[UPDATE] 새 판을 아직 받을 수 없어서, 이미 받아 둔 v{cached[0]} 설치 스크립트를 씁니다: {exc}")
                     return _run_forwarded_installer(cached[1], backup_dir, game_dir, args)
@@ -835,13 +836,13 @@ def _check_and_run_update(
 
         try:
             _extract_update_atomically(
-                patch_root=PATCH_ROOT,
+                patch_root=home,
                 tmp_zip=tmp_zip,
                 updates_root=updates_root,
                 target_dir=target_dir,
                 new_ver=new_ver,
                 zip_sha256=latest["sha256"],
-                forbidden_roots=(backup_dir, PATCH_ROOT / "backup", PATCH_ROOT / "install.bat", PATCH_ROOT / "restore.bat", PATCH_ROOT / "play.bat"),
+                forbidden_roots=(backup_dir, home / "backup", home / "install.bat", home / "restore.bat", home / "play.bat"),
             )
         except (OSError, ValueError, zipfile.BadZipFile) as exc:
             print(f"[ERROR] 업데이트 파일 압축 해제/무결성 검증 실패로 중단합니다: {exc}")
@@ -851,7 +852,7 @@ def _check_and_run_update(
             tmp_zip.unlink(missing_ok=True)
 
     new_play_bat = target_dir / "play.bat"
-    root_play_bat = PATCH_ROOT / "play.bat"
+    root_play_bat = home / "play.bat"
     if new_play_bat.is_file() and (not root_play_bat.is_file() or not update_only):
         try:
             _atomic_copy2(new_play_bat, root_play_bat)
@@ -1034,17 +1035,45 @@ def _mod_leftovers(backup_dir: Path, game_dir: Path) -> dict[str, Path]:
     return out
 
 
+_RELAY_MARK = "# touqi-ko-patch: relay"
+_RELAY = _RELAY_MARK + '''
+"""자동 업데이트로 받은 새 판 설치기로 넘겨요. 이 폴더에 처음 들어 있던 설치기는 install-base.py 예요."""
+import runpy
+import sys
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+script = here.parent / "@NEW@"
+if not script.is_file():  # updates 폴더를 지웠으면 처음 설치기로 다시 받아요
+    script = here / "install-base.py"
+sys.path[0] = str(script.parent)
+sys.argv[:1] = [str(script), "--backup-dir", str(here.parent / "backup")]
+runpy.run_path(str(script), run_name="__main__")
+'''
+
+
 def _write_root_launchers(backup_dir: Path) -> None:
-    """자동 업데이트로 `updates/vX.Y.Z` 에서 돌고 있으면, 바깥 폴더의 실행 파일이 새 판을 가리키게 해요."""
+    """자동 업데이트로 `updates/vX.Y.Z` 에서 돌고 있으면, 바깥 폴더의 실행 파일이 새 판을 가리키게 해요.
+
+    바깥 `play.bat` · `install.bat` 은 지금 이 설치를 부른 채 돌고 있을 수 있어요. 도는 bat 을 바꾸면 cmd 가 엉뚱한
+    줄부터 이어 읽으니 그대로 두고, 둘이 부르는 `scripts/install.py` 를 새 판으로 넘기는 파일로 바꿔요.
+    """
     root = backup_dir.resolve().parent
     here = PATCH_ROOT.resolve()
-    if here.parent != root / "updates":
+    if not here.is_relative_to(root / "updates"):
         return
-    prefix = f"updates\\{here.name}\\"
+    rel = here.relative_to(root)
+    prefix = str(rel).replace("/", "\\") + "\\"
     files = mods_link.launchers(here / "mods", prefix + "mods\\")
     text = (here / "restore.bat").read_bytes().decode("utf-8")
     text = text.replace("scripts\\install.py", prefix + "scripts\\install.py")
     files["restore.bat"] = text.replace("--restore", '--restore --backup-dir "%~dp0backup"').encode("utf-8")
+    entry = root / "scripts" / "install.py"
+    if entry.is_file():
+        old = entry.read_bytes()
+        if not old.startswith(_RELAY_MARK.encode()):
+            mods_link.write_atomic(entry.with_name("install-base.py"), old)
+        files["scripts/install.py"] = _RELAY.replace("@NEW@", f"{rel.as_posix()}/scripts/install.py").encode("utf-8")
     for name, raw in files.items():
         mods_link.write_atomic(root / name, raw)
 
@@ -1816,14 +1845,19 @@ def _ask_game_dir(allow_missing_filemap: bool) -> Path | None:
     return None
 
 
+def _home() -> Path:
+    """사용자가 처음 푼 바깥 폴더. 자동 업데이트가 받아 둔 `updates/vX.Y.Z` 안에서 돌면 그 바깥이에요."""
+    root = PATCH_ROOT
+    while root.parent.name == "updates":
+        outer = root.parent.parent
+        if not (outer / "scripts" / "install.py").is_file() and not (outer / "backup" / "manifest.json").is_file():
+            break
+        root = outer
+    return root
+
+
 def _default_backup_dir() -> Path:
-    """자동 업데이트가 받아 둔 `updates/vX.Y.Z` 안에서 직접 실행하면, 바깥 폴더의 백업을 이어서 써요."""
-    outer = PATCH_ROOT.parent.parent
-    if PATCH_ROOT.parent.name == "updates" and (
-        (outer / "scripts" / "install.py").is_file() or (outer / "backup" / "manifest.json").is_file()
-    ):
-        return outer / "backup"
-    return PATCH_ROOT / "backup"
+    return _home() / "backup"
 
 
 def main() -> int:
@@ -1938,7 +1972,7 @@ def _execute_main(args: argparse.Namespace, game_dir: Path) -> int:
             print(f"[UPDATE] 이미 최신 버전(v{inst_rec})이 설치되어 있어 재패치를 건너뜁니다.")
             return 0
         if args.no_update and cur_patch_ver and (mode_changed or args.update_only or (inst_rec is not None and _compare_versions(inst_rec, cur_patch_ver) > 0)):
-            cached = _find_newer_cached_installer(PATCH_ROOT, cur_patch_ver, inst_rec)
+            cached = _find_newer_cached_installer(_home(), cur_patch_ver, inst_rec)
             if cached is not None:
                 cver, cscript = cached
                 print(
@@ -2171,6 +2205,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
 
         print("[3/3] 게임 폴더에 적용합니다...")
         _stop_if_running(args.force_version)  # 만드는 1~2분 사이에 게임을 켰을 수 있어요
+        _write_root_launchers(args.backup_dir)  # 도중에 끊겨도 다음 실행이 새 판으로 오게 먼저 이어 둬요
         was_broken = mods_link.begin(args.backup_dir, "install")
         txn = _ApplyTxn()
         try:
@@ -2217,7 +2252,6 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
     mods_link.clear_interrupted(game_dir)
     if was_modded:
         mods_link.mark_state(mod_state, "ko_vanilla")
-    _write_root_launchers(args.backup_dir)
     _write_installed_version(
         args.backup_dir,
         {

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "patch_version": "1.2.2",
+  "patch_version": "1.2.3",
   "name_mode": "hanja",
   "changed_speakers": 99,
   "speakers": {

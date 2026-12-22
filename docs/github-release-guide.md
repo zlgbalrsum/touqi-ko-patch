@@ -34,7 +34,7 @@ python tools/build_release.py
 ```bat
 python tools/e2e_install.py --zip 새.zip --old-zip 이전.zip --sandbox 빈폴더
 python tools/e2e_mods.py --zip 새.zip --old-zip 이전.zip --old-mods 예전-모드팩-폴더 --sandbox 다른-빈폴더
-python tools/e2e_edge.py --zip 새.zip --sandbox 또-다른-빈폴더
+python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --sandbox 또-다른-빈폴더
 ```
 
 `[ALL PASS]`가 나와야 올려요. 자동 시험은 실제 게임 화면을 대신하지 못하니, 바뀐 화면은 게임에서 직접 봐 주세요.

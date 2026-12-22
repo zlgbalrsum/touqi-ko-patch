@@ -2,7 +2,7 @@
 
 Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)을 한국어로 즐기게 해 주는 팬 패치예요. 본편과 DLC 《頭七-樱桃小姐》(3장 하)를 한 번에 번역해요. 화면을 화사하게 꾸미고 공포 연출을 줄이는 **모드팩**도 같은 파일에 들어 있어요. 모드는 쓰고 싶을 때만 켜면 돼요.
 
-**[최신 패치 내려받기](https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest)** — `Assets`에서 `touqi-ko-patch-v1.2.2.zip` 하나만 받으면 돼요. (`latest.json`은 자동 업데이트용이에요.)
+**[최신 패치 내려받기](https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest)** — `Assets`에서 `touqi-ko-patch-v1.2.3.zip` 하나만 받으면 돼요. (`latest.json`은 자동 업데이트용이에요.)
 
 | 텍스트 | 이미지 | 한글 폰트 | 시스템 창 |
 |:---:|:---:|:---:|:---:|
@@ -113,6 +113,9 @@ python -B scripts/install.py --game-dir "C:\Program Files (x86)\Steam\steamapps\
 
 <details>
 <summary><b>판별 변경 내용</b></summary>
+
+**v1.2.3**
+- 자동 업데이트로 올라온 폴더에서도 설치가 도중에 끊긴 뒤 `play.bat`을 누르면 알아채고 다시 깔아요. v1.2.2에서는 ZIP을 새로 푼 폴더에서만 됐어요.
 
 **v1.2.2**
 - 설치·모드 적용·되돌리기가 도중에 끊겨도 다음에 `play.bat`이나 `install.bat`을 누르면 알아채고 다시 깔아요.
