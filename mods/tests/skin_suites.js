@@ -175,8 +175,22 @@ tests["눈 편한 판 글자색: 회색 본문과 붉은 글자만 바꾸고, �
   assert.deepStrictEqual(paint(160, 0, 0), [240, 138, 128, 255]);
   assert.deepStrictEqual(paint(255, 255, 255), [255, 255, 255, 255]);
   assert.deepStrictEqual(paint(200, 220, 255), [200, 220, 255, 255]);
+  // 대화 창만 따로 고르면 대사만 그 판을 따라가고, 메뉴 글자는 스킨을 따라요
+  const inDialog = (r, g, b) => {
+    const cm = new ctx.CMessage();
+    ctx.tv.canvas.message.push(cm);
+    const glyph = ctx.BitmapFont.getInstance().findBitmapTxt("글", new ctx.OColorVal(r, g, b, 255));
+    cm.bitMapFontArr.push(glyph);
+    ctx.__TOUQI_MODS__.refreshLiveScene();
+    return [glyph.color.r, glyph.color.g, glyph.color.b];
+  };
   set({ theme: "original", partDialog: "night" });
-  assert.deepStrictEqual(paint(192, 192, 192), [204, 188, 170, 255]);
+  assert.deepStrictEqual(paint(192, 192, 192), [192, 192, 192, 255]);
+  assert.deepStrictEqual(inDialog(192, 192, 192), [204, 188, 170]);
+  set({ theme: "eyeease", partDialog: "original" });
+  assert.deepStrictEqual(paint(160, 0, 0), [240, 138, 128, 255]);
+  assert.deepStrictEqual(inDialog(192, 192, 192), [192, 192, 192]);
+  assert.deepStrictEqual(inDialog(160, 0, 0), [160, 0, 0]);
   set({ theme: "princess" });
   assert.deepStrictEqual(paint(192, 192, 192), [192, 192, 192, 255]);
   set({ theme: "eyeease", paused: true });

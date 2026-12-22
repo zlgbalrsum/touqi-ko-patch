@@ -172,7 +172,9 @@ def main() -> int:
     bat(root / "install.bat", *quiet, "--mod-menu")
     ko, ko_eng = snapshot(game), engine_text(root, game)
     menu = ["Asset/mod/mod-index.json", "Asset/script/engine.cg", "Asset/shader/bitmap.cmgl"]
-    expect("[가] 한패만 깔아도 게임 안 설정 화면이 들어가요(바뀌는 것은 셋뿐)", diff(plain, ko) == menu, diff(plain, ko))
+    fonts = [k for k in ko if k.startswith(("Asset/mod/fonts/", "Asset/mod/preview/"))]  # 게임 안에서 고르는 글꼴과 그 견본
+    d = [k for k in diff(plain, ko) if k not in fonts]
+    expect("[가] 한패만 깔아도 게임 안 설정 화면이 들어가요(글꼴 말고 바뀌는 것은 셋뿐)", d == menu and fonts, d)
     expect("[가] 한패 설치", packs_ok(game) and bool(diff(base, ko)), f"바뀐 파일 {len(diff(base, ko))}개")
     py(mm, "apply", "--game-dir", game, *MOD_ARGS)
     modded = snapshot(game)

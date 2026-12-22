@@ -9,9 +9,10 @@
     return Boolean(c.dialogText && c.accentText && c.paperBg); // 바탕까지 어둡게 바꾸는 판만
   }
 
-  // 대화 창만 어두운 판으로 골라도 붉은 글자가 읽혀야 해요
+  // 대사는 대화 창의 판을, 나머지 글자는 스킨을 따라요. 창과 글자가 서로 다른 판이 되지 않게요
   function skinTextPalette(c) {
-    return skinIsCalm(c.theme) ? paletteOf(c.theme) : skinIsCalm(c.partDialog) ? paletteOf(c.partDialog) : null;
+    var id = dialogInk ? partPaletteId(c, "dialog") : c.theme;
+    return skinIsCalm(id) ? paletteOf(id) : null;
   }
 
   function skinTextColor(meta, pal) {

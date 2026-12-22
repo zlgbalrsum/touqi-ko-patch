@@ -69,6 +69,17 @@
   }
 
   var drawing = null; // 지금 updateMessage 가 돌고 있는 대사
+  var dialogInk = false; // 지금 칠하는 글자가 대사인지. 56-skin-text.js 가 대화 창 판과 스킨 가운데 무엇을 볼지 정해요
+
+  function paintingDialog(fn) {
+    var before = dialogInk;
+    dialogInk = true;
+    try {
+      return fn();
+    } finally {
+      dialogInk = before;
+    }
+  }
 
   function clearShadows(msg) {
     var list = msg._touqiShadows || [];
@@ -158,7 +169,12 @@
       msg._touqiShadows.forEach(function (el) { root.SAL_setElementVisible(el, on); });
     });
 
-    var origUpdate = msg.updateMessage;
+    var plainUpdate = msg.updateMessage;
+    function origUpdate() {
+      var self = this;
+      var args = arguments;
+      return paintingDialog(function () { return plainUpdate.apply(self, args); });
+    }
     msg.updateMessage = function () {
       var style = msg._touqiStyle;
       if (!style || !msg.view) return origUpdate.apply(this, arguments);

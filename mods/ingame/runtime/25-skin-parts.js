@@ -24,7 +24,7 @@
   addPathResolver(function (norm, c) {
     if (norm.indexOf("graphics/") !== 0) return "";
     if (SKIN_DOT_PATH.test(norm)) {
-      if (c.softDots === "off") return skinFileOf(norm, "original");
+      if (c.softDots === "off") return c.theme === "original" ? "" : skinFileOf(norm, "original");
       return hasOwn(SKIN_DOT_SETS, c.softDots) ? skinFileOf(norm, SKIN_DOT_SETS[c.softDots]) : "";
     }
     for (var i = 0; i < SKIN_PART_RULES.length; i++) {

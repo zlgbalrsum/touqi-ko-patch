@@ -22,6 +22,10 @@
     root.CMessage = WrappedCMessage;
   }
 
+  function paintDialogGlyph(el, ink) {
+    paintingDialog(function () { root.SAL_setTextColor(el, ink); });
+  }
+
   function refreshContainerTree(container) {
     try {
       if (!container || !Array.isArray(container.childList)) return;
@@ -96,11 +100,9 @@
             var meta = glyphColorMeta && (typeof el === "object" || typeof el === "function")
               ? glyphColorMeta.get(el)
               : null;
-            if (meta && meta.a >= 253) {
-              root.SAL_setTextColor(el, makeSALColor(meta.r, meta.g, meta.b, getTextOutlineAlphaByte()));
-            } else if (fallbackCol) {
-              root.SAL_setTextColor(el, encodeOpaqueTextColor(fallbackCol));
-            }
+            var ink = meta && meta.a >= 253 ? makeSALColor(meta.r, meta.g, meta.b, getTextOutlineAlphaByte())
+              : fallbackCol ? encodeOpaqueTextColor(fallbackCol) : null;
+            if (ink) paintDialogGlyph(el, ink);
           }
         }
       }
