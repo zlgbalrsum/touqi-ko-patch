@@ -102,7 +102,7 @@ VALID_RIBBON_STYLES: tuple[str, ...] = (
 )
 VALID_CALM_MODES: tuple[str, ...] = ("off", "soft", "zero")
 VALID_TEXT_OUTLINE_MODES: tuple[str, ...] = ("off", "standard", "strong")
-VALID_FONT_PRESETS: tuple[str, ...] = ("pixel", "gothic", "serif")
+VALID_FONT_PRESETS: tuple[str, ...] = ("pixel", "gothic", "serif", "phone")
 VALID_NAME_MODES: tuple[str, ...] = ("hanja", "pinyin")
 VALID_CUTE_PARTICLES: tuple[str, ...] = ("off", "soft", "sparkle")
 VALID_MINI_MASCOTS: tuple[str, ...] = ("off", "fox", "bunny", "cat")
@@ -1364,7 +1364,7 @@ def get_status(
             mod_bk_count = -1
 
     cached_fonts: dict[str, bool] = {"pixel": _touqi_pixel_font_dir(touqi_dir).is_dir()}
-    for preset in ("gothic", "serif"):
+    for preset in VALID_FONT_PRESETS[1:]:
         cached_fonts[preset] = (CACHE_DIR / "fonts" / preset / "meta.json").is_file()
 
     modules = detect_available_modules()

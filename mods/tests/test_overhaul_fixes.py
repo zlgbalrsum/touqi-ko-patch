@@ -1811,6 +1811,22 @@ def test_67_gui_has_no_dead_ends() -> None:
         assert re.search(rf'id="link-{key}" style="display:none"', page), key
 
 
+def test_68_phone_set_only_uses_values_the_manager_accepts() -> None:
+    """폰용 묶음의 글꼴이 화면 · 명령줄 · 글꼴 만들기 세 곳에 모두 있고, 고른 테마는 건드리지 않아야 해요."""
+    import mod_manager
+    from qol import font_preset as fp
+
+    assert tuple(fp.FONT_PRESETS) == tuple(mod_manager.VALID_FONT_PRESETS)
+    assert set(fp.RENDER_PX) == set(fp.FONT_PRESETS) - {"pixel"}
+    assert all(p18 <= 18 and p26 <= 26 for p18, p26 in fp.RENDER_PX.values()), "글자가 칸보다 크면 안 돼요"
+    page = (MODS_DIR / "mod_gui.py").read_text(encoding="utf-8")
+    assert set(re.findall(r'data-font="(\w+)"', page)) == set(fp.FONT_PRESETS)
+    handler = re.search(r'getElementById\("btn-phone-set"\)\.addEventListener\("click", \(\) => \{(.*?)\n\}\);', page, re.S)
+    assert handler, "폰용 단추가 이어져 있어야 해요"
+    assert 'state.font_preset = "phone"' in handler[1]
+    assert set(re.findall(r"state\.(\w+) = ", handler[1])) == {"font_preset", "timeout_mult", "caution_hints", "puzzle_moves"}
+
+
 TESTS: list[Callable[[], None]] = [
     test_01_strip_recovers_half_injected_tail,
     test_02_inject_twice_thrice_and_replaces_old_runtime,
@@ -1880,6 +1896,7 @@ TESTS: list[Callable[[], None]] = [
     test_65_cli_passes_the_game_folder_when_adopting,
     test_66_bats_alone_explain_themselves,
     test_67_gui_has_no_dead_ends,
+    test_68_phone_set_only_uses_values_the_manager_accepts,
 ]
 
 

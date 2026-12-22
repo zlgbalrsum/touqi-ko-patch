@@ -482,7 +482,7 @@ def _render_html() -> str:
   /* 폰트 카드 */
   .font-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     margin-top: 8px;
   }
@@ -511,6 +511,7 @@ def _render_html() -> str:
   .font-pixel .font-sample { font-family: "Courier New", monospace; letter-spacing: 0.04em; }
   .font-gothic .font-sample { font-family: "Malgun Gothic", sans-serif; }
   .font-serif .font-sample { font-family: "HANBatang", "Batang", Georgia, serif; }
+  .font-phone .font-sample { font-family: "Malgun Gothic", sans-serif; font-weight: 700; font-size: 17px; }
   .font-meta { font-size: 12px; color: var(--muted); }
 
   /* 실행 바 & 로그 */
@@ -610,6 +611,7 @@ def _render_html() -> str:
   }
   .font-preview-pixel .mini-box { font-family: "Courier New", monospace; }
   .font-preview-gothic .mini-box { font-family: "Malgun Gothic", sans-serif; }
+  .font-preview-phone .mini-box { font-family: "Malgun Gothic", sans-serif; font-weight: 700; }
   .font-preview-serif .mini-box { font-family: "HANBatang", "Batang", Georgia, serif; }
 </style>
 </head>
@@ -643,6 +645,17 @@ def _render_html() -> str:
         <input type="checkbox" id="opt-ingame-menu" checked />
         <span class="slider"></span>
       </label>
+    </div>
+  </section>
+
+  <!-- 폰(원격 플레이)으로 할 때 쓰는 묶음 -->
+  <section class="section">
+    <div class="option-row" style="padding:2px 0; border-bottom:none;">
+      <div>
+        <div class="opt-label">📱 폰으로 누워서 할 때</div>
+        <div class="opt-hint">Steam Link 처럼 폰 화면으로 볼 때 편한 값으로 바꿔요: 굵고 큰 글꼴 · QTE 2배 · [신중] 표시 · 퍼즐 9회. 테마와 꾸미기는 그대로예요. 누른 뒤 맨 아래 [적용하기]를 눌러 주세요.</div>
+      </div>
+      <button type="button" class="btn-mini" id="btn-phone-set">폰용으로 맞추기</button>
     </div>
   </section>
 
@@ -915,6 +928,10 @@ def _render_html() -> str:
         <div class="font-sample">두칠괴담 — 다정하게 읽어 봐요</div>
         <div class="font-meta"><strong>우아한 명조</strong> · 함초롬바탕 기반 (공주풍 추천)</div>
       </div>
+      <div class="font-card font-phone" data-font="phone">
+        <div class="font-sample">두칠괴담 — 다정하게 읽어 봐요</div>
+        <div class="font-meta"><strong>굵고 큰 고딕</strong> · 폰처럼 작은 화면용</div>
+      </div>
     </div>
 
     <div class="option-row has-seg" style="margin-top:12px;">
@@ -985,7 +1002,7 @@ function syncUI() {
     c.classList.toggle("active", c.dataset.font === state.font_preset);
   });
   document.body.classList.toggle("ribbon-on", state.ribbon_on);
-  document.body.classList.remove("font-preview-pixel", "font-preview-gothic", "font-preview-serif");
+  document.body.classList.remove("font-preview-pixel", "font-preview-gothic", "font-preview-serif", "font-preview-phone");
   document.body.classList.add("font-preview-" + state.font_preset);
 
   document.getElementById("opt-ingame-menu").checked = state.ingame_menu;
@@ -1265,6 +1282,13 @@ document.getElementById("opt-cheek-blush").addEventListener("change", e => {
 });
 document.getElementById("opt-speaker-symbol").addEventListener("change", e => {
   state.speaker_symbol = e.target.checked;
+});
+document.getElementById("btn-phone-set").addEventListener("click", () => {
+  state.font_preset = "phone";
+  if (state.timeout_mult > 0 && state.timeout_mult < 2) state.timeout_mult = 2.0;  // 0 은 무제한이라 그대로 둬요
+  state.caution_hints = true;
+  state.puzzle_moves = true;
+  syncUI();
 });
 document.getElementById("btn-cute-all-on").addEventListener("click", () => {
   state.cute_particles = "soft";

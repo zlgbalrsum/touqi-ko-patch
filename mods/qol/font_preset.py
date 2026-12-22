@@ -4,6 +4,7 @@
   - `"pixel"`: 기존 한패(`touqi/fonts/built-size24/`) 도트 픽셀 폰트 그대로 사용
   - `"gothic"`: 시스템 고딕(맑은 고딕 `malgun.ttf` 또는 `NotoSansKR`) 기반 로컬 빌드
   - `"serif"`: 시스템 명조(함초롬바탕 `HANBatang.ttf` 또는 `NotoSerifKR`) 기반 공주풍 명조체 빌드
+  - `"phone"`: 원격 플레이로 작은 화면에서 볼 때 쓰는 굵고 큰 고딕(맑은 고딕 Bold · 칸을 가득 채움)
 
 핵심 해결 사항:
   - 비고정폭 한글 폰트를 `$26`/`$18` 비트맵 아틀라스로 구울 때,
@@ -38,7 +39,10 @@ from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ko_patch  # noqa: E402
 
-FONT_PRESETS: tuple[str, ...] = ("pixel", "gothic", "serif")
+FONT_PRESETS: tuple[str, ...] = ("pixel", "gothic", "serif", "phone")
+
+# 프리셋별 글자 크기(px) — ($18 칸, $26 칸). 칸 크기와 줄바꿈 폭은 그대로 두고 칸 안의 글자만 키워요.
+RENDER_PX: dict[str, tuple[int, int]] = {"gothic": (15, 22), "serif": (15, 22), "phone": (17, 25)}
 BUILDER_VERSION = 1
 
 FONT_BASE_NAME = "Fusion Pixel monospaced"
@@ -67,6 +71,12 @@ _GOTHIC_FONT_CANDIDATES: tuple[str, ...] = (
     "NanumGothic.ttf",
 )
 
+_PHONE_FONT_CANDIDATES: tuple[str, ...] = (
+    "malgunbd.ttf",
+    "NotoSansKR-Bold.ttf",
+    "NanumGothicBold.ttf",
+) + _GOTHIC_FONT_CANDIDATES
+
 _SERIF_FONT_CANDIDATES: tuple[str, ...] = (
     "HANBatang.ttf",
     "NotoSerifKR-Regular.ttf",
@@ -91,7 +101,7 @@ def _font_search_dirs() -> list[Path]:
 
 
 def detect_system_font(preset: str, custom_ttf: Path | None = None) -> Path:
-    """프리셋(`gothic` | `serif`)에 적합한 로컬 시스템 폰트 경로를 자동 탐지합니다."""
+    """프리셋(`gothic` | `serif` | `phone`)에 적합한 로컬 시스템 폰트 경로를 자동 탐지합니다."""
     if custom_ttf is not None:
         if not custom_ttf.is_file():
             raise FileNotFoundError(f"지정한 폰트 파일이 없습니다: {custom_ttf}")
@@ -101,6 +111,8 @@ def detect_system_font(preset: str, custom_ttf: Path | None = None) -> Path:
         candidates = _GOTHIC_FONT_CANDIDATES
     elif preset == "serif":
         candidates = _SERIF_FONT_CANDIDATES
+    elif preset == "phone":
+        candidates = _PHONE_FONT_CANDIDATES
     else:
         raise ValueError(f"시스템 폰트 탐지 대상이 아닌 프리셋입니다: {preset!r}")
 
@@ -668,7 +680,7 @@ def build_font_preset(
     custom_ttf: Path | None = None,
     force_rebuild: bool = False,
 ) -> tuple[Path, dict[str, Any]]:
-    """지정 프리셋(`pixel` | `gothic` | `serif`) 비트맵 폰트 폴더와 메타 정보를 반환합니다."""
+    """지정 프리셋(`pixel` | `gothic` | `serif` | `phone`) 비트맵 폰트 폴더와 메타 정보를 반환합니다."""
     preset = str(preset or "pixel").strip().lower()
     if preset not in FONT_PRESETS:
         raise ValueError(f"지원하지 않는 폰트 프리셋입니다: {preset!r} (허용: {', '.join(FONT_PRESETS)})")
@@ -722,8 +734,7 @@ def build_font_preset(
     fallback_ttfs = _collect_fallback_ttfs(ttf_path, touqi_dir)
 
     # 셀 내부에 1px 외곽선 여유를 두고 선명하게 채우는 렌더링 픽셀 크기
-    render_px_18 = 15
-    render_px_26 = 22
+    render_px_18, render_px_26 = RENDER_PX[preset]
 
     built_18, stats_18 = _build_proportional_atlas(
         bf=bf,

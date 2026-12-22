@@ -288,7 +288,7 @@ def test_font_presets() -> None:
     required_cps = set(used_cps) | set(ksx_cps)
 
     cache_root = MODS_DIR / "cache" / "fonts"
-    for preset in ("gothic", "serif"):
+    for preset in ("gothic", "serif", "phone"):
         out_dir, meta = build_font_preset(
             preset,
             TOUQI_DIR,
