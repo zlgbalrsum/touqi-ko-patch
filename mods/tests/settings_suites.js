@@ -416,6 +416,26 @@ tests["휠: 쪽만 넘기고 끝에서 멈춰요. 닫으면 손을 떼요"] = ()
   noErrors(ctx);
 };
 
+tests["대화 창 진하기: 창에서 골라 적용하면 떠 있는 대화 창이 바로 옅어지고, 처음 값으로 돌리면 되돌아와요"] = () => {
+  const ctx = stage({});
+  const box = new ctx.OBitmap("Graphics/Half/对话框2.png");
+  ctx.tv.canvas.GamePictrue[10] = box;
+  const ui = openTab(ctx, "화면");
+  const row = ui.sys._touqiModal.childList.find((c) => c.text === "대화 창 진하기");
+  const less = () => ui.btns("◀").find((b) => Math.abs(b.y - row.y) < 30)._touqiClick();
+  for (let i = 0; i < 8; i++) less();
+  assert.strictEqual(draftOf(ui).dialogOpacity, 60);
+  ctx.tick();
+  assert.strictEqual(box.element.alpha, 1, "적용 전에는 견본만 바뀌어요");
+  ui.press("적용");
+  ctx.tick();
+  assert.deepStrictEqual([box.element.alpha, box.alpha, stored(ctx).dialogOpacity], [0.6, 1, 60]);
+  ctx.__TOUQI_MODS__.resetCfg("screen");
+  ctx.tick();
+  assert.strictEqual(box.element.alpha, 1);
+  noErrors(ctx);
+};
+
 tests["터치: 막대를 끌면 값이 따라오고, 옆으로 쓸면 쪽을 넘겨요"] = () => {
   const ctx = stage({}, { all: true });
   const ui = openTab(ctx, "화면");

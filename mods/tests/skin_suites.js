@@ -150,6 +150,67 @@ tests["색조: 다른 판의 창에는 안 걸어요"] = () => {
   assert.strictEqual(masks.length, 0);
 };
 
+tests["대화 창 진하기: 창만 옅어지고, 저장되는 값 · 다른 그림은 그대로예요"] = () => {
+  const { ctx, opacity, masks, pic, tick, set } = make({ dialogOpacity: 60 });
+  const near = (node, want) => assert.ok(Math.abs(node.element.alpha - want) < 1e-9, `${node.url}: ${node.element.alpha} / ${want}`);
+  const box = pic("Graphics/Half/对话框2.png");
+  const live = pic("Graphics/Half/直播对话框1.png");
+  const face = pic("Graphics/Half/对话头像框.png");
+  const veil = pic("Graphics/Half/鬼王立绘/对话框.png"); // 원작이 이미 반투명이라 안 건드려요
+  const cm = new ctx.CMessage();
+  near(box, 0.6);
+  near(live, 0.6);
+  near(pic("Graphics/UI/姓名框.png"), 0.6);
+  near(cm.bg, 0.6);
+  for (const node of [face, veil]) near(node, 1);
+  // 엔진이 그림을 놓을 때 부르는 순서 그대로: 한 번도 진한 값이 나가면 안 돼요
+  const mark = opacity.length;
+  box.setAlpha(1);
+  assert.deepStrictEqual(opacity.slice(mark).map((o) => o.a), [0.6]);
+  assert.strictEqual(box.alpha, 1);
+  box.setAlpha(0.5);
+  near(box, 0.3);
+  assert.strictEqual(box.alpha, 0.5);
+  box.setAlpha(1);
+  // 같은 자리에 다른 그림이 오면 풀리고, 대화 창이 다시 오면 옅어져요
+  box.setUrl("Graphics/Half/사람.png");
+  near(box, 1);
+  box.setUrl("Graphics/Half/对话框1.png");
+  near(box, 0.6);
+  // 붉은 창 낮추기와 같이 켜면 재질에도 같은 값이 가요
+  set({ dialogOpacity: 80, redCalm: 40 });
+  near(box, 0.8);
+  assert.strictEqual(masks.filter((m) => m.el === box.element).pop().mat.alpha, 0.8);
+  set({ dialogOpacity: 60, theme: "night", paused: true });
+  near(box, 1);
+  set({ dialogOpacity: 60, theme: "night" });
+  near(box, 0.6);
+  set({});
+  near(box, 1);
+  tick();
+  noErrors(ctx);
+};
+
+tests["대화 창 진하기: 100% 면 엔진 값이 그대로 나가고, 서서히 나타날 때도 옅은 데까지만 가요"] = () => {
+  const plainBox = make({});
+  const p = plainBox.pic("Graphics/Half/对话框2.png");
+  assert.strictEqual(plainBox.opacity.length, 0);
+  p.setAlpha(0.7);
+  assert.deepStrictEqual(plainBox.opacity.map((o) => o.a), [0.7]);
+  const h = make({ dialogOpacity: 60 });
+  const runs = [];
+  const Orig = h.ctx.OBitmap;
+  const node = new Orig("");
+  node.fadeTo = function (a, ms, done) { this.alpha = a; runs.push([a, ms]); if (done) done(); };
+  node.setUrl("Graphics/Half/对话框2.png");
+  node.fadeTo(1, 200);
+  assert.deepStrictEqual([runs, node.alpha], [[[0.6, 200]], 1]);
+  let done = 0;
+  node.fadeTo(0.5, 0, () => { done += node.alpha; });
+  assert.deepStrictEqual([node.element.alpha, node.alpha, done], [0.3, 0.5, 0.5]);
+  noErrors(h.ctx);
+};
+
 tests["번쩍임: 처음 진하기만 낮추고 다른 그림과 엔진 함수는 그대로 둬요"] = () => {
   const { ctx, opacity, tick, set } = make({ flashLimit: 60 });
   tick();

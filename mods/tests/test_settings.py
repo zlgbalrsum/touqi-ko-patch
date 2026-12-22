@@ -90,6 +90,11 @@ def test_python_and_js_agree_and_window_works() -> None:
     print(f"  창 시험 {res['tests']}가지 · 파이썬과 JS 비교 {len(cases):,}가지")
 
 
+def test_no_option_is_hidden_unannounced() -> None:
+    """준비 중(ready:false)인 항목은 창에 안 보여요. 말없이 빠지지 않게, 일부러 숨긴 「내 판」 말고는 두지 않아요."""
+    assert [o["key"] for o in settings.schema()["options"] if o.get("ready") is False] == ["mine1", "mine2", "mine3"]
+
+
 def test_storage_names_match() -> None:
     js = settings.load_runtime_js()
     for name in (settings.STORAGE_KEY, settings.BOOT_KEY):

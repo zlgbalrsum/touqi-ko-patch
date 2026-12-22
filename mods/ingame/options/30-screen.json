@@ -9,27 +9,14 @@
     {
       "key": "dialogOpacity",
       "label": "대화 창 진하기",
+      "help": "글자는 그대로 두고 창만 비치게 해요. 밝은 배경에서는 글자가 덜 읽혀요",
       "type": "range",
       "min": 60,
       "max": 100,
       "step": 5,
       "unit": "%",
       "default": 100,
-      "apply": "now",
-      "ready": false
-    },
-    {
-      "key": "nextMark",
-      "label": "넘김 표시",
-      "type": "choice",
-      "values": [
-        { "value": "original", "text": "원작" },
-        { "value": "calm", "text": "잔잔하게" },
-        { "value": "off", "text": "숨기기" }
-      ],
-      "default": "original",
-      "apply": "now",
-      "ready": false
+      "apply": "now"
     }
   ]
 }

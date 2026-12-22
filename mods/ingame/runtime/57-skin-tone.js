@@ -3,6 +3,7 @@
   //   엔진에 있는 색조 재질(type 19, hue.cmgl)을 그림에 걸어요.
   //   - 엔진의 materialData 는 저장본에 들어가므로 건드리지 않고 화면에만 걸어요
   //   - 이야기가 그 그림에 효과를 쓰는 중이거나 반투명이면 비켜요
+  //   - 재질을 걸면 진하기도 재질이 정해요(엔진도 그림과 재질에 같은 값을 줘요). 그래서 59 의 대화 창 진하기를 같이 넘겨요
   //   - 둘 다 0 이면 아무것도 부르지 않아요
   // =========================================================================
   var SKIN_TONE_BG = /^graphics\/background\/.+\.jpg$/;
@@ -11,20 +12,20 @@
 
   function skinToneOf(node, c) {
     var path = normLogicalPath(node._touqiLogicalUrl || node.url);
-    if (c.desat > 0 && SKIN_TONE_BG.test(path)) return { gray: c.desat / 100, down: 0 };
+    if (c.desat > 0 && SKIN_TONE_BG.test(path)) return { gray: c.desat / 100, down: 0, alpha: 1 };
     // 다른 판을 고르면 창이 이미 다른 색이라 원작 창에만 걸어요
     if (c.redCalm > 0 && SKIN_TONE_RED.test(path) && String(node.imageUrl || "").indexOf("/skin_") === -1) {
-      return { gray: 0, down: c.redCalm / 100 };
+      return { gray: 0, down: c.redCalm / 100, alpha: fadeKeep(node, c) };
     }
     return null;
   }
 
   function skinSetTone(node, tone) {
-    var key = tone ? tone.gray + "/" + tone.down : "";
+    var key = tone ? tone.gray + "/" + tone.down + "/" + tone.alpha : "";
     if ((node._skinTone || "") === key) return;
     var mat = tone && {
       type: 19, name: "Hue", duration: -1, offsetX: node.x || 0, offsetY: node.y || 0,
-      zoomX: node.scale_x || 1, zoomY: node.scale_y || 1, alpha: 1, mirror: node.mirror || 0,
+      zoomX: node.scale_x || 1, zoomY: node.scale_y || 1, alpha: tone.alpha, mirror: node.mirror || 0,
       r: -tone.down, g: -tone.down, b: -tone.down, gray: tone.gray, hue: 0,
       isLoop: false, strength: -1, durationCount: -1, deltaTime: 0.2, showLayer: 1
     };

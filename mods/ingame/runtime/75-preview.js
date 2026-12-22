@@ -130,8 +130,10 @@
     var namePal = partPal("name");
     var name = dialogColors(namePal);
     var dy = sy + sh - 100;
-    rect(sx + 4, dy, sw - 8, 96, dialog.bg, Math.round((Number(c.dialogOpacity) || 100) * 2.55), 8);
-    rect(sx + 12, dy - 26, 84, 32, namePal.colors.nameBg || name.bg, 255, 6);
+    // 게임에서는 이름표가 대화 창 그림에 붙어 있어서 같이 옅어져요(59-dialog-fade.js)
+    var keep = Math.round((Number(c.dialogOpacity) || 100) * 2.55);
+    rect(sx + 4, dy, sw - 8, 96, dialog.bg, keep, 8);
+    rect(sx + 12, dy - 26, 84, 32, namePal.colors.nameBg || name.bg, keep, 6);
     label("이름", 17, namePal.colors.nameText || name.fg, sx + 36, dy - 21);
 
     typing = null;
