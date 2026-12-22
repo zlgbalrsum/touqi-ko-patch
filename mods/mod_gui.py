@@ -621,6 +621,7 @@ def _render_html() -> str:
       <p>한국어 패치 v__PACK_VERSION__ 위에 테마 · 리본 · 공포 완화 · 편의 기능 · 폰트를 원하는 대로 조합해요.</p>
     </div>
     <div class="status-pills">
+      <a class="pill link" href="/files/assets/phone/guide.html" target="_blank" rel="noopener">폰으로 하기</a>
       <span id="pill-game" class="pill">게임 폴더 확인 중...</span>
       <span id="pill-running" class="pill">실행 상태 확인 중...</span>
       <span id="pill-mode" class="pill">현재 상태 확인 중...</span>

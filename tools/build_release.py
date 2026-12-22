@@ -507,6 +507,8 @@ def _render_readme(meta: dict) -> str:
         f"  (2) 원하는 옵션을 고르고 「적용」 (테마 · 리본 · 공포 완화 · 편의 기능 · 폰트)\n"
         f"  (3) 원복.bat: 모드만 빼거나 원작까지 되돌리기 / 컴패니언-열기.bat: 포럼 · 분기 · 도감 보기\n"
         f"  - 예전 모드팩(touqi-mods)을 쓰던 분: 그 폴더를 이 폴더 옆에 둔 채 실행하면 백업과 설정을 이어받아요.\n\n"
+        f"3-3. 폰으로 하기 (선택)\n"
+        f"  - 폰으로-하기.bat 더블클릭: 무료 앱 Steam Link로 폰에서 하는 방법을 그림으로 보여 줘요 (인터넷 없이도 열려요)\n\n"
         f"4. 원본 복구(원복) 방법\n"
         f"  압축을 푼 폴더의 restore.bat 파일을 더블클릭합니다.\n"
         f"  (터미널 실행: python -B scripts/install.py --restore)\n"
@@ -566,7 +568,8 @@ def _audit_zip(zip_path: Path, expect_fonts: bool) -> dict:
             "patch-data/translations.json",
             "patch-data/glossary.json",
             *(f"scripts/{fn}" for fn in ("install.py", "restore.py", "pack.py", "mods_link.py", "patch_bitmap_shader.py")),
-            *(f"{fn}.bat" for fn in ("모드-설정", "원복", "컴패니언-열기")),
+            *(f"{fn}.bat" for fn in ("모드-설정", "원복", "컴패니언-열기", "폰으로-하기")),
+            "mods/assets/phone/guide.html",
             "install.bat",
             "restore.bat",
             "play.bat",
