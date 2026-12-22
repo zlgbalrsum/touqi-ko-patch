@@ -49,7 +49,8 @@ MODS_SKIP_RE = re.compile(r"(^|/)(tests/|docs/|test_[^/]*\.py$|\.git[^/]*$)")
 MODS_REQUIRED = (
     "LICENSE", "requirements.txt", "ko_patch.py", "mod_manager.py", "mod_gui.py", "safe_io.py",
     "companion/server.py", "companion/build_data.py", "companion/web/index.html",
-    "cute/cutout_cute.py", "cute/build_blush.py", "ingame/patch_ingame_menu.py", "ingame/mod_runtime.js",
+    "cute/cutout_cute.py", "cute/build_blush.py", "ingame/patch_ingame_menu.py", "ingame/settings.py",
+    "ingame/palettes.json", "ingame/options/10-skin.json", "ingame/runtime/00-base.js", "ingame/runtime/90-bridge.js",
     "qol/patch_qol.py", "qol/font_preset.py", "ribbon/build_ribbons.py", "skins/build_skins.py",
 )
 

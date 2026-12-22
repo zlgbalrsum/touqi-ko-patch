@@ -1,0 +1,31 @@
+{
+  "tab": "skin",
+  "label": "스킨",
+  "options": [
+    {
+      "key": "paused",
+      "label": "모드 잠깐 끄기",
+      "help": "고른 값은 그대로 두고 화면만 원작으로 돌려요",
+      "type": "bool",
+      "default": false,
+      "apply": "now"
+    },
+    {
+      "key": "theme",
+      "label": "스킨",
+      "type": "choice",
+      "values": "@palettes",
+      "more": [
+        { "value": "mine1", "text": "내 판 1", "ready": false },
+        { "value": "mine2", "text": "내 판 2", "ready": false },
+        { "value": "mine3", "text": "내 판 3", "ready": false }
+      ],
+      "aliases": { "dark": "original", "sunshine": "daylight", "mint": "pastel" },
+      "default": "original",
+      "apply": "now"
+    },
+    { "key": "mine1", "label": "내 판 1", "type": "parts", "default": null, "apply": "now", "keep": true, "ready": false },
+    { "key": "mine2", "label": "내 판 2", "type": "parts", "default": null, "apply": "now", "keep": true, "ready": false },
+    { "key": "mine3", "label": "내 판 3", "type": "parts", "default": null, "apply": "now", "keep": true, "ready": false }
+  ]
+}

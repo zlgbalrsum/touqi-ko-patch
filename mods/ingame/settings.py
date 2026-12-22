@@ -1,0 +1,256 @@
+"""설정값의 원본(`options/*.json` · `palettes.json`)과 화면 코드(`runtime/*.js`)를 읽는 한 곳.
+
+새 항목은 `options/` 에 한 덩어리 더하면 끝나요. 게임 안 화면 · 저장 검사 · 처음 값이 모두 이 원본에서 나와요.
+같은 검사가 `runtime/10-settings.js` 에도 있어요. 둘이 어긋나면 `mods/tests/test_settings.py` 가 알려 줘요.
+파이썬 기본 기능만 써요(한패 설치기도 이 파일을 불러요).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+OPTIONS_DIR = HERE / "options"
+PALETTES_PATH = HERE / "palettes.json"
+RUNTIME_DIR = HERE / "runtime"
+
+CFG_VERSION = 2
+STORAGE_KEY = "touqi_mod_cfg"
+BOOT_KEY = "touqi_mod_boot"
+TABS = ("skin", "text", "screen", "effect", "deco")
+APPLY = ("now", "next", "restart")
+TYPES = ("choice", "bool", "range", "parts")
+# 옛 판(v1.2.x)이 읽는 이름. 새 항목 셋에서 거꾸로 셈해 같이 적어 둬요
+CALM_KEYS = ("flashCalm", "shakeCalm", "effectCalm")
+
+_KEY = re.compile(r"[a-z][A-Za-z0-9]*")
+_PALETTE_ID = re.compile(r"[a-z]+")
+_NUMBER = re.compile(r"-?[0-9]{1,9}(\.[0-9]{1,6})?")
+_HEX = re.compile(r"#[0-9a-f]{6}")
+_RUNTIME_FILE = re.compile(r"\d\d-[a-z0-9-]+\.js")
+
+
+def _read(path: Path) -> dict[str, Any]:
+    obj = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(obj, dict):
+        raise ValueError(f"{path.name}: 맨 바깥이 {{ }} 꼴이어야 해요.")
+    return obj
+
+
+@lru_cache(maxsize=None)
+def _palettes_json() -> str:
+    raw = _read(PALETTES_PATH)
+    base = raw["palettes"][0]
+    if base["id"] != "original":
+        raise ValueError("palettes.json: 첫 판은 original 이어야 해요.")
+    seen: set[str] = set()
+    for p in raw["palettes"]:
+        pid = p["id"]
+        if not _PALETTE_ID.fullmatch(pid) or pid in seen or pid == "auto":
+            raise ValueError(f"palettes.json: 판 이름표는 겹치지 않는 영문 소문자만 돼요: {pid}")
+        seen.add(pid)
+        if p["status"] not in ("ready", "making", "empty"):
+            raise ValueError(f"palettes.json: {pid} 의 status 를 모르겠어요: {p['status']}")
+        if set(p["modal"]) != set(base["modal"]):
+            raise ValueError(f"palettes.json: {pid} 의 modal 색 자리가 original 과 달라요.")
+        for name, color in {**p["colors"], **p["modal"]}.items():
+            if not _HEX.fullmatch(color):
+                raise ValueError(f"palettes.json: {pid}.{name} 은 #rrggbb 소문자로 적어요: {color}")
+        if len(p["outline"]) != 2 or not all(isinstance(n, int) and 247 <= n <= 255 and n != 250 for n in p["outline"]):
+            raise ValueError(f"palettes.json: {pid} 의 outline 은 [표준, 진하게] 신호(247~255, 250 빼고)예요.")
+    return json.dumps(raw, ensure_ascii=False)
+
+
+def palettes() -> dict[str, Any]:
+    return json.loads(_palettes_json())
+
+
+def _palette_values(auto: bool) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = [{"value": "auto", "text": "스킨 따라"}] if auto else []
+    for p in palettes()["palettes"]:
+        v: dict[str, Any] = {"value": p["id"], "text": p["label"]}
+        if p["id"] != "original":
+            v["needs"] = f"skin_{p['id']}"
+        if p["status"] != "ready":
+            v["ready"] = False
+        out.append(v)
+    return out
+
+
+def _check_option(opt: dict[str, Any], where: str) -> None:
+    def bad(msg: str) -> None:
+        raise ValueError(f"{where} · {opt.get('key')}: {msg}")
+
+    if not _KEY.fullmatch(str(opt.get("key"))) or opt["key"] in ("v", "horrorCalm"):
+        bad("쓸 수 없는 이름이에요.")
+    if opt["type"] not in TYPES or opt["apply"] not in APPLY or not opt.get("label"):
+        bad("type · apply · label 을 확인해 주세요.")
+    if opt["type"] == "choice":
+        vals = [v["value"] for v in opt["values"]]
+        if len({type(v) for v in vals}) != 1 or type(vals[0]) not in (str, int) or len(set(vals)) != len(vals):
+            bad("values 는 겹치지 않는 같은 꼴(글자 또는 정수)이어야 해요.")
+        if isinstance(vals[0], str) and any(v != v.lower() for v in vals):
+            bad("값은 소문자로 적어요(읽을 때 소문자로 맞춰요).")
+        if not set(opt.get("aliases", {}).values()) <= set(vals):
+            bad("aliases 가 없는 값을 가리켜요.")
+    if opt["type"] == "range":
+        lo, hi, step = opt["min"], opt["max"], opt["step"]
+        if step <= 0 or hi <= lo or abs((hi - lo) / step - round((hi - lo) / step)) > 1e-6:
+            bad("min · max · step 이 딱 나누어떨어져야 해요.")
+    if _coerce(opt, opt["default"]) != opt["default"]:
+        bad("default 가 고를 수 있는 값이 아니에요.")
+
+
+@lru_cache(maxsize=None)
+def _schema_json() -> str:
+    labels: dict[str, str] = {}
+    notes: dict[str, str] = {}
+    options: list[dict[str, Any]] = []
+    bundles: list[dict[str, Any]] = []
+    for fp in sorted(OPTIONS_DIR.glob("*.json")):
+        raw = _read(fp)
+        tab = raw["tab"]
+        if tab not in TABS:
+            raise ValueError(f"{fp.name}: 모르는 탭이에요: {tab}")
+        if raw.get("label"):
+            labels[tab] = raw["label"]
+        if raw.get("note"):
+            notes[tab] = raw["note"]
+        for opt in raw["options"]:
+            if opt.get("values") in ("@palettes", "@parts"):
+                opt["values"] = _palette_values(opt["values"] == "@parts")
+            if opt["type"] == "choice":
+                opt["values"] += opt.pop("more", [])
+            opt["tab"] = tab
+            _check_option(opt, fp.name)
+            options.append(opt)
+        bundles += [{**b, "tab": tab} for b in raw.get("bundles", [])]
+    by_key = {o["key"]: o for o in options}
+    if len(by_key) != len(options):
+        raise ValueError("options: 같은 key 가 두 번 나와요.")
+    if set(labels) != set(TABS):
+        raise ValueError(f"options: 이름이 없는 탭이 있어요: {sorted(set(TABS) - set(labels))}")
+    for b in bundles:
+        for k, v in b["set"].items():
+            if k not in by_key or _coerce(by_key[k], v) != v:
+                raise ValueError(f"options: 묶음 「{b['label']}」 의 {k} 값이 이상해요.")
+    tabs = [{"id": t, "label": labels[t], **({"note": notes[t]} if t in notes else {})} for t in TABS]
+    return json.dumps({"tabs": tabs, "options": options, "bundles": bundles}, ensure_ascii=False)
+
+
+def schema() -> dict[str, Any]:
+    """`{tabs, options, bundles}`. 읽을 때마다 새 사본이라 고쳐도 원본은 그대로예요."""
+    return json.loads(_schema_json())
+
+
+def _coerce(opt: dict[str, Any], raw: Any) -> Any:
+    """저장된 값 하나를 고를 수 있는 값으로 맞춰요. 못 맞추면 None(= 그 항목만 처음 값)."""
+    if raw is None:
+        return None
+    kind = opt["type"]
+    if kind == "parts":
+        info = palettes()
+        ids = {p["id"] for p in info["palettes"]}
+        if not isinstance(raw, dict):
+            return None
+        return {part: raw[part] if isinstance(raw.get(part), str) and raw[part] in ids else "original" for part in info["parts"]}
+    if isinstance(raw, (dict, list)):
+        return None
+    if isinstance(raw, bool):
+        text = "true" if raw else "false"
+    elif isinstance(raw, (int, float)):
+        if abs(raw) > 1e300 or raw != raw:  # 무한대 · NaN · 터무니없이 긴 정수
+            return None
+        text = None
+    else:
+        text = str(raw).strip().lower()
+    if kind == "bool":
+        if raw is True or raw == 1 or text in ("true", "1"):
+            return True
+        return False if raw is False or raw == 0 or text in ("false", "0") else None
+    if kind == "choice" and isinstance(opt["values"][0]["value"], str):
+        text = opt.get("aliases", {}).get(text, text)
+        return next((v["value"] for v in opt["values"] if v["value"] == text), None)
+    # 여기부터는 수
+    if isinstance(raw, bool) or (text is not None and not _NUMBER.fullmatch(text)):
+        return None
+    num = float(raw if text is None else text)
+    if kind == "choice":
+        return next((v["value"] for v in opt["values"] if v["value"] == num), None)
+    num = min(max(num, opt["min"]), opt["max"])
+    val = opt["min"] + math.floor((num - opt["min"]) / opt["step"] + 0.5) * opt["step"]
+    val = round(val * 1e6) / 1e6
+    return int(val) if val == int(val) else val
+
+
+def horror_calm(cfg: dict[str, Any]) -> str:
+    """옛 이름 하나로 줄인 값. 셋이 같으면 그 값, 다르면 하나라도 켰는지만 알려요."""
+    vals = {cfg[k] for k in CALM_KEYS}
+    return vals.pop() if len(vals) == 1 else "soft"
+
+
+def default_cfg() -> dict[str, Any]:
+    return normalize({})
+
+
+def normalize(raw: Any) -> dict[str, Any]:
+    """저장본 · 바깥 도구가 준 값을 지금 꼴로 맞춰요. 틀린 값은 그 항목만 처음 값, 모르는 이름은 그대로 남겨요."""
+    src = raw if isinstance(raw, dict) else {}
+    options = schema()["options"]
+    old_names = {n for o in options for n in o.get("from", [])}
+    out = {k: v for k, v in src.items() if k not in old_names}
+    for opt in options:
+        val = None
+        for name in (opt["key"], *opt.get("from", [])):
+            if src.get(name) is not None:  # 새 이름이 있으면 옛 이름은 안 봐요
+                val = _coerce(opt, src[name])
+                break
+        out[opt["key"]] = opt["default"] if val is None else val
+    out["horrorCalm"] = horror_calm(out)
+    ver = src.get("v")
+    out["v"] = int(ver) if type(ver) in (int, float) and CFG_VERSION < ver < 1000 and ver == int(ver) else CFG_VERSION
+    return out
+
+
+def merge(saved: Any, patch: dict[str, Any]) -> dict[str, Any]:
+    """저장본에 바깥 도구가 고른 것만 얹어요. 게임 안에서만 고를 수 있는 값은 그대로예요."""
+    new = {k: v for k, v in patch.items() if k != "horrorCalm"}
+    if patch.get("horrorCalm") is not None:
+        new.update({k: patch["horrorCalm"] for k in CALM_KEYS if k not in patch})
+    return normalize({**normalize(saved), **new})
+
+
+def runtime_files() -> list[Path]:
+    files = sorted(RUNTIME_DIR.glob("*.js"))
+    wrong = [f.name for f in files if not _RUNTIME_FILE.fullmatch(f.name)]
+    if wrong or not files:
+        raise ValueError(f"runtime/ 의 파일 이름은 `번호-이름.js` 꼴이어야 해요: {wrong}")
+    return files
+
+
+def _compact(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+
+
+def load_runtime_js() -> str:
+    """`runtime/*.js` 를 번호 순으로 이어 붙인 한 덩어리. 어디서 오류가 나도 게임 스크립트는 계속 돌아요."""
+    body = "\n".join(f.read_text(encoding="utf-8").replace("\r\n", "\n").rstrip() + "\n" for f in runtime_files())
+    body = body.replace("/*__TOUQI_MOD_SCHEMA__*/null", _compact(schema()), 1)
+    body = body.replace("/*__TOUQI_MOD_PALETTES__*/null", _compact(palettes()), 1)
+    return (
+        "(function (root) {\n"
+        '  "use strict";\n'
+        "  if (!root || root.__TOUQI_MODS_INSTALLED__) return;\n"
+        "  root.__TOUQI_MODS_INSTALLED__ = true;\n"
+        "  try {\n\n"
+        f"{body}\n"
+        "  } catch (err) {\n"
+        "    root.__TOUQI_MODS_ERROR__ = String((err && err.stack) || err);\n"
+        "  }\n"
+        '})(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : this);\n'
+    )

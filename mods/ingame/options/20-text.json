@@ -1,0 +1,97 @@
+{
+  "tab": "text",
+  "label": "글자",
+  "note": "메뉴와 단추에 그려진 글자는 그림이라 그대로예요",
+  "options": [
+    {
+      "key": "textOutline",
+      "label": "글자 외곽선",
+      "type": "choice",
+      "values": [
+        { "value": "off", "text": "꺼짐" },
+        { "value": "standard", "text": "표준" },
+        { "value": "strong", "text": "진하게" }
+      ],
+      "aliases": { "true": "standard", "false": "off" },
+      "default": "standard",
+      "apply": "now"
+    },
+    {
+      "key": "font",
+      "label": "글꼴",
+      "type": "choice",
+      "values": [
+        { "value": "pixel", "text": "도트" },
+        { "value": "notosans", "text": "Noto Sans KR", "needs": "fonts/notosans", "ready": false },
+        { "value": "presentation", "text": "프리젠테이션", "needs": "fonts/presentation", "ready": false },
+        { "value": "notoserif", "text": "Noto Serif KR", "needs": "fonts/notoserif", "ready": false },
+        { "value": "gowunbatang", "text": "고운바탕", "needs": "fonts/gowunbatang", "ready": false },
+        { "value": "jua", "text": "주아", "needs": "fonts/jua", "ready": false }
+      ],
+      "default": "pixel",
+      "apply": "restart",
+      "ready": false
+    },
+    {
+      "key": "fontWeight",
+      "label": "굵기",
+      "type": "choice",
+      "values": [
+        { "value": "regular", "text": "보통" },
+        { "value": "bold", "text": "굵게" }
+      ],
+      "default": "regular",
+      "apply": "restart",
+      "ready": false
+    },
+    {
+      "key": "fontSize",
+      "label": "글자 크기",
+      "type": "choice",
+      "values": [
+        { "value": "normal", "text": "보통" },
+        { "value": "large", "text": "크게" }
+      ],
+      "default": "normal",
+      "apply": "restart",
+      "ready": false
+    },
+    {
+      "key": "textColor",
+      "label": "글자 색",
+      "type": "choice",
+      "values": [
+        { "value": "auto", "text": "스킨 따라" },
+        { "value": "warm", "text": "따뜻한 흰색" },
+        { "value": "paper", "text": "종이색" },
+        { "value": "cool", "text": "차가운 흰색" }
+      ],
+      "default": "auto",
+      "apply": "next",
+      "ready": false
+    },
+    {
+      "key": "letterSpacing",
+      "label": "자간",
+      "type": "range",
+      "min": -4,
+      "max": 0,
+      "step": 1,
+      "default": 0,
+      "apply": "next",
+      "ready": false
+    },
+    {
+      "key": "lineHeight",
+      "label": "줄 간격",
+      "help": "세 줄이 넘는 대사는 원래 간격으로 나와요",
+      "type": "range",
+      "min": 39,
+      "max": 44,
+      "step": 1,
+      "default": 39,
+      "apply": "next",
+      "ready": false
+    }
+  ]
+}

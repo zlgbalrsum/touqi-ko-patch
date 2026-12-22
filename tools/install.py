@@ -678,6 +678,8 @@ def _run_forwarded_installer(
         cmd.append("--no-images")
     if getattr(args, "no_shader", False):
         cmd.append("--no-shader")
+    if getattr(args, "mod_menu", None) is not None:
+        cmd.append("--mod-menu" if args.mod_menu else "--no-mod-menu")
     if args.force_version:
         cmd.append("--force-version")
     if args.yes:
@@ -1062,6 +1064,7 @@ def _carry_known_originals(backup_root: Path, game_dir: Path, meta: dict, pdata:
     root = backup_root.resolve()
     asides = sorted((d for d in root.parent.glob(f"{root.name}-*") if (d / "manifest.json").is_file()), key=lambda d: d.stat().st_mtime, reverse=True)
     modded = any(mods_link.is_modded(d / "mods") for d in (root, *asides))  # 모드가 켜져 있었으면 처음 보는 내용도 모드가 얹은 것이에요
+    menu = set().union(*(mods_link.menu_hashes(d / "mods") for d in (root, *asides)))  # 설정 화면을 얹은 엔진 · 셰이더도 우리 것이에요
     ours: dict[str, bool] = {}
     known: dict[str, str] = {"msyh.ttc": str(meta.get("expected_msyh_sha256") or EXPECTED_MSYH_SHA256)}
     if (pdata / "engine-ui.json").is_file():
@@ -1070,12 +1073,12 @@ def _carry_known_originals(backup_root: Path, game_dir: Path, meta: dict, pdata:
         spec = pec.load_patch_spec(pdata / "engine-ui.json")
         known["original/engine.cg"] = spec.expected_sha256
         cur = game_dir / pec.DEFAULT_ENGINE_REL
-        ours["original/engine.cg"] = modded or not cur.is_file() or sha256_file(cur) in (spec.expected_sha256, spec.patched_sha256)
+        ours["original/engine.cg"] = modded or not cur.is_file() or sha256_file(cur) in (spec.expected_sha256, spec.patched_sha256, *menu)
     if (SCRIPT_DIR / "patch_bitmap_shader.py").is_file():
         import patch_bitmap_shader as pbs
 
         known["original/bitmap.cmgl"] = pbs.ORIGINAL_SHA256
-        cur, seen = game_dir / "Asset/shader/bitmap.cmgl", (pbs.ORIGINAL_SHA256, pbs.PATCHED_SHA256, pbs.LEGACY_OUTLINE_SHA256)
+        cur, seen = game_dir / "Asset/shader/bitmap.cmgl", (pbs.ORIGINAL_SHA256, pbs.PATCHED_SHA256, pbs.LEGACY_OUTLINE_SHA256, *menu)
         ours["original/bitmap.cmgl"] = modded or not cur.is_file() or sha256_file(cur) in seen
     for rel, sha in known.items():
         name = Path(rel).name
@@ -1132,6 +1135,40 @@ _KIT_EXTRA = ("patch-data/meta.json", "patch-data/engine-ui.json", "mods/safe_io
 def _is_kit() -> bool:
     """번역 자료 없이 설치기만 따로 둔 `scripts/latest` 에서 도는지. 되돌리기와 다시 받기만 할 수 있어요."""
     return PATCH_ROOT.name == "latest" and not (PATCH_ROOT / "patch-data" / "translations.json").is_file()
+
+
+def _wants_mod_menu(args: argparse.Namespace) -> bool:
+    if args.mod_menu is not None:
+        return bool(args.mod_menu)
+    try:
+        saved = json.loads((args.backup_dir / "installed-version.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    return not (isinstance(saved, dict) and saved.get("mod_menu") is False)
+
+
+def _add_mod_menu(args: argparse.Namespace, game_dir: Path, engine_plan: dict, shader_plan: dict) -> bool:
+    """방금 깐 한패 위에 게임 안 [모드 설정] 화면을 얹어요. 못 얹어도 한패는 그대로 두고 까닭만 알려요.
+
+    파이썬 기본 기능만 써요. 그림 재료는 여기서 만들지 않고, 전에 깔아 둔 것이 있으면 이어 써요.
+    """
+    mods = PATCH_ROOT / "mods"
+    ready = ("ready", "already_patched")
+    if not (mods / "ingame" / "patch_ingame_menu.py").is_file():
+        return False
+    if engine_plan.get("status") not in ready or shader_plan.get("status") not in ready:
+        return False  # 엔진이나 글자 셰이더를 건너뛴 설치예요. 둘은 짝이라 화면도 안 얹어요
+    try:
+        if str(mods) not in sys.path:
+            sys.path.append(str(mods))
+        from ingame.patch_ingame_menu import install_ingame_runtime  # type: ignore
+
+        install_ingame_runtime(PATCH_ROOT, game_dir, mods, args.backup_dir / "mods")
+    except Exception as exc:
+        print(f"[안내] 게임 안 [모드 설정] 화면은 넣지 못했어요. 한국어 패치는 그대로 잘 깔렸어요: {exc}", file=sys.stderr)
+        return False
+    print("  -> 게임 안 [모드 설정] 화면을 넣었어요(처음 값은 원작 그대로)")
+    return True
 
 
 def _write_root_launchers(backup_dir: Path) -> None:
@@ -1965,6 +2002,12 @@ def main() -> int:
     parser.add_argument("--no-fonts", action="store_true", help="폰트 교체 제외")
     parser.add_argument("--no-images", action="store_true", help="이미지 교체 제외")
     parser.add_argument("--no-shader", action="store_true", help="글자 외곽선 셰이더(bitmap.cmgl) 패치 제외")
+    parser.add_argument(
+        "--mod-menu",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="게임 안 [모드 설정] 화면 넣기(기본: 넣음 · 처음 값은 원작 그대로). --no-mod-menu 로 빼면 다음 판에서도 안 넣어요",
+    )
     parser.add_argument("--force-version", action="store_true", help="엔진·글꼴·셰이더가 다르면 그 부분만 빼고 설치(원본 백업이 없거나 다른 게임 빌드의 백업이면 이 옵션으로도 멈춰요)")
     parser.add_argument("--no-update", action="store_true", help="자동 업데이트 확인 건너뜀")
     parser.add_argument("--update-only", action="store_true", help="이미 최신 버전이면 재패치 없이 즉시 종료")
@@ -2350,11 +2393,14 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
     mods_link.clear_interrupted(game_dir)
     if was_modded:
         mods_link.mark_state(mod_state, "ko_vanilla")
+    want_menu = _wants_mod_menu(args)
+    has_menu = want_menu and _add_mod_menu(args, game_dir, engine_plan, shader_plan)
     record = {
         "version": _normalize_ver(str(meta.get("patch_version") or "")),
         "steam_buildid": str(meta.get("steam_buildid") or ""),
         "name_mode": name_mode,
         "bitmap_shader": shader_plan.get("status") in ("ready", "already_patched"),
+        "mod_menu": want_menu,
         "installed_at_utc": _utc_now_str(),
     }
     now_bid = read_steam_buildid(game_dir, int(meta.get("steam_appid") or 0))
@@ -2364,7 +2410,11 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
     mods_link.finish(args.backup_dir)
     _prune_old_updates(args.backup_dir, _normalize_ver(str(meta.get("patch_version") or "")))
     print("[DONE] 패치 설치가 완료되었습니다! Steam에서 평소처럼 게임을 실행하세요.")
-    if was_modded:
+    if has_menu:
+        print("  글꼴 · 스킨 · 효과는 게임 안 설정 → [모드 설정] 에서 골라요. 전에 게임 안에서 고른 값은 그대로예요.")
+    if was_modded and has_menu and mods_link.was_ingame(mod_state):
+        print("  쓰던 모드도 이어서 얹었어요. 「모드-설정.bat」 에서 고른 글꼴은 빠졌으니, 쓰려면 그 창에서 「적용」을 눌러 주세요.")
+    elif was_modded:
         print("  쓰던 모드는 빠졌어요. 「모드-설정.bat」을 열어 「적용」을 누르면 새 판 위에 다시 얹어요(골라 둔 옵션은 그대로예요).")
     print("  원본으로 되돌리기: restore.bat  /  이름 표기 바꾸기: install.bat 다시 실행")
     print(f"  backup 폴더는 지우지 마세요(원본 복구와 다음 업데이트에 써요): {args.backup_dir}")

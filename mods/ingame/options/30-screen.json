@@ -1,0 +1,35 @@
+{
+  "tab": "screen",
+  "label": "화면",
+  "options": [
+    { "key": "partDialog", "label": "대화 창", "type": "choice", "values": "@parts", "default": "auto", "apply": "now", "ready": false },
+    { "key": "partName", "label": "이름표", "type": "choice", "values": "@parts", "default": "auto", "apply": "now", "ready": false },
+    { "key": "partMenu", "label": "메뉴와 설정", "type": "choice", "values": "@parts", "default": "auto", "apply": "next", "ready": false },
+    { "key": "partChoice", "label": "선택지", "type": "choice", "values": "@parts", "default": "auto", "apply": "next", "ready": false },
+    {
+      "key": "dialogOpacity",
+      "label": "대화 창 진하기",
+      "type": "range",
+      "min": 60,
+      "max": 100,
+      "step": 5,
+      "unit": "%",
+      "default": 100,
+      "apply": "now",
+      "ready": false
+    },
+    {
+      "key": "nextMark",
+      "label": "넘김 표시",
+      "type": "choice",
+      "values": [
+        { "value": "original", "text": "원작" },
+        { "value": "calm", "text": "잔잔하게" },
+        { "value": "off", "text": "숨기기" }
+      ],
+      "default": "original",
+      "apply": "now",
+      "ready": false
+    }
+  ]
+}

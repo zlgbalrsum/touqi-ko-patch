@@ -523,7 +523,9 @@ def test_ingame_menu_dry_run() -> None:
         rt = res["ingame_runtime"]
         assert rt is not None and rt["dry_run"] is True
         assert rt["js_syntax_ok"] is True
-        assert rt["default_cfg"] == res["default_cfg"]
+        from ingame import settings
+
+        assert rt["default_cfg"] == settings.normalize(res["default_cfg"])
         if rt.get("shader_verify") is not None:
             assert rt["shader_verify"]["ok"] is True, rt["shader_verify"]
 

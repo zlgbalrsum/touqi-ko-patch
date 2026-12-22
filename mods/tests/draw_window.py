@@ -1,0 +1,82 @@
+"""`[모드 설정]` 창을 게임 없이 그림으로 그려 봐요. 자리 · 겹침 · 색을 볼 때 써요(글자 모양은 게임과 달라요).
+
+  python -B mods/tests/draw_window.py --out 폴더 [--cfg '{"theme":"night"}'] [--no-assets]
+"""
+
+from __future__ import annotations
+
+import sys
+
+sys.dont_write_bytecode = True
+
+import argparse
+import json
+import os
+import tempfile
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from tests.node_suite import run_node_suite  # noqa: E402
+
+DUMP = r"""
+const fs = require("fs");
+const { buildHarness, openTab } = require(process.env.HARNESS);
+const none = { v: 2, standing: {}, eyes: {}, skin: {}, symbols: null, audio: null, have: [] };
+const ctx = buildHarness({ touqi_mod_cfg: process.env.WINDOW_CFG }, [], process.env.NO_ASSETS ? none : null);
+const ui = openTab(ctx);
+const flat = (list, dx, dy) => list.flatMap((c) => {
+  if (c._kind === "graphic") return [{ rect: [c.rect[0] + dx, c.rect[1] + dy, c.rect[2], c.rect[3]], r: c.shape === 4 ? c.rect[4] : 0, color: c.color }];
+  if (c.childList) return flat(c.childList, dx + c.x, dy + c.y);
+  if (c.text !== undefined) return [{ text: c.text, x: c.x + dx, y: c.y + dy, size: c.size, color: c.element.color }];
+  return c.imageUrl ? [{ image: c.imageUrl, x: c.x + dx, y: c.y + dy }] : [];
+});
+const out = {};
+for (const t of ctx.__TOUQI_MODS__.schema.tabs) {
+  ui.press(t.label);
+  const pages = ui.texts().map((s) => /^1 \/ (\d+)$/.exec(s)).find(Boolean);
+  for (let p = 1; p <= (pages ? Number(pages[1]) : 1); p++) {
+    if (p > 1) ui.btns("▶").at(-1)._touqiClick();
+    out[`${t.id}-${p}`] = flat(ui.sys._touqiModal.childList, 0, 0);
+  }
+}
+fs.writeFileSync(process.env.WINDOW_OUT, JSON.stringify(out));
+console.log("{}");
+"""
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="설정 창 그려 보기")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--cfg", default="{}")
+    ap.add_argument("--no-assets", action="store_true", help="그림 재료가 하나도 없는 PC 처럼")
+    a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="touqi_draw_") as tmp:
+        js, dump = Path(tmp) / "dump.js", Path(tmp) / "dump.json"
+        js.write_text(DUMP, encoding="utf-8")
+        os.environ.update(HARNESS=str(Path(__file__).with_name("engine_harness.js")), WINDOW_CFG=a.cfg, WINDOW_OUT=str(dump),
+                          NO_ASSETS="1" if a.no_assets else "")
+        run_node_suite(js)
+        pages = json.loads(dump.read_text(encoding="utf-8"))
+    for name, nodes in pages.items():
+        img = Image.new("RGB", (960, 540), (90, 20, 16))
+        for n in nodes:
+            if "rect" in n:
+                x, y, w, h = n["rect"]
+                layer = Image.new("RGBA", img.size)
+                box = (x, y, x + w - 1, y + h - 1)
+                c = n["color"]
+                ImageDraw.Draw(layer).rounded_rectangle(box, n["r"], fill=(c["r"], c["g"], c["b"], c["a"]))
+                img = Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB")
+            elif "text" in n:
+                c = n["color"] or {"r": 255, "g": 0, "b": 255}
+                ImageDraw.Draw(img).text((n["x"], n["y"]), n["text"], fill=(c["r"], c["g"], c["b"]), font=ImageFont.truetype("malgun.ttf", n["size"]))
+        img.save(a.out / f"{name}.png")
+    print(f"{len(pages)}장을 그렸어요: {a.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

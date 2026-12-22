@@ -1,0 +1,200 @@
+"""설정값 원본 · 옛 설정 옮기기 · `[모드 설정]` 창 · 까는 폴더 목록 시험.
+
+  python -B mods/tests/test_settings.py
+
+게임 폴더도 외부 부품도 안 써요(node 만 있으면 돼요).
+"""
+
+from __future__ import annotations
+
+import sys
+
+sys.dont_write_bytecode = True
+
+import json
+import os
+import random
+import subprocess
+import tempfile
+from pathlib import Path
+
+MODS_DIR = Path(__file__).resolve().parent.parent
+REPO = MODS_DIR.parent
+sys.path[:0] = [str(MODS_DIR), str(REPO / "tools")]
+
+import mods_link  # noqa: E402
+from ingame import patch_ingame_menu as pim  # noqa: E402
+from ingame import settings  # noqa: E402
+from tests.node_suite import run_node_suite  # noqa: E402
+
+OLD_KEYS = {
+    "theme": "original", "ribbon": False, "replaceEyes": False, "horrorCalm": "off", "qteMult": 1, "cautionHints": False,
+    "puzzleMoves": False, "textOutline": "standard", "cuteParticles": "off", "cheekBlush": False, "miniMascot": "off",
+    "speakerSymbol": False, "cuteAudio": "off",
+}
+WEIRD = [
+    None, True, False, 0, 1, 2, 3, -1, 0.5, 1.5, 2.0, 41.4, 41.5, -2.5, 1e2, 1e21, -0.0, 39, 44, 45, 100, 97.5, 10**400,
+    "", " ", "off", "SOFT ", "zero", "dark", "mint", "true", "False", "1", "0", "2", "16px", "041", "-3", "1e2", "NaN", "３",
+    "princess", "night", "mine2", "auto", [], {}, [1], {"dialog": "night", "x": 1}, {"dialog": 3, "name": "없는판"},
+]
+
+
+def _lum(hex_color: str) -> float:
+    vals = [int(hex_color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = (v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in vals)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a: str, b: str) -> float:
+    hi, lo = sorted((_lum(a), _lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_defaults_are_original() -> None:
+    cfg = settings.default_cfg()
+    assert {k: cfg[k] for k in OLD_KEYS} == OLD_KEYS, "처음 값은 원작 그대로여야 해요"
+    assert cfg["v"] == settings.CFG_VERSION and settings.normalize(cfg) == cfg
+
+
+def test_merge_keeps_ingame_choices() -> None:
+    saved = {"font": "jua", "flashCalm": "zero", "shakeCalm": "off", "effectCalm": "soft", "새항목": 1, "theme": "pastel"}
+    got = settings.merge(saved, {"theme": "princess", "ribbon": True})
+    assert (got["font"], got["flashCalm"], got["새항목"], got["theme"], got["ribbon"]) == ("jua", "zero", 1, "princess", True)
+    got = settings.merge(saved, {"horrorCalm": "soft"})
+    assert {got[k] for k in (*settings.CALM_KEYS, "horrorCalm")} == {"soft"}
+    assert settings.merge("망가짐", {"qteMult": 2})["qteMult"] == 2
+
+
+def test_python_and_js_agree_and_window_works() -> None:
+    rnd = random.Random(1222)
+    names = [n for o in settings.schema()["options"] for n in (o["key"], *o.get("from", []))] + ["v", "모르는이름"]
+    cases: list = [{n: w} for n in names for w in WEIRD]
+    cases += [{n: rnd.choice(WEIRD) for n in rnd.sample(names, rnd.randint(2, len(names)))} for _ in range(400)]
+    cases += [None, [], "글", 3]
+    with tempfile.TemporaryDirectory(prefix="touqi_settings_") as tmp:
+        fp = Path(tmp) / "cases.json"
+        fp.write_text(json.dumps(cases, ensure_ascii=False), encoding="utf-8")
+        os.environ["SETTINGS_CASES"] = str(fp)
+        try:
+            res = run_node_suite(MODS_DIR / "tests" / "settings_suites.js")
+        finally:
+            del os.environ["SETTINGS_CASES"]
+        from_js = json.loads(Path(str(fp) + ".js.json").read_text(encoding="utf-8"))
+    skip = {"모르는이름"}  # 우리가 안 읽는 값은 JSON 이 표현하는 꼴(1e400 등)만 달라요
+    for case, js in zip(cases, from_js, strict=True):
+        py = settings.normalize(case)
+        a, b = ({k: v for k, v in d.items() if k not in skip} for d in (py, js))
+        assert a == b and [type(v) is bool for v in a.values()] == [type(b[k]) is bool for k in a], (case, a, b)
+    print(f"  창 시험 {res['tests']}가지 · 파이썬과 JS 비교 {len(cases):,}가지")
+
+
+def test_storage_names_match() -> None:
+    js = settings.load_runtime_js()
+    for name in (settings.STORAGE_KEY, settings.BOOT_KEY):
+        assert f'"{name}"' in js and name in mods_link.SETTING_FILES
+    assert "/*__TOUQI_MOD_SCHEMA__*/" not in js and "/*__TOUQI_MOD_PALETTES__*/" not in js
+
+
+def test_palette_contrast() -> None:
+    pal = {p["id"]: p for p in settings.palettes()["palettes"]}
+    assert {"eyeease", "night", "cheonji"} <= pal.keys()
+    for pid in ("eyeease", "night", "cheonji"):
+        c, m = pal[pid]["colors"], pal[pid]["modal"]
+        assert contrast(c["dialogText"], c["dialogBg"]) >= 7, pid
+        assert contrast(c["accentText"], c.get("inkBg", c["dialogBg"])) >= 4.5, pid
+        for fg, bg in (("text", "panelBg"), ("text", "headerBg"), ("text", "pillBg"), ("muted", "panelBg"), ("muted", "pillBg"),
+                       ("btnText", "btnBg"), ("pillActiveText", "pillActiveBg"), ("primaryText", "primaryBg")):
+            assert contrast(m[fg], m[bg]) >= 4.5, (pid, fg, bg, round(contrast(m[fg], m[bg]), 2))
+    # 만드는 중이거나 빈 판은 고를 수 없어요
+    theme = next(o for o in settings.schema()["options"] if o["key"] == "theme")
+    shown = [v["value"] for v in theme["values"] if v.get("ready", True)]
+    assert shown == [p["id"] for p in pal.values() if p["status"] == "ready"]
+
+
+def _make_mods(root: Path) -> Path:
+    mods = root / "mods"
+    font = mods / "assets" / "fonts" / "jua"
+    (font / "font").mkdir(parents=True)
+    (font / "font" / "a.xfi").write_bytes(b"x")
+    (font / "LICENSE.txt").write_text("OFL", encoding="utf-8")
+    (mods / "assets" / "preview").mkdir()
+    (mods / "assets" / "preview" / "jua.png").write_bytes(b"png")
+    return mods
+
+
+def test_assets_deploy_carry_over_and_remove() -> None:
+    with tempfile.TemporaryDirectory(prefix="touqi_assets_") as tmp:
+        root = Path(tmp)
+        mods, game = _make_mods(root), root / "game"
+        res = pim.deploy_loose_assets(root, game, mods)
+        mod_root = game / "Asset" / "mod"
+        assert res["compact_index"]["have"] == ["fonts/jua", "preview"] and (mod_root / "fonts/jua/font/a.xfi").is_file()
+        # 전에 깔아 둔 그림은 재료가 없는 PC 에서 다시 깔아도 이어 써요
+        (mod_root / "skin_princess").mkdir()
+        (mod_root / "skin_princess" / "a.png").write_bytes(b"a")
+        idx = json.loads((mod_root / "mod-index.json").read_text(encoding="utf-8"))
+        (mod_root / "mod-index.json").write_text(json.dumps(idx | {"skin": {"graphics/ui/a.png": "a.png"}}), encoding="utf-8")
+        res = pim.deploy_loose_assets(root, game, mods)
+        assert res["compact_index"]["skin"] == {"graphics/ui/a.png": "a.png"} and "skin_princess" in res["compact_index"]["have"]
+        # 원복은 우리 폴더만 지우고, 사용자 폴더 · 세이브 · 바로 가기 너머는 안 건드려요
+        saves = game / "Asset" / "save"
+        saves.mkdir(parents=True)
+        for name in ("save-user", *mods_link.SETTING_FILES):
+            (saves / name).write_bytes(b"s")
+        (mod_root / "내-사진").mkdir()
+        (mod_root / "내-사진" / "a.png").write_bytes(b"mine")
+        outside = root / "outside"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        if sys.platform == "win32":
+            subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(mod_root / "cute"), str(outside)], check=True, capture_output=True,
+                           creationflags=subprocess.CREATE_NO_WINDOW)
+        mods_link.remove_assets(game, settings=True)
+        left = sorted(p.name for p in mod_root.iterdir())
+        assert left == (["cute", "내-사진"] if sys.platform == "win32" else ["내-사진"]), left
+        assert [p.name for p in saves.iterdir()] == ["save-user"] and (outside / "keep.txt").is_file()
+        if (mod_root / "cute").exists():
+            os.rmdir(mod_root / "cute")
+
+
+def test_asset_guards() -> None:
+    for good in ("ribbon", "fonts", "preview", "skin_night", "eyes_pastel"):
+        assert mods_link.is_asset_dir(good)
+    for bad in ("", ".", "..", "skin_", "skin_Night", "skin_a/b", "script", "fonts2", "skin_night\n"):
+        assert not mods_link.is_asset_dir(bad), bad
+    try:
+        pim._check_asset_dir("모르는폴더")
+        raise AssertionError("목록에 없는 폴더에는 못 써야 해요")
+    except ValueError:
+        pass
+    with tempfile.TemporaryDirectory(prefix="touqi_assets_") as tmp:
+        mods = _make_mods(Path(tmp))
+        (mods / "assets/fonts/jua/LICENSE.txt").unlink()
+        try:
+            pim.deploy_loose_assets(Path(tmp), Path(tmp) / "game", mods)
+            raise AssertionError("라이선스 전문이 없는 글꼴은 못 깔아야 해요")
+        except ValueError:
+            pass
+
+
+def test_menu_needs_no_extra_packages() -> None:
+    """한패만 깐 PC(그림 부품 없음)에서도 설정 화면을 얹을 수 있어야 해요."""
+    code = (
+        "import sys\n"
+        "for m in ('PIL', 'numpy', 'fontTools', 'freetype'): sys.modules[m] = None\n"
+        f"sys.path[:0] = [{str(MODS_DIR)!r}, {str(REPO / 'tools')!r}]\n"
+        "from ingame import patch_ingame_menu as p\n"
+        "p._patch_shaders().build_v112_bitmap_shader; p.inject_mod_runtime('var a=1;')\n"
+        "assert 'skins.build_skins' not in sys.modules\n"
+    )
+    r = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True, encoding="utf-8",
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    assert r.returncode == 0, r.stderr
+
+
+if __name__ == "__main__":
+    tests = [(n, f) for n, f in list(globals().items()) if n.startswith("test_")]
+    for name, fn in tests:
+        fn()
+        print(f"[PASS] {name}")
+    print(f"[ALL PASS] 설정 시험 {len(tests)}가지를 통과했어요.")

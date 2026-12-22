@@ -19,8 +19,17 @@ from typing import Callable, Iterator
 
 from pack import check_pack_contiguity, parse_filemap, sha256_file
 
-# 모드팩이 게임 폴더 Asset/mod 안에 만드는 것만 지워요
-_ASSET_DIRS = re.compile(r"^(ribbon|blush|ribbon_blush|cute|symbols|audio|(skin|eyes)_[a-z]+)$")
+# 모드팩이 게임 폴더에 만드는 것의 목록. 까는 쪽(mods/ingame)도 이 목록에 있는 폴더에만 써요.
+# 폴더를 새로 만들려면 여기에 먼저 더해요. 뺄 때도 이름은 남겨 둬요(옛 판이 깐 것을 지워야 해요)
+ASSET_DIRS = ("ribbon", "blush", "ribbon_blush", "cute", "symbols", "audio", "fonts", "preview")
+ASSET_PREFIXES = ("skin_", "eyes_")  # 뒤에 판 이름표(영문 소문자)가 붙어요
+SETTING_FILES = ("touqi_mod_cfg", "touqi_mod_boot")  # Asset/save 안. 세이브는 건드리지 않아요
+
+
+def is_asset_dir(name: str) -> bool:
+    return name in ASSET_DIRS or any(re.fullmatch(p + "[a-z]+", name) for p in ASSET_PREFIXES)
+
+
 _STEAM_VERIFY = "Steam의 「게임 파일 무결성 검사」"
 _PROGRESS = "in-progress.json"
 _BUSY = (
@@ -371,6 +380,11 @@ def is_modded(state_dir: Path) -> bool:
     return _load(state_dir / "active-mods.json").get("mode") == "modded"
 
 
+def was_ingame(state_dir: Path) -> bool:
+    """마지막 모드 적용이 게임 안에서 바꾸는 방식이었는지. 팩에 굽는 방식이면 다시 구워야 해서 이어 얹을 수 없어요."""
+    return _load(state_dir / "active-mods.json").get("ingame_menu") is True
+
+
 def leftovers(state_dir: Path, game_dir: Path) -> dict[str, Path]:
     """모드가 바꿔 둔 파일 중 한패가 안 다루는 것(`data00~01.bin` · 셰이더) → 원본 백업.
 
@@ -413,6 +427,12 @@ def stuck_shaders(state_dir: Path, game_dir: Path) -> list[str]:
     return [rel for rel in rels if rel not in good and is_mod_shader(rel, Path(game_dir) / rel)]
 
 
+def _is_link(path: Path) -> bool:
+    """바로 가기 폴더(심볼릭 링크 · 정션)인지. 안쪽을 지우면 바깥의 진짜 파일이 지워져요."""
+    here = os.path.join(os.path.realpath(path.parent), path.name)
+    return os.path.normcase(os.path.realpath(path)) != os.path.normcase(here)
+
+
 def remove_assets(game_dir: Path, *, settings: bool) -> int:
     """게임 폴더에 풀어 둔 모드 그림 · 소리(`Asset/mod`)를 지워요. `settings` 면 모드 설정 파일도 지워요."""
     removed = 0
@@ -422,18 +442,25 @@ def remove_assets(game_dir: Path, *, settings: bool) -> int:
     )
     if (mod_root / "mod-index.json").is_file() and not linked:
         for child in list(mod_root.iterdir()):
-            if child.is_dir() and _ASSET_DIRS.match(child.name) and not child.is_symlink():
+            if child.is_dir() and is_asset_dir(child.name) and not _is_link(child):
                 removed += sum(1 for p in child.rglob("*") if p.is_file())
                 shutil.rmtree(child)
         (mod_root / "mod-index.json").unlink()
         removed += 1
         if not any(mod_root.iterdir()):
             mod_root.rmdir()
-    cfg = game_dir / "Asset" / "save" / "touqi_mod_cfg"
-    if settings and cfg.is_file():
-        cfg.unlink()
-        removed += 1
+    for name in SETTING_FILES if settings else ():
+        fp = game_dir / "Asset" / "save" / name
+        if fp.is_file():
+            fp.unlink()
+            removed += 1
     return removed
+
+
+def menu_hashes(state_dir: Path) -> set[str]:
+    """게임 안 설정 화면을 얹을 때 우리가 쓴 엔진 · 글자 셰이더의 지문. 이런 파일은 「게임이 새로 준 것」이 아니에요."""
+    state = _load(state_dir / "ingame" / "install-state.json")
+    return {str(state[k]) for k in ("engine_sha256", "bitmap_sha256") if state.get(k)}
 
 
 def mark_state(state_dir: Path, mode: str) -> None:

@@ -1,0 +1,30 @@
+{
+  "tab": "effect",
+  "options": [
+    {
+      "key": "dim",
+      "label": "화면 어둡게",
+      "help": "원작 스킨은 더 어두우면 글자가 안 읽혀서 15%까지예요",
+      "type": "range",
+      "min": 0,
+      "max": 30,
+      "step": 5,
+      "unit": "%",
+      "default": 0,
+      "apply": "now",
+      "ready": false
+    },
+    {
+      "key": "warm",
+      "label": "노란 기",
+      "type": "range",
+      "min": 0,
+      "max": 8,
+      "step": 4,
+      "unit": "%",
+      "default": 0,
+      "apply": "now",
+      "ready": false
+    }
+  ]
+}

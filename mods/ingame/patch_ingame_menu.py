@@ -8,7 +8,7 @@
      (스탠딩 718장은 `standing` 단일 맵으로 `ribbon/`, `blush/`, `ribbon_blush/` 3폴더를 공유해
      `engine.cg` 내장 인덱스 크기를 최소화합니다.)
   2. `generate_dynamic_bitmap_shader() -> bytes`:
-     `mod_runtime.js`가 전달하는 `baseColor.a` 미세 구간 시그널(`247..255 / 255`)을 읽어
+     런타임(`runtime/40-text.js`)이 전달하는 `baseColor.a` 미세 구간 시그널(`247..255 / 255`)을 읽어
      테마별 외곽선 색상과 `off`/`standard`/`strong` 강도를 실시간 전환하는 GLSL 330
      `bitmap.cmgl` 셰이더를 생성합니다.
   3. `install_ingame_runtime(touqi_dir, steam_dir, mods_dir, backup_dir, default_cfg=None, dry_run=False) -> dict`:
@@ -27,7 +27,9 @@ sys.dont_write_bytecode = True
 
 import datetime
 import hashlib
+import importlib.util
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -40,6 +42,7 @@ import ko_patch  # noqa: E402
 from safe_io import atomic_copy2 as _atomic_copy2  # noqa: E402
 from safe_io import atomic_write_bytes as _atomic_write_bytes  # noqa: E402
 
+from . import settings  # noqa: E402
 from .xor_codec import (
     NodeUnavailableError,
     decrypt_engine_cg,
@@ -54,8 +57,8 @@ MARKER_END = "/*__TOUQI_MODS_END__*/"
 DEFAULTS_PLACEHOLDER = "/*__TOUQI_MOD_DEFAULTS__*/null"
 INDEX_PLACEHOLDER = "/*__TOUQI_MOD_INDEX__*/null"
 
-RUNTIME_JS_PATH = Path(__file__).resolve().parent / "mod_runtime.js"
-SKIN_THEMES: tuple[str, ...] = ("princess", "daylight", "pastel")
+# 스킨 그림을 만들 수 있는 판(원작 빼고). 목록 원본은 palettes.json 이에요
+SKIN_THEMES: tuple[str, ...] = tuple(p["id"] for p in settings.palettes()["palettes"] if p["id"] != "original")
 EYE_GROUPS: tuple[str, ...] = ("对话框眼睛", "背景眼", "直播眼", "番外眼")
 # 주인공 머리 그림의 눈. 목록 원본은 skins/build_skins.py 의 AVATAR_EYE_PATHS 와 같아야 해요(시험이 대조해요).
 AVATAR_EYE_PATHS: frozenset[str] = frozenset(
@@ -71,21 +74,7 @@ AVATAR_EYE_PATHS: frozenset[str] = frozenset(
     )
 )
 
-DEFAULT_MOD_CFG: dict[str, Any] = {
-    "theme": "original",
-    "ribbon": False,
-    "replaceEyes": False,
-    "horrorCalm": "off",
-    "qteMult": 1,
-    "cautionHints": False,
-    "puzzleMoves": False,
-    "textOutline": "standard",
-    "cuteParticles": "off",
-    "cheekBlush": False,
-    "miniMascot": "off",
-    "speakerSymbol": False,
-    "cuteAudio": "off",
-}
+DEFAULT_MOD_CFG: dict[str, Any] = settings.default_cfg()
 
 # 순정 254B bitmap.cmgl 표준 상수 (skins/patch_shaders.py와 일치)
 BITMAP_ORIGINAL_SIZE = 254
@@ -103,6 +92,22 @@ BITMAP_ORIGINAL_CANONICAL = (
     "    gl_FragColor = vec4(baseColor.rgb, baseColor.a * texture(tex, vTextureCoordinates).a);\r\n"
     "}"
 ).encode("utf-8")
+
+
+def _patch_shaders() -> Any:
+    """셰이더 도구. `skins` 묶음째 부르면 그림 부품(PIL 등)이 있어야 해서, 한패만 깐 PC 를 위해 이 파일만 불러요."""
+    name = "touqi_patch_shaders"
+    if name not in sys.modules:
+        path = Path(__file__).resolve().parent.parent / "skins" / "patch_shaders.py"
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+        sys.modules[name] = module
+        try:
+            spec.loader.exec_module(module)  # type: ignore[union-attr]
+        except BaseException:
+            del sys.modules[name]
+            raise
+    return sys.modules[name]
 
 
 def _utc_now() -> str:
@@ -171,65 +176,9 @@ def _is_ascii(text: str) -> bool:
 
 
 def _sanitize_default_cfg(raw: dict[str, Any] | None) -> dict[str, Any]:
-    cfg = dict(DEFAULT_MOD_CFG)
-    if not raw:
-        return cfg
-
-    theme = str(raw.get("theme", cfg["theme"]) or "original").strip().lower()
-    theme = {"dark": "original", "sunshine": "daylight", "mint": "pastel"}.get(theme, theme)
-    if theme in ("original", "princess", "daylight", "pastel"):
-        cfg["theme"] = theme
-
-    cfg["ribbon"] = bool(raw.get("ribbon", cfg["ribbon"]))
-    cfg["replaceEyes"] = bool(raw.get("replaceEyes", raw.get("replace_eyes", cfg["replaceEyes"])))
-
-    hc = str(raw.get("horrorCalm", raw.get("horror_calm", cfg["horrorCalm"])) or "off").strip().lower()
-    if hc in ("off", "soft", "zero"):
-        cfg["horrorCalm"] = hc
-
-    qm_raw = raw.get("qteMult", raw.get("qte_mult", cfg["qteMult"]))
-    try:
-        qm = int(qm_raw)
-    except (TypeError, ValueError):
-        qm = 1
-    if qm in (0, 1, 2, 3):
-        cfg["qteMult"] = qm
-
-    cfg["cautionHints"] = bool(raw.get("cautionHints", raw.get("caution_hints", cfg["cautionHints"])))
-    cfg["puzzleMoves"] = bool(raw.get("puzzleMoves", raw.get("puzzle_moves", cfg["puzzleMoves"])))
-
-    to = raw.get("textOutline", raw.get("text_outline", cfg["textOutline"]))
-    if isinstance(to, bool):
-        to = "standard" if to else "off"
-    tos = str(to if to is not None else "standard").strip().lower()
-    if tos in ("off", "standard", "strong"):
-        cfg["textOutline"] = tos
-
-    # 귀염 꾸미기 5종
-    cp = str(raw.get("cuteParticles", raw.get("cute_particles", cfg["cuteParticles"])) or "off").strip().lower()
-    if cp in ("off", "soft", "sparkle"):
-        cfg["cuteParticles"] = cp
-
-    raw_stickers = raw.get(
-        "cheekBlush",
-        raw.get(
-            "cheek_blush",
-            raw.get("emotionStickers", raw.get("emotion_stickers", cfg["cheekBlush"])),
-        ),
-    )
-    cfg["cheekBlush"] = bool(raw_stickers)
-
-    mm = str(raw.get("miniMascot", raw.get("mini_mascot", cfg["miniMascot"])) or "off").strip().lower()
-    if mm in ("off", "fox", "bunny", "cat"):
-        cfg["miniMascot"] = mm
-
-    cfg["speakerSymbol"] = bool(raw.get("speakerSymbol", raw.get("speaker_symbol", cfg["speakerSymbol"])))
-
-    ca = str(raw.get("cuteAudio", raw.get("cute_audio", cfg["cuteAudio"])) or "off").strip().lower()
-    if ca in ("off", "cute", "mute_horror"):
-        cfg["cuteAudio"] = ca
-
-    return cfg
+    """바깥 도구가 준 값을 설정 원본의 꼴로 맞춰요. `replace_eyes` 처럼 밑줄 이름으로 줘도 받아요."""
+    named = {re.sub(r"_([a-z])", lambda m: m[1].upper(), k): v for k, v in (raw or {}).items()}
+    return settings.normalize(named)
 
 
 # ---------------------------------------------------------------------------
@@ -321,10 +270,7 @@ void main()
 
 def verify_dynamic_bitmap_shader(steam_dir: str | Path) -> dict[str, Any]:
     """`shaderc_shared.dll`로 동적 `bitmap.cmgl`의 GLSL 330 SPIR-V 컴파일 0오류를 검증합니다."""
-    mods_root = Path(__file__).resolve().parent.parent
-    if str(mods_root) not in sys.path:
-        sys.path.insert(0, str(mods_root))
-    from skins.patch_shaders import _ShadercCompiler  # type: ignore
+    _ShadercCompiler = _patch_shaders()._ShadercCompiler
 
     dll_path = Path(steam_dir) / "shaderc_shared.dll"
     shader_bytes = generate_dynamic_bitmap_shader()
@@ -398,6 +344,44 @@ def _load_compact_audio(cute_cache_root: Path) -> tuple[dict[str, Any] | None, l
     return compact, mp3_files
 
 
+def _load_fonts(fonts_root: Path) -> dict[str, list[Path]]:
+    """`mods/assets/fonts/<이름표>/` 의 구운 글꼴. 라이선스 전문(LICENSE.txt)이 없으면 깔지 않아요."""
+    out: dict[str, list[Path]] = {}
+    for d in sorted(fonts_root.iterdir()) if fonts_root.is_dir() else []:
+        files = sorted(p for p in d.rglob("*") if p.is_file() and p.stat().st_size > 0) if d.is_dir() else []
+        if re.fullmatch(r"[a-z]+", d.name) and any(p.suffix == ".xfi" for p in files):
+            if not (d / "LICENSE.txt").is_file():
+                raise ValueError(f"글꼴 라이선스 전문이 없어요: {d / 'LICENSE.txt'}")
+            out[d.name] = files
+    return out
+
+
+def _read_old_index(mod_root: Path) -> dict[str, Any]:
+    try:
+        obj = json.loads((mod_root / "mod-index.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return obj if isinstance(obj, dict) else {}
+
+
+def _dirs_on_disk(mod_root: Path) -> list[str]:
+    """깔려 있는 재료 폴더 이름(`ribbon` · `skin_night` · `fonts/jua`)."""
+    dirs = [d for d in mod_root.iterdir() if d.is_dir() and d.name != "fonts"] if mod_root.is_dir() else []
+    dirs += [d for d in (mod_root / "fonts").iterdir() if d.is_dir()] if (mod_root / "fonts").is_dir() else []
+    return [d.relative_to(mod_root).as_posix() for d in dirs if any(d.iterdir())]
+
+
+def _check_asset_dir(name: str) -> None:
+    """원복 도구가 지울 줄 아는 폴더에만 써요. 목록은 tools/mods_link.py 의 ASSET_DIRS 한 곳이에요."""
+    ko_patch.ensure_tools_on_path(ko_patch.MODS_DIR.parent)
+    try:
+        from mods_link import is_asset_dir  # type: ignore
+    except ImportError:  # 옛 한패 옆에 따로 둔 배치
+        return
+    if not is_asset_dir(name):
+        raise ValueError(f"원복 도구가 모르는 폴더예요. tools/mods_link.py 의 ASSET_DIRS 에 먼저 더해 주세요: Asset/mod/{name}")
+
+
 def deploy_loose_assets(
     touqi_dir: str | Path,
     steam_dir: str | Path,
@@ -425,6 +409,7 @@ def deploy_loose_assets(
     def enqueue_copy(src: Path, dst: Path) -> None:
         if not src.is_file() or src.stat().st_size <= 0:
             return
+        _check_asset_dir(dst.relative_to(mod_root).parts[0])
         dst_key = str(dst).lower()
         if dst_key not in seen_dst:
             seen_dst.add(dst_key)
@@ -537,7 +522,30 @@ def deploy_loose_assets(
             enqueue_copy(ap, mod_root / "audio" / ap.name)
             audio_count += 1
 
-    # 6) 증분 복사 실행
+    # 6) 구운 글꼴 묶음과 설정 창 견본 그림 -> `Asset/mod/fonts/<이름표>/` · `Asset/mod/preview/`
+    fonts = _load_fonts(mods_path / "assets" / "fonts")
+    for font_id, files in fonts.items():
+        for fp in files:
+            enqueue_copy(fp, mod_root / "fonts" / font_id / fp.relative_to(mods_path / "assets" / "fonts" / font_id))
+    preview_dir = mods_path / "assets" / "preview"
+    for fp in sorted(preview_dir.glob("*.png")) if preview_dir.is_dir() else []:
+        enqueue_copy(fp, mod_root / "preview" / fp.name)
+
+    # 이 PC 에 재료가 없어도(한패만 새 판으로 오른 경우) 전에 깔아 둔 그림이 게임 폴더에 있으면 이어 써요
+    old_index = _read_old_index(mod_root)
+    standing_map = standing_map or old_index.get("standing") or {}
+    eyes_map = eyes_map or old_index.get("eyes") or {}
+    skin_map = skin_map or old_index.get("skin") or {}
+    compact_symbols = compact_symbols or old_index.get("symbols")
+    compact_audio = compact_audio or old_index.get("audio")
+
+    # 설정 창이 「재료가 있는 것」 을 가리는 목록. 항목의 needs 와 같은 이름이에요
+    have: set[str] = set(_dirs_on_disk(mod_root)) if old_index else set()
+    for _src, dst in copy_plan:
+        parts = dst.relative_to(mod_root).parts
+        have.add("/".join(parts[:2]) if parts[0] == "fonts" else parts[0])
+
+    # 7) 증분 복사 실행
     copied = 0
     skipped = 0
     total_bytes = 0
@@ -556,7 +564,7 @@ def deploy_loose_assets(
             _atomic_copy2(src, dst)
             copied += 1
 
-    # 7) 초경량 `compact_index` (`standing` 단일 공유 맵!) & `Asset/mod/mod-index.json`
+    # 8) 초경량 `compact_index` (`standing` 단일 공유 맵!) & `Asset/mod/mod-index.json`
     compact_index: dict[str, Any] = {
         "v": 2,
         "standing": standing_map,
@@ -564,6 +572,7 @@ def deploy_loose_assets(
         "skin": skin_map,
         "symbols": compact_symbols,
         "audio": compact_audio,
+        "have": sorted(have),
     }
     index_path = mod_root / "mod-index.json"
     if not dry_run:
@@ -581,8 +590,12 @@ def deploy_loose_assets(
                 "cute_sprites": cute_sprites_count,
                 "symbols": symbols_count,
                 "audio": audio_count,
+                "fonts": len(fonts),
             },
         }
+        # 내용이 같으면 만든 시각도 그대로 둬요. 다시 깔아도 파일이 안 바뀌어요
+        if {**old_index, "generated_at_utc": ""} == {**index_payload, "generated_at_utc": ""}:
+            index_payload["generated_at_utc"] = old_index["generated_at_utc"]
         _atomic_write_bytes(
             index_path,
             (json.dumps(index_payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
@@ -602,6 +615,7 @@ def deploy_loose_assets(
         "cute_sprites_count": cute_sprites_count,
         "symbols_count": symbols_count,
         "audio_count": audio_count,
+        "fonts_count": len(fonts),
         "planned_files": len(copy_plan),
         "copied_files": copied,
         "skipped_files": skipped,
@@ -643,15 +657,15 @@ def inject_mod_runtime(
     mod_index: dict[str, Any] | None = None,
     default_cfg: dict[str, Any] | None = None,
 ) -> str:
-    """`base_js` 말미에 `mod_runtime.js`를 idempotent(중복 적용 시 교체)하게 주입합니다."""
+    """`base_js` 말미에 런타임(`runtime/*.js`)을 idempotent(중복 적용 시 교체)하게 주입합니다."""
     clean_base = strip_mod_runtime(base_js)
-    rt_src = runtime_js if runtime_js is not None else RUNTIME_JS_PATH.read_text(encoding="utf-8")
+    rt_src = runtime_js if runtime_js is not None else settings.load_runtime_js()
 
     cfg_json = json.dumps(_sanitize_default_cfg(default_cfg), ensure_ascii=False, separators=(",", ":"))
     idx_obj = (
         mod_index
         if mod_index is not None
-        else {"v": 2, "standing": {}, "eyes": {}, "skin": {}, "symbols": None, "audio": None}
+        else {"v": 2, "standing": {}, "eyes": {}, "skin": {}, "symbols": None, "audio": None, "have": []}
     )
     idx_json = json.dumps(idx_obj, ensure_ascii=False, separators=(",", ":"))
 
@@ -861,12 +875,7 @@ def install_ingame_runtime(
 
 
 def _build_v112_bitmap_bytes(orig_254: bytes) -> bytes:
-    mods_root = Path(__file__).resolve().parent.parent
-    if str(mods_root) not in sys.path:
-        sys.path.insert(0, str(mods_root))
-    from skins.patch_shaders import build_v112_bitmap_shader  # type: ignore
-
-    return build_v112_bitmap_shader(orig_254)
+    return _patch_shaders().build_v112_bitmap_shader(orig_254)
 
 
 def restore_ingame_runtime(

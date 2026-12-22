@@ -984,6 +984,31 @@ const state = {
   cute_audio: "off",
 };
 
+// 게임 안에서 고른 값 가운데 이 화면이 못 보여 주는 것. 여기서 새로 고르기 전에는 건드리지 않아요
+const keepIngame = new Set();
+
+// 게임 안에서 바꾼 값이 있으면 지난번 적용값보다 그것을 먼저 보여 줘요
+function useIngameCfg(c) {
+  const known = [...document.querySelectorAll(".theme-card")].map(el => el.dataset.theme);
+  if (known.includes(c.theme)) state.theme = c.theme; else keepIngame.add("theme");
+  if (c.flashCalm === c.shakeCalm && c.shakeCalm === c.effectCalm) state.horror_calm = c.flashCalm;
+  else keepIngame.add("horrorCalm");
+  if (c.ribbon !== state.ribbon_on) {
+    state.ribbon_on = c.ribbon;
+    state.ribbon_style = c.ribbon ? "auto" : "off";
+  }
+  state.replace_eyes = c.replaceEyes;
+  state.timeout_mult = c.qteMult;
+  state.caution_hints = c.cautionHints;
+  state.puzzle_moves = c.puzzleMoves;
+  state.text_outline = c.textOutline;
+  state.cute_particles = c.cuteParticles;
+  state.cheek_blush = c.cheekBlush;
+  state.mini_mascot = c.miniMascot;
+  state.speaker_symbol = c.speakerSymbol;
+  state.cute_audio = c.cuteAudio;
+}
+
 let pollTimer = null;
 
 function setSegValue(segId, val) {
@@ -1139,6 +1164,11 @@ async function refreshStatus() {
       state.name_mode = st.default_name_mode;
       syncUI();
     }
+    if (st.ingame_cfg && !window._loadedIngame) {
+      window._loadedIngame = true;
+      useIngameCfg(st.ingame_cfg);
+      syncUI();
+    }
   } catch (e) {
     console.error(e);
   }
@@ -1238,6 +1268,7 @@ function buildPayload(dryRun) {
     mini_mascot: state.mini_mascot,
     speaker_symbol: state.speaker_symbol,
     cute_audio: state.cute_audio,
+    keep_ingame: [...keepIngame],
     dry_run: !!dryRun,
   };
 }
@@ -1246,6 +1277,7 @@ function buildPayload(dryRun) {
 document.querySelectorAll(".theme-card").forEach(card => {
   card.addEventListener("click", () => {
     state.theme = card.dataset.theme;
+    keepIngame.delete("theme");
     syncUI();
   });
 });
@@ -1316,7 +1348,7 @@ bindSeg("seg-ribbon-style", v => {
     state.ribbon_style = v;
   }
 });
-bindSeg("seg-horror-calm", v => { state.horror_calm = v; });
+bindSeg("seg-horror-calm", v => { state.horror_calm = v; keepIngame.delete("horrorCalm"); });
 bindSeg("seg-calm-events", v => { state.calm_events = v; });
 bindSeg("seg-name-mode", v => { state.name_mode = v; });
 bindSeg("seg-text-outline", v => { state.text_outline = v; });
@@ -1579,6 +1611,7 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                             speaker_symbol=bool(body.get("speaker_symbol", False)),
                             cute_audio=str(body.get("cute_audio") or "off"),
                             ingame_menu=ingame_menu,
+                            keep_ingame=tuple(str(k) for k in body.get("keep_ingame") or ()),
                             dry_run=dry_run,
                             log=job.append_log,
                         )

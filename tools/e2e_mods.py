@@ -51,6 +51,20 @@ raise SystemExit(old._run_forwarded_installer(target / "scripts" / "install.py",
 """
 
 
+def engine_text(root: Path, game: Path) -> tuple[str, str, list]:
+    """(끼워 넣은 처음 값 · 재료 목록을 뺀 엔진 글, 재료 목록, 게임 안에서 고른 값)."""
+    code = (
+        "import json, re, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1])\n"
+        "import mod_manager as mm; from ingame import patch_ingame_menu as p\n"
+        "g = Path(sys.argv[2]); js, _ = p.decrypt_engine_cg((g / 'Asset/script/engine.cg').read_bytes())\n"
+        "idx = re.search(r'(?m)^  var EMBEDDED_INDEX = .*$', js).group(0)\n"
+        "print(json.dumps([re.sub(r'(?m)^  var EMBEDDED_(INDEX|DEFAULTS) = .*$', '', js), idx, mm._read_ingame_save_cfg(g)]))\n"
+    )
+    r = subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", code, str(root / "mods"), str(game)], check=True,
+                       capture_output=True, text=True, encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return tuple(json.loads(r.stdout.strip().splitlines()[-1]))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="한패 + 모드팩 시험(가짜 게임 폴더)")
     for name in ("--zip", "--old-zip", "--old-mods", "--sandbox"):
@@ -151,13 +165,25 @@ def main() -> int:
     root = unzip(a.zip, box / "fresh" / f"touqi-ko-patch-v{version}")
     mm = root / "mods" / "mod_manager.py"
     quiet = ("--yes", "--no-update", "--game-dir", game)
+    bat(root / "install.bat", *quiet, "--no-mod-menu")
+    plain = snapshot(game)
     bat(root / "install.bat", *quiet)
-    ko = snapshot(game)
+    expect("[가] 설정 화면을 뺀 사람은 다음에도 빼 줘요", not diff(plain, snapshot(game)))
+    bat(root / "install.bat", *quiet, "--mod-menu")
+    ko, ko_eng = snapshot(game), engine_text(root, game)
+    menu = ["Asset/mod/mod-index.json", "Asset/script/engine.cg", "Asset/shader/bitmap.cmgl"]
+    expect("[가] 한패만 깔아도 게임 안 설정 화면이 들어가요(바뀌는 것은 셋뿐)", diff(plain, ko) == menu, diff(plain, ko))
     expect("[가] 한패 설치", packs_ok(game) and bool(diff(base, ko)), f"바뀐 파일 {len(diff(base, ko))}개")
     py(mm, "apply", "--game-dir", game, *MOD_ARGS)
     modded = snapshot(game)
     packs = [k for k in ko if k.startswith("Asset/data/")]
     expect("[가] 모드를 켜도 팩은 한패 그대로예요(한자 이름 그림까지)", all(ko[k] == modded[k] for k in packs))
+    eng = engine_text(root, game)
+    out = bat(root / "install.bat", *quiet)
+    d = [k for k in diff(modded, snapshot(game)) if k not in ("Asset/mod/mod-index.json", "Asset/script/engine.cg")]
+    same = [a == b for a, b in zip(eng, engine_text(root, game))]
+    expect("[가] 한패를 다시 깔아도 쓰던 모드 · 고른 값 · 재료 목록이 이어져요",
+           not d and all(same) and eng[2]["theme"] != "original" and "이어서 얹었어요" in out, (d, same))
     expect("[가] 모드 그림이 깔렸어요", sum(k.startswith("Asset/mod/") for k in modded) > 2000)
     expect("[가] 상태는 한패 백업 안에 있어요", (root / "backup/mods/active-mods.json").is_file() and not (root / "mods/backups").exists())
     index = game / "Asset/mod/mod-index.json"
@@ -167,8 +193,8 @@ def main() -> int:
     same_index = first == json.loads(index.read_text(encoding="utf-8")) | {"generated_at_utc": ""}
     expect("[가] 다시 적용해도 결과가 같아요(만든 시각만 빼고)", not d and same_index, d)
     py(mm, "restore", "--target", "ko", "--game-dir", game)
-    d = diff(ko, without_mods(snapshot(game)))
-    expect("[가] 원복(한패)하면 한패 설치 직후와 같아요", not d, d)
+    d = diff(plain, without_mods(snapshot(game)))
+    expect("[가] 원복(한패)하면 설정 화면까지 빠진 한패와 같아요", not d, d)
     left = [k for k in snapshot(game) if k.startswith("Asset/mod/") or k == "Asset/save/touqi_mod_cfg"]
     expect("[가] 풀어 둔 모드 그림 · 설정도 남지 않아요", not left, len(left))
     py(mm, "apply", "--game-dir", game, *MOD_ARGS, "--name-mode", "pinyin")
@@ -182,8 +208,9 @@ def main() -> int:
     py(mm, "apply", "--game-dir", game, "--no-ingame-menu", "--theme", "pastel", "--ribbon", "auto", "--font", "gothic", "--horror-calm", "zero")
     expect("[가] 팩에 직접 굽는 방식 · 다른 글꼴도 돼요", packs_ok(game))
     bat(root / "install.bat", *quiet)
-    d = diff(ko, without_mods(snapshot(game)))
-    expect("[가] 모드 위에 한패를 다시 깔면 한패 설치 직후와 같아요", not d, d)
+    d = [k for k in diff(without_mods(ko), without_mods(snapshot(game))) if k != "Asset/script/engine.cg"]
+    expect("[가] 모드 위에 한패를 다시 깔면 한패 설치 직후와 같아요(끼워 넣은 재료 목록만 달라요)",
+           not d and engine_text(root, game)[0] == ko_eng[0], d)
     py(mm, "apply", "--game-dir", game, "--no-ingame-menu", "--theme", "pastel", "--ribbon", "auto", "--horror-calm", "zero")
     set_build(game, "99999999")
     before = snapshot(game)

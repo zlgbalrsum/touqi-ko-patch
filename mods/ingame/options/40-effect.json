@@ -1,0 +1,73 @@
+{
+  "tab": "effect",
+  "label": "색·효과",
+  "options": [
+    {
+      "key": "flashCalm",
+      "label": "번쩍임",
+      "type": "choice",
+      "values": [
+        { "value": "off", "text": "원작" },
+        { "value": "soft", "text": "부드럽게" },
+        { "value": "zero", "text": "없음" }
+      ],
+      "from": ["horrorCalm"],
+      "default": "off",
+      "apply": "now"
+    },
+    {
+      "key": "shakeCalm",
+      "label": "화면 흔들림",
+      "type": "choice",
+      "values": [
+        { "value": "off", "text": "원작" },
+        { "value": "soft", "text": "부드럽게" },
+        { "value": "zero", "text": "없음" }
+      ],
+      "from": ["horrorCalm"],
+      "default": "off",
+      "apply": "now"
+    },
+    {
+      "key": "effectCalm",
+      "label": "일그러짐·잡음",
+      "type": "choice",
+      "values": [
+        { "value": "off", "text": "원작" },
+        { "value": "soft", "text": "부드럽게" },
+        { "value": "zero", "text": "없음" }
+      ],
+      "from": ["horrorCalm"],
+      "default": "off",
+      "apply": "now"
+    },
+    {
+      "key": "menuMotion",
+      "label": "메뉴 전환",
+      "type": "choice",
+      "values": [
+        { "value": "original", "text": "원작" },
+        { "value": "fast", "text": "빠르게" },
+        { "value": "off", "text": "바로" }
+      ],
+      "default": "original",
+      "apply": "next",
+      "ready": false
+    },
+    {
+      "key": "textSpeed",
+      "label": "대사 속도",
+      "type": "choice",
+      "values": [
+        { "value": "original", "text": "원작" },
+        { "value": "slow", "text": "느리게" },
+        { "value": "fast", "text": "빠르게" },
+        { "value": "instant", "text": "한 번에" }
+      ],
+      "default": "original",
+      "apply": "next",
+      "ready": false
+    },
+    { "key": "reduceMotion", "label": "움직임 줄이기", "type": "bool", "default": false, "apply": "now", "ready": false }
+  ]
+}

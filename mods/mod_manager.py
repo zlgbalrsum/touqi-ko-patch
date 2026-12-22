@@ -42,6 +42,7 @@ if str(MODS_DIR) not in sys.path:
     sys.path.insert(0, str(MODS_DIR))
 
 import ko_patch  # noqa: E402
+from ingame import settings  # noqa: E402
 from safe_io import (  # noqa: E402
     atomic_copy2 as _atomic_copy2,
     atomic_write_bytes as _atomic_write_bytes,
@@ -80,16 +81,11 @@ GAME_FOLDER_NAME = "\u982d\u4e03"
 DEFAULT_STEAM_GAME = Path(r"C:\Program Files (x86)\Steam\steamapps\common") / GAME_FOLDER_NAME
 EXPECTED_MSYH_SHA256 = "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f"
 
-VALID_THEMES: tuple[str, ...] = ("princess", "daylight", "pastel", "original")
-THEME_ALIASES: dict[str, str] = {
-    "princess": "princess",
-    "daylight": "daylight",
-    "sunshine": "daylight",
-    "pastel": "pastel",
-    "mint": "pastel",
-    "original": "original",
-    "dark": "original",
-}
+# 고를 수 있는 스킨의 원본은 mods/ingame/palettes.json(판) · options/10-skin.json(옛 이름)이에요
+VALID_THEMES: tuple[str, ...] = tuple(p["id"] for p in settings.palettes()["palettes"] if p["status"] == "ready")
+THEME_ALIASES: dict[str, str] = {t: t for t in VALID_THEMES} | next(
+    o["aliases"] for o in settings.schema()["options"] if o["key"] == "theme"
+)
 VALID_RIBBON_STYLES: tuple[str, ...] = (
     "off",
     "auto",
@@ -1401,6 +1397,7 @@ def get_status(
         },
         "default_name_mode": _read_installed_ko_name_mode(touqi_dir),
         "active_mods": active_mods,
+        "ingame_cfg": _read_ingame_save_cfg(resolved_game),
     }
 
 
@@ -1441,9 +1438,9 @@ def _ensure_ingame_loose_caches(
                 log("  -> 누락된 V1 리본 누끼 에셋 자동 생성 중 (ribbon.cutout)...")
                 cutout_mod.ensure_cutouts(qa_path=None, force=False)
 
-    # 1) 테마 스킨 3종 캐시 (`skins/cache/{princess,daylight,pastel}`)
+    # 1) 테마 스킨 캐시 (`skins/cache/<판 이름표>`) — 무엇을 만들지는 skins.build_skins.THEMES
     skins_mod = _optional_import("skins.build_skins")
-    for st_theme in ("princess", "daylight", "pastel"):
+    for st_theme in getattr(skins_mod, "THEMES", VALID_THEMES[1:]):
         if skins_mod is None or not hasattr(skins_mod, "build_skin_overrides"):
             if (skins_cache_dir / st_theme / "cache_manifest.json").is_file():
                 continue
@@ -1555,10 +1552,28 @@ def _ensure_ingame_loose_caches(
         log("  -> 귀염 5종 캐시 준비 확인 완료 (blush · sprites · symbols · audio)")
 
 
+def _read_ingame_save_cfg(game_dir: Path | None) -> dict[str, Any] | None:
+    """게임 안에서 고른 값. 없거나 못 읽으면 None."""
+    if game_dir is None:
+        return None
+    try:
+        from ingame import xor_codec  # type: ignore
+
+        key = xor_codec.derive_key_from_paths(
+            engine_path=game_dir / "Asset" / "script" / "engine.cg", config_path=game_dir / "Asset" / "config.bin"
+        )
+        raw = (game_dir / "Asset" / "save" / settings.STORAGE_KEY).read_bytes()
+        obj = json.loads(xor_codec.pingpong_xor(raw, key).decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    return settings.normalize(obj) if isinstance(obj, dict) else None
+
+
 def _sync_ingame_save_cfg(
     game_dir: Path,
     default_cfg: dict[str, Any],
     *,
+    keep: tuple[str, ...] = (),
     dry_run: bool,
     rollback_snapshots: list[tuple[Path, bytes]] | None,
     log: LogFn,
@@ -1566,6 +1581,7 @@ def _sync_ingame_save_cfg(
     """`Asset/save/touqi_mod_cfg`만 `pingpong_xor` 동일 포맷으로 안전하게 동기화합니다.
 
     - 유저 게임 세이브(`Asset/save/save*`)는 절대 건드리지 않습니다.
+    - 이 도구가 아는 항목만 바꿔요. 게임 안에서만 고르는 값과 `keep` 에 적은 항목은 저장본 그대로예요.
     - 기존 `touqi_mod_cfg`가 존재할 경우 `pingpong_xor` + JSON 복호화가 100% 일치할 때만 갱신합니다.
     """
     xor_mod = _optional_import("ingame.xor_codec")
@@ -1581,6 +1597,7 @@ def _sync_ingame_save_cfg(
     config_path = game_dir / "Asset" / "config.bin"
     key = xor_mod.derive_key_from_paths(engine_path=engine_path, config_path=config_path)
 
+    existing_obj: dict[str, Any] | None = None
     existing_raw: bytes | None = None
     if cfg_path.is_file():
         existing_raw = cfg_path.read_bytes()
@@ -1598,11 +1615,13 @@ def _sync_ingame_save_cfg(
                 "reason": str(exc),
             }
 
-    plain_json = json.dumps(default_cfg, ensure_ascii=False, separators=(",", ":"))
+    patch = {k: v for k, v in default_cfg.items() if existing_obj is None or k not in keep}
+    new_cfg = settings.merge(existing_obj or {}, patch)
+    plain_json = json.dumps(new_cfg, ensure_ascii=False, separators=(",", ":"))
     enc_bytes = xor_mod.pingpong_xor(plain_json.encode("utf-8"), key)
     # 메모리 왕복 검증
     rt_plain = xor_mod.pingpong_xor(enc_bytes, key).decode("utf-8", errors="strict")
-    if json.loads(rt_plain) != default_cfg:
+    if json.loads(rt_plain) != new_cfg:
         raise RuntimeError("touqi_mod_cfg 핑퐁 XOR 왕복 검증에 실패했습니다.")
 
     if dry_run:
@@ -1621,7 +1640,7 @@ def _sync_ingame_save_cfg(
     _atomic_write_bytes(cfg_path, enc_bytes)
     verify_raw = cfg_path.read_bytes()
     verify_obj = json.loads(xor_mod.pingpong_xor(verify_raw, key).decode("utf-8", errors="strict"))
-    if verify_obj != default_cfg:
+    if verify_obj != new_cfg:
         raise IOError("Asset/save/touqi_mod_cfg 기록 후 왕복 검증 실패")
 
     log(f"  -> Asset/save/touqi_mod_cfg 동기화 완료 ({len(enc_bytes)} B, pingpong_xor 검증 통과)")
@@ -1658,6 +1677,7 @@ def apply_mods(
     speaker_symbol: bool = False,
     cute_audio: str = "off",
     ingame_menu: bool = True,
+    keep_ingame: tuple[str, ...] = (),
     dry_run: bool = False,
     log: LogFn | None = None,
 ) -> dict[str, Any]:
@@ -1985,6 +2005,7 @@ def apply_mods(
                 save_cfg_sync = _sync_ingame_save_cfg(
                     resolved_game,
                     default_cfg,
+                    keep=keep_ingame,
                     dry_run=True,
                     rollback_snapshots=None,
                     log=emit,
@@ -2121,6 +2142,7 @@ def apply_mods(
                 save_cfg_sync = _sync_ingame_save_cfg(
                     resolved_game,
                     default_cfg,
+                    keep=keep_ingame,
                     dry_run=False,
                     rollback_snapshots=rollback_snapshots,
                     log=emit,
