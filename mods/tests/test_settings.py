@@ -155,7 +155,7 @@ def test_assets_deploy_carry_over_and_remove() -> None:
         (mod_root / "mod-index.json").write_text(json.dumps(idx | {"skin": {"graphics/ui/a.png": "a.png"}}), encoding="utf-8")
         res = pim.deploy_loose_assets(root, game, mods)
         assert res["compact_index"]["skin"] == {"graphics/ui/a.png": "a.png"} and "skin_princess" in res["compact_index"]["have"]
-        # 리본이 그려진 옛 그림이 남아 있는지는 목록의 그림 판(skin_art)으로 알아봐요
+        # 리본이 그려진 옛 그림이 남아 있는지는 목록에 스킨마다 적은 그림 판(skin_art)으로 알아봐요
         assert mods_link.has_old_skin_art(game)
         cache = mods / "skins" / "cache" / "princess"
         cache.mkdir(parents=True)
@@ -173,6 +173,28 @@ def test_assets_deploy_carry_over_and_remove() -> None:
         (old / "cache_manifest.json").write_text('{"schema_version": 7, "overrides": {}}', encoding="utf-8")
         pim.deploy_loose_assets(root, game, mods)
         assert not mods_link.has_old_skin_art(game)
+        # 한 번에 하나씩만 깔아도 스킨마다 따로 기억해요
+        (mod_root / "skin_daylight").mkdir()
+        assert mods_link.has_old_skin_art(game)
+        shutil.rmtree(old)
+        shutil.rmtree(cache)
+        day = mods / "skins" / "cache" / "daylight"
+        day.mkdir()
+        (day / "cache_manifest.json").write_text('{"schema_version": 7, "overrides": {}}', encoding="utf-8")
+        pim.deploy_loose_assets(root, game, mods)
+        assert not mods_link.has_old_skin_art(game)
+        (day / "cache_manifest.json").write_text('{"schema_version": 7, "overrides": {"Graphics/ui/b.png": "no-file.png"}}', encoding="utf-8")
+        pim.deploy_loose_assets(root, game, mods)
+        assert mods_link.has_old_skin_art(game)  # 새 판이라고 적혀 있어도 그림이 빠졌으면 옛 그림이 남은 것으로 봐요
+        (day / "cache_manifest.json").write_text('{"schema_version": 7, "overrides": {}}', encoding="utf-8")
+        pim.deploy_loose_assets(root, game, mods)
+        index = mod_root / "mod-index.json"
+        good = index.read_text(encoding="utf-8")
+        for broken in ("일곱", 7, None, [7], {"princess": "7", "daylight": 7, "pastel": 7}):  # 망가진 목록은 옛 그림으로 보고, 멈추지 않아요
+            index.write_text(json.dumps(json.loads(good) | {"skin_art": broken}), encoding="utf-8")
+            assert mods_link.has_old_skin_art(game), broken
+            pim.deploy_loose_assets(root, game, mods)
+        index.write_text(good, encoding="utf-8")
         shutil.rmtree(mods / "skins")
         pim.deploy_loose_assets(root, game, mods)
         assert not mods_link.has_old_skin_art(game)  # 재료 없이 다시 깔아도 표시는 이어져요

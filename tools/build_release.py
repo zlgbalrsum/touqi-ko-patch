@@ -685,7 +685,7 @@ def build_release(
             raise FileNotFoundError(f"폰트 폴더가 없습니다: {font_dir}")
         import pixel_fill  # 원작 글꼴에서 옮겨 온 글자가 남은 글꼴은 배포하지 않아요
 
-        stale = pixel_fill.check(font_dir)
+        stale = pixel_fill.check(font_dir, work_dir / "backups" / "original")
         if stale:
             raise RuntimeError("\n".join(stale))
         for fn in BITMAP_FONT_FILES:

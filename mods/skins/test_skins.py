@@ -96,22 +96,42 @@ def _symmetry_gap(img: np.ndarray, x0: int, x1: int, y0: int, y1: int) -> float:
     return float(np.abs(band - np.median(band, axis=1, keepdims=True)).max(axis=(0, 2)).mean())
 
 
+def _end_gap(img: np.ndarray, box: tuple[int, int, int, int]) -> float:
+    """마우스를 올린 선택지의 양 끝(예전 리본 자리)이 카드 안쪽과 같은 색인지 봐요. 작은 진주 자리는 빼요."""
+    x0, y0, x1, y1 = box
+    cy = (y0 + y1) // 2
+    band = img[cy - 3:cy + 4, :, :3].astype(np.float32)
+    plain = np.median(band[:, x0 + 40:x1 - 40], axis=1, keepdims=True)  # 카드 안쪽은 줄마다 색이 하나예요
+    return max(float(np.abs(band[:, a:b] - plain).max(axis=2).mean()) for a, b in ((x0 + 14, x0 + 19), (x1 - 18, x1 - 13)))
+
+
 def test_no_ribbon_on_dialogs() -> None:
-    """대화 창 · 생방송 창 위 가운데에 리본이 없어요(2026-12-23 사용자 결정)."""
+    """대화 창 · 생방송 창 위 가운데와 고른 선택지 양 끝에 리본이 없어요(2026-12-23 사용자 결정)."""
     # (그림, 예전 리본 자리: x0, x1, y0, y1) — 창 안쪽 판의 가로줄만 봐요
     spots = {
         "Graphics/Half/对话框0.png": (440, 520, 40, 60),
         "Graphics/Half/对话框1.png": (440, 520, 40, 60),
         "Graphics/Half/对话框3.png": (440, 520, 400, 420),
         "Graphics/UI/对话框.png": (440, 520, 6, 26),
-        "Graphics/Half/直播对话框0.png": (460, 500, 6, 36),
+        **{f"Graphics/Half/直播对话框{i}.png": (460, 500, 6, 36) for i in range(3)},
+    }
+    # 마우스를 올린 선택지: 카드 자리(x0, y0, x1, y1). None 이면 그림 테두리에서 4 · 3px 안쪽이에요
+    choices = {
+        "Graphics/Button/选项框B.png": (10, 4, 444, 57),
+        "Graphics/Button/短选项框B.png": (7, 3, 223, 56),
+        "Graphics/Button/选项框2B.png": None,
+        "Graphics/Button/直播选择框B.png": None,
     }
     for theme in CUTE_THEMES:
         ov = build_skin_overrides(theme, TOUQI_DIR, STEAM_DIR, CACHE_DIR, replace_eyes=True, force=False)
         for lp, (x0, x1, y0, y1) in spots.items():
             gap = _symmetry_gap(np.array(Image.open(ov[lp]).convert("RGBA")), x0, x1, y0, y1)
             assert gap < 14.0, f"{theme} {lp}: 창 위 가운데에 장식이 얹혀 있어요(고르지 않은 정도 {gap:.1f})"
-    print("[PASS] 대화 창 · 생방송 창 위 가운데에 리본 없음(스킨 3종)")
+        for lp, box in choices.items():
+            img = np.array(Image.open(ov[lp]).convert("RGBA"))
+            gap = _end_gap(img, box or (4, 3, img.shape[1] - 4, img.shape[0] - 3))
+            assert gap < 14.0, f"{theme} {lp}: 선택지 끝에 장식이 얹혀 있어요(다른 정도 {gap:.1f})"
+    print(f"[PASS] 창 {len(spots)}종 위 가운데 · 고른 선택지 {len(choices)}종 양 끝에 리본 없음(스킨 3종)")
 
 
 def test_skins_all_themes() -> None:

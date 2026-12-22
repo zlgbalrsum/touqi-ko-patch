@@ -26,6 +26,7 @@ for p in (ROOT / "tools", ROOT / "mods"):
     sys.path.insert(0, str(p))
 import bake_fonts as bake  # noqa: E402
 import build_font as bf  # noqa: E402
+import ko_patch  # noqa: E402
 from ingame import settings  # noqa: E402
 from tests.node_suite import run_node_suite  # noqa: E402
 
@@ -68,6 +69,43 @@ def test_pixel_font_gate_catches_copied_glyphs() -> None:
         assert len(pixel_fill.check(Path(tmp))) == 1
 
 
+def test_pixel_font_has_no_original_glyph() -> None:
+    """원본 백업이 있는 PC 에서는 모든 글자를 원작 글꼴과 견줘요. 채운 글자가 아니어도 걸려야 해요."""
+    import pixel_fill
+
+    font_dir, original = ROOT / "fonts" / "built-size24", ko_patch.discover_touqi_dir() / "backups" / "original"
+    if not font_dir.is_dir() or not (original / "filemap.bin").is_file():
+        print("  (건너뜀) 글꼴 폴더나 원본 백업이 없어요")
+        return
+    assert pixel_fill.check(font_dir, original) == []
+    with tempfile.TemporaryDirectory(prefix="touqi_fill_") as tmp:
+        bf.save_atlas(bf.load_built_atlas(str(font_dir), 26), tmp, 26)
+        atlas, orig = bf.load_built_atlas(str(font_dir), 18), bf.load_atlas_from_packs(str(original), 18)
+        put = {r.codepoint: r.idx for r in atlas.records}
+        rec = next(r for r in orig.records if chr(r.codepoint) == "A")
+        atlas.get_cell(put[rec.codepoint])[:] = orig.get_cell(rec.idx)  # 예전 `--keep-orig-18` 처럼 원작 그림을 옮긴 글자
+        bf.save_atlas(atlas, tmp, 18)
+        assert pixel_fill.check(Path(tmp)) == []  # 채운 글자의 약속만으로는 못 걸러요
+        assert len(pixel_fill.check(Path(tmp), original)) == 1
+
+
+def test_filled_marks_match_the_dot_text() -> None:
+    """26칸 기호는 본문처럼 번짐 없는 점이고, 이모티콘 꺾쇠는 본문 꺾쇠와 같은 크기예요."""
+    import pixel_fill
+
+    font_dir = ROOT / "fonts" / "built-size24"
+    if not font_dir.is_dir():
+        print("  (건너뜀) fonts/built-size24 가 없어요")
+        return
+    atlas = bf.load_built_atlas(str(font_dir), 26)
+    cell = {r.codepoint: atlas.get_cell(r.idx)[:, :, 3] for r in atlas.records}
+    chars = [int(c[2:], 16) for c in json.loads(pixel_fill.LOCK.read_text(encoding="utf-8"))["chars"]]
+    soft = [f"U+{cp:04X}" for cp in chars if not set(np.unique(cell[cp])) <= {0, 255}]
+    assert not soft, f"번진 점이 남은 기호: {soft}"
+    for small, text in ((0x02C2, "<"), (0x02C3, ">"), (0x02C5, "v")):
+        assert np.array_equal(cell[small], cell[ord(text)]), text
+
+
 def test_every_font_has_all_hangul_and_marks() -> None:
     for font in bake.FONTS:
         for variant in VARIANTS:
@@ -76,6 +114,15 @@ def test_every_font_has_all_hangul_and_marks() -> None:
                 marks = [c for c in MARKS if cell == 26 or c not in "〈〉"]
                 lost = missing(cells(font, variant, cell), HANGUL + marks + LETTERS)
                 assert not lost, f"{font.id}/{variant} {cell}칸에 없는 글자: {''.join(lost)}"
+
+
+def test_face_marks_are_not_tiny() -> None:
+    """이모티콘 얼굴에 쓰는 기호가 구석에 작게 찍히지 않아요."""
+    for font in bake.FONTS:
+        for variant in VARIANTS:
+            got = cells(font, variant, 26)
+            small = [f"U+{cp:04X}" for cp in bake.LOOKALIKE if np.ptp(np.nonzero(got[chr(cp)])[0]) < 7]
+            assert not small, f"{font.id}/{variant} 에서 너무 작은 기호: {small}"
 
 
 def test_no_blank_cell_at_all() -> None:

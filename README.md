@@ -191,7 +191,7 @@ python -B scripts/install.py --game-dir "C:\Program Files (x86)\Steam\steamapps\
 
 원작 《頭七》과 캐릭터·원본 리소스의 모든 권리는 원작사에 있고 이 라이선스에 포함되지 않아요.
 
-글꼴은 모두 SIL Open Font License 1.1이고, 전문은 배포 파일의 `licenses/`에 있어요 — Fusion Pixel, Ark Pixel, BoutiqueBitmap9x9, Cubic 11, East Sea Dokdo, Galmuri, Noto Sans KR, Song Myung, Hahmlet. 도트 글꼴에 없는 기호 92자는 Noto 글꼴로 구워 채웠어요(`licenses/noto-symbols/`).
+글꼴은 모두 SIL Open Font License 1.1이고, 전문은 배포 파일의 `licenses/`에 있어요 — Fusion Pixel, Ark Pixel, BoutiqueBitmap9x9, Cubic 11, East Sea Dokdo, Galmuri, Noto Sans KR, Song Myung, Hahmlet. 도트 글꼴에 없는 기호 92자는 거의 다 Noto 글꼴로 구워 채웠어요(`licenses/noto-symbols/`).
 
 게임 안에서 고르는 글꼴도 모두 SIL Open Font License 1.1이고, 전문은 `mods/assets/fonts/` 의 글꼴 폴더마다 `LICENSE.txt`로 넣었어요 — Noto Sans KR, Noto Serif KR, 프리젠테이션, 고운바탕, 고운돋움, 주아, 개구, 감자꽃.
 

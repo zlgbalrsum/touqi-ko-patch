@@ -21,6 +21,20 @@ python tools/pixel_fill.py --check
 python tools/verify.py
 ```
 
+`pixel_fill.py --check`는 `backups/original`이 있으면 모든 글자를 원작 글꼴과 견줘요. 없으면 채운 기호만 보니, 원본 백업이 있는 작업 폴더에서 돌려요.
+
+새로 내려받은 사본(`git clone` · `git worktree`)에는 원본 백업 · 식자 그림 · 용어집이 없어 시험 몇 개가 멈춰요. 재료를 갖춘 작업 폴더를 이렇게 알려 주세요.
+
+```bat
+set TOUQI_KO_DIR=재료를-갖춘-작업-폴더
+python mods/skins/build_skins.py --qa
+python mods/skins/test_skins.py
+python mods/tests/test_qol.py
+python mods/companion/test_companion.py
+```
+
+`tools/e2e_*.py`는 `--work-dir 재료를-갖춘-작업-폴더`를 붙여요. `python mods/skins/build_skins.py --qa`는 `test_skins.py`가 보는 견본 그림을 만들어요.
+
 이미지 문구를 바꿨다면 먼저 `tools/render_images.py`로 다시 그려 주세요.
 
 ## 2. 배포 파일 만들고 설치 시험하기

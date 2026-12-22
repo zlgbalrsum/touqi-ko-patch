@@ -315,9 +315,6 @@ def _load_fonts(fonts_root: Path) -> dict[str, list[Path]]:
     return out
 
 
-RIBBON_THEMES = ("princess", "daylight", "pastel")  # 옛 판에서 리본이 그려져 있던 스킨
-
-
 def _read_old_index(mod_root: Path) -> dict[str, Any]:
     try:
         obj = json.loads((mod_root / "mod-index.json").read_text(encoding="utf-8"))
@@ -382,8 +379,9 @@ def deploy_loose_assets(
     # 1) 테마 스킨 + 공포 눈알 캐시 수집 (`skins/cache/{princess,daylight,pastel}`)
     skins_cache_root = mods_path / "skins" / "cache"
     skin_themes_found: list[str] = []
-    ribbon_art: list[int] = []
-    skin_art = _read_old_index(mod_root).get("skin_art")  # 깔린 스킨 그림의 판. 설치기가 옛 그림이 남았는지 볼 때 써요
+    # 깔린 스킨 그림의 판을 스킨마다 적어요. 설치기가 옛 그림이 남았는지 볼 때 써요(이번에 안 깐 스킨은 전에 적은 값 그대로)
+    skin_art = _read_old_index(mod_root).get("skin_art")
+    skin_art = dict(skin_art) if isinstance(skin_art, dict) else {}
     for theme in SKIN_THEMES:
         tdir = skins_cache_root / theme
         mf_path = tdir / "cache_manifest.json"
@@ -391,12 +389,12 @@ def deploy_loose_assets(
             continue
         skin_themes_found.append(theme)
         mf = json.loads(mf_path.read_text(encoding="utf-8"))
-        if theme in RIBBON_THEMES:
-            ribbon_art.append(int(mf.get("schema_version") or 0))
+        skin_art[theme] = mf.get("schema_version")
         overrides = mf.get("overrides") or {}
         for logical_path, cache_fname in sorted(overrides.items()):
             src = tdir / cache_fname
             if not src.is_file() or src.stat().st_size <= 0:
+                skin_art[theme] = 0  # 빠진 그림이 있으면 그 자리에 옛 그림이 남을 수 있어요
                 continue
             norm = _norm_logical_path(logical_path)
             ext = src.suffix.lower() or ".png"
@@ -408,11 +406,6 @@ def deploy_loose_assets(
             else:
                 skin_map[norm] = ascii_name
                 enqueue_copy(src, mod_root / f"skin_{theme}" / ascii_name)
-
-    # 하나라도 옛 그림이면 옛것으로 적어요. 새로 안 깔린 스킨은 폴더가 있을 때만 옛 그림으로 봐요
-    if ribbon_art:
-        left = [t for t in RIBBON_THEMES if t not in skin_themes_found and (mod_root / f"skin_{t}").is_dir()]
-        skin_art = min([*ribbon_art, *([int(skin_art or 0)] if left else [])])
 
     # 2) 「공포음 무음」 이 쓰는 무음 파일
     silence = mods_path / "assets" / "audio" / "silence.mp3"

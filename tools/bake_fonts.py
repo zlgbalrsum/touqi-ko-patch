@@ -61,6 +61,9 @@ SHARED_PAGE = 2  # 26칸의 셋째 장(0부터 세요)
 SUPER = 4  # 획을 굵게 하거나 폭을 줄일 때는 4배로 그려서 줄여요
 BLANK_OK = frozenset({0x20, 0xA0, 0x3000, 0xFE0E, 0xFE0F})
 SAMPLE = "어두운 밤길 12시!"
+# 이모티콘 얼굴에 쓰는 기호예요. 공개 글꼴에는 아주 작거나 가늘게 들어 있어서, 원작처럼 보이는 크기의 닮은 글자로 그려요
+LOOKALIKE = {0x02C2: ord("<"), 0x02C3: ord(">"), 0x02C5: ord("v"), 0x22C6: ord("★"), 0x2299: ord("◉")}
+LOOKALIKE_SIZE = {0x22C6: 12}  # 작은 별은 폭이 넓은 자리에서도 ★ 의 12/20 크기예요. 나머지는 20(그대로)
 
 
 @dataclass(frozen=True)
@@ -265,6 +268,15 @@ def _place(face: Face, cp: int, cell: int, adv: int, fit: tuple[float, float, fl
     return (np.rint(out / 17).astype(np.uint8) * 17), squeezed
 
 
+def place_whole(face: Face, cp: int, cell: int, adv: int, fit: tuple[float, float, float], size: int = 20) -> np.ndarray:
+    """폭이 좁은 자리에서도 한쪽으로 누르지 않고 모양 그대로 작게 그려요."""
+    for k in range(size, 6, -1):
+        glyph, squeezed = _place(face, cp, cell, adv, tuple(v * k / 20 for v in fit))
+        if not squeezed:
+            break
+    return glyph
+
+
 def png_bytes(alpha: np.ndarray) -> bytes:
     """검정 + 투명도 16단계짜리 색표 PNG. 원작 그림 천여 장이 쓰는 꼴이고, RGBA 로 풀면 원작 글꼴 그림과 같아요."""
     h, w = alpha.shape
@@ -320,9 +332,13 @@ def bake_variant(faces: list[Face], base: dict[int, bf.XfiAtlas], size: str) -> 
             page, rest = divmod(r.idx, per_page)
             glyph = None
             for face in faces[1:] if page == SHARED_PAGE else faces:
-                if r.codepoint not in face.cmap:
+                like = LOOKALIKE.get(r.codepoint)
+                if (like or r.codepoint) not in face.cmap:
                     continue
-                glyph, tight = _place(face, r.codepoint, cell, r.w, face.fit(target))
+                if like:
+                    glyph, tight = place_whole(face, like, cell, r.w, face.fit(target), LOOKALIKE_SIZE.get(r.codepoint, 20)), False
+                else:
+                    glyph, tight = _place(face, r.codepoint, cell, r.w, face.fit(target))
                 if glyph.any() or r.codepoint in BLANK_OK:  # 이름만 있고 빈 글자를 주는 글꼴이 있어요
                     break
             if glyph is None or not glyph.any():

@@ -474,12 +474,21 @@ def _our_mod_root(game_dir: Path) -> Path | None:
 SKIN_ART_NO_RIBBON = 7  # 리본을 뺀 스킨 그림의 판(`build_skins.CACHE_SCHEMA_VERSION`)
 
 
+RIBBON_THEMES = ("princess", "daylight", "pastel")  # 예전 그림에 리본이 있던 스킨
+
+
+def skin_art(index: dict) -> dict[str, int]:
+    """깔린 목록(mod-index.json)에 적힌 스킨마다의 그림 판. 없거나 숫자가 아니면 0(옛 그림)으로 봐요."""
+    art = index.get("skin_art")
+    art = art if isinstance(art, dict) else {}
+    return {name: art[name] if type(art.get(name)) is int else 0 for name in RIBBON_THEMES}
+
+
 def has_old_skin_art(game_dir: Path) -> bool:
-    """리본이 그려진 옛 스킨 그림이 깔려 있는지. 새 판이 깐 목록에는 `skin_art` 가 적혀 있어요."""
+    """리본이 그려진 옛 스킨 그림이 깔려 있는지. 새 판이 깐 목록에는 `skin_art` 가 스킨마다 적혀 있어요."""
     root = _our_mod_root(game_dir)
-    art = _load(root / "mod-index.json").get("skin_art") if root else None
-    return bool(root) and (not isinstance(art, int) or art < SKIN_ART_NO_RIBBON) and any(
-        (root / f"skin_{name}").is_dir() for name in ("princess", "daylight", "pastel"))
+    return root is not None and any(ver < SKIN_ART_NO_RIBBON and (root / f"skin_{name}").is_dir()
+                                    for name, ver in skin_art(_load(root / "mod-index.json")).items())
 
 
 def remove_retired(game_dir: Path, *, strict: bool = False) -> int:

@@ -152,7 +152,11 @@ def serialize_xfi(
 
 def load_original_atlas(game_dir: str, size_tag: int) -> XfiAtlas:
     """게임 폴더(Asset/data)에서 원작 .xfi와 연결 PNG 페이지를 읽기 전용으로 로드."""
-    data_dir = os.path.join(game_dir, "Asset", "data")
+    return load_atlas_from_packs(os.path.join(game_dir, "Asset", "data"), size_tag)
+
+
+def load_atlas_from_packs(data_dir: str, size_tag: int) -> XfiAtlas:
+    """`filemap.bin` 과 `dataXX.bin` 이 있는 폴더(게임의 Asset/data 또는 원본 백업)에서 원작 글꼴을 읽어요."""
     entries = parse_filemap(os.path.join(data_dir, "filemap.bin"))
     by_hash = {
         e.url.rsplit("/", 1)[-1]: e
