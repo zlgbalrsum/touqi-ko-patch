@@ -1,12 +1,39 @@
   // =========================================================================
   // 75. 설정 창 오른쪽 견본. 「적용」 전에 고른 값(draft)을 보여 줘요
   //   여기서 그리는 것: 스킨과 부분별 색 · 글자 색 · 자간 · 줄 간격 · 외곽선 · 그림자 · 대화 창 진하기 · 글꼴 견본 그림 ·
-  //   화면 어둡게 · 노란 기 · 번쩍임 색 · 대사 속도 · 마스코트. 더 그릴 것은 addPreview(fn(box)) 로 등록하면 이 위에 얹혀요.
+  //   화면 어둡게 · 노란 기 · 번쩍임 색 · 대사 속도. 더 그릴 것은 addPreview(fn(box)) 로 등록하면 이 위에 얹혀요.
   //   box = { x, y, w, h, tab, draft, pal, add(그림 조각) }. 좌표는 화면 기준이고, 「잠깐 끄기」 면 draft 가 원작이에요
   // =========================================================================
   var FLASH_ORIGINAL = [255, 0, 0]; // 원작 번쩍임은 거의 순적색이에요
   var SAMPLE_LINES = ["견본 대사예요.", "편히 읽혀요?"];
   var typing = null; // 색·효과 탭: 대사 속도대로 견본 글자를 찍어요
+
+  function setNodeVisible(node, flag) {
+    if (!node) return;
+    try {
+      if (typeof node.setVisible === "function") {
+        node.setVisible(Boolean(flag));
+      } else {
+        node.visible = Boolean(flag);
+        if (node.element && typeof root.SAL_setElementVisible === "function") {
+          root.SAL_setElementVisible(node.element, Boolean(flag));
+        }
+      }
+    } catch (_e) {}
+  }
+
+  function setSpriteDirectPath(bmp, path) {
+    if (!bmp || !path) return;
+    try {
+      if (bmp.imageUrl !== path) {
+        bmp.url = path;
+        bmp.imageUrl = path;
+        if (typeof root.SAL_resetElement === "function") {
+          root.SAL_resetElement(bmp.element, path);
+        }
+      }
+    } catch (_e) {}
+  }
 
   // 판의 색 자리가 비어 있으면(공주풍 · 햇살 · 파스텔) 설정 창 색으로 대신해요
   function dialogColors(pal) {
@@ -124,10 +151,6 @@
       label("번쩍임", 14, [255, 255, 255], sx + 14, sy + 8);
       if (c.flashCalm === "zero") label("안 나와요", 14, [255, 255, 255], sx + 70, sy + 8);
       else rect(sx + 70, sy + 8, 60, 18, c.flashCalm === "soft" ? paletteOf(c.theme).flash.split(",").map(Number) : FLASH_ORIGINAL, 255, 4);
-    }
-    if (box.tab === "deco" && c.miniMascot !== "off") {
-      drawSampleImage(box, probeModFile("cute/mascot_" + c.miniMascot + "_normal.png") || probeModFile("cute/mascot_" + c.miniMascot + ".png"),
-        sx + sw - 92, dy - 84, 84, 84);
     }
     // 게임에 덮는 것과 같은 색 · 같은 상한(55-overlay.js)이에요
     SKIN_VEILS.forEach(function (veil) {

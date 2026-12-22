@@ -1,13 +1,13 @@
 """《두칠(頭七)》 통합 모드 매니저 (CLI + 라이브러리).
 
-한패(`hanja`/`pinyin`) 위에 QoL · 폰트 프리셋 · 테마 스킨 · 리본 · 셰이더를
+한패(`hanja`/`pinyin`) 위에 QoL · 폰트 프리셋 · 테마 스킨 · 셰이더를
 안전하게 계층 합성하고, 실패 시 자동 롤백하며, 순정 한패(ko) 또는 중국어 원작(original)으로
 언제든 깨끗하게 복구합니다.
 
 사용 예:
   python -B mod_manager.py status
-  python -B mod_manager.py preview --theme princess --ribbon pink --timeout-mult 2.0
-  python -B mod_manager.py apply --theme princess --ribbon pink --font serif --timeout-mult 2.0 --caution-hints --puzzle-moves --calm-events soft
+  python -B mod_manager.py preview --theme princess --timeout-mult 2.0
+  python -B mod_manager.py apply --theme princess --font serif --timeout-mult 2.0 --caution-hints --puzzle-moves --calm-events soft
   python -B mod_manager.py restore --target ko
   python -B mod_manager.py restore --target original
 """
@@ -86,39 +86,22 @@ VALID_THEMES: tuple[str, ...] = tuple(p["id"] for p in settings.palettes()["pale
 THEME_ALIASES: dict[str, str] = {t: t for t in VALID_THEMES} | next(
     o["aliases"] for o in settings.schema()["options"] if o["key"] == "theme"
 )
-VALID_RIBBON_STYLES: tuple[str, ...] = (
-    "off",
-    "auto",
-    "touqi",
-    "pastel",
-    "pink",
-    "rose_gold",
-    "mint_lavender",
-    "side_clip",
-)
 VALID_CALM_MODES: tuple[str, ...] = ("off", "soft", "zero")
 VALID_TEXT_OUTLINE_MODES: tuple[str, ...] = ("off", "standard", "strong")
 VALID_FONT_PRESETS: tuple[str, ...] = ("pixel", "gothic", "serif", "phone")
 VALID_NAME_MODES: tuple[str, ...] = ("hanja", "pinyin")
-VALID_CUTE_PARTICLES: tuple[str, ...] = ("off", "soft", "sparkle")
-VALID_MINI_MASCOTS: tuple[str, ...] = ("off", "fox", "bunny", "cat")
-VALID_CUTE_AUDIO: tuple[str, ...] = ("off", "cute", "mute_horror")
+VALID_CUTE_AUDIO: tuple[str, ...] = ("off", "mute_horror")
 
 
 def build_ingame_default_cfg(
     *,
     theme: str,
-    ribbon_style: str,
     replace_eyes: bool,
     horror_calm: str,
     timeout_mult: float,
     caution_hints: bool,
     puzzle_moves: bool,
     text_outline_mode: str,
-    cute_particles: str = "off",
-    cheek_blush: bool = False,
-    mini_mascot: str = "off",
-    speaker_symbol: bool = False,
     cute_audio: str = "off",
 ) -> dict[str, Any]:
     """인게임 `[모드 설정]` 런타임 초기값(`default_cfg`) 딕셔너리를 구성합니다."""
@@ -130,17 +113,12 @@ def build_ingame_default_cfg(
         qte_mult = min(3, max(1, int(round(timeout_mult))))
     return {
         "theme": theme,
-        "ribbon": ribbon_style != "off",
         "replaceEyes": bool(replace_eyes),
         "horrorCalm": horror_calm,
         "qteMult": qte_mult,
         "cautionHints": bool(caution_hints),
         "puzzleMoves": bool(puzzle_moves),
         "textOutline": text_outline_mode,
-        "cuteParticles": cute_particles,
-        "cheekBlush": bool(cheek_blush),
-        "miniMascot": mini_mascot,
-        "speakerSymbol": bool(speaker_symbol),
         "cuteAudio": cute_audio,
     }
 
@@ -714,11 +692,9 @@ def detect_available_modules() -> dict[str, bool]:
     return {
         "qol": _optional_import("qol.patch_qol") is not None,
         "font_preset": _optional_import("qol.font_preset") is not None,
-        "ribbon": _optional_import("ribbon.build_ribbons") is not None,
         "skins": _optional_import("skins.build_skins") is not None,
         "shaders": _optional_import("skins.patch_shaders") is not None,
         "ingame": _optional_import("ingame.patch_ingame_menu") is not None,
-        "cute": _optional_import("cute.cutout_cute") is not None,
     }
 
 
@@ -1393,7 +1369,6 @@ def get_status(
         "cached_fonts": cached_fonts,
         "previews": {
             "skins": (MODS_DIR / "skins" / "preview.html").is_file(),
-            "ribbon": (MODS_DIR / "ribbon" / "preview.html").is_file(),
         },
         "default_name_mode": _read_installed_ko_name_mode(touqi_dir),
         "active_mods": active_mods,
@@ -1406,39 +1381,9 @@ def _ensure_ingame_loose_caches(
     touqi_dir: Path,
     resolved_game: Path,
     skins_cache_dir: Path,
-    ribbon_cache_dir: Path,
-    ribbon_style: str,
-    dry_run: bool,
     log: LogFn,
 ) -> None:
-    """인게임 모드용 느슨한 에셋 소스(`skins/cache/`·`ribbon/cache/`·`cute/cache/`) 준비를 보장합니다.
-
-    첫 클론 환경처럼 로컬 캐시나 누끼 폴더가 비어 있으면 필요한 빌더
-    (`ribbon.cutout`, `skins.build_skins`, `ribbon.build_ribbons`,
-    `cute.cutout_cute`, `cute.build_blush`, `cute.build_audio`)를 자동으로 호출해 생성합니다.
-    """
-    # 0) 리본 누끼(V2 26종 / 필요 시 V1 4종) 선행 보장
-    cutout_mod = _optional_import("ribbon.cutout")
-    if cutout_mod is not None:
-        cutout_v2_dir = MODS_DIR / "assets" / "cutout_v2"
-        expected_v2 = getattr(cutout_mod, "RIBBON_V2_NAMES", ())
-        missing_v2 = not cutout_v2_dir.is_dir() or any(
-            not (cutout_v2_dir / f"{name}.png").is_file() for name in expected_v2
-        )
-        if missing_v2 and hasattr(cutout_mod, "ensure_cutouts_v2"):
-            log("  -> 누락된 V2 리본 누끼 에셋 자동 생성 중 (ribbon.cutout)...")
-            cutout_mod.ensure_cutouts_v2(qa_path=None, force=False)
-        if ribbon_style in ("pastel", "pink", "rose_gold", "mint_lavender", "side_clip"):
-            cutout_v1_dir = MODS_DIR / "assets" / "cutout"
-            expected_v1 = getattr(cutout_mod, "RIBBON_NAMES", ())
-            missing_v1 = not cutout_v1_dir.is_dir() or any(
-                not (cutout_v1_dir / f"{name}.png").is_file() for name in expected_v1
-            )
-            if missing_v1 and hasattr(cutout_mod, "ensure_cutouts"):
-                log("  -> 누락된 V1 리본 누끼 에셋 자동 생성 중 (ribbon.cutout)...")
-                cutout_mod.ensure_cutouts(qa_path=None, force=False)
-
-    # 1) 테마 스킨 캐시 (`skins/cache/<판 이름표>`) — 무엇을 만들지는 skins.build_skins.THEMES
+    """게임 폴더에 풀어 둘 스킨 그림(`skins/cache/<판 이름표>`)을 준비해요. 무엇을 만들지는 skins.build_skins.THEMES 예요."""
     skins_mod = _optional_import("skins.build_skins")
     for st_theme in getattr(skins_mod, "THEMES", VALID_THEMES[1:]):
         if skins_mod is None or not hasattr(skins_mod, "build_skin_overrides"):
@@ -1456,100 +1401,6 @@ def _ensure_ingame_loose_caches(
             skins_cache_dir,
             replace_eyes=True,
         )
-
-    # 2) 리본 스탠딩 캐시 (`ribbon/cache/`)
-    ribbon_mod = _optional_import("ribbon.build_ribbons")
-    ribbon_mf = ribbon_cache_dir / "manifest.json"
-    desired_style = "auto" if ribbon_style == "off" else ribbon_style
-    need_ribbon_build = not ribbon_mf.is_file()
-    if not need_ribbon_build and not dry_run and ribbon_style != "off" and ribbon_mod is not None:
-        try:
-            cur_style = str(json.loads(ribbon_mf.read_text(encoding="utf-8")).get("style") or "auto").lower()
-        except Exception:
-            cur_style = ""
-        # auto / touqi는 둘 다 V2 26종 캐시
-        v2_set = {"auto", "touqi"}
-        if not (cur_style in v2_set and desired_style in v2_set) and cur_style != desired_style:
-            need_ribbon_build = True
-    if need_ribbon_build:
-        if ribbon_mod is None or not hasattr(ribbon_mod, "build_ribbon_overrides"):
-            raise RuntimeError(
-                "인게임 메뉴용 리본 캐시가 없고 ribbon.build_ribbons 모듈도 찾을 수 없습니다."
-            )
-        log(f"  -> 인게임 리본 캐시 준비 중 (style={desired_style})...")
-        ribbon_mod.build_ribbon_overrides(
-            touqi_dir,
-            resolved_game,
-            ribbon_cache_dir,
-            style=desired_style,
-        )
-
-    # 3) 귀염 5종 캐시 자동 준비 (`cute/cache/{sprites,symbols,blush,ribbon_blush,audio}`)
-    cute_cache_root = MODS_DIR / "cute" / "cache"
-    cute_cutout_mod = _optional_import("cute.cutout_cute")
-    is_current = getattr(cute_cutout_mod, "sprites_cache_current", None)
-    need_sprites = (is_current is not None and not is_current(cute_cache_root)) or not (
-        (cute_cache_root / "sprites").is_dir()
-        and any((cute_cache_root / "sprites").glob("*.png"))
-        and (cute_cache_root / "symbols" / "symbol_map.json").is_file()
-    )
-    if need_sprites:
-        if cute_cutout_mod is not None and hasattr(cute_cutout_mod, "build_all_cute_assets"):
-            log("  -> 귀염 스프라이트·마스코트·심볼 캐시 생성 중 (cute.cutout_cute)...")
-            cute_cutout_mod.build_all_cute_assets(
-                touqi_dir=touqi_dir,
-                qa_path=None,
-                qa_mascots_path=None,
-                force=False,
-            )
-
-    need_blush = not (
-        (cute_cache_root / "blush_manifest.json").is_file()
-        and (cute_cache_root / "blush").is_dir()
-        and any((cute_cache_root / "blush").glob("*.png"))
-        and (cute_cache_root / "ribbon_blush").is_dir()
-        and any((cute_cache_root / "ribbon_blush").glob("*.png"))
-    )
-    if need_blush:
-        blush_mod = _optional_import("cute.build_blush")
-        if blush_mod is not None and hasattr(blush_mod, "build_all_blush"):
-            log("  -> 누락된 스탠딩 표정 스티커 캐시 자동 생성 중 (cute.build_blush)...")
-            blush_mod.build_all_blush(
-                qa_path=None,
-                force=False,
-                touqi_dir=touqi_dir,
-                steam_dir=resolved_game,
-                ribbon_cache_dir=ribbon_cache_dir,
-            )
-
-    audio_dir = cute_cache_root / "audio"
-    audio_map_path = audio_dir / "audio_map.json"
-    need_audio = not audio_map_path.is_file()
-    if not need_audio:
-        try:
-            amap = json.loads(audio_map_path.read_text(encoding="utf-8"))
-            files_map = amap.get("files") or {}
-            if not files_map or any(not (audio_dir / fn).is_file() for fn in files_map.values()):
-                need_audio = True
-        except Exception:
-            need_audio = True
-    if need_audio:
-        audio_mod = _optional_import("cute.build_audio")
-        if audio_mod is not None and hasattr(audio_mod, "build_all_audio"):
-            log("  -> 누락된 귀염 오디오 6종 캐시 자동 준비 중 (cute.build_audio)...")
-            audio_mod.build_all_audio(out_dir=audio_dir, force=False)
-
-    cute_checks = {
-        "blush": (cute_cache_root / "blush_manifest.json").is_file(),
-        "sprites": (cute_cache_root / "sprites").is_dir() and any((cute_cache_root / "sprites").glob("*.png")),
-        "symbols": (cute_cache_root / "symbols" / "symbol_map.json").is_file(),
-        "audio": (cute_cache_root / "audio" / "audio_map.json").is_file(),
-    }
-    missing_cute = [k for k, ok in cute_checks.items() if not ok]
-    if missing_cute:
-        log(f"  -> [안내] cute/cache 일부 항목이 아직 준비되지 않았어요: {missing_cute}")
-    else:
-        log("  -> 귀염 5종 캐시 준비 확인 완료 (blush · sprites · symbols · audio)")
 
 
 def _read_ingame_save_cfg(game_dir: Path | None) -> dict[str, Any] | None:
@@ -1661,7 +1512,6 @@ def apply_mods(
     mod_backups_dir: Path = MOD_BACKUPS_DIR,
     cache_dir: Path = CACHE_DIR,
     theme: str = "princess",
-    ribbon_style: str = "auto",
     replace_eyes: bool = False,
     horror_calm: str = "off",
     calm_events: str | None = None,
@@ -1671,10 +1521,6 @@ def apply_mods(
     font_preset: str = "pixel",
     name_mode: str = "hanja",
     text_outline: str | bool = "standard",
-    cute_particles: str = "off",
-    cheek_blush: bool = False,
-    mini_mascot: str = "off",
-    speaker_symbol: bool = False,
     cute_audio: str = "off",
     ingame_menu: bool = True,
     keep_ingame: tuple[str, ...] = (),
@@ -1684,11 +1530,11 @@ def apply_mods(
     """선택한 모드 구성을 한패 위에 적용(또는 드라이런 검증)합니다.
 
     - `ingame_menu=True`(기본):
-      `data00..05.bin`에는 순수 한패 + `font_preset`만 굽고(스킨·리본·QoL 정적 미베이킹),
+      `data00..05.bin`에는 순수 한패 + `font_preset`만 굽고(스킨·QoL 정적 미베이킹),
       느슨한 에셋(`Asset/mod/`)과 `engine.cg` 런타임 + 동적 `bitmap.cmgl`을 설치해
-      게임 안에서 8개 옵션을 실시간 ON/OFF 전환할 수 있게 합니다(이중 적용·원복 불가 원천 차단).
+      게임 안에서 옵션을 실시간 전환할 수 있게 합니다(이중 적용·원복 불가 원천 차단).
     - `ingame_menu=False`(`--no-ingame-menu`):
-      기존 V1 정적 팩 베이킹 경로(`skin_ov`, `ribbon_ov`, `Game.bin` QoL, `skins.patch_shaders`)를 수행합니다.
+      기존 V1 정적 팩 베이킹 경로(`skin_ov`, `Game.bin` QoL, `skins.patch_shaders`)를 수행합니다.
     """
     _require_touqi_dir(touqi_dir)
     _require_packages()
@@ -1708,13 +1554,6 @@ def apply_mods(
 
     ingame_menu = bool(ingame_menu)
     theme = normalize_theme(theme)
-    ribbon_style = str(ribbon_style or "off").strip().lower()
-    if ribbon_style == "on":
-        ribbon_style = "auto"
-    if ribbon_style not in VALID_RIBBON_STYLES:
-        raise ValueError(
-            f"지원하지 않는 리본 스타일입니다: {ribbon_style!r} (허용: {', '.join(VALID_RIBBON_STYLES)})"
-        )
     horror_calm = str(horror_calm or "off").strip().lower()
     if horror_calm not in VALID_CALM_MODES:
         raise ValueError(f"지원하지 않는 공포 완화 단계입니다: {horror_calm!r}")
@@ -1728,22 +1567,12 @@ def apply_mods(
     if name_mode not in VALID_NAME_MODES:
         raise ValueError(f"지원하지 않는 이름 표기입니다: {name_mode!r}")
     text_outline_mode = normalize_text_outline(text_outline)
-    cute_particles = str(cute_particles or "off").strip().lower()
-    if cute_particles not in VALID_CUTE_PARTICLES:
-        raise ValueError(
-            f"지원하지 않는 파티클 옵션입니다: {cute_particles!r} (허용: {', '.join(VALID_CUTE_PARTICLES)})"
-        )
-    cheek_blush = bool(cheek_blush)
-    mini_mascot = str(mini_mascot or "off").strip().lower()
-    if mini_mascot not in VALID_MINI_MASCOTS:
-        raise ValueError(
-            f"지원하지 않는 미니 마스코트 옵션입니다: {mini_mascot!r} (허용: {', '.join(VALID_MINI_MASCOTS)})"
-        )
-    speaker_symbol = bool(speaker_symbol)
     cute_audio = str(cute_audio or "off").strip().lower()
+    if cute_audio == "cute":  # v1.2.4 까지 있던 값. 저장해 둔 옵션으로 다시 적용해도 되게 받아요
+        cute_audio = "mute_horror"
     if cute_audio not in VALID_CUTE_AUDIO:
         raise ValueError(
-            f"지원하지 않는 귀염 오디오 옵션입니다: {cute_audio!r} (허용: {', '.join(VALID_CUTE_AUDIO)})"
+            f"지원하지 않는 무서운 소리 옵션입니다: {cute_audio!r} (허용: {', '.join(VALID_CUTE_AUDIO)})"
         )
     timeout_mult = float(timeout_mult)
     if not math.isfinite(timeout_mult):
@@ -1766,17 +1595,12 @@ def apply_mods(
             )
         default_cfg = build_ingame_default_cfg(
             theme=theme,
-            ribbon_style=ribbon_style,
             replace_eyes=replace_eyes,
             horror_calm=horror_calm,
             timeout_mult=timeout_mult,
             caution_hints=caution_hints,
             puzzle_moves=puzzle_moves,
             text_outline_mode=text_outline_mode,
-            cute_particles=cute_particles,
-            cheek_blush=cheek_blush,
-            mini_mascot=mini_mascot,
-            speaker_symbol=speaker_symbol,
             cute_audio=cute_audio,
         )
 
@@ -1871,7 +1695,7 @@ def apply_mods(
     if ingame_menu:
         emit(
             f"  -> 순수 한패 Game.bin 검증 완료 (CRC=0x{verified_doc.stored_crc32:08x}, "
-            f"인게임 초기값: theme={default_cfg['theme']}, ribbon={default_cfg['ribbon']}, "
+            f"인게임 초기값: theme={default_cfg['theme']}, "
             f"qteMult={default_cfg['qteMult']}, calm={default_cfg['horrorCalm']})"
         )
     else:
@@ -1903,25 +1727,19 @@ def apply_mods(
         for key, fp in ko_patch.hanja_image_manifest(touqi_dir).items():
             (ko_img_u if key.startswith("https://") else ko_img_l)[key] = fp
     skins_cache_dir = (MODS_DIR / "skins" / "cache") if cache_dir == CACHE_DIR else (cache_dir / "skins")
-    ribbon_cache_dir = (MODS_DIR / "ribbon" / "cache") if cache_dir == CACHE_DIR else (cache_dir / "ribbon")
 
     skin_ov: dict[str, Any] = {}
-    ribbon_ov: dict[str, Any] = {}
     if ingame_menu:
         emit("[4/6] 인게임 느슨한 에셋 캐시 확인 중 (팩에는 순수 한패+폰트만 반영)...")
         _ensure_ingame_loose_caches(
             touqi_dir=touqi_dir,
             resolved_game=resolved_game,
             skins_cache_dir=skins_cache_dir,
-            ribbon_cache_dir=ribbon_cache_dir,
-            ribbon_style=ribbon_style,
-            dry_run=dry_run,
             log=emit,
         )
         skin_status = "ingame_loose"
-        ribbon_status = "ingame_loose"
     else:
-        emit("[4/6] 정적 이미지 오버라이드 계층 수집 중 (한패 -> 스킨 -> 리본)...")
+        emit("[4/6] 정적 이미지 오버라이드 계층 수집 중 (한패 -> 스킨)...")
         skin_status = "skipped"
         if theme != "original":
             skins_mod = _optional_import("skins.build_skins")
@@ -1939,28 +1757,11 @@ def apply_mods(
                 skin_status = "module_not_installed"
                 emit("  -> [안내] skins.build_skins 모듈이 아직 없어 스킨 이미지 레이어는 건너뜁니다.")
 
-        ribbon_status = "skipped"
-        if ribbon_style != "off":
-            ribbon_mod = _optional_import("ribbon.build_ribbons")
-            if ribbon_mod is not None and hasattr(ribbon_mod, "build_ribbon_overrides"):
-                ribbon_ov = ribbon_mod.build_ribbon_overrides(
-                    touqi_dir,
-                    resolved_game,
-                    ribbon_cache_dir,
-                    style=ribbon_style,
-                ) or {}
-                ribbon_status = f"loaded:{len(ribbon_ov)}"
-                emit(f"  -> 리본 레이어({ribbon_style}): {len(ribbon_ov)}개")
-            else:
-                ribbon_status = "module_not_installed"
-                emit("  -> [안내] ribbon.build_ribbons 모듈이 아직 없어 리본 이미지 레이어는 건너뜁니다.")
-
     layers: list[tuple[str, dict[str, Any], dict[str, Any] | None]] = [
         ("core_data", {GAME_BIN_PATH: new_game_bin, **mall_ov}, None),
         ("font", font_ov, None),
         ("ko_images", ko_img_l, ko_img_u),
         ("skins", skin_ov, None),
-        ("ribbon", ribbon_ov, None),
     ]
     merged_logical, merged_urls, layer_counts = merge_layered_overrides(
         layers,
@@ -2011,13 +1812,9 @@ def apply_mods(
                     log=emit,
                 )
                 emit(
-                    f"  -> [미리보기] 인게임 느슨한 에셋: 리본 {loose_assets_report['ribbon_count']}장, "
-                    f"표정 스티커 {loose_assets_report.get('blush_count', 0)}장, "
+                    f"  -> [미리보기] 인게임 느슨한 에셋: "
                     f"스킨 {loose_assets_report['skin_count']}장×{len(loose_assets_report['skin_themes'])}테마, "
-                    f"눈알 {loose_assets_report['eyes_count']}장, "
-                    f"귀염 스프라이트 {loose_assets_report.get('cute_sprites_count', 0)}개, "
-                    f"심볼 {loose_assets_report.get('symbols_count', 0)}종, "
-                    f"오디오 {loose_assets_report.get('audio_count', 0)}종"
+                    f"눈알 {loose_assets_report['eyes_count']}장"
                 )
                 emit(
                     f"  -> [미리보기] 인게임 런타임 JS 구문검증={_js_check_label(ingame_runtime_report['js_syntax_ok'])}, "
@@ -2031,7 +1828,6 @@ def apply_mods(
                 "game_dir": str(resolved_game),
                 "options": {
                     "theme": theme,
-                    "ribbon_style": ribbon_style,
                     "replace_eyes": replace_eyes,
                     "horror_calm": horror_calm,
                     "calm_events": eff_calm_events,
@@ -2041,17 +1837,12 @@ def apply_mods(
                     "font_preset": font_preset,
                     "name_mode": name_mode,
                     "text_outline": text_outline_mode,
-                    "cute_particles": cute_particles,
-                    "cheek_blush": cheek_blush,
-                    "mini_mascot": mini_mascot,
-                    "speaker_symbol": speaker_symbol,
                     "cute_audio": cute_audio,
                     "ingame_menu": ingame_menu,
                 },
                 "default_cfg": default_cfg,
                 "layer_counts": layer_counts,
                 "skin_status": skin_status,
-                "ribbon_status": ribbon_status,
                 "qol_report": qol_report,
                 "loose_assets": loose_assets_report,
                 "ingame_runtime": ingame_runtime_report,
@@ -2130,13 +1921,9 @@ def apply_mods(
                 )
                 loose_assets_report = dict(ingame_runtime_report["assets"])
                 emit(
-                    f"  -> 느슨한 에셋 배치 완료: 리본 {loose_assets_report['ribbon_count']}장, "
-                    f"표정 스티커 {loose_assets_report.get('blush_count', 0)}장, "
+                    f"  -> 느슨한 에셋 배치 완료: "
                     f"스킨 {loose_assets_report['skin_count']}장×{len(loose_assets_report['skin_themes'])}테마, "
-                    f"눈알 {loose_assets_report['eyes_count']}장, "
-                    f"귀염 스프라이트 {loose_assets_report.get('cute_sprites_count', 0)}개, "
-                    f"심볼 {loose_assets_report.get('symbols_count', 0)}종, "
-                    f"오디오 {loose_assets_report.get('audio_count', 0)}종 "
+                    f"눈알 {loose_assets_report['eyes_count']}장 "
                     f"(복사 {loose_assets_report['copied_files']} / 유지 {loose_assets_report['skipped_files']})"
                 )
                 save_cfg_sync = _sync_ingame_save_cfg(
@@ -2195,6 +1982,11 @@ def apply_mods(
         else:
             pack_swap.commit()
 
+        # 다 바꾼 뒤에 지워요. 먼저 지우면 되돌아갔을 때 옛 엔진이 없는 그림을 찾아요
+        retired = link.remove_retired(resolved_game) if hasattr(link, "remove_retired") else 0
+        if retired:
+            emit(f"  -> 이제 쓰지 않는 옛 꾸미기 그림 · 소리를 지웠어요 ({retired:,}개)")
+
     active_state: dict[str, Any] = {
         "schema_version": 2,
         "mode": "modded",
@@ -2203,7 +1995,6 @@ def apply_mods(
         "game_dir": str(resolved_game),
         "options": {
             "theme": theme,
-            "ribbon_style": ribbon_style,
             "replace_eyes": replace_eyes,
             "horror_calm": horror_calm,
             "calm_events": eff_calm_events,
@@ -2213,17 +2004,12 @@ def apply_mods(
             "font_preset": font_preset,
             "name_mode": name_mode,
             "text_outline": text_outline_mode,
-            "cute_particles": cute_particles,
-            "cheek_blush": cheek_blush,
-            "mini_mascot": mini_mascot,
-            "speaker_symbol": speaker_symbol,
             "cute_audio": cute_audio,
             "ingame_menu": ingame_menu,
         },
         "default_cfg": default_cfg,
         "layer_counts": layer_counts,
         "skin_status": skin_status,
-        "ribbon_status": ribbon_status,
         "written_packs": written_packs,
         "qol_report": qol_report,
         "shader_report": shader_report,
@@ -2304,13 +2090,12 @@ def restore_mods(
                     )
                 except Exception as exc:
                     emit(f"  [안내] 인게임 런타임 원복 폴백 처리: {exc}")
-        # 모드·스킨·리본·QoL·인게임 메뉴 전부 OFF + 픽셀 폰트 + 한패 bitmap 외곽선 ON으로 빌드
+        # 모드·스킨·QoL·인게임 메뉴 전부 OFF + 픽셀 폰트 + 한패 bitmap 외곽선 ON으로 빌드
         res = apply_mods(
             game_dir=resolved_game,
             touqi_dir=touqi_dir,
             mod_backups_dir=mod_backups_dir,
             theme="original",
-            ribbon_style="off",
             replace_eyes=False,
             horror_calm="off",
             calm_events="off",
@@ -2526,12 +2311,6 @@ def _add_apply_options(p: argparse.ArgumentParser) -> None:
         default="princess",
         help="UI/배경 스킨 테마 (princess | daylight | pastel | original)",
     )
-    p.add_argument(
-        "--ribbon",
-        choices=VALID_RIBBON_STYLES,
-        default="auto",
-        help="리본 장식 스타일 (auto/touqi: V2 캐해 26종 추천 | pastel: V1 파스텔 4종 | off)",
-    )
     p.add_argument("--replace-eyes", action="store_true", help="공포 눈알 그래픽을 반짝이로 교체")
     p.add_argument("--horror-calm", choices=VALID_CALM_MODES, default="off", help="공포 연출·셰이더 완화 단계")
     p.add_argument(
@@ -2553,30 +2332,10 @@ def _add_apply_options(p: argparse.ArgumentParser) -> None:
     )
     p.add_argument("--no-text-outline", action="store_true", help="밝은 글자 외곽선 끄기 (--text-outline off)")
     p.add_argument(
-        "--cute-particles",
-        choices=VALID_CUTE_PARTICLES,
-        default="off",
-        help="벚꽃·반짝이 파티클 + 클릭 하트 (off | soft | sparkle)",
-    )
-    p.add_argument(
-        "--emotion-stickers",
-        "--cheek-blush",
-        dest="cheek_blush",
-        action="store_true",
-        help="스탠딩 표정 스티커 켜기 (6종)",
-    )
-    p.add_argument(
-        "--mini-mascot",
-        choices=VALID_MINI_MASCOTS,
-        default="off",
-        help="대화창 카오모지 마스코트 (off | fox | bunny | cat)",
-    )
-    p.add_argument("--speaker-symbol", action="store_true", help="화자 미니 심볼 + 하트 넘김 커서 켜기")
-    p.add_argument(
         "--cute-audio",
         choices=VALID_CUTE_AUDIO,
         default="off",
-        help="공포 효과음 순화 + 귀여운 버튼음 (off | cute | mute_horror)",
+        help="무서운 소리 (off: 원작 | mute_horror: 공포음 무음)",
     )
 
 
@@ -2639,7 +2398,6 @@ def main(argv: list[str] | None = None) -> int:
             res = apply_mods(
                 game_dir=args.game_dir,
                 theme=args.theme,
-                ribbon_style=args.ribbon,
                 replace_eyes=bool(args.replace_eyes),
                 horror_calm=args.horror_calm,
                 calm_events=args.calm_events,
@@ -2649,10 +2407,6 @@ def main(argv: list[str] | None = None) -> int:
                 font_preset=args.font,
                 name_mode=args.name_mode,
                 text_outline="off" if bool(args.no_text_outline) else args.text_outline,
-                cute_particles=args.cute_particles,
-                cheek_blush=bool(args.cheek_blush),
-                mini_mascot=args.mini_mascot,
-                speaker_symbol=bool(args.speaker_symbol),
                 cute_audio=args.cute_audio,
                 ingame_menu=bool(args.ingame_menu),
                 dry_run=is_dry,

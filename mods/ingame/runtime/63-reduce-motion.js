@@ -63,26 +63,3 @@
     FxEventMaker.prototype = FxOrigEventMaker.prototype;
     root.IEventMaker = FxEventMaker;
   }
-
-  // 우리가 얹은 꾸미기도 같이 멈춰요: 꽃잎 · 누를 때 튀는 하트는 숨기고, 마스코트와 커서는 제자리에 세워요
-  function fxStill(fn, change) {
-    return function () {
-      if (!cfg.reduceMotion) return fn.apply(this, arguments);
-      var keepCfg = cfg;
-      var keepTick = cuteTick;
-      cfg = cloneObj(cfg);
-      if (change) change(cfg);
-      cuteTick = 0;
-      try {
-        return fn.apply(this, arguments);
-      } finally {
-        cfg = keepCfg;
-        cuteTick = keepTick;
-      }
-    };
-  }
-  function fxNoParticles(c) { c.cuteParticles = "off"; }
-  updateAmbientParticles = fxStill(updateAmbientParticles, fxNoParticles);
-  spawnClickBurst = fxStill(spawnClickBurst, fxNoParticles);
-  updateMascot = fxStill(updateMascot, function () { mascotState.jumpPhase = 0; });
-  updateSpeakerSymbolAndCursor = fxStill(updateSpeakerSymbolAndCursor);

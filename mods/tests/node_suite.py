@@ -10,19 +10,17 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from ingame import settings  # noqa: E402
+from ingame import horror_sounds, settings  # noqa: E402
 
 
-def run_node_suite(script: Path, symbols: Path | None = None, audio: Path | None = None) -> dict:
+def run_node_suite(script: Path) -> dict:
     """시험이 마지막 줄에 찍은 JSON 을 돌려줘요. 하나라도 어긋나면 AssertionError."""
     with tempfile.TemporaryDirectory(prefix="touqi_node_") as tmp:
         runtime = Path(tmp) / "runtime.js"
         runtime.write_text(settings.load_runtime_js(), encoding="utf-8")
-        env = os.environ | {
-            "ENGINE_HARNESS_RUNTIME": str(runtime),
-            "ENGINE_HARNESS_SYMBOLS": str(symbols or ""),
-            "ENGINE_HARNESS_AUDIO": str(audio or ""),
-        }
+        audio = Path(tmp) / "audio.json"
+        audio.write_text(json.dumps(horror_sounds.INDEX, ensure_ascii=False), encoding="utf-8")
+        env = os.environ | {"ENGINE_HARNESS_RUNTIME": str(runtime), "ENGINE_HARNESS_AUDIO": str(audio)}
         proc = subprocess.run(
             ["node", str(script)], capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=60, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

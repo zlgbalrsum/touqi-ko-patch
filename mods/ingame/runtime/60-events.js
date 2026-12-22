@@ -165,7 +165,6 @@
       var OrigIShake = target.IShake;
       target.IShake = function (s, t) {
         try {
-          triggerMascotSurprised();
           if (cfg.shakeCalm === "zero") {
             try {
               if (root.tv && root.tv.canvas && typeof root.tv.canvas.stopShack === "function") {
@@ -196,7 +195,6 @@
       var OrigIFlash = target.IFlash;
       target.IFlash = function (i, t) {
         try {
-          triggerMascotSurprised();
           if (cfg.flashCalm === "zero") {
             return makeNoopEvent();
           }
@@ -222,7 +220,6 @@
           if (h && Array.isArray(h.Argv)) {
             var effType = parseInt(h.Argv[1], 10) || 0;
             if (effType > 0) {
-              triggerMascotSurprised();
               if (cfg.effectCalm === "zero") {
                 return makeNoopEvent();
               }
@@ -244,7 +241,6 @@
           if (l && Array.isArray(l.Argv)) {
             var nextArgv = applyCautionToArgv(101, l.Argv, c);
             if (nextArgv !== l.Argv) {
-              triggerMascotSurprised();
               return new OrigITextDif(cloneEventWithArgv(l, nextArgv), c);
             }
           }
@@ -259,9 +255,6 @@
       target.ITextDifEX = function (l, c) {
         try {
           if (l && Array.isArray(l.Argv)) {
-            if (isRealQTE(l)) {
-              triggerMascotSurprised();
-            }
             var a1 = applyQteToArgv(l, l.Argv, c);
             var a2 = applyCautionToArgv(1010, a1, c);
             if (a2 !== l.Argv) {
@@ -279,9 +272,6 @@
       target.ITextDifEX2 = function (f, m) {
         try {
           if (f && Array.isArray(f.Argv)) {
-            if (isRealQTE(f)) {
-              triggerMascotSurprised();
-            }
             var a1 = applyQteToArgv(f, f.Argv, m);
             var a2 = applyCautionToArgv(1011, a1, m);
             if (a2 !== f.Argv) {

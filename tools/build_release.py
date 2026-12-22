@@ -49,10 +49,10 @@ MODS_SKIP_RE = re.compile(r"(^|/)(tests/|docs/|test_[^/]*\.py$|\.git[^/]*$)")
 MODS_REQUIRED = (
     "LICENSE", "requirements.txt", "ko_patch.py", "mod_manager.py", "mod_gui.py", "safe_io.py",
     "companion/server.py", "companion/build_data.py", "companion/web/index.html",
-    "cute/cutout_cute.py", "cute/build_blush.py", "ingame/patch_ingame_menu.py", "ingame/settings.py",
+    "ingame/patch_ingame_menu.py", "ingame/settings.py", "ingame/horror_sounds.py",
     "ingame/palettes.json", "ingame/options/10-skin.json", "ingame/runtime/00-base.js", "ingame/runtime/90-bridge.js",
-    "assets/fonts/fonts.json", "assets/preview/font-pixel.png",
-    "qol/patch_qol.py", "qol/font_preset.py", "ribbon/build_ribbons.py", "skins/build_skins.py", "skins/calm_skins.py",
+    "assets/fonts/fonts.json", "assets/preview/font-pixel.png", "assets/audio/silence.mp3",
+    "qol/patch_qol.py", "qol/font_preset.py", "skins/build_skins.py", "skins/calm_skins.py",
 )
 
 FORBIDDEN_BASENAMES = {
@@ -151,7 +151,7 @@ def _mod_files(work_dir: Path) -> dict[str, Path]:
     names = _git(mods, "ls-files", "--cached").splitlines()
     files = {n: mods / n for n in sorted(names) if not MODS_SKIP_RE.search(n) and (mods / n).is_file()}
     missing = [n for n in MODS_REQUIRED if n not in files]
-    if missing or not any(n.endswith(".bat") for n in files) or not any(n.startswith("assets/raw_v2/") for n in files):
+    if missing or not any(n.endswith(".bat") for n in files) or not any(n.startswith("assets/raw/") for n in files):
         raise RuntimeError(f"모드팩에 빠진 파일이 있어요: {missing or '실행 파일 또는 그림'}")
     return files
 
@@ -506,7 +506,7 @@ def _render_readme(meta: dict) -> str:
         f"3-2. 모드 쓰기 (선택)\n"
         f"  - 한국어 패치를 설치한 뒤에 쓸 수 있어요. 안 쓰면 아무것도 달라지지 않아요.\n"
         f"  (1) 모드-설정.bat 더블클릭 (처음 한 번은 필요한 부품을 받을지 물어봐요. Enter를 누르면 알아서 받아요)\n"
-        f"  (2) 원하는 옵션을 고르고 「적용」 (테마 · 리본 · 공포 완화 · 편의 기능 · 폰트)\n"
+        f"  (2) 원하는 옵션을 고르고 「적용」 (테마 · 공포 완화 · 편의 기능 · 폰트)\n"
         f"  (3) 원복.bat: 모드만 빼거나 원작까지 되돌리기 / 컴패니언-열기.bat: 포럼 · 분기 · 도감 보기\n"
         f"  - 예전 모드팩(touqi-mods)을 쓰던 분: 그 폴더를 이 폴더 옆에 둔 채 실행하면 백업과 설정을 이어받아요.\n\n"
         f"4. 원본 복구(원복) 방법\n"

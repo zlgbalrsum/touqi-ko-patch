@@ -52,7 +52,6 @@ const state = {
   // 스탠딩 모달 상태
   spriteSpeaker: null,
   spriteVariantIdx: 0,
-  spriteRibbonMode: "orig",
 
   // 오디오 플레이어 상태
   audioSub: "bgm",
@@ -104,7 +103,6 @@ function clear(node) {
 function assetUrl(logicalPath, opts = {}) {
   if (!logicalPath) return "";
   const params = new URLSearchParams({ path: logicalPath });
-  if (opts.ribbon) params.set("ribbon", "1");
   if (opts.orig) params.set("orig", "1");
   return `/api/asset?${params.toString()}`;
 }
@@ -286,8 +284,7 @@ async function loadHealth() {
     document.getElementById("cnt-glossary").textContent = `${c.speakers || 404}·${c.terms || 148}`;
     document.getElementById("cnt-audio").textContent = String(c.bgm || 71);
     const packState = h.steam_connected ? `스팀 팩 연결 (${(h.available_packs || []).length}/6)` : "백업 팩 연결";
-    const ribbonState = h.ribbon_cache_available ? ` · 리본 ${h.ribbon_cache_count}장` : "";
-    badge.textContent = `● ${packState} · 한패 이미지 ${h.patch_images_count}장${ribbonState}`;
+    badge.textContent = `● ${packState} · 한패 이미지 ${h.patch_images_count}장`;
   } catch (err) {
     badge.textContent = "⚠️ 서버 상태 확인 실패";
   }
@@ -1198,7 +1195,7 @@ function renderCodex() {
 }
 
 // ---------------------------------------------------------------------------
-// TAB 4: 인물(404) · 용어(148) 사전 + 스탠딩 리본/원본 비교 모달
+// TAB 4: 인물(404) · 용어(148) 사전 + 스탠딩 보기 모달
 // ---------------------------------------------------------------------------
 const CATEGORY_LABELS = {
   all: "전체",
@@ -1301,7 +1298,7 @@ function renderGlossary() {
         "div",
         { class: "pill-row" },
         el("span", { class: "tag-pill gold", text: CATEGORY_LABELS[row.category] || row.category }),
-        hasSp ? el("span", { class: "tag-pill", text: `🎀 스탠딩 ${row.sprite_variants.length}종` }) : null
+        hasSp ? el("span", { class: "tag-pill", text: `스탠딩 ${row.sprite_variants.length}종` }) : null
       ),
       row.note ? el("p", { class: "gloss-note", text: row.note }) : null
     );
@@ -1314,12 +1311,11 @@ function renderGlossary() {
 function openSpriteModal(speaker) {
   state.spriteSpeaker = speaker;
   state.spriteVariantIdx = 0;
-  state.spriteRibbonMode = "orig";
   document.getElementById("sprite-modal").hidden = false;
   renderSpriteModal();
 }
 
-async function renderSpriteModal() {
+function renderSpriteModal() {
   const sp = state.spriteSpeaker;
   if (!sp) return;
   const variants = sp.sprite_variants && sp.sprite_variants.length ? sp.sprite_variants : [sp.sprite];
@@ -1330,55 +1326,12 @@ async function renderSpriteModal() {
   document.getElementById("sprite-sub").textContent = `파일 경로: ${curPath}`;
   document.getElementById("sprite-note").textContent = sp.note || "등록된 설명이 없어요.";
 
-  document.querySelectorAll("[data-ribbon-mode]").forEach((b) => {
-    b.classList.toggle("is-active", b.dataset.ribbonMode === state.spriteRibbonMode);
-  });
-
-  // 리본 캐시 보유 여부 확인
-  const badge = document.getElementById("sprite-source-badge");
-  badge.textContent = "리본 캐시 확인 중…";
-  let ribbonAvail = false;
-  try {
-    const r = await fetchJson(`/api/ribbon-status?path=${encodeURIComponent(curPath)}`);
-    ribbonAvail = Boolean(r.available);
-  } catch {
-    ribbonAvail = false;
-  }
-  badge.textContent = ribbonAvail
-    ? "🎀 리본 캐시 적용 가능!"
-    : "리본 캐시 미생성 — 원본 스탠딩으로 표시돼요";
-
   const stage = document.getElementById("sprite-stage");
   clear(stage);
 
-  if (state.spriteRibbonMode === "compare") {
-    stage.appendChild(
-      el(
-        "figure",
-        { class: "sprite-figure" },
-        el("img", { src: assetUrl(curPath, { orig: true }), alt: `${mainName} 원본` }),
-        el("figcaption", { text: "원본 스탠딩" })
-      )
-    );
-    stage.appendChild(
-      el(
-        "figure",
-        { class: "sprite-figure" },
-        el("img", { src: assetUrl(curPath, { ribbon: true }), alt: `${mainName} 리본판` }),
-        el("figcaption", { text: ribbonAvail ? "🎀 리본판 (캐시)" : "🎀 리본판 (미생성 시 원본)" })
-      )
-    );
-  } else {
-    const useRibbon = state.spriteRibbonMode === "ribbon";
-    stage.appendChild(
-      el(
-        "figure",
-        { class: "sprite-figure" },
-        el("img", { src: assetUrl(curPath, useRibbon ? { ribbon: true } : { orig: true }), alt: mainName }),
-        el("figcaption", { text: useRibbon ? (ribbonAvail ? "🎀 리본판 적용됨" : "🎀 리본 캐시 대기 중 (원본)") : "원본 스탠딩" })
-      )
-    );
-  }
+  stage.appendChild(
+    el("figure", { class: "sprite-figure" }, el("img", { src: assetUrl(curPath, { orig: true }), alt: mainName }))
+  );
 
   // 표정/의상 바리에이션 선택 바
   const varWrap = document.getElementById("sprite-variants");
@@ -1729,12 +1682,6 @@ function bindEvents() {
     state.glossarySpriteOnly = !state.glossarySpriteOnly;
     e.currentTarget.classList.toggle("is-active", state.glossarySpriteOnly);
     renderGlossary();
-  });
-  document.querySelectorAll("[data-ribbon-mode]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.spriteRibbonMode = btn.dataset.ribbonMode;
-      renderSpriteModal();
-    });
   });
 
   // Tab 5: 오디오 감상실

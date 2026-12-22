@@ -1,5 +1,5 @@
   // =========================================================================
-  // 54. `CMessage` 후킹: 대화창 추적 + `Talk(t, e)` 래핑(화자명·대사 키워드·마스코트 반응)
+  // 54. `CMessage` 후킹: 대화창 추적
   // =========================================================================
   if (typeof root.CMessage === "function") {
     var OrigCMessage = root.CMessage;
@@ -7,15 +7,6 @@
       OrigCMessage.apply(this, arguments);
       try {
         trackActiveMessage(this);
-        var cmSelf = this;
-        if (typeof this.Talk === "function") {
-          var origTalk = this.Talk;
-          this.Talk = function (t, e) {
-            var res = origTalk.apply(this, arguments);
-            onDialogueTalk(cmSelf, t);
-            return res;
-          };
-        }
       } catch (_e) {}
     };
     WrappedCMessage.prototype = OrigCMessage.prototype;
@@ -116,11 +107,5 @@
           sysScene._touqiRefreshModBtn();
         }
       }
-
-      // 귀염 꾸미기 오버레이 즉시 갱신 (끄면 바로 숨김, 켜면 바로 표시)
-      mascotUrlApplied = "";
-      symbolUrlApplied = "";
-      cursorUrlApplied = "";
-      tickCuteSystems();
     } catch (_e) {}
   }

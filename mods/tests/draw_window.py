@@ -26,7 +26,7 @@ PREVIEWS = Path(__file__).resolve().parent.parent / "assets" / "preview"
 DUMP = r"""
 const fs = require("fs");
 const { buildHarness, openTab } = require(process.env.HARNESS);
-const none = { v: 2, standing: {}, eyes: {}, skin: {}, symbols: null, audio: null, have: [] };
+const none = { v: 2, eyes: {}, skin: {}, audio: null, have: [] };
 const before = (c) => { c.OnKeyDown = () => {}; };
 const ctx = buildHarness({ touqi_mod_cfg: process.env.WINDOW_CFG }, process.env.NO_ASSETS ? [] : JSON.parse(process.env.WINDOW_DISK), process.env.NO_ASSETS ? none : null, { before });
 if (process.env.SHOW_ALL) {

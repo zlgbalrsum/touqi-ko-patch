@@ -7,8 +7,6 @@ cache/
 
 # raw 이미지에서 로컬 자동 생성되는 누끼 PNG
 assets/cutout/
-assets/cutout_v2/
-assets/cute_cutout/
 
 # 원작 대사·포럼 추출 컴패니언 데이터 (첫 실행 시 로컬에서 자동 빌드)
 companion/data/

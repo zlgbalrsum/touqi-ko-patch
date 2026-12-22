@@ -338,11 +338,10 @@ def test_manager_dry_run_and_gui() -> None:
     assert st["modules"]["ingame"] is True
 
     # Steam 게임 폴더를 전혀 건드리지 않는 V1 정적 베이킹 드라이런(ingame_menu=False)
-    # skins/ribbon 사전 캐시가 이미 존재하므로 실제 계층 합성(한패 -> 스킨 -> 리본)까지 통합 검증!
+    # skins 사전 캐시가 이미 존재하므로 실제 계층 합성(한패 -> 스킨)까지 통합 검증!
     if st["game_found"]:
         res = mod_manager.apply_mods(
             theme="princess",
-            ribbon_style="auto",
             replace_eyes=True,
             horror_calm="soft",
             calm_events="soft",
@@ -361,7 +360,7 @@ def test_manager_dry_run_and_gui() -> None:
         assert res["qol_report"]["qte_changed"] == 195
         assert res["qol_report"]["puzzle_moves_replaced"] == 2
         assert res["layer_counts"]["skins"] == 216
-        assert res["layer_counts"]["ribbon"] == 718
+        assert set(res["layer_counts"]) >= {"skins"} and "ribbon" not in res["layer_counts"]
         assert "data04.bin" in res["repack"]["written_files"]
         assert "data05.bin" in res["repack"]["written_files"]
         # 테마 별칭(sunshine->daylight, mint->pastel, dark->original) 정규화도 확인
@@ -387,21 +386,15 @@ def test_manager_dry_run_and_gui() -> None:
             assert "파스텔 민트" in html_text
             assert "원작 다크" in html_text
             assert "인게임 [모드 설정] 메뉴" in html_text
-            assert "캐해 맞춤 26종" in html_text
-            assert "파스텔 4종 (V1)" in html_text
-            assert "귀염 꾸미기 5종" in html_text
-            assert "귀염 5종 한 번에 켜기" in html_text
-            assert "스탠딩 표정 스티커" in html_text
-            assert "귀여운 낙서 스티커를 붙여줘요." in html_text
-            assert "볼터치" not in html_text and "홍조" not in html_text
-            assert "깜냥이" in html_text
+            for gone in ("리본", "귀염", "스티커", "마스코트", "볼터치", "홍조", "깜냥이", "벚꽃"):
+                assert gone not in html_text, gone
             assert "공포음 무음" in html_text
         with urllib.request.urlopen(url + "api/status", timeout=5) as resp:
             assert resp.status == 200
             data = json.loads(resp.read().decode("utf-8"))
             assert "touqi_backup_ok" in data and "modules" in data
             assert data["modules"]["ingame"] is True
-            assert data["modules"]["cute"] is True
+            assert not {"cute", "ribbon"} & data["modules"].keys()
             assert "ingame_menu" in data
     finally:
         server.shutdown()
@@ -415,48 +408,48 @@ def test_ingame_menu_dry_run() -> None:
     """인게임 [모드 설정] 메뉴 모드(기본 ingame_menu=True) 드라이런 검증.
 
     - 팩(data00~05.bin)에는 순수 한패 v1.1.2 + 폰트만 구워 이중 적용/원복 불가 방지
-    - Game.bin QoL 미베이킹 + skins/ribbon 정적 미베이킹 확인
+    - Game.bin QoL 미베이킹 + skins 정적 미베이킹 확인
     - deploy_loose_assets + install_ingame_runtime(default_cfg, JS 구문, 동적 셰이더) 검증
     """
     st = mod_manager.get_status()
     assert st["modules"]["ingame"] is True
-    assert st["modules"]["cute"] is True
-    assert "touqi" in mod_manager.VALID_RIBBON_STYLES
-    assert "pastel" in mod_manager.VALID_RIBBON_STYLES
 
-    # CLI 별칭(--emotion-stickers / --cheek-blush) 하위 호환 파싱 확인
+    # 없앤 꾸미기의 옵션은 받지 않아요. 소리는 원작 · 공포음 무음 둘뿐이에요
     import argparse
+    import contextlib
+    import io
     p_cli = argparse.ArgumentParser()
     mod_manager._add_apply_options(p_cli)
-    assert p_cli.parse_args(["--emotion-stickers"]).cheek_blush is True
-    assert p_cli.parse_args(["--cheek-blush"]).cheek_blush is True
-    assert p_cli.parse_args([]).cheek_blush is False
+    assert p_cli.parse_args([]).cute_audio == "off"
+    assert p_cli.parse_args(["--cute-audio", "mute_horror"]).cute_audio == "mute_horror"
+    for gone in (["--ribbon", "auto"], ["--cheek-blush"], ["--mini-mascot", "fox"], ["--cute-audio", "cute"]):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                p_cli.parse_args(gone)
+        except SystemExit:
+            continue
+        raise AssertionError(gone)
 
-    # default_cfg qteMult 경계값 + 귀염 5종 매핑 검증
+    # default_cfg qteMult 경계값 매핑 검증
     cfg0 = mod_manager.build_ingame_default_cfg(
-        theme="princess", ribbon_style="auto", replace_eyes=True,
+        theme="princess", replace_eyes=True,
         horror_calm="soft", timeout_mult=0.0, caution_hints=True,
         puzzle_moves=True, text_outline_mode="strong",
-        cute_particles="sparkle", cheek_blush=True, mini_mascot="cat",
-        speaker_symbol=True, cute_audio="mute_horror",
+        cute_audio="mute_horror",
     )
-    assert cfg0["qteMult"] == 0 and cfg0["ribbon"] is True and cfg0["textOutline"] == "strong"
-    assert cfg0["cuteParticles"] == "sparkle" and cfg0["cheekBlush"] is True
-    assert cfg0["miniMascot"] == "cat" and cfg0["speakerSymbol"] is True and cfg0["cuteAudio"] == "mute_horror"
+    assert cfg0["qteMult"] == 0 and cfg0["replaceEyes"] is True and cfg0["textOutline"] == "strong"
+    assert cfg0["cuteAudio"] == "mute_horror"
 
     cfg3 = mod_manager.build_ingame_default_cfg(
-        theme="original", ribbon_style="off", replace_eyes=False,
+        theme="original", replace_eyes=False,
         horror_calm="zero", timeout_mult=5.0, caution_hints=False,
         puzzle_moves=False, text_outline_mode="off",
     )
-    assert cfg3["qteMult"] == 3 and cfg3["ribbon"] is False and cfg3["textOutline"] == "off"
-    assert cfg3["cuteParticles"] == "off" and cfg3["cheekBlush"] is False
-    assert cfg3["miniMascot"] == "off" and cfg3["speakerSymbol"] is False and cfg3["cuteAudio"] == "off"
+    assert cfg3["qteMult"] == 3 and cfg3["textOutline"] == "off" and cfg3["cuteAudio"] == "off"
 
     if st["game_found"]:
         res = mod_manager.apply_mods(
             theme="princess",
-            ribbon_style="auto",
             replace_eyes=True,
             horror_calm="soft",
             calm_events="soft",
@@ -466,10 +459,6 @@ def test_ingame_menu_dry_run() -> None:
             font_preset="serif",
             name_mode="hanja",
             text_outline="standard",
-            cute_particles="sparkle",
-            cheek_blush=True,
-            mini_mascot="fox",
-            speaker_symbol=True,
             cute_audio="cute",
             ingame_menu=True,
             dry_run=True,
@@ -477,11 +466,9 @@ def test_ingame_menu_dry_run() -> None:
         )
         assert res["dry_run"] is True
         assert res["ingame_menu"] is True
-        # 1) 이중 적용 방지: 팩에 스킨·리본·정적 QoL 미베이킹 검증
+        # 1) 이중 적용 방지: 팩에 스킨·정적 QoL 미베이킹 검증
         assert res["layer_counts"]["skins"] == 0, res["layer_counts"]
-        assert res["layer_counts"]["ribbon"] == 0, res["layer_counts"]
         assert res["skin_status"] == "ingame_loose"
-        assert res["ribbon_status"] == "ingame_loose"
         assert res["qol_report"]["baked_into_game_bin"] is False
         assert res["qol_report"]["qte_changed"] == 0
         assert res["qol_report"]["shake_modified"] == 0
@@ -490,34 +477,23 @@ def test_ingame_menu_dry_run() -> None:
         assert res["qol_report"]["puzzle_moves_replaced"] == 0
         assert "data00.bin" not in res["repack"]["written_files"], res["repack"]["written_files"]
 
-        # 2) default_cfg 13개 키(기본 8종 + 귀염 5종) 매핑 확인
+        # 2) default_cfg 8개 키 매핑 확인(옛 「귀엽게」 소리는 공포음 무음으로 이어져요)
         assert res["default_cfg"] == {
             "theme": "princess",
-            "ribbon": True,
             "replaceEyes": True,
             "horrorCalm": "soft",
             "qteMult": 2,
             "cautionHints": True,
             "puzzleMoves": True,
             "textOutline": "standard",
-            "cuteParticles": "sparkle",
-            "cheekBlush": True,
-            "miniMascot": "fox",
-            "speakerSymbol": True,
-            "cuteAudio": "cute",
+            "cuteAudio": "mute_horror",
         }, res["default_cfg"]
 
-        # 3) 느슨한 에셋(귀염 5종 포함) & 인게임 런타임 & touqi_mod_cfg 포맷 검증
+        # 3) 느슨한 에셋 & 인게임 런타임 & touqi_mod_cfg 포맷 검증
         la = res["loose_assets"]
         assert la is not None and la["dry_run"] is True
-        assert la["ribbon_count"] == 718, la
-        assert la["blush_count"] == 718, la
-        assert la["ribbon_blush_count"] == 718, la
         assert la["skin_count"] == 496, la
         assert la["eyes_count"] == 44, la
-        assert la["cute_sprites_count"] >= 25, la
-        assert la["symbols_count"] >= 25, la
-        assert la["audio_count"] >= 6, la
         assert set(la["skin_themes"]) == {"eyeease", "night", "princess", "daylight", "pastel"}, la
 
         rt = res["ingame_runtime"]
@@ -533,8 +509,8 @@ def test_ingame_menu_dry_run() -> None:
         assert sc is not None and sc["status"] == "dry_run" and sc["format_verified"] is True, sc
 
     print(
-        "[PASS] 8/8 인게임 메뉴 + 귀염 5종(ingame_menu=True) 드라이런: "
-        "팩 미베이킹 + default_cfg 13키 + 느슨한 에셋(표정 스티커/스프라이트/심볼/오디오) + touqi_mod_cfg/JS/셰이더 검증 통과"
+        "[PASS] 8/8 인게임 메뉴(ingame_menu=True) 드라이런: "
+        "팩 미베이킹 + default_cfg 8키 + 느슨한 에셋(스킨 · 눈알) + touqi_mod_cfg/JS/셰이더 검증 통과"
     )
 
 

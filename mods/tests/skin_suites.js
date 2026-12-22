@@ -7,7 +7,7 @@ const CFG = "touqi_mod_cfg";
 const save = (o) => ({ [CFG]: JSON.stringify(o) });
 const DOT = "graphics/background/1/길.jpg";
 const INDEX = {
-  v: 2, standing: {}, eyes: {}, symbols: { d: "default", e: {}, c: [] }, audio: { ui: {}, hs: [], hb: [], im: [] },
+  v: 2, eyes: {}, audio: { hs: [], hb: [], im: [] },
   skin: {
     "graphics/ui/设置.png": "skin_setting.png", "graphics/ui/对话框.png": "skin_dialog.png",
     "graphics/ui/姓名框.png": "skin_name.png", "graphics/button/选项框1.png": "skin_pick.png", [DOT]: "skin_dot.jpg",

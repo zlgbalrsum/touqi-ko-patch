@@ -2,11 +2,9 @@
 
 주요 기능:
   1. `deploy_loose_assets(touqi_dir, steam_dir, mods_dir, dry_run=False) -> dict`:
-     `skins/cache/{princess,daylight,pastel}`, `ribbon/cache/`, `cute/cache/{blush,ribbon_blush,sprites,symbols,audio}`를
-     순수 ASCII 파일명으로 Steam `Asset/mod/{ribbon,blush,ribbon_blush,skin_*,eyes_*,cute,symbols,audio}`에
-     증분 배치하고 `Asset/mod/mod-index.json`을 생성합니다.
-     (스탠딩 718장은 `standing` 단일 맵으로 `ribbon/`, `blush/`, `ribbon_blush/` 3폴더를 공유해
-     `engine.cg` 내장 인덱스 크기를 최소화합니다.)
+     `skins/cache/<판>` 의 스킨 · 눈 그림, `assets/fonts` · `assets/preview` 의 글꼴과 견본, 무음 소리 파일을
+     순수 ASCII 파일명으로 Steam `Asset/mod/{skin_*,eyes_*,fonts,preview,audio}`에 증분 배치하고
+     `Asset/mod/mod-index.json`을 생성합니다.
   2. `generate_dynamic_bitmap_shader() -> bytes`:
      런타임(`runtime/40-text.js`)이 전달하는 `baseColor.a` 미세 구간 시그널(`247..255 / 255`)을 읽어
      테마별 외곽선 색상과 `off`/`standard`/`strong` 강도를 실시간 전환하는 GLSL 330
@@ -42,7 +40,7 @@ import ko_patch  # noqa: E402
 from safe_io import atomic_copy2 as _atomic_copy2  # noqa: E402
 from safe_io import atomic_write_bytes as _atomic_write_bytes  # noqa: E402
 
-from . import settings  # noqa: E402
+from . import horror_sounds, settings  # noqa: E402
 from .xor_codec import (
     NodeUnavailableError,
     decrypt_engine_cg,
@@ -286,7 +284,7 @@ def verify_dynamic_bitmap_shader(steam_dir: str | Path) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# 2. 느슨한 에셋 배치 (`Asset/mod/{ribbon,blush,ribbon_blush,skin_*,eyes_*,cute,symbols,audio}`)
+# 2. 느슨한 에셋 배치 (`Asset/mod/{skin_*,eyes_*,fonts,preview,audio}`)
 # ---------------------------------------------------------------------------
 
 
@@ -303,45 +301,6 @@ def _same_file_fast(src: Path, dst: Path) -> bool:
         return _sha256_file(src) == _sha256_file(dst)
     except OSError:
         return False
-
-
-def _load_compact_symbols(cute_cache_root: Path) -> tuple[dict[str, Any] | None, list[Path]]:
-    sym_dir = cute_cache_root / "symbols"
-    mf_path = sym_dir / "symbol_map.json"
-    png_files = sorted(
-        [p for p in sym_dir.iterdir() if p.is_file() and p.suffix.lower() == ".png" and p.stat().st_size > 0]
-    ) if sym_dir.is_dir() else []
-
-    if not mf_path.is_file():
-        return None, png_files
-
-    raw = json.loads(mf_path.read_text(encoding="utf-8"))
-    compact = {
-        "d": str(raw.get("default_symbol") or "default"),
-        "e": raw.get("exact") or {},
-        "c": raw.get("contains") or [],
-    }
-    return compact, png_files
-
-
-def _load_compact_audio(cute_cache_root: Path) -> tuple[dict[str, Any] | None, list[Path]]:
-    aud_dir = cute_cache_root / "audio"
-    mf_path = aud_dir / "audio_map.json"
-    mp3_files = sorted(
-        [p for p in aud_dir.iterdir() if p.is_file() and p.suffix.lower() == ".mp3" and p.stat().st_size > 0]
-    ) if aud_dir.is_dir() else []
-
-    if not mf_path.is_file():
-        return None, mp3_files
-
-    raw = json.loads(mf_path.read_text(encoding="utf-8"))
-    compact = {
-        "ui": {_norm_logical_path(k): str(v) for k, v in (raw.get("ui_se_map") or {}).items()},
-        "hs": [_norm_logical_path(x) for x in (raw.get("horror_se") or [])],
-        "hb": [_norm_logical_path(x) for x in (raw.get("horror_bgs") or [])],
-        "im": [_norm_logical_path(x) for x in (raw.get("impact_se") or [])],
-    }
-    return compact, mp3_files
 
 
 def _load_fonts(fonts_root: Path) -> dict[str, list[Path]]:
@@ -364,21 +323,29 @@ def _read_old_index(mod_root: Path) -> dict[str, Any]:
     return obj if isinstance(obj, dict) else {}
 
 
+def _mods_link() -> Any | None:
+    """설치기와 함께 쓰는 도구(tools/mods_link.py). 옛 한패 옆에 모드팩을 따로 둔 배치에서는 없을 수 있어요."""
+    ko_patch.ensure_tools_on_path(ko_patch.MODS_DIR.parent)
+    try:
+        import mods_link  # type: ignore
+    except ImportError:
+        return None
+    return mods_link if hasattr(mods_link, "remove_retired") else None
+
+
 def _dirs_on_disk(mod_root: Path) -> list[str]:
-    """깔려 있는 재료 폴더 이름(`ribbon` · `skin_night` · `fonts/jua`)."""
+    """깔려 있는 재료 폴더 이름(`audio` · `skin_night` · `fonts/jua`). 없앤 항목의 폴더는 빼요."""
+    link = _mods_link()
     dirs = [d for d in mod_root.iterdir() if d.is_dir() and d.name != "fonts"] if mod_root.is_dir() else []
+    dirs = [d for d in dirs if link is None or link.is_asset_dir(d.name) and d.name not in link.RETIRED_DIRS]
     dirs += [d for d in (mod_root / "fonts").iterdir() if d.is_dir()] if (mod_root / "fonts").is_dir() else []
     return [d.relative_to(mod_root).as_posix() for d in dirs if any(d.iterdir())]
 
 
 def _check_asset_dir(name: str) -> None:
     """원복 도구가 지울 줄 아는 폴더에만 써요. 목록은 tools/mods_link.py 의 ASSET_DIRS 한 곳이에요."""
-    ko_patch.ensure_tools_on_path(ko_patch.MODS_DIR.parent)
-    try:
-        from mods_link import is_asset_dir  # type: ignore
-    except ImportError:  # 옛 한패 옆에 따로 둔 배치
-        return
-    if not is_asset_dir(name):
+    link = _mods_link()
+    if link is not None and (not link.is_asset_dir(name) or name in link.RETIRED_DIRS):
         raise ValueError(f"원복 도구가 모르는 폴더예요. tools/mods_link.py 의 ASSET_DIRS 에 먼저 더해 주세요: Asset/mod/{name}")
 
 
@@ -388,18 +355,12 @@ def deploy_loose_assets(
     mods_dir: str | Path,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """스킨·리본·귀염 5종 에셋을 Steam `Asset/mod/`에 순수 ASCII 파일명으로 증분 배치합니다.
-
-    스탠딩 718장은 `blush_manifest.json`의 `0000.png..0717.png` 명명 규칙을 `ribbon/`, `blush/`,
-    `ribbon_blush/` 3개 폴더가 공유하도록 통일해 `EMBEDDED_INDEX`의 `standing` 단일 맵으로
-    `engine.cg` 비대화 없이 4조합(원본/리본/표정 스티커/리본+표정 스티커)을 즉시 전환합니다.
-    """
+    """스킨 · 눈 그림 · 글꼴 · 견본 · 무음 소리를 Steam `Asset/mod/`에 순수 ASCII 파일명으로 증분 배치합니다."""
     _ = Path(touqi_dir)
     steam_path = Path(steam_dir)
     mods_path = Path(mods_dir)
     mod_root = steam_path / "Asset" / "mod"
 
-    standing_map: dict[str, str] = {}
     eyes_map: dict[str, str] = {}
     skin_map: dict[str, str] = {}
 
@@ -441,88 +402,12 @@ def deploy_loose_assets(
                 skin_map[norm] = ascii_name
                 enqueue_copy(src, mod_root / f"skin_{theme}" / ascii_name)
 
-    # 2) 스탠딩 718장 통일 파일명(`0000.png..0717.png`) 매핑: `ribbon/` + `blush/` + `ribbon_blush/`
-    cute_cache_root = mods_path / "cute" / "cache"
-    blush_mf_path = cute_cache_root / "blush_manifest.json"
-    blush_count = 0
-    ribbon_blush_count = 0
+    # 2) 「공포음 무음」 이 쓰는 무음 파일
+    silence = mods_path / "assets" / "audio" / "silence.mp3"
+    audio_index = horror_sounds.INDEX if silence.is_file() else None
+    enqueue_copy(silence, mod_root / "audio" / silence.name)
 
-    if blush_mf_path.is_file():
-        bmf = json.loads(blush_mf_path.read_text(encoding="utf-8"))
-        for logical_path, rec in sorted((bmf.get("records") or {}).items()):
-            if not isinstance(rec, dict):
-                continue
-            norm = _norm_logical_path(rec.get("norm_path") or logical_path)
-            b_fname = str(rec.get("blush_file") or "")
-            rb_fname = str(rec.get("ribbon_blush_file") or b_fname)
-            if not b_fname or not _is_ascii(b_fname):
-                continue
-            standing_map[norm] = b_fname
-
-            b_src = cute_cache_root / "blush" / b_fname
-            if b_src.is_file() and b_src.stat().st_size > 0:
-                enqueue_copy(b_src, mod_root / "blush" / b_fname)
-                blush_count += 1
-
-            rb_src = cute_cache_root / "ribbon_blush" / rb_fname
-            if rb_src.is_file() and rb_src.stat().st_size > 0:
-                enqueue_copy(rb_src, mod_root / "ribbon_blush" / b_fname)
-                ribbon_blush_count += 1
-
-    ribbon_cache_root = mods_path / "ribbon" / "cache"
-    ribbon_mf_path = ribbon_cache_root / "manifest.json"
-    ribbon_count = 0
-    if ribbon_mf_path.is_file():
-        rmf = json.loads(ribbon_mf_path.read_text(encoding="utf-8"))
-        records = rmf.get("records") or {}
-        used_names = set(standing_map.values())
-        next_fallback_idx = len(used_names)
-        for logical_path, rec in sorted(records.items()):
-            rel_cache = rec.get("cache_rel_path") if isinstance(rec, dict) else None
-            if not rel_cache:
-                continue
-            src = ribbon_cache_root / rel_cache
-            if not src.is_file() or src.stat().st_size <= 0:
-                continue
-            norm = _norm_logical_path(logical_path)
-            ext = src.suffix.lower() or ".png"
-            # blush_manifest에 이미 등록된 통일 파일명(`0000.png`)이 있으면 그대로 공유!
-            ascii_name = standing_map.get(norm)
-            if not ascii_name:
-                while f"{next_fallback_idx:04d}{ext}" in used_names:
-                    next_fallback_idx += 1
-                ascii_name = f"{next_fallback_idx:04d}{ext}"
-                used_names.add(ascii_name)
-                standing_map[norm] = ascii_name
-            enqueue_copy(src, mod_root / "ribbon" / ascii_name)
-            ribbon_count += 1
-
-    # 3) 귀염 스프라이트 (파티클 · 하트 커서 · 카오모지 마스코트 18종+ 및 폴백) -> `Asset/mod/cute/`
-    cute_sprites_dir = cute_cache_root / "sprites"
-    cute_sprites_count = 0
-    if cute_sprites_dir.is_dir():
-        for sp in sorted(cute_sprites_dir.iterdir()):
-            if sp.is_file() and sp.suffix.lower() == ".png" and sp.stat().st_size > 0 and _is_ascii(sp.name):
-                enqueue_copy(sp, mod_root / "cute" / sp.name)
-                cute_sprites_count += 1
-
-    # 4) 화자 미니 심볼 25종 + 경량 매핑 -> `Asset/mod/symbols/`
-    compact_symbols, symbol_pngs = _load_compact_symbols(cute_cache_root)
-    symbols_count = 0
-    for sp in symbol_pngs:
-        if _is_ascii(sp.name):
-            enqueue_copy(sp, mod_root / "symbols" / sp.name)
-            symbols_count += 1
-
-    # 5) 귀염/공포순화 오디오 6종 MP3 + 경량 매핑 -> `Asset/mod/audio/`
-    compact_audio, audio_mp3s = _load_compact_audio(cute_cache_root)
-    audio_count = 0
-    for ap in audio_mp3s:
-        if _is_ascii(ap.name):
-            enqueue_copy(ap, mod_root / "audio" / ap.name)
-            audio_count += 1
-
-    # 6) 구운 글꼴 묶음과 설정 창 견본 그림 -> `Asset/mod/fonts/<이름표>/` · `Asset/mod/preview/`
+    # 3) 구운 글꼴 묶음과 설정 창 견본 그림 -> `Asset/mod/fonts/<이름표>/` · `Asset/mod/preview/`
     fonts = _load_fonts(mods_path / "assets" / "fonts")
     for font_id, files in fonts.items():
         for fp in files:
@@ -533,11 +418,8 @@ def deploy_loose_assets(
 
     # 이 PC 에 재료가 없어도(한패만 새 판으로 오른 경우) 전에 깔아 둔 그림이 게임 폴더에 있으면 이어 써요
     old_index = _read_old_index(mod_root)
-    standing_map = standing_map or old_index.get("standing") or {}
     eyes_map = eyes_map or old_index.get("eyes") or {}
     skin_map = skin_map or old_index.get("skin") or {}
-    compact_symbols = compact_symbols or old_index.get("symbols")
-    compact_audio = compact_audio or old_index.get("audio")
 
     # 설정 창이 「재료가 있는 것」 을 가리는 목록. 항목의 needs 와 같은 이름이에요
     have: set[str] = set(_dirs_on_disk(mod_root)) if old_index else set()
@@ -545,7 +427,7 @@ def deploy_loose_assets(
         parts = dst.relative_to(mod_root).parts
         have.add("/".join(parts[:2]) if parts[0] == "fonts" else parts[0])
 
-    # 7) 증분 복사 실행
+    # 4) 증분 복사 실행
     copied = 0
     skipped = 0
     total_bytes = 0
@@ -564,14 +446,12 @@ def deploy_loose_assets(
             _atomic_copy2(src, dst)
             copied += 1
 
-    # 8) 초경량 `compact_index` (`standing` 단일 공유 맵!) & `Asset/mod/mod-index.json`
+    # 5) 엔진에 끼워 넣는 목록과 `Asset/mod/mod-index.json`
     compact_index: dict[str, Any] = {
         "v": 2,
-        "standing": standing_map,
         "eyes": eyes_map,
         "skin": skin_map,
-        "symbols": compact_symbols,
-        "audio": compact_audio,
+        "audio": audio_index,
         "have": sorted(have),
     }
     index_path = mod_root / "mod-index.json"
@@ -580,15 +460,8 @@ def deploy_loose_assets(
             **compact_index,
             "skin_themes": skin_themes_found,
             "counts": {
-                "standing": len(standing_map),
-                "ribbon": ribbon_count,
-                "blush": blush_count,
-                "ribbon_blush": ribbon_blush_count,
                 "eyes": len(eyes_map),
                 "skin": len(skin_map),
-                "cute_sprites": cute_sprites_count,
-                "symbols": symbols_count,
-                "audio": audio_count,
                 "fonts": len(fonts),
             },
         }
@@ -602,15 +475,8 @@ def deploy_loose_assets(
         "mod_root": str(mod_root),
         "index_path": str(index_path),
         "skin_themes": skin_themes_found,
-        "standing_count": len(standing_map),
-        "ribbon_count": ribbon_count,
-        "blush_count": blush_count,
-        "ribbon_blush_count": ribbon_blush_count,
         "eyes_count": len(eyes_map),
         "skin_count": len(skin_map),
-        "cute_sprites_count": cute_sprites_count,
-        "symbols_count": symbols_count,
-        "audio_count": audio_count,
         "fonts_count": len(fonts),
         "planned_files": len(copy_plan),
         "copied_files": copied,
@@ -661,7 +527,7 @@ def inject_mod_runtime(
     idx_obj = (
         mod_index
         if mod_index is not None
-        else {"v": 2, "standing": {}, "eyes": {}, "skin": {}, "symbols": None, "audio": None, "have": []}
+        else {"v": 2, "eyes": {}, "skin": {}, "audio": None, "have": []}
     )
     idx_json = json.dumps(idx_obj, ensure_ascii=False, separators=(",", ":"))
 
@@ -754,7 +620,7 @@ def install_ingame_runtime(
     default_cfg: dict[str, Any] | None = None,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """인게임 모드 설정 UI·귀염 5종·런타임 훅을 `engine.cg`와 `bitmap.cmgl`에 안전하게 설치합니다."""
+    """인게임 모드 설정 UI·런타임 훅을 `engine.cg`와 `bitmap.cmgl`에 안전하게 설치합니다."""
     touqi_path = Path(touqi_dir)
     steam_path = Path(steam_dir)
     mods_path = Path(mods_dir)
@@ -834,15 +700,8 @@ def install_ingame_runtime(
             "default_cfg": sanitized_cfg,
             "bitmap_sha256": _sha256_bytes(dyn_bitmap_bytes),
             "assets": {
-                "standing_count": assets_info["standing_count"],
-                "ribbon_count": assets_info["ribbon_count"],
-                "blush_count": assets_info["blush_count"],
-                "ribbon_blush_count": assets_info["ribbon_blush_count"],
                 "eyes_count": assets_info["eyes_count"],
                 "skin_count": assets_info["skin_count"],
-                "cute_sprites_count": assets_info["cute_sprites_count"],
-                "symbols_count": assets_info["symbols_count"],
-                "audio_count": assets_info["audio_count"],
                 "planned_files": assets_info["planned_files"],
             },
         }

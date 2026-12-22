@@ -6,6 +6,7 @@
   나. 기존 사용자    : 옛 한패 + 옛 모드팩 적용 → 자동 업데이트 → 모드 다시 적용 → 바깥 restore.bat
   다. 새 폴더에 푼 분: 옛 한패 + 옛 모드팩 적용 → 옆 폴더에 새 ZIP 설치 → 복구
   라. 게임이 업데이트된 뒤에는 복구가 아무것도 안 바꾸고 멈춰요
+  바. v1.2.4 까지의 꾸미기(리본 · 스티커 · 마스코트 …)를 전부 켜 둔 분: 새 판을 깔면 그림과 설정이 함께 사라지고, 원복하면 원본 그대로
   마. 옛 모드팩을 「팩에 굽는 방식」으로 쓴 분: 폴더 이름을 바꿔도 이어받고, 폴더가 없으면 그대로 멈춰 안내해요
 
   python tools/e2e_mods.py --zip 새.zip --old-zip 이전.zip --old-mods 예전-모드팩-폴더 --sandbox 빈폴더
@@ -20,19 +21,24 @@ sys.dont_write_bytecode = True
 import argparse
 import json
 import shutil
+import stat
 import subprocess
 import zipfile
 from pathlib import Path
 
+import mods_link
 from e2e_install import box_env, make_game, snapshot
 from pack import check_pack_contiguity, default_work_dir, load_index_and_map, sha256_file
 
 APPID, BUILD = 3686930, "26153083"
-MOD_ARGS = (
+MOD_ARGS = "--theme princess --replace-eyes --horror-calm soft --timeout-mult 2 --caution-hints --cute-audio mute_horror".split()
+# 옛 판에는 이제 없는 꾸미기까지 전부 켜요
+OLD_ARGS = (
     "--theme princess --ribbon auto --replace-eyes --horror-calm soft --timeout-mult 2 --caution-hints "
-    "--cute-particles soft --cheek-blush --mini-mascot fox --speaker-symbol --cute-audio cute"
+    "--cute-particles sparkle --cheek-blush --mini-mascot fox --speaker-symbol --cute-audio cute"
 ).split()
-CACHES = ("skins/cache", "ribbon/cache", "cute/cache", "assets/cutout", "assets/cutout_v2", "assets/cute_cutout")
+CACHES = ("skins/cache", "assets/cutout")
+OLD_CACHES = (*CACHES, "ribbon/cache", "cute/cache", "assets/cutout_v2", "assets/cute_cutout")
 # 옛 판의 진짜 업데이트 코드로 새 ZIP 을 풀고 넘겨받는 부분을 그대로 불러요(내려받기만 빼요)
 OLD_UPDATE = """
 import sys, argparse, hashlib
@@ -142,12 +148,26 @@ def main() -> int:
             z.extractall(dst)
         return dst
 
-    def copy_caches(src: Path, dst: Path) -> None:
-        for rel in CACHES:
+    def decor(game: Path) -> list[str]:
+        """게임 폴더에 남은 옛 꾸미기 파일(직접 넣은 파일은 빼고)."""
+        found = (k.split("/") for k in snapshot(game) if k.startswith("Asset/mod/"))
+        return ["/".join(x) for x in found if len(x) == 4 and mods_link.is_retired_file(x[2], x[3])]
+
+    def saved_cfg(root: Path, game: Path) -> dict:
+        """`Asset/save/touqi_mod_cfg` 를 풀기만 한 값(옛 이름을 버리기 전 그대로)."""
+        code = (
+            "import json, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from ingame import xor_codec as x\n"
+            "g = Path(sys.argv[2]); key = x.derive_key_from_paths(engine_path=g / 'Asset/script/engine.cg', config_path=g / 'Asset/config.bin')\n"
+            "print(json.dumps(json.loads(x.pingpong_xor((g / 'Asset/save/touqi_mod_cfg').read_bytes(), key).decode('utf-8'))))\n"
+        )
+        return json.loads(run(sys.executable, "-B", "-X", "utf8", "-c", code, root / "mods", game).strip().splitlines()[-1])
+
+    def copy_caches(src: Path, dst: Path, rels: tuple[str, ...] = CACHES) -> None:
+        for rel in rels:
             if (src / rel).is_dir():
                 shutil.copytree(src / rel, dst / rel, dirs_exist_ok=True)
 
-    def old_setup(name: str, mod_args: tuple[str, ...] | list[str] = MOD_ARGS) -> tuple[Path, dict[str, str], Path]:
+    def old_setup(name: str, mod_args: tuple[str, ...] | list[str] = OLD_ARGS) -> tuple[Path, dict[str, str], Path]:
         """옛 한패와 옛 모드팩을 따로 깔아 쓰던 PC."""
         game = new_game(name)
         base = snapshot(game)
@@ -158,6 +178,9 @@ def main() -> int:
         py(mods / "mod_manager.py", "apply", "--game-dir", game, *mod_args)
         expect(f"[{name}] 옛 한패 + 옛 모드팩이 깔렸어요", (mods / "backups/active-mods.json").is_file() and packs_ok(game))
         return game, base, root
+
+    def quiet_for(game: Path) -> tuple[object, ...]:
+        return "--yes", "--no-update", "--game-dir", game
 
     # ---- 가. 새 사용자
     game = new_game("fresh")
@@ -171,10 +194,10 @@ def main() -> int:
     expect("[가] 설정 화면을 뺀 사람은 다음에도 빼 줘요", not diff(plain, snapshot(game)))
     bat(root / "install.bat", *quiet, "--mod-menu")
     ko, ko_eng = snapshot(game), engine_text(root, game)
-    menu = ["Asset/mod/mod-index.json", "Asset/script/engine.cg", "Asset/shader/bitmap.cmgl"]
+    menu = ["Asset/mod/audio/silence.mp3", "Asset/mod/mod-index.json", "Asset/script/engine.cg", "Asset/shader/bitmap.cmgl"]
     fonts = [k for k in ko if k.startswith(("Asset/mod/fonts/", "Asset/mod/preview/"))]  # 게임 안에서 고르는 글꼴과 그 견본
     d = [k for k in diff(plain, ko) if k not in fonts]
-    expect("[가] 한패만 깔아도 게임 안 설정 화면이 들어가요(글꼴 말고 바뀌는 것은 셋뿐)", d == menu and fonts, d)
+    expect("[가] 한패만 깔아도 게임 안 설정 화면이 들어가요(글꼴 말고 바뀌는 것은 넷뿐)", d == menu and fonts, d)
     expect("[가] 한패 설치", packs_ok(game) and bool(diff(base, ko)), f"바뀐 파일 {len(diff(base, ko))}개")
     py(mm, "apply", "--game-dir", game, *MOD_ARGS)
     modded = snapshot(game)
@@ -186,7 +209,8 @@ def main() -> int:
     same = [a == b for a, b in zip(eng, engine_text(root, game))]
     expect("[가] 한패를 다시 깔아도 쓰던 모드 · 고른 값 · 재료 목록이 이어져요",
            not d and all(same) and eng[2]["theme"] != "original" and "이어서 얹었어요" in out, (d, same))
-    expect("[가] 모드 그림이 깔렸어요", sum(k.startswith("Asset/mod/") for k in modded) > 2000)
+    skins = sum(k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_")) for k in modded)
+    expect("[가] 스킨 그림이 깔리고 없앤 꾸미기는 안 깔려요", skins > 800 and not decor(game), (skins, len(decor(game))))
     expect("[가] 상태는 한패 백업 안에 있어요", (root / "backup/mods/active-mods.json").is_file() and not (root / "mods/backups").exists())
     index = game / "Asset/mod/mod-index.json"
     first = index.read_bytes()
@@ -207,13 +231,13 @@ def main() -> int:
     out = py(root / "scripts" / "install.py", "--yes", "--no-update", "--game-dir", game)
     expect("[가] 다시 깔아도(자동 업데이트) 고른 표기를 써요", "인물 이름 표기: 중국어 발음" in out)
     py(mm, "restore", "--target", "ko", "--name-mode", "hanja", "--game-dir", game)
-    py(mm, "apply", "--game-dir", game, "--no-ingame-menu", "--theme", "pastel", "--ribbon", "auto", "--font", "gothic", "--horror-calm", "zero")
+    py(mm, "apply", "--game-dir", game, "--no-ingame-menu", "--theme", "pastel", "--font", "gothic", "--horror-calm", "zero")
     expect("[가] 팩에 직접 굽는 방식 · 다른 글꼴도 돼요", packs_ok(game))
     bat(root / "install.bat", *quiet)
     d = [k for k in diff(without_mods(ko), without_mods(snapshot(game))) if k != "Asset/script/engine.cg"]
     expect("[가] 모드 위에 한패를 다시 깔면 한패 설치 직후와 같아요(끼워 넣은 재료 목록만 달라요)",
            not d and engine_text(root, game)[0] == ko_eng[0], d)
-    py(mm, "apply", "--game-dir", game, "--no-ingame-menu", "--theme", "pastel", "--ribbon", "auto", "--horror-calm", "zero")
+    py(mm, "apply", "--game-dir", game, "--no-ingame-menu", "--theme", "pastel", "--horror-calm", "zero")
     set_build(game, "99999999")
     before = snapshot(game)
     out = bat(root / "restore.bat", "--game-dir", game, want=1)
@@ -263,6 +287,60 @@ def main() -> int:
     bat(root / "restore.bat", "--game-dir", game)
     d = diff(base, snapshot(game))
     expect("[다] 복구 뒤 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
+
+    # ---- 바. v1.2.4 의 꾸미기를 전부 켜 둔 사용자(ZIP 안 모드 매니저로)
+    game, old_root, retired = new_game("decor"), unzip(a.old_zip, box / "decor" / "old"), set(json.loads(
+        (Path(__file__).resolve().parent.parent / "mods/ingame/options/50-ease.json").read_text(encoding="utf-8"))["retired"])
+    base = snapshot(game)
+    old_mm = old_root / "mods" / "mod_manager.py"
+    copy_caches(a.old_mods, old_root / "mods", OLD_CACHES)
+    py(old_root / "scripts" / "install.py", *quiet_for(game))
+    py(old_mm, "apply", "--game-dir", game, *OLD_ARGS)
+    on = snapshot(game)
+    size = lambda: sum(p.stat().st_size for p in (game / "Asset/mod").rglob("*") if p.is_file())  # noqa: E731
+    before_size, before_n = size(), len(decor(game))
+    old_cfg = saved_cfg(old_root, game)
+    expect("[바] 옛 판의 꾸미기가 전부 켜져 있어요", before_n > 2000 and len(retired & old_cfg.keys()) >= 5
+           and old_cfg["ribbon"] is True, f"{before_n:,}개 · {sorted(retired & old_cfg.keys())}")
+    (game / "Asset/mod/ribbon/0123456789ab.png").write_bytes(b"old name")  # 더 옛 판의 파일 이름
+    (game / "Asset/mod/blush/0001.png").chmod(stat.S_IREAD)
+    # 바-1: 자동 업데이트만 해도 그림이 사라져요
+    out = run(sys.executable, "-B", "-c", OLD_UPDATE, old_root, a.zip.resolve(), game, version)
+    new_root = old_root / "updates" / f"v{version}"
+    expect("[바] 새 판을 깔면 옛 꾸미기 파일이 0개예요", not decor(game) and "옛 꾸미기" in out, decor(game)[:3])
+    expect("[바] 옛 꾸미기 폴더도 안 남아요", not [d for d in mods_link.RETIRED_DIRS if (game / "Asset/mod" / d).exists()])
+    now = engine_text(new_root, game)
+    expect("[바] 스탠딩은 원작 경로로 돌아가고 스킨 · 다른 설정은 그대로예요", "standing" not in now[1] and not retired & now[2].keys()
+           and now[2]["theme"] == "princess" and now[2]["qteMult"] == 2 and now[2]["cuteAudio"] == "mute_horror"
+           and all(on[k] == v for k, v in snapshot(game).items() if k.startswith("Asset/mod/skin_princess/") and k in on), now[2])
+    # 바-2: 모드 설정에서 다시 적용하면 저장된 설정 파일에서도 빠져요
+    copy_caches(box / "fresh" / f"touqi-ko-patch-v{version}" / "mods", new_root / "mods")
+    py(new_root / "mods/mod_manager.py", "apply", "--game-dir", game, *MOD_ARGS)
+    cfg = saved_cfg(new_root, game)
+    expect("[바] 저장된 설정 파일에서도 없앤 항목이 빠져요", not retired & cfg.keys() and cfg["theme"] == "princess", sorted(cfg))
+    print(f"       Asset/mod: {before_size:,}B → {size():,}B")
+    py(new_root / "mods/mod_manager.py", "restore", "--target", "ko", "--game-dir", game)
+    left = [k for k in snapshot(game) if k.startswith("Asset/mod/") or k == "Asset/save/touqi_mod_cfg"]
+    expect("[바] 원복(한패) 뒤 모드 파일 0개", not left and not (game / "Asset/mod").exists(), left[:3])
+    bat(old_root / "restore.bat", "--game-dir", game)
+    d = diff(base, snapshot(game))
+    expect("[바] 원작 복구 뒤 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
+    # 바-3: 옛 판으로 켠 채 새 판을 거치지 않고 새 원복을 눌러도 돼요
+    py(old_root / "scripts" / "install.py", *quiet_for(game))
+    py(old_mm, "apply", "--game-dir", game, *OLD_ARGS)
+    expect("[바] 옛 판에서 다시 켰어요", len(decor(game)) == before_n, len(decor(game)))
+    bat(old_root / "restore.bat", "--game-dir", game)
+    d = diff(base, snapshot(game))
+    expect("[바] 옛 판이 만든 것을 새 판의 복구로 바로 걷어도 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
+    # 바-4: 옛 판의 첫 적용이 그림만 풀다 끊겨 우리 표시가 없는 폴더
+    for rel in ("ribbon/0000.png", "cute/cursor_heart.png", "audio/ui_click.mp3", "blush/.0001.png.tmp.1.2"):
+        (game / "Asset/mod" / rel).parent.mkdir(parents=True, exist_ok=True)
+        (game / "Asset/mod" / rel).write_bytes(b"cut")
+    bat(new_root / "install.bat", *quiet_for(game), "--mod-menu", "--backup-dir", old_root / "backup")
+    expect("[바] 끊긴 옛 적용이 남긴 그림도 새 판이 치워요", not decor(game), decor(game))
+    bat(old_root / "restore.bat", "--game-dir", game)
+    d = diff(base, snapshot(game))
+    expect("[바] 그 뒤 복구해도 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
 
     # ---- 마. 옛 모드팩을 팩에 굽는 방식으로 쓰던 사용자
     baked = "--no-ingame-menu --theme pastel --ribbon auto --horror-calm zero --replace-eyes".split()

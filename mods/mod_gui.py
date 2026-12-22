@@ -1,8 +1,8 @@
 """《두칠(頭七)》 모드 매니저 로컬 웹 UI (Python 표준 라이브러리 전용).
 
 `http://127.0.0.1:<빈 포트>`에서 실행되며 브라우저를 자동으로 엽니다.
-4개 테마 실시간 미리보기 카드, 리본, 공포 눈알→반짝이, 공포 완화, QoL 4종,
-폰트 3종, 인물 이름 표기, 실시간 진행 로그, 스킨/리본 미리보기 바로가기,
+4개 테마 실시간 미리보기 카드, 공포 눈알→반짝이, 공포 완화, QoL 4종,
+폰트 3종, 인물 이름 표기, 실시간 진행 로그, 스킨 미리보기 바로가기,
 순정 한패 복구 및 중국어 원작 복구를 지원합니다.
 """
 
@@ -32,7 +32,7 @@ if str(MODS_DIR) not in sys.path:
 
 import mod_manager  # noqa: E402
 
-ALLOWED_STATIC_ROOTS = ("skins", "ribbon", "assets")
+ALLOWED_STATIC_ROOTS = ("skins", "assets")
 # 미리보기에 필요한 종류만 내보내요(.py · 캐시 색인 · 원화 폴더의 다른 파일은 열지 않아요).
 ALLOWED_STATIC_SUFFIXES = frozenset({".html", ".css", ".js", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".mp3"})
 STATUS_CACHE_SEC = 3.0
@@ -311,16 +311,6 @@ def _render_html() -> str:
     overflow: hidden;
     margin-bottom: 10px;
   }
-  .mini-ribbon {
-    position: absolute;
-    top: 6px;
-    right: 8px;
-    font-size: 14px;
-    opacity: 0;
-    transition: opacity .2s;
-    filter: drop-shadow(0 1px 2px rgba(0,0,0,.2));
-  }
-  body.ribbon-on .mini-ribbon { opacity: 1; }
   .mini-sparkle {
     position: absolute;
     top: 8px;
@@ -590,10 +580,6 @@ def _render_html() -> str:
     align-items: flex-start;
     gap: 8px;
   }
-  #seg-ribbon-style {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
   .ingame-card {
     background: linear-gradient(135deg, #fff5fa 0%, #f6f3ff 100%);
     border: 1.5px solid #e7bed6;
@@ -620,14 +606,13 @@ def _render_html() -> str:
   <header>
     <div class="title-block">
       <h1>👑 《두칠(頭七)》 모드 설정 매니저</h1>
-      <p>한국어 패치 v__PACK_VERSION__ 위에 테마 · 리본 · 공포 완화 · 편의 기능 · 폰트를 원하는 대로 조합해요.</p>
+      <p>한국어 패치 v__PACK_VERSION__ 위에 테마 · 공포 완화 · 편의 기능 · 폰트를 원하는 대로 조합해요.</p>
     </div>
     <div class="status-pills">
       <span id="pill-game" class="pill">게임 폴더 확인 중...</span>
       <span id="pill-running" class="pill">실행 상태 확인 중...</span>
       <span id="pill-mode" class="pill">현재 상태 확인 중...</span>
       <a id="link-skins" style="display:none" class="pill link" href="/preview/skins" target="_blank" rel="noopener">🎨 스킨 미리보기</a>
-      <a id="link-ribbon" style="display:none" class="pill link" href="/preview/ribbon" target="_blank" rel="noopener">🎀 리본 미리보기</a>
     </div>
   </header>
 
@@ -638,8 +623,8 @@ def _render_html() -> str:
     <div class="option-row" style="padding:2px 0; border-bottom:none;">
       <div>
         <div class="opt-label">🎮 인게임 [모드 설정] 메뉴 (추천 · 기본 켜짐)</div>
-        <div class="opt-hint">게임 안 [설정] 화면 아래에 [모드 설정] 버튼을 넣어 테마·리본·공포 완화·QTE·외곽선을 게임 종료 없이 실시간 변경합니다. (글꼴·이름 표기는 여기서 적용)</div>
-        <div id="ingame-mode-badge" class="ingame-badge">✨ 아래 테마·리본·공포 완화·QoL 선택값이 게임 초기 설정으로 들어가며, 게임 안에서도 언제든 실시간 전환돼요.</div>
+        <div class="opt-hint">게임 안 [설정] 화면 아래에 [모드 설정] 버튼을 넣어 테마·공포 완화·QTE·외곽선을 게임 종료 없이 실시간 변경합니다. (글꼴·이름 표기는 여기서 적용)</div>
+        <div id="ingame-mode-badge" class="ingame-badge">✨ 아래 테마·공포 완화·QoL 선택값이 게임 초기 설정으로 들어가며, 게임 안에서도 언제든 실시간 전환돼요.</div>
       </div>
       <label class="switch">
         <input type="checkbox" id="opt-ingame-menu" checked />
@@ -653,7 +638,7 @@ def _render_html() -> str:
     <div class="option-row" style="padding:2px 0; border-bottom:none;">
       <div>
         <div class="opt-label">📱 폰으로 누워서 할 때</div>
-        <div class="opt-hint">Steam Link 처럼 폰 화면으로 볼 때 편한 값으로 바꿔요: 굵고 큰 글꼴 · QTE 2배 · [신중] 표시 · 퍼즐 9회. 테마와 꾸미기는 그대로예요. 누른 뒤 맨 아래 [적용하기]를 눌러 주세요.</div>
+        <div class="opt-hint">Steam Link 처럼 폰 화면으로 볼 때 편한 값으로 바꿔요: 굵고 큰 글꼴 · QTE 2배 · [신중] 표시 · 퍼즐 9회. 테마는 그대로예요. 누른 뒤 맨 아래 [적용하기]를 눌러 주세요.</div>
       </div>
       <button type="button" class="btn-mini" id="btn-phone-set">폰용으로 맞추기</button>
     </div>
@@ -670,7 +655,6 @@ def _render_html() -> str:
         <span class="check-badge">선택됨</span>
         <div class="mini-screen mini-princess">
           <span class="mini-sparkle">✨🌸</span>
-          <span class="mini-ribbon">🎀</span>
           <div class="mini-box">
             <div class="mini-speaker">이우정</div>
             <div class="mini-line">부드러운 로즈 크림 톤으로 편하게 읽어요.</div>
@@ -684,7 +668,6 @@ def _render_html() -> str:
         <span class="check-badge">선택됨</span>
         <div class="mini-screen mini-sunshine">
           <span class="mini-sparkle">☀️🌼</span>
-          <span class="mini-ribbon">🎀</span>
           <div class="mini-box">
             <div class="mini-speaker">이우정</div>
             <div class="mini-line">따스한 햇살 잡지사 분위기로 밝아져요.</div>
@@ -698,7 +681,6 @@ def _render_html() -> str:
         <span class="check-badge">선택됨</span>
         <div class="mini-screen mini-mint">
           <span class="mini-sparkle">🌿🫧</span>
-          <span class="mini-ribbon">🎀</span>
           <div class="mini-box">
             <div class="mini-speaker">이우정</div>
             <div class="mini-line">산뜻한 파스텔 민트와 라벤더 색감이에요.</div>
@@ -712,7 +694,6 @@ def _render_html() -> str:
         <span class="check-badge">선택됨</span>
         <div class="mini-screen mini-dark">
           <span class="mini-sparkle">🕯️</span>
-          <span class="mini-ribbon">🎀</span>
           <div class="mini-box">
             <div class="mini-speaker">이우정</div>
             <div class="mini-line">원작 특유의 어두운 괴담 분위기를 유지해요.</div>
@@ -725,30 +706,11 @@ def _render_html() -> str:
   </section>
 
   <div class="two-col">
-    <!-- 2. 꾸미기 & 공포 완화 -->
+    <!-- 2. 공포 완화 -->
     <section class="section">
       <div class="section-title">
-        <span>2. 꾸미기 · 공포 완화</span>
+        <span>2. 공포 완화 · 글자 외곽선</span>
         <span class="section-sub">비주얼 &amp; 연출 조절</span>
-      </div>
-
-      <div class="option-row">
-        <div>
-          <div class="opt-label">🎀 리본 장식 (V2 캐해 26종)</div>
-          <div class="opt-hint">전 캐릭터 스탠딩(718장) 머리에 귀여운 일러스트 리본을 싹 다 달아줘요.</div>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="opt-ribbon-on" checked />
-          <span class="slider"></span>
-        </label>
-      </div>
-      <div class="sub-indent" id="ribbon-style-row">
-        <span class="opt-hint" style="margin:0;">리본 스타일 선택</span>
-        <div class="seg" id="seg-ribbon-style">
-          <button type="button" data-val="auto" class="active">✨ 캐해 맞춤 26종 (V2 · 두칠 화풍 추천)</button>
-          <button type="button" data-val="pastel">🎀 파스텔 4종 (V1)</button>
-          <button type="button" data-val="off">끄기</button>
-        </div>
       </div>
 
       <div class="option-row">
@@ -771,6 +733,17 @@ def _render_html() -> str:
           <button type="button" data-val="off" class="active">끄기</button>
           <button type="button" data-val="soft">부드럽게</button>
           <button type="button" data-val="zero">최소화</button>
+        </div>
+      </div>
+
+      <div class="option-row has-seg">
+        <div>
+          <div class="opt-label">🔇 무서운 소리</div>
+          <div class="opt-hint">비명 · 심장 소리 같은 공포 효과음을 끄고, 총성이나 유리 깨지는 소리는 작게 줄여요.</div>
+        </div>
+        <div class="seg" id="seg-cute-audio">
+          <button type="button" data-val="off" class="active">원작</button>
+          <button type="button" data-val="mute_horror">공포음 무음</button>
         </div>
       </div>
 
@@ -841,77 +814,10 @@ def _render_html() -> str:
     </section>
   </div>
 
-  <!-- 4. 귀염 꾸미기 5종 -->
+  <!-- 4. 폰트 & 이름 표기 -->
   <section class="section">
     <div class="section-title">
-      <span>4. ✨ 귀염 꾸미기 5종 <span class="section-sub">(인게임 2탭에서 실시간 전환 가능)</span></span>
-      <button type="button" class="btn-mini" id="btn-cute-all-on">✨ 귀염 5종 한 번에 켜기</button>
-    </div>
-
-    <div class="option-row has-seg">
-      <div>
-        <div class="opt-label">🌸 벚꽃·반짝이 + 클릭 하트</div>
-        <div class="opt-hint">화면에 흩날리는 벚꽃·반짝이 파티클과 클릭 하트 효과를 켜요.</div>
-      </div>
-      <div class="seg" id="seg-cute-particles">
-        <button type="button" data-val="off" class="active">꺼짐</button>
-        <button type="button" data-val="soft">은은하게</button>
-        <button type="button" data-val="sparkle">화려하게</button>
-      </div>
-    </div>
-
-    <div class="option-row">
-      <div>
-        <div class="opt-label">✨ 스탠딩 표정 스티커</div>
-        <div class="opt-hint">웃음·긴장·화남·고민·울음·부끄 표정 스탠딩 머리 옆에 귀여운 낙서 스티커를 붙여줘요.</div>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="opt-cheek-blush" />
-        <span class="slider"></span>
-      </label>
-    </div>
-
-    <div class="option-row has-seg">
-      <div>
-        <div class="opt-label">🦊 대화창 카오모지 마스코트</div>
-        <div class="opt-hint">대화창 구석에 표정이 바뀌는 귀여운 꼬마 마스코트를 띄워요.</div>
-      </div>
-      <div class="seg" id="seg-mini-mascot">
-        <button type="button" data-val="off" class="active">꺼짐</button>
-        <button type="button" data-val="fox">여우</button>
-        <button type="button" data-val="bunny">토끼</button>
-        <button type="button" data-val="cat">깜냥이</button>
-      </div>
-    </div>
-
-    <div class="option-row">
-      <div>
-        <div class="opt-label">💫 화자 미니 심볼 + 하트 넘김 커서</div>
-        <div class="opt-hint">인물별 미니 심볼(25종)과 대사 끝 반짝이는 하트 커서를 표시해요.</div>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="opt-speaker-symbol" />
-        <span class="slider"></span>
-      </label>
-    </div>
-
-    <div class="option-row has-seg">
-      <div>
-        <div class="opt-label">🔔 공포 효과음 순화 + 귀여운 버튼음</div>
-        <div class="opt-hint">깜짝 공포 효과음을 부드러운 차임/무음으로 바꾸고 버튼음을 귀엽게 바꿔요.</div>
-      </div>
-      <div class="seg" id="seg-cute-audio">
-        <button type="button" data-val="off" class="active">원작</button>
-        <button type="button" data-val="cute">귀엽게</button>
-        <button type="button" data-val="mute_horror">공포음 무음</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- 5. 폰트 & 이름 표기 -->
-  <section class="section">
-    <div class="section-title">
-      <span>5. 폰트 · 인물 이름 표기</span>
+      <span>4. 폰트 · 인물 이름 표기</span>
       <span class="section-sub">한패 v__PACK_VERSION__ 줄바꿈 폭과 100% 호환돼요</span>
     </div>
 
@@ -946,10 +852,10 @@ def _render_html() -> str:
     </div>
   </section>
 
-  <!-- 6. 적용 / 복구 실행 & 실시간 로그 -->
+  <!-- 5. 적용 / 복구 실행 & 실시간 로그 -->
   <section class="section">
     <div class="section-title">
-      <span>6. 적용 및 복구</span>
+      <span>5. 적용 및 복구</span>
       <span class="section-sub" id="job-status-text">대기 중이에요</span>
     </div>
     <div class="actions">
@@ -966,8 +872,6 @@ def _render_html() -> str:
 const state = {
   ingame_menu: true,
   theme: "princess",
-  ribbon_on: true,
-  ribbon_style: "auto",
   replace_eyes: true,
   horror_calm: "soft",
   calm_events: "soft",
@@ -977,10 +881,6 @@ const state = {
   font_preset: "pixel",
   name_mode: "hanja",
   text_outline: "standard",
-  cute_particles: "off",
-  cheek_blush: false,
-  mini_mascot: "off",
-  speaker_symbol: false,
   cute_audio: "off",
 };
 
@@ -993,19 +893,11 @@ function useIngameCfg(c) {
   if (known.includes(c.theme)) state.theme = c.theme; else keepIngame.add("theme");
   if (c.flashCalm === c.shakeCalm && c.shakeCalm === c.effectCalm) state.horror_calm = c.flashCalm;
   else keepIngame.add("horrorCalm");
-  if (c.ribbon !== state.ribbon_on) {
-    state.ribbon_on = c.ribbon;
-    state.ribbon_style = c.ribbon ? "auto" : "off";
-  }
   state.replace_eyes = c.replaceEyes;
   state.timeout_mult = c.qteMult;
   state.caution_hints = c.cautionHints;
   state.puzzle_moves = c.puzzleMoves;
   state.text_outline = c.textOutline;
-  state.cute_particles = c.cuteParticles;
-  state.cheek_blush = c.cheekBlush;
-  state.mini_mascot = c.miniMascot;
-  state.speaker_symbol = c.speakerSymbol;
   state.cute_audio = c.cuteAudio;
 }
 
@@ -1026,7 +918,6 @@ function syncUI() {
   document.querySelectorAll(".font-card").forEach(c => {
     c.classList.toggle("active", c.dataset.font === state.font_preset);
   });
-  document.body.classList.toggle("ribbon-on", state.ribbon_on);
   document.body.classList.remove("font-preview-pixel", "font-preview-gothic", "font-preview-serif", "font-preview-phone");
   document.body.classList.add("font-preview-" + state.font_preset);
 
@@ -1034,28 +925,19 @@ function syncUI() {
   const igBadge = document.getElementById("ingame-mode-badge");
   if (igBadge) {
     igBadge.textContent = state.ingame_menu
-      ? "✨ 아래 테마·리본·공포 완화·QoL 선택값이 게임 초기 설정으로 들어가며, 게임 안에서도 언제든 실시간 전환돼요."
-      : "📦 정적 팩 베이킹 모드(V1): 선택한 테마·리본·QoL을 게임 팩(data00~05.bin)에 직접 구워 적용해요.";
+      ? "✨ 아래 테마·공포 완화·QoL 선택값이 게임 초기 설정으로 들어가며, 게임 안에서도 언제든 실시간 전환돼요."
+      : "📦 정적 팩 베이킹 모드(V1): 선택한 테마·QoL을 게임 팩(data00~05.bin)에 직접 구워 적용해요.";
   }
 
-  document.getElementById("opt-ribbon-on").checked = state.ribbon_on;
   document.getElementById("opt-replace-eyes").checked = state.replace_eyes;
   document.getElementById("opt-qte").checked = state.timeout_mult > 1.0;
   document.getElementById("opt-caution").checked = state.caution_hints;
   document.getElementById("opt-puzzle").checked = state.puzzle_moves;
-  document.getElementById("opt-cheek-blush").checked = state.cheek_blush;
-  document.getElementById("opt-speaker-symbol").checked = state.speaker_symbol;
 
-  const effRibbonSeg = state.ribbon_on
-    ? (state.ribbon_style === "pastel" ? "pastel" : "auto")
-    : "off";
-  setSegValue("seg-ribbon-style", effRibbonSeg);
   setSegValue("seg-horror-calm", state.horror_calm);
   setSegValue("seg-calm-events", state.calm_events);
   setSegValue("seg-name-mode", state.name_mode);
   setSegValue("seg-text-outline", state.text_outline);
-  setSegValue("seg-cute-particles", state.cute_particles);
-  setSegValue("seg-mini-mascot", state.mini_mascot);
   setSegValue("seg-cute-audio", state.cute_audio);
 
   const spk = state.name_mode === "hanja" ? "이우정" : "리위팅";
@@ -1078,9 +960,8 @@ async function refreshStatus() {
   try {
     const res = await fetch("/api/status");
     const st = await res.json();
-    for (const k of ["skins", "ribbon"]) {  // 배포본에는 미리보기 그림이 없어요. 없는 것은 단추도 안 보여요
-      document.getElementById("link-" + k).style.display = (st.previews || {})[k] ? "" : "none";
-    }
+    // 배포본에는 미리보기 그림이 없어요. 없으면 단추도 안 보여요
+    document.getElementById("link-skins").style.display = (st.previews || {}).skins ? "" : "none";
 
     const pGame = document.getElementById("pill-game");
     if (st.game_found) {
@@ -1139,10 +1020,6 @@ async function refreshStatus() {
       const o = act.options;
       if (typeof o.ingame_menu === "boolean") state.ingame_menu = o.ingame_menu;
       if (o.theme) state.theme = o.theme;
-      if (o.ribbon_style) {
-        state.ribbon_on = o.ribbon_style !== "off";
-        state.ribbon_style = o.ribbon_style === "pastel" ? "pastel" : (o.ribbon_style === "off" ? "off" : "auto");
-      }
       if (typeof o.replace_eyes === "boolean") state.replace_eyes = o.replace_eyes;
       if (o.horror_calm) state.horror_calm = o.horror_calm;
       if (o.calm_events) state.calm_events = o.calm_events;
@@ -1153,11 +1030,7 @@ async function refreshStatus() {
       if (o.name_mode) state.name_mode = o.name_mode;
       if (typeof o.text_outline === "string") state.text_outline = o.text_outline;
       else if (typeof o.text_outline === "boolean") state.text_outline = o.text_outline ? "standard" : "off";
-      if (o.cute_particles) state.cute_particles = o.cute_particles;
-      if (typeof o.cheek_blush === "boolean") state.cheek_blush = o.cheek_blush;
-      if (o.mini_mascot) state.mini_mascot = o.mini_mascot;
-      if (typeof o.speaker_symbol === "boolean") state.speaker_symbol = o.speaker_symbol;
-      if (o.cute_audio) state.cute_audio = o.cute_audio;
+      if (o.cute_audio) state.cute_audio = o.cute_audio === "off" ? "off" : "mute_horror";  // 옛 판의 「귀엽게」 는 없어졌어요
       syncUI();
     } else if (!window._loadedInitialState && st.default_name_mode) {
       window._loadedInitialState = true;
@@ -1253,7 +1126,6 @@ function buildPayload(dryRun) {
   return {
     ingame_menu: state.ingame_menu,
     theme: state.theme,
-    ribbon_style: state.ribbon_on ? (state.ribbon_style === "off" ? "auto" : state.ribbon_style) : "off",
     replace_eyes: state.replace_eyes,
     horror_calm: state.horror_calm,
     calm_events: state.calm_events,
@@ -1263,10 +1135,6 @@ function buildPayload(dryRun) {
     font_preset: state.font_preset,
     name_mode: state.name_mode,
     text_outline: state.text_outline,
-    cute_particles: state.cute_particles,
-    cheek_blush: state.cheek_blush,
-    mini_mascot: state.mini_mascot,
-    speaker_symbol: state.speaker_symbol,
     cute_audio: state.cute_audio,
     keep_ingame: [...keepIngame],
     dry_run: !!dryRun,
@@ -1291,11 +1159,6 @@ document.getElementById("opt-ingame-menu").addEventListener("change", e => {
   state.ingame_menu = e.target.checked;
   syncUI();
 });
-document.getElementById("opt-ribbon-on").addEventListener("change", e => {
-  state.ribbon_on = e.target.checked;
-  if (state.ribbon_on && state.ribbon_style === "off") state.ribbon_style = "auto";
-  syncUI();
-});
 document.getElementById("opt-replace-eyes").addEventListener("change", e => {
   state.replace_eyes = e.target.checked;
 });
@@ -1309,25 +1172,11 @@ document.getElementById("opt-caution").addEventListener("change", e => {
 document.getElementById("opt-puzzle").addEventListener("change", e => {
   state.puzzle_moves = e.target.checked;
 });
-document.getElementById("opt-cheek-blush").addEventListener("change", e => {
-  state.cheek_blush = e.target.checked;
-});
-document.getElementById("opt-speaker-symbol").addEventListener("change", e => {
-  state.speaker_symbol = e.target.checked;
-});
 document.getElementById("btn-phone-set").addEventListener("click", () => {
   state.font_preset = "phone";
   if (state.timeout_mult > 0 && state.timeout_mult < 2) state.timeout_mult = 2.0;  // 0 은 무제한이라 그대로 둬요
   state.caution_hints = true;
   state.puzzle_moves = true;
-  syncUI();
-});
-document.getElementById("btn-cute-all-on").addEventListener("click", () => {
-  state.cute_particles = "soft";
-  state.cheek_blush = true;
-  state.mini_mascot = "fox";
-  state.speaker_symbol = true;
-  state.cute_audio = "cute";
   syncUI();
 });
 
@@ -1339,21 +1188,10 @@ function bindSeg(id, onPick) {
     });
   });
 }
-bindSeg("seg-ribbon-style", v => {
-  if (v === "off") {
-    state.ribbon_on = false;
-    state.ribbon_style = "off";
-  } else {
-    state.ribbon_on = true;
-    state.ribbon_style = v;
-  }
-});
 bindSeg("seg-horror-calm", v => { state.horror_calm = v; keepIngame.delete("horrorCalm"); });
 bindSeg("seg-calm-events", v => { state.calm_events = v; });
 bindSeg("seg-name-mode", v => { state.name_mode = v; });
 bindSeg("seg-text-outline", v => { state.text_outline = v; });
-bindSeg("seg-cute-particles", v => { state.cute_particles = v; });
-bindSeg("seg-mini-mascot", v => { state.mini_mascot = v; });
 bindSeg("seg-cute-audio", v => { state.cute_audio = v; });
 
 document.getElementById("btn-apply").addEventListener("click", () => {
@@ -1363,7 +1201,7 @@ document.getElementById("btn-preview").addEventListener("click", () => {
   startRequest("/api/preview", buildPayload(true));
 });
 document.getElementById("btn-restore-ko").addEventListener("click", () => {
-  if (!confirm("모드·스킨·리본·QoL을 모두 빼고 순정 한국어 패치(v__PACK_VERSION__)로 되돌릴까요?")) return;
+  if (!confirm("모드·스킨·QoL을 모두 빼고 순정 한국어 패치(v__PACK_VERSION__)로 되돌릴까요?")) return;
   startRequest("/api/restore", { target: "ko", name_mode: state.name_mode });
 });
 document.getElementById("btn-restore-orig").addEventListener("click", () => {
@@ -1538,19 +1376,6 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                     )
                 return
 
-            if path == "/preview/ribbon":
-                if (MODS_DIR / "ribbon" / "preview.html").is_file():
-                    self.send_response(HTTPStatus.FOUND)
-                    self.send_header("Location", "/files/ribbon/preview.html")
-                    self.end_headers()
-                else:
-                    self._send_bytes(
-                        HTTPStatus.OK,
-                        "text/html; charset=utf-8",
-                        _render_missing_preview_html("리본 미리보기", "ribbon/preview.html"),
-                    )
-                return
-
             if path.startswith("/files/"):
                 fp = _safe_resolve_static(path[len("/files/") :])
                 if fp is None:
@@ -1595,7 +1420,6 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                         res = mod_manager.apply_mods(
                             game_dir=default_game_dir,
                             theme=str(body.get("theme") or "princess"),
-                            ribbon_style=str(body.get("ribbon_style") or "auto"),
                             replace_eyes=bool(body.get("replace_eyes", False)),
                             horror_calm=str(body.get("horror_calm") or "off"),
                             calm_events=str(body.get("calm_events") or "off"),
@@ -1605,10 +1429,6 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                             font_preset=str(body.get("font_preset") or "pixel"),
                             name_mode=str(body.get("name_mode") or "hanja"),
                             text_outline=body.get("text_outline", "standard"),
-                            cute_particles=str(body.get("cute_particles") or "off"),
-                            cheek_blush=bool(body.get("cheek_blush", False)),
-                            mini_mascot=str(body.get("mini_mascot") or "off"),
-                            speaker_symbol=bool(body.get("speaker_symbol", False)),
                             cute_audio=str(body.get("cute_audio") or "off"),
                             ingame_menu=ingame_menu,
                             keep_ingame=tuple(str(k) for k in body.get("keep_ingame") or ()),

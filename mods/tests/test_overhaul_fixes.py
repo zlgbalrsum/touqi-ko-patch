@@ -552,7 +552,7 @@ def test_20_non_finite_timeout_is_rejected_clearly() -> None:
         exc = _raises(
             ValueError,
             lambda bad=bad: mm.build_ingame_default_cfg(
-                theme="original", ribbon_style="off", replace_eyes=False, horror_calm="off",
+                theme="original", replace_eyes=False, horror_calm="off",
                 timeout_mult=bad, caution_hints=False, puzzle_moves=False, text_outline_mode="standard",
             ),
         )
@@ -783,7 +783,7 @@ def test_28_gui_static_only_serves_preview_file_types() -> None:
     mod_gui, server, th, port = _gui_server()
     try:
         assert mod_gui._safe_resolve_static("skins/build_skins.py") is None
-        assert mod_gui._safe_resolve_static("ribbon/overrides.json") is None
+        assert mod_gui._safe_resolve_static("ingame/options/50-ease.json") is None
         assert mod_gui._safe_resolve_static("../mod_manager.py") is None
         assert mod_gui._safe_resolve_static("skins/..%2f..%2fmod_manager.py") is None
         st, _ = _gui_request(port, "GET", "/files/skins/build_skins.py")
@@ -967,24 +967,13 @@ class _World:
         return any("[완료]" in line for line in self.logs)
 
 
-def test_32_existing_skin_and_sprite_caches_are_checked_every_time() -> None:
-    """캐시 파일이 「있기만」 해도 넘어가면 새 스킨·귀염 그림이 기존 사용자에게 안 닿아요."""
+def test_32_existing_skin_caches_are_checked_every_time() -> None:
+    """캐시 파일이 「있기만」 해도 넘어가면 새 스킨 그림이 기존 사용자에게 안 닿아요."""
     root = _tmp("t32")
     skins = root / "skins" / "cache"
     for theme in ("princess", "daylight", "pastel"):
         _write(skins / theme / "cache_manifest.json", b'{"schema_version": 1}')
-    ribbon = root / "ribbon" / "cache"
-    _write(ribbon / "manifest.json", b'{"style": "auto"}')
-    cute = root / "cute" / "cache"
-    for rel in ("sprites/a.png", "symbols/symbol_map.json", "blush_manifest.json", "blush/a.png", "ribbon_blush/a.png"):
-        _write(cute / rel, b"{}")
-    _write(cute / "audio" / "audio_map.json", b'{"files": {"a": "a.mp3"}}')
-    _write(cute / "audio" / "a.mp3", b"x")
-
-    from cute import cutout_cute as cc
-
     skin_calls: list[tuple[str, bool]] = []
-    sprite_calls: list[object] = []
 
     class FakeSkins:
         @staticmethod
@@ -992,67 +981,15 @@ def test_32_existing_skin_and_sprite_caches_are_checked_every_time() -> None:
             skin_calls.append((theme, replace_eyes))
             return {}
 
-    class FakeCute:
-        sprites_cache_current = staticmethod(getattr(cc, "sprites_cache_current", lambda *_a, **_k: True))
-
-        @staticmethod
-        def build_all_cute_assets(**kw):  # noqa: ANN003
-            sprite_calls.append(kw)
-
-    fakes = {"skins.build_skins": FakeSkins, "cute.cutout_cute": FakeCute}
+    fakes = {"skins.build_skins": FakeSkins}
     saved = (mm._optional_import, mm.MODS_DIR)
     mm._optional_import = lambda name: fakes.get(name)  # type: ignore[assignment]
     mm.MODS_DIR = root  # type: ignore[assignment]
     try:
-        def run() -> None:
-            mm._ensure_ingame_loose_caches(
-                touqi_dir=root, resolved_game=root, skins_cache_dir=skins, ribbon_cache_dir=ribbon,
-                ribbon_style="auto", dry_run=False, log=lambda _m: None,
-            )
-
-        run()
+        mm._ensure_ingame_loose_caches(touqi_dir=root, resolved_game=root, skins_cache_dir=skins, log=lambda _m: None)
         assert skin_calls == [(t, True) for t in ("eyeease", "night", "princess", "daylight", "pastel")], skin_calls
-        assert len(sprite_calls) == 1, "판 번호가 없는 옛 스프라이트 캐시는 다시 만들어야 해요"
-        cc.write_sprites_stamp(cute)
-        run()
-        assert len(sprite_calls) == 1, "판 번호가 맞으면 다시 만들지 않아야 해요"
     finally:
         mm._optional_import, mm.MODS_DIR = saved  # type: ignore[assignment]
-
-
-def test_33_old_sprite_version_forces_full_rebuild() -> None:
-    from cute import cutout_cute as cc
-
-    root = _tmp("t33") / "cache"
-    forces: list[bool] = []
-    names = ("process_raw_cutouts", "build_mascot_kaomoji_variants", "build_drawn_stickers", "build_symbol_icons", "build_symbol_map")
-    saved = {n: getattr(cc, n) for n in names}
-
-    def fake(result: object) -> Callable[..., object]:
-        def inner(*_a: object, **kw: object) -> object:
-            if "force" in kw:
-                forces.append(bool(kw["force"]))
-            return result
-        return inner
-
-    cc.process_raw_cutouts = fake({"cutouts": {}, "sprites": {}})  # type: ignore[assignment]
-    cc.build_symbol_map = fake({"exact": {}})  # type: ignore[assignment]
-    for n in names[1:4]:
-        setattr(cc, n, fake({}))
-    try:
-        def build() -> None:
-            cc.build_all_cute_assets(
-                sprites_dir=root / "sprites", symbols_dir=root / "symbols", qa_path=None, qa_mascots_path=None, force=False
-            )
-
-        build()
-        assert forces and all(forces), "파일이 남아 있어도 판이 다르면 전부 다시 그려야 해요"
-        forces.clear()
-        build()
-        assert forces and not any(forces), "같은 판이면 있는 파일을 다시 써야 해요"
-    finally:
-        for n, fn in saved.items():
-            setattr(cc, n, fn)
 
 
 def _swap_plan(root: Path) -> tuple[Path, list[tuple[Path, Path]]]:
@@ -1437,10 +1374,6 @@ def test_49_first_run_without_caches_calls_real_builder_signatures() -> None:
     # 진짜 함수의 서명으로 호출을 맞춰 보기만 하고 그림은 만들지 않아요
     targets = {
         "skins.build_skins": "build_skin_overrides",
-        "ribbon.build_ribbons": "build_ribbon_overrides",
-        "cute.cutout_cute": "build_all_cute_assets",
-        "cute.build_blush": "build_all_blush",
-        "cute.build_audio": "build_all_audio",
     }
     real_import = mm._optional_import
 
@@ -1463,23 +1396,11 @@ def test_49_first_run_without_caches_calls_real_builder_signatures() -> None:
     mm._optional_import, mm.MODS_DIR = checked, root  # type: ignore[assignment]
     try:
         mm._ensure_ingame_loose_caches(
-            touqi_dir=root, resolved_game=root, skins_cache_dir=root / "skins", ribbon_cache_dir=root / "ribbon",
-            ribbon_style="auto", dry_run=False, log=lambda _m: None,
+            touqi_dir=root, resolved_game=root, skins_cache_dir=root / "skins", log=lambda _m: None,
         )
     finally:
         mm._optional_import, mm.MODS_DIR = real_import, saved  # type: ignore[assignment]
     assert set(called) == set(targets), called
-
-
-def test_50_blush_builder_uses_given_korean_patch_and_game_folders() -> None:
-    """배포 한패(ZIP)는 `backup/original` 이고 게임이 다른 드라이브에 있을 수 있어요."""
-    from cute import build_blush as bb
-
-    root = _tmp("t50")
-    ko, game = root / "ko", root / "game"
-    _write(ko / "backup" / "original" / "filemap.bin", b"x")
-    _write(game / "Asset" / "data" / "filemap.bin", b"y")
-    assert bb._resolve_pack_dirs(ko, game) == (ko / "backup" / "original", game / "Asset" / "data")
 
 
 def test_51_missing_packages_are_explained_on_screen() -> None:
@@ -1576,7 +1497,7 @@ def test_56_wide_narration_fits_the_black_band() -> None:
 def test_52_raw_images_have_no_hidden_metadata() -> None:
     """배포하는 JPG 에는 그림을 그리는 데 필요한 칸만 있어야 해요."""
     for fp in sorted((MODS_DIR / "assets").rglob("*.jpg")):
-        if not fp.relative_to(MODS_DIR).parts[1].startswith(("raw", "cute_raw")):
+        if not fp.relative_to(MODS_DIR).parts[1].startswith("raw"):
             continue
         raw, i = fp.read_bytes(), 2
         while raw[i + 1] != 0xDA:
@@ -1807,8 +1728,7 @@ def test_67_gui_has_no_dead_ends() -> None:
         server.server_close()
         th.join(timeout=2)
     assert "touqi/backups" not in page and "서버와 통신하지 못했어요" not in page
-    for key in ("skins", "ribbon"):
-        assert re.search(rf'id="link-{key}" style="display:none"', page), key
+    assert re.search(r'id="link-skins" style="display:none"', page)
 
 
 def test_68_phone_set_only_uses_values_the_manager_accepts() -> None:
@@ -1859,8 +1779,7 @@ TESTS: list[Callable[[], None]] = [
     test_29_gui_error_text_names_empty_exceptions,
     test_30_gui_does_not_share_a_busy_port_on_windows,
     test_31_gui_status_is_cached_briefly,
-    test_32_existing_skin_and_sprite_caches_are_checked_every_time,
-    test_33_old_sprite_version_forces_full_rebuild,
+    test_32_existing_skin_caches_are_checked_every_time,
     test_34_rollback_continues_past_a_locked_file,
     test_35_killed_swap_never_loses_filemap_and_is_recovered,
     test_36_recovery_leaves_finished_swaps_and_steam_repairs_alone,
@@ -1877,7 +1796,6 @@ TESTS: list[Callable[[], None]] = [
     test_47_gui_null_byte_path_is_404,
     test_48_gui_ctrl_c_waits_for_rollback,
     test_49_first_run_without_caches_calls_real_builder_signatures,
-    test_50_blush_builder_uses_given_korean_patch_and_game_folders,
     test_51_missing_packages_are_explained_on_screen,
     test_52_raw_images_have_no_hidden_metadata,
     test_53_finished_swap_is_not_undone_when_journal_stays,

@@ -4,9 +4,8 @@
 - 로컬 전용(127.0.0.1) 표준 ThreadingHTTPServer
 - 정적 UI(web/) 및 정적 인덱스(data/) 서빙
 - 온디맨드 게임 에셋 스트리밍(/api/asset?path=...):
-  1) ?ribbon=1 요청 시 mods/ribbon/cache/에 리본판 PNG가 있으면 우선 서빙
-  2) ?orig=1이 아니고 touqi/images/all/manifest.json에 한글 식자판이 있으면 우선 서빙
-  3) 그 외 Steam Asset/data/filemap.bin + data00..05.bin에서 바이트 슬라이스 직접 스트리밍
+  1) ?orig=1이 아니고 touqi/images/all/manifest.json에 한글 식자판이 있으면 우선 서빙
+  2) 그 외 Steam Asset/data/filemap.bin + data00..05.bin에서 바이트 슬라이스 직접 스트리밍
      (HTTP Range 요청 지원으로 오디오 시크 가능, 경로 탐색 '..' 엄격 차단)
 """
 
@@ -60,7 +59,6 @@ _discover_default_touqi_dir = ko_patch.discover_touqi_dir
 
 
 DEFAULT_TOUQI_DIR = _discover_default_touqi_dir()
-DEFAULT_RIBBON_CACHE_DIR = MODS_ROOT / "ribbon" / "cache"
 
 ALLOWED_ASSET_PREFIXES = ("Graphics/", "Audio/", "Font/")
 ALLOWED_DATA_FILES = frozenset(
@@ -179,19 +177,17 @@ class PackSlice:
 
 
 class AssetResolver:
-    """스팀 팩(filemap.bin + data00..05.bin), 한패 이미지, 리본 캐시를 통합 해석합니다."""
+    """스팀 팩(filemap.bin + data00..05.bin), 한패 이미지를 통합 해석합니다."""
 
     def __init__(
         self,
         touqi_dir: Path,
         steam_data_dir: Path | None,
-        ribbon_cache_dir: Path,
         data_dir: Path,
     ) -> None:
         self.touqi_dir = touqi_dir
         self.backup_orig_dir = ko_patch.original_dir(touqi_dir)
         self.patch_img_dir = ko_patch.images_dir(touqi_dir)
-        self.ribbon_cache_dir = ribbon_cache_dir
         self.data_dir = data_dir
         self.steam_data_dir = detect_steam_data_dir(steam_data_dir)
 
@@ -201,12 +197,8 @@ class AssetResolver:
         self.pack_map_lower: dict[str, PackSlice] = {}
         self.available_packs: list[int] = []
         self.map_entry_count: int = 0
-        self._ribbon_manifest_mtime: float = -1.0
-        self._ribbon_manifest_map: dict[str, Path] = {}
-        self._ribbon_manifest_lower: dict[str, Path] = {}
         self._load_patch_manifest()
         self._load_pack_index()
-        self._refresh_ribbon_manifest()
 
     def _safe_under(self, base: Path, target: Path) -> bool:
         try:
@@ -273,96 +265,8 @@ class AssetResolver:
             self.pack_map[norm] = sl
             self.pack_map_lower[norm.lower()] = sl
 
-    def _refresh_ribbon_manifest(self) -> None:
-        """ribbon/cache/manifest.json이 갱신되었으면 O(1) 조회 인덱스를 다시 읽습니다."""
-        base = self.ribbon_cache_dir
-        mf = base / "manifest.json"
-        if not mf.is_file():
-            self._ribbon_manifest_mtime = -1.0
-            self._ribbon_manifest_map.clear()
-            self._ribbon_manifest_lower.clear()
-            return
-        try:
-            mtime = mf.stat().st_mtime
-        except OSError:
-            return
-        if mtime == self._ribbon_manifest_mtime:
-            return
-        exact: dict[str, Path] = {}
-        lower: dict[str, Path] = {}
-        try:
-            mdata = json.loads(mf.read_text(encoding="utf-8"))
-            if isinstance(mdata, dict):
-                # 1) mods/ribbon 표준 포맷: {"records": {logical_path: {"cache_rel_path": "..."}}}
-                records = mdata.get("records")
-                if isinstance(records, dict):
-                    for k, rec in records.items():
-                        if not isinstance(k, str) or not isinstance(rec, dict):
-                            continue
-                        rel = rec.get("cache_rel_path") or rec.get("file") or rec.get("path")
-                        if isinstance(rel, str):
-                            cand = base / rel
-                            if self._safe_under(base, cand):
-                                norm = k.replace("\\", "/").lstrip("/")
-                                exact[norm] = cand
-                                lower[norm.lower()] = cand
-                # 2) 단순 dict 포맷: {"files": {logical_path: rel}} 또는 {logical_path: rel}
-                mapping = mdata.get("files", mdata)
-                if isinstance(mapping, dict):
-                    for k, v in mapping.items():
-                        if isinstance(k, str) and isinstance(v, str) and k not in exact:
-                            cand = base / v
-                            if self._safe_under(base, cand):
-                                norm = k.replace("\\", "/").lstrip("/")
-                                exact[norm] = cand
-                                lower[norm.lower()] = cand
-        except Exception:
-            pass
-        self._ribbon_manifest_map = exact
-        self._ribbon_manifest_lower = lower
-        self._ribbon_manifest_mtime = mtime
-
-    def resolve_ribbon_file(self, norm_path: str) -> Path | None:
-        """mods/ribbon/cache/에서 리본판 PNG를 동적으로 조회합니다."""
-        base = self.ribbon_cache_dir
-        if not base.is_dir():
-            return None
-
-        # 1) manifest.json O(1) 조회 (records / files / flat 모두 지원)
-        self._refresh_ribbon_manifest()
-        hit = self._ribbon_manifest_map.get(norm_path) or self._ribbon_manifest_lower.get(norm_path.lower())
-        if hit is not None and hit.is_file():
-            return hit
-
-        # 2) 다양한 디렉터리 배치 패턴 폴백 지원
-        cands: list[Path] = [base / norm_path]
-        if norm_path.startswith("Graphics/"):
-            cands.append(base / norm_path[len("Graphics/") :])
-        if "立绘/" in norm_path:
-            after = norm_path.split("立绘/", 1)[1]
-            cands.append(base / after)
-            cands.append(base / "立绘" / after)
-        stem_name = Path(norm_path).name
-        cands.append(base / stem_name)
-
-        sl = self.pack_map.get(norm_path) or self.pack_map_lower.get(norm_path.lower())
-        if sl is not None:
-            cands.append(base / f"{sl.hash_str}.png")
-
-        for c in cands:
-            if self._safe_under(base, c):
-                return c
-        return None
-
-    def resolve_asset(
-        self, norm_path: str, prefer_ribbon: bool = False, force_orig: bool = False
-    ) -> tuple[str, Path | PackSlice | None]:
+    def resolve_asset(self, norm_path: str, force_orig: bool = False) -> tuple[str, Path | PackSlice | None]:
         """우선순위에 따라 (source_tag, Path_or_PackSlice)를 반환합니다."""
-        if prefer_ribbon:
-            rf = self.resolve_ribbon_file(norm_path)
-            if rf is not None:
-                return "ribbon-cache", rf
-
         if not force_orig:
             pf = self.patch_map.get(norm_path) or self.patch_map_lower.get(norm_path.lower())
             if pf is not None and pf.is_file():
@@ -417,10 +321,6 @@ class AssetResolver:
             counts["bgs"] = 0
             counts["voice"] = 0
 
-        ribbon_count = 0
-        if self.ribbon_cache_dir.is_dir():
-            ribbon_count = sum(1 for p in self.ribbon_cache_dir.rglob("*.png") if p.is_file())
-
         return {
             "ok": True,
             "counts": counts,
@@ -428,8 +328,6 @@ class AssetResolver:
             "available_packs": [f"data{i:02d}.bin" for i in self.available_packs],
             "map_entries": self.map_entry_count,
             "patch_images_count": len(self.patch_map),
-            "ribbon_cache_available": ribbon_count > 0,
-            "ribbon_cache_count": ribbon_count,
         }
 
 
@@ -592,18 +490,7 @@ class CompanionHandler(BaseHTTPRequestHandler):
             self._send_json(srv.resolver.get_health_info(), 200)
             return
 
-        # 2) 리본 캐시 존재 확인 API
-        if path == "/api/ribbon-status":
-            raw_p = (query.get("path") or [""])[0]
-            norm, err_code, err_msg = validate_logical_asset_path(raw_p)
-            if norm is None:
-                self._send_error_json(err_code, err_msg)
-                return
-            rf = srv.resolver.resolve_ribbon_file(norm)
-            self._send_json({"ok": True, "path": norm, "available": rf is not None}, 200)
-            return
-
-        # 3) 온디맨드 게임 에셋 스트리밍 API
+        # 2) 온디맨드 게임 에셋 스트리밍 API
         if path == "/api/asset":
             raw_p = (query.get("path") or [""])[0]
             norm, err_code, err_msg = validate_logical_asset_path(raw_p)
@@ -611,11 +498,8 @@ class CompanionHandler(BaseHTTPRequestHandler):
                 self._send_error_json(err_code, err_msg)
                 return
 
-            prefer_ribbon = (query.get("ribbon") or ["0"])[0] in ("1", "true", "yes")
             force_orig = (query.get("orig") or ["0"])[0] in ("1", "true", "yes")
-            source_tag, target = srv.resolver.resolve_asset(
-                norm, prefer_ribbon=prefer_ribbon, force_orig=force_orig
-            )
+            source_tag, target = srv.resolver.resolve_asset(norm, force_orig=force_orig)
             if target is None:
                 self._send_error_json(404, f"에셋을 찾을 수 없습니다: {norm}")
                 return
@@ -688,7 +572,6 @@ def create_server(
     port: int = 8765,
     touqi_dir: Path = DEFAULT_TOUQI_DIR,
     steam_dir: Path | None = None,
-    ribbon_dir: Path = DEFAULT_RIBBON_CACHE_DIR,
     web_dir: Path | None = None,
     data_dir: Path | None = None,
     auto_fallback_port: bool = True,
@@ -699,7 +582,6 @@ def create_server(
     resolver = AssetResolver(
         touqi_dir=touqi_dir,
         steam_data_dir=steam_dir,
-        ribbon_cache_dir=ribbon_dir,
         data_dir=ddir,
     )
 
@@ -750,7 +632,6 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=8765, help="바인드 포트 (0이면 자동 할당, 기본 8765)")
     ap.add_argument("--touqi-dir", type=Path, default=DEFAULT_TOUQI_DIR, help="touqi 한글패치 작업 폴더")
     ap.add_argument("--steam-dir", type=Path, default=None, help="스팀 頭七 폴더(미지정 시 자동 탐지)")
-    ap.add_argument("--ribbon-dir", type=Path, default=DEFAULT_RIBBON_CACHE_DIR, help="리본 캐시 폴더")
     ap.add_argument("--open", action="store_true", dest="open_browser", help="시작 시 기본 브라우저 자동 열기")
     args = ap.parse_args()
     _harden_stdio()
@@ -775,7 +656,6 @@ def main() -> int:
             port=args.port,
             touqi_dir=args.touqi_dir,
             steam_dir=args.steam_dir,
-            ribbon_dir=args.ribbon_dir,
         )
     except OSError as exc:
         print(f"[오류] 포트 {args.port} 근처에서 서버를 열지 못했어요: {exc}", file=sys.stderr)
@@ -793,10 +673,7 @@ def main() -> int:
         f"  스팀 팩 연결: {'연결됨' if health['steam_connected'] else '백업 폴백'} "
         f"(팩 {len(health['available_packs'])}개, 리소스 {health['map_entries']:,}개)"
     )
-    print(
-        f"  한패 이미지: {health['patch_images_count']}장 | "
-        f"리본 캐시: {health['ribbon_cache_count']}장"
-    )
+    print(f"  한패 이미지: {health['patch_images_count']}장")
     print("  종료하려면 이 창을 닫거나 Ctrl+C를 눌러 주세요.")
     print("============================================================", flush=True)
 

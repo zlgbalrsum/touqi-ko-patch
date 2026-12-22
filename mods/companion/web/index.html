@@ -147,7 +147,7 @@
         </div>
         <div class="toolbar-inline">
           <input type="search" id="glossary-search" class="search-input" placeholder="한자 독음·중국어 발음·원문·설명 검색…">
-          <button type="button" id="glossary-sprite-only" class="pill-btn">🎀 스탠딩 있는 인물만</button>
+          <button type="button" id="glossary-sprite-only" class="pill-btn">스탠딩 있는 인물만</button>
         </div>
         <div id="glossary-cat-pills" class="pill-row"></div>
         <div id="glossary-match-info" class="match-info"></div>
@@ -226,7 +226,7 @@
     </div>
   </div>
 
-  <!-- ==================== 인물 스탠딩 미리보기 (리본/원본 비교) 모달 ==================== -->
+  <!-- ==================== 인물 스탠딩 미리보기 모달 ==================== -->
   <div id="sprite-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="인물 스탠딩 미리보기">
     <div class="modal-box sprite-box">
       <div class="modal-header">
@@ -235,14 +235,6 @@
           <p id="sprite-sub" class="modal-sub"></p>
         </div>
         <button type="button" id="sprite-close" class="icon-btn" aria-label="닫기">✕</button>
-      </div>
-      <div class="sprite-toolbar">
-        <div class="pill-row" role="group" aria-label="리본 비교 모드">
-          <button type="button" class="pill-btn is-active" data-ribbon-mode="orig">원본 스탠딩</button>
-          <button type="button" class="pill-btn" data-ribbon-mode="ribbon">🎀 리본판 보기</button>
-          <button type="button" class="pill-btn" data-ribbon-mode="compare">🎀 나란히 비교</button>
-        </div>
-        <span id="sprite-source-badge" class="status-pill">확인 중…</span>
       </div>
       <div id="sprite-stage" class="sprite-stage"></div>
       <div id="sprite-note" class="sprite-note"></div>

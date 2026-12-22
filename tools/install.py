@@ -2395,6 +2395,11 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         mods_link.mark_state(mod_state, "ko_vanilla")
     want_menu = _wants_mod_menu(args)
     has_menu = want_menu and _add_mod_menu(args, game_dir, engine_plan, shader_plan)
+    # 엔진을 새로 깔았으면 이 그림을 찾는 코드가 없어요. 엔진을 건너뛴 설치는 옛 코드가 남아 있어서 두고 가요.
+    # 설정 화면을 얹은 뒤에 해요 — 옛 적용이 끊겨 우리 표시(mod-index.json)가 없던 폴더도 그때는 알아볼 수 있어요
+    retired = mods_link.remove_retired(game_dir) if engine_plan.get("status") in ("ready", "already_patched") else 0
+    if retired:
+        print(f"  -> 이제 쓰지 않는 옛 꾸미기 그림 · 소리를 지웠어요 ({retired:,}개)")
     record = {
         "version": _normalize_ver(str(meta.get("patch_version") or "")),
         "steam_buildid": str(meta.get("steam_buildid") or ""),

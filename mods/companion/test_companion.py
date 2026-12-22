@@ -196,24 +196,13 @@ def verify_http_server() -> None:
         assert hdrs.get("x-asset-source") == "patch-korean", f"한패 우선 서빙 실패: {hdrs}"
         print(f"[PASS] 9. 한패 이미지 우선 서빙 통과 (结局/1-1.png, {len(body):,}B, source=patch-korean)")
 
-        # 5) /api/asset 스팀 팩 원본 스탠딩 PNG + 실제 리본 캐시(?ribbon=1) 확인
+        # 5) /api/asset 스팀 팩 원본 스탠딩 PNG 확인
         q_sp = urllib.parse.urlencode({"path": "Graphics/Other/立绘/1/子车正常.png"})
         st, hdrs, body = http_get(f"{base}/api/asset?{q_sp}")
         assert st == 200, f"스탠딩 서빙 실패: {st}"
         assert body[:8] == b"\x89PNG\r\n\x1a\n"
         assert hdrs.get("x-asset-source") == "steam-pack"
-        if health["ribbon_cache_available"]:
-            q_rb = urllib.parse.urlencode({"path": "Graphics/Other/立绘/1/子车正常.png", "ribbon": "1"})
-            st_r, hdrs_r, body_r = http_get(f"{base}/api/asset?{q_rb}")
-            assert st_r == 200 and body_r[:8] == b"\x89PNG\r\n\x1a\n"
-            assert hdrs_r.get("x-asset-source") == "ribbon-cache", f"실제 리본 캐시 서빙 실패: {hdrs_r}"
-            assert body_r != body, "리본판 바이트가 원본과 동일합니다!"
-            print(
-                f"[PASS] 10. 스팀 팩 스탠딩({len(body):,}B) + 실제 리본 캐시({len(body_r):,}B, "
-                f"총 {health['ribbon_cache_count']}장) 스트리밍 통과"
-            )
-        else:
-            print(f"[PASS] 10. 스팀 팩 스탠딩 스트리밍 통과 (子车正常.png, {len(body):,}B)")
+        print(f"[PASS] 10. 스팀 팩 스탠딩 스트리밍 통과 ({len(body):,}B)")
 
         # 6) /api/asset 스팀 팩 BGM MP3 + HTTP Range 시크(206 Partial Content)
         q_bgm = urllib.parse.urlencode({"path": "Audio/BGM/幽灵的八音盒.mp3"})
@@ -242,27 +231,6 @@ def verify_http_server() -> None:
     finally:
         srv.shutdown()
         srv.server_close()
-
-    # 8) 격리된 임시 디렉터리로 ?ribbon=1 우선 서빙 동작 검증
-    with tempfile.TemporaryDirectory(prefix="touqi_ribbon_test_") as tmp:
-        rdir = Path(tmp)
-        fake_png = b"\x89PNG\r\n\x1a\nFAKE_RIBBON_PNG_TEST"
-        (rdir / "子车正常.png").write_bytes(fake_png)
-        srv2 = server.create_server(port=0, ribbon_dir=rdir, auto_fallback_port=False)
-        p2 = srv2.server_address[1]
-        th2 = threading.Thread(target=srv2.serve_forever, daemon=True)
-        th2.start()
-        try:
-            q_rib = urllib.parse.urlencode({"path": "Graphics/Other/立绘/1/子车正常.png", "ribbon": "1"})
-            st, hdrs, body = http_get(f"http://127.0.0.1:{p2}/api/asset?{q_rib}")
-            assert st == 200 and hdrs.get("x-asset-source") == "ribbon-cache" and body == fake_png
-            q_ori = urllib.parse.urlencode({"path": "Graphics/Other/立绘/1/子车正常.png", "orig": "1"})
-            st2, hdrs2, body2 = http_get(f"http://127.0.0.1:{p2}/api/asset?{q_ori}")
-            assert st2 == 200 and hdrs2.get("x-asset-source") == "steam-pack" and body2 != fake_png
-            print("[PASS] 13. ?ribbon=1 리본 캐시 우선 서빙 및 ?orig=1 원본 비교 전환 통과")
-        finally:
-            srv2.shutdown()
-            srv2.server_close()
 
 
 def main() -> int:

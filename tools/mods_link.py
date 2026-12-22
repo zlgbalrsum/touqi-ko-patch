@@ -21,9 +21,41 @@ from pack import check_pack_contiguity, parse_filemap, sha256_file
 
 # 모드팩이 게임 폴더에 만드는 것의 목록. 까는 쪽(mods/ingame)도 이 목록에 있는 폴더에만 써요.
 # 폴더를 새로 만들려면 여기에 먼저 더해요. 뺄 때도 이름은 남겨 둬요(옛 판이 깐 것을 지워야 해요)
-ASSET_DIRS = ("ribbon", "blush", "ribbon_blush", "cute", "symbols", "audio", "fonts", "preview")
+RETIRED_DIRS = ("ribbon", "blush", "ribbon_blush", "cute", "symbols")  # v1.2.4 까지 깔던 꾸미기. 이제는 지우기만 해요
+ASSET_DIRS = (*RETIRED_DIRS, "audio", "fonts", "preview")
 ASSET_PREFIXES = ("skin_", "eyes_")  # 뒤에 판 이름표(영문 소문자)가 붙어요
 SETTING_FILES = ("touqi_mod_cfg", "touqi_mod_boot")  # Asset/save 안. 세이브는 건드리지 않아요
+
+
+# 없앤 꾸미기가 게임 폴더에 남긴 파일의 이름. 여기에 맞는 것만 지우고, 다른 파일은 직접 넣은 것이니 남겨요
+_RETIRED_STANDING = re.compile(r"([0-9]{4}|[0-9a-f]{12})\.png")  # 12자리는 v1.0.0 전에 쓰던 이름이에요
+_RETIRED_FILES = {
+    "ribbon": _RETIRED_STANDING,
+    "blush": _RETIRED_STANDING,
+    "ribbon_blush": _RETIRED_STANDING,
+    "cute": re.compile(
+        r"(cursor_heart|petal_sakura|pop_heart|sparkle_stars|sticker_(anger|music|question|sweatdrop|tear)"
+        r"|mascot_(bunny|cat|fox)(_(happy|love|normal|shy|surprised|wink))?)\.png"
+    ),
+    "audio": re.compile(r"(chat_ping|horror_soft_chime|mascot_boop|ui_click|ui_hover)\.mp3"),
+}
+# `symbols/` 의 그림 25장은 파일 이름의 지문(sha1 앞 10자리)으로 알아봐요
+_RETIRED_SYMBOLS = frozenset((
+    "01f235468c 0b48288a2f 1dfacff4fa 21be73a301 256233f934 34bf04e40d 34d94ed39e 3930d0b86d 42cbf5d51b "
+    "433cc2d607 5b86a5b6b2 5bb14d612e 5e904ea703 77bf0367a4 7c5523add9 a6d9172155 b06a1fc13d b320c45a6f "
+    "bd30f6f969 bedde1a733 d0d79db77c da5dede058 da73c2e1f9 e23bae6e2e f85c29476f"
+).split())
+_TMP_NAME = re.compile(r"\.(.+)\.tmp\.[0-9]+\.[0-9]+")  # 복사하다 끊긴 우리 임시 파일
+
+
+def is_retired_file(folder: str, name: str) -> bool:
+    """`Asset/mod/<folder>/<name>` 이 없앤 꾸미기가 깔았던 파일인지."""
+    tmp = _TMP_NAME.fullmatch(name)
+    name = tmp[1] if tmp else name
+    if folder == "symbols":
+        return hashlib.sha1(name.encode("utf-8", "surrogatepass")).hexdigest()[:10] in _RETIRED_SYMBOLS
+    rule = _RETIRED_FILES.get(folder)
+    return bool(rule and rule.fullmatch(name))
 
 
 def is_asset_dir(name: str) -> bool:
@@ -433,16 +465,43 @@ def _is_link(path: Path) -> bool:
     return os.path.normcase(os.path.realpath(path)) != os.path.normcase(here)
 
 
+def _our_mod_root(game_dir: Path) -> Path | None:
+    """우리가 만든 `Asset/mod`. 표시(mod-index.json)가 없거나 바로 가기 폴더면 None 이에요."""
+    mod_root = Path(game_dir) / "Asset" / "mod"
+    return mod_root if (mod_root / "mod-index.json").is_file() and not _is_link(mod_root) else None
+
+
+def remove_retired(game_dir: Path, *, strict: bool = False) -> int:
+    """옛 판이 깔아 둔 꾸미기 그림 · 소리를 지워요. 지운 개수를 돌려줘요.
+
+    못 지운 파일(다른 프로그램이 쥐고 있음)은 그대로 둬요. 새 판은 그 파일을 쓰지 않고, 다음 설치나 원복 때 다시 지워요.
+    `strict`(원복)면 못 지웠을 때 OSError 를 내요. 표시를 지우고 나면 남은 것을 다시 알아볼 수 없어요.
+    """
+    quiet = () if strict else (OSError,)
+    mod_root = _our_mod_root(game_dir)
+    removed = 0
+    for name in (*RETIRED_DIRS, "audio") if mod_root else ():
+        folder = mod_root / name
+        if not folder.is_dir() or _is_link(folder):
+            continue
+        for fp in list(folder.iterdir()):
+            if is_retired_file(name, fp.name) and fp.is_file() and not fp.is_symlink():
+                with contextlib.suppress(*quiet):
+                    fp.chmod(0o666)
+                    fp.unlink()
+                    removed += 1
+        with contextlib.suppress(OSError):  # 직접 넣은 파일이 있으면 폴더도 남아요
+            folder.rmdir()
+    return removed
+
+
 def remove_assets(game_dir: Path, *, settings: bool) -> int:
     """게임 폴더에 풀어 둔 모드 그림 · 소리(`Asset/mod`)를 지워요. `settings` 면 모드 설정 파일도 지워요."""
-    removed = 0
-    mod_root = game_dir / "Asset" / "mod"
-    linked = os.path.normcase(os.path.realpath(mod_root)) != os.path.normcase(
-        os.path.join(os.path.realpath(game_dir / "Asset"), "mod")
-    )
-    if (mod_root / "mod-index.json").is_file() and not linked:
+    removed = remove_retired(game_dir, strict=True)  # 이 폴더들은 이름이 맞는 파일만 지워요. 직접 넣은 파일은 남아요
+    mod_root = _our_mod_root(game_dir)
+    if mod_root:
         for child in list(mod_root.iterdir()):
-            if child.is_dir() and is_asset_dir(child.name) and not _is_link(child):
+            if child.is_dir() and is_asset_dir(child.name) and child.name not in RETIRED_DIRS and not _is_link(child):
                 removed += sum(1 for p in child.rglob("*") if p.is_file())
                 shutil.rmtree(child)
         (mod_root / "mod-index.json").unlink()

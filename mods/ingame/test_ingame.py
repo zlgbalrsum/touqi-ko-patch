@@ -1,18 +1,16 @@
-"""《두칠(頭七)》 인게임 모드 설정 메뉴 · 귀염 5종 · 런타임 패처 종합 자동 검증 테스트.
+"""《두칠(頭七)》 인게임 모드 설정 메뉴 · 런타임 패처 종합 자동 검증 테스트.
 
 실제 Steam 게임 폴더와 `touqi/` 원본을 절대 수정하지 않고,
 메모리 및 OS 임시 디렉터리에서만 아래 7개 영역을 엄격하게 검증합니다.
   1. 32바이트 핑퐁 XOR 복호화(`engine.cg` + `Asset/config.bin`) · `node --check` · 100% 바이트 왕복
   2. 런타임 주입 후 전체 JS `node --check` 0오류 · 2회 연속 주입 idempotent 검증
   3. 임시 Steam 폴더 대상 `deploy_loose_assets` · `install_ingame_runtime` · `restore_ingame_runtime`
-     (스탠딩 718×3 `standing` 단일 공유 맵, 귀염 스프라이트/심볼 25종/오디오 6종 배치,
+     (눈알 · 스킨 · 무음 파일 배치, 없앤 꾸미기 폴더가 안 생기는지,
       한패 v1.1.2 73곳 한글 보존, v1.1.2 원복 SHA-256 일치, 순정 원복 SHA-256 일치)
   4. Node.js 가상 엔진(mods/tests/engine_harness.js)에서 런타임 실제 실행 검증:
-     - 기존 7개 스위트 (SSystem 버튼·모달·저장/복원, 리본/눈알/스킨 리다이렉트, QTE & 포럼 626건 & 반전 QTE,
-       BE 경고 10곳, 공포 완화 off/soft/zero, 오장 퍼즐 5↔9, 글자 외곽선 baseColor.a 시그널)
-     - 귀염 4개 스위트 (설정 창은 mods/tests/test_settings.py · 리본×표정 스티커 4조합 분기,
-       카오모지 마스코트 6종 표정·클릭·초상화 회피·isShowing 판별·폴백, 화자 심볼 한자/병음/원문 & 하트 커서,
-       오디오 off/cute/mute_horror 경로·볼륨 감쇄 & 파티클/클릭 버스트 & 비차단 오버레이 z=6150)
+     - 경로 리다이렉트(눈알 · 스킨), QTE & 포럼 626건 & 반전 QTE, BE 경고 10곳, 공포 완화 off/soft/zero, 오장 퍼즐 5↔9,
+       글자 외곽선 baseColor.a 시그널, 무서운 소리 off/mute_horror, 없앤 꾸미기의 옛 저장본 · 옛 그림
+       (설정 창은 mods/tests/test_settings.py)
   5. 동적 `bitmap.cmgl` 실제 `shaderc_shared.dll` GLSL 330 SPIR-V 컴파일 0오류 검증
   6. 실제 `engine.cg` 심볼 실존 · DLC/업적 무접촉 · UI 미지원 이모지 0건 정적 검증
 """
@@ -74,7 +72,7 @@ def _sha256_bytes(data: bytes) -> str:
 
 
 class TestIngameMenuRuntime(unittest.TestCase):
-    """인게임 모드 설정 메뉴 · 귀염 5종 · XOR 코덱 · 느슨한 에셋 · 런타임 훅 종합 테스트."""
+    """인게임 모드 설정 메뉴 · XOR 코덱 · 느슨한 에셋 · 런타임 훅 종합 테스트."""
 
     def test_01_xor_codec_roundtrip_and_config_cross_verify(self) -> None:
         orig_engine_path = TOUQI_DIR / "backups" / "original" / "engine.cg"
@@ -104,11 +102,9 @@ class TestIngameMenuRuntime(unittest.TestCase):
 
         sample_idx = {
             "v": 2,
-            "standing": {"graphics/half/q版/佴和哭.png": "0000.png"},
             "eyes": {"graphics/oafs/对话框眼睛/1.png": "34b180a1337d_e451eb37.png"},
             "skin": {"graphics/ui/设置.png": "abc12345_def67890.png"},
-            "symbols": {"d": "default", "e": {"主编": "jubyeon"}, "c": []},
-            "audio": {"ui": {"audio/se/click-3.mp3": "ui_click.mp3"}, "hs": [], "hb": [], "im": []},
+            "audio": {"hs": [], "hb": [], "im": []},
         }
         injected_1 = inject_mod_runtime(base_js, mod_index=sample_idx)
         self.assertEqual(injected_1.count(MARKER_BEGIN), 1)
@@ -162,44 +158,33 @@ class TestIngameMenuRuntime(unittest.TestCase):
                 fake_steam,
                 MODS_DIR,
                 fake_backup,
-                default_cfg={"theme": "princess", "ribbon": True, "cuteParticles": "soft"},
+                default_cfg={"theme": "princess", "replaceEyes": True},
                 dry_run=False,
             )
             self.assertTrue(res1["preserved_v112_ko_ui"])
             self.assertTrue(res1["js_syntax_ok"])
             a = res1["assets"]
-            self.assertEqual(a["standing_count"], 718)
-            self.assertEqual(a["ribbon_count"], 718)
-            self.assertEqual(a["blush_count"], 718)
-            self.assertEqual(a["ribbon_blush_count"], 718)
             self.assertEqual(a["eyes_count"], 44)
             self.assertEqual(a["skin_count"], 496)
-            self.assertGreaterEqual(a["cute_sprites_count"], 7)
-            self.assertEqual(a["symbols_count"], 25)
-            self.assertEqual(a["audio_count"], 6)
-
-            # 배치된 mod-index.json 구조 및 순수 ASCII 파일명 검증 (standing 단일 공유 맵 확인!)
+            # 배치된 mod-index.json 구조 및 순수 ASCII 파일명 검증
             idx_path = fake_steam / "Asset" / "mod" / "mod-index.json"
             self.assertTrue(idx_path.is_file())
             idx_data = json.loads(idx_path.read_text(encoding="utf-8"))
             self.assertEqual(idx_data["v"], 2)
-            self.assertIn("standing", idx_data)
-            self.assertNotIn("blush", idx_data)
-            self.assertNotIn("ribbon_blush", idx_data)
-            for section in ("standing", "eyes", "skin"):
+            self.assertFalse(idx_data.keys() & {"standing", "symbols"})
+            self.assertEqual(idx_data["audio"].keys(), {"hs", "hb", "im"})
+            for section in ("eyes", "skin"):
                 for rel_name in idx_data[section].values():
                     rel_name.encode("ascii")
 
-            # 실제 디스크에 ribbon/blush/ribbon_blush가 동일 파일명(0000.png)으로 배치됐는지 확인
-            for folder in ("ribbon", "blush", "ribbon_blush"):
-                self.assertTrue((fake_steam / "Asset" / "mod" / folder / "0000.png").is_file())
-            self.assertTrue((fake_steam / "Asset" / "mod" / "cute" / "cursor_heart.png").is_file())
-            self.assertTrue((fake_steam / "Asset" / "mod" / "symbols" / "jache.png").is_file())
-            self.assertTrue((fake_steam / "Asset" / "mod" / "audio" / "ui_click.mp3").is_file())
+            # 없앤 꾸미기 폴더는 생기지 않고, 소리는 무음 파일 하나뿐이에요
+            mod_root = fake_steam / "Asset" / "mod"
+            self.assertFalse({p.name for p in mod_root.iterdir()} & {"ribbon", "blush", "ribbon_blush", "cute", "symbols"})
+            self.assertEqual([p.name for p in (mod_root / "audio").iterdir()], ["silence.mp3"])
 
             # 한패 v1.1.2 73곳 한글 보존 및 engine.cg 비대화 방지 확인 (< 960KB)
             installed_bytes_1 = (fake_steam / "Asset" / "script" / "engine.cg").read_bytes()
-            self.assertLess(len(installed_bytes_1), 1_100_000, "standing 공유 맵 덕분에 engine.cg가 슬림해야 함")
+            self.assertLess(len(installed_bytes_1), 1_100_000, "engine.cg 가 너무 커졌어요")
             installed_js_1, _ = decrypt_engine_cg(installed_bytes_1)
             self.assertIn("작품을 불러오고 있어요", installed_js_1)
             self.assertEqual(installed_js_1.count(MARKER_BEGIN), 1)
@@ -211,7 +196,7 @@ class TestIngameMenuRuntime(unittest.TestCase):
                 fake_steam,
                 MODS_DIR,
                 fake_backup,
-                default_cfg={"theme": "princess", "ribbon": True, "cuteParticles": "soft"},
+                default_cfg={"theme": "princess", "replaceEyes": True},
                 dry_run=False,
             )
             self.assertEqual((fake_steam / "Asset" / "script" / "engine.cg").read_bytes(), installed_bytes_1)
@@ -233,13 +218,8 @@ class TestIngameMenuRuntime(unittest.TestCase):
             self.assertEqual(rest_orig["bitmap_sha256"], BITMAP_ORIGINAL_SHA256)
 
     def test_04_node_virtual_harness_runtime_hooks(self) -> None:
-        sym_map_path = MODS_DIR / "cute" / "cache" / "symbols" / "symbol_map.json"
-        audio_map_path = MODS_DIR / "cute" / "cache" / "audio" / "audio_map.json"
-        self.assertTrue(sym_map_path.is_file())
-        self.assertTrue(audio_map_path.is_file())
-
-        payload = run_node_suite(MODS_DIR / "tests" / "ingame_suites.js", sym_map_path, audio_map_path)
-        self.assertEqual(payload, {"ok": True, "suites": 10})
+        payload = run_node_suite(MODS_DIR / "tests" / "ingame_suites.js")
+        self.assertEqual(payload, {"ok": True, "suites": 8})
 
     def test_05_dynamic_bitmap_shader_shaderc_compile(self) -> None:
         shader_bytes = generate_dynamic_bitmap_shader()

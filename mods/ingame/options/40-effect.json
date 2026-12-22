@@ -71,7 +71,7 @@
     {
       "key": "reduceMotion",
       "label": "움직임 줄이기",
-      "help": "되풀이해 움직이는 그림 · 빠른 미끄러짐 · 꽃잎을 멈춰요",
+      "help": "되풀이해 움직이는 그림 · 빠른 미끄러짐을 멈춰요",
       "type": "bool",
       "default": false,
       "apply": "now"

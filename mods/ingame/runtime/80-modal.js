@@ -591,11 +591,6 @@
       sysInst._touqiModal = overlay;
       sysInst._touqiModalTab = tab;
       sysInst._touqiCloseModal = closeModal;
-      // 창이 열리면 마스코트 · 화자 그림 · 하트 커서를 바로 숨겨요
-      mascotState.visible = false;
-      setMascotLayerActive(false);
-      if (symbolSprite) setNodeVisible(symbolSprite, false);
-      if (cursorSprite) setNodeVisible(cursorSprite, false);
       render();
       return overlay;
     } catch (_e) {

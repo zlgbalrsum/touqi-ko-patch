@@ -12,7 +12,7 @@
   var PACK_VERSION = "__PACK_VERSION__";
 
   // 파이썬이 끼워 넣는 값. 원본은 options/*.json · palettes.json 이에요
-  var SCHEMA = /*__TOUQI_MOD_SCHEMA__*/null || { tabs: [], options: [], bundles: [] };
+  var SCHEMA = /*__TOUQI_MOD_SCHEMA__*/null || { tabs: [], options: [], bundles: [], retired: [] };
   var PALETTE_SRC = /*__TOUQI_MOD_PALETTES__*/null || { parts: [], palettes: [] };
   var EMBEDDED_DEFAULTS = /*__TOUQI_MOD_DEFAULTS__*/null;
   var EMBEDDED_INDEX = /*__TOUQI_MOD_INDEX__*/null;

@@ -53,10 +53,11 @@
     return c.flashCalm === c.shakeCalm && c.shakeCalm === c.effectCalm ? c.flashCalm : "soft";
   }
 
-  // 틀린 값은 그 항목만 처음 값으로, 모르는 이름은 그대로 남겨요
+  // 틀린 값은 그 항목만 처음 값으로, 모르는 이름은 그대로 남기고 없앤 항목은 버려요
   function normalizeCfg(raw) {
     var src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     var out = cloneObj(src);
+    SCHEMA.retired.forEach(function (old) { delete out[old]; });
     OPTIONS.forEach(function (opt) {
       (opt.from || []).forEach(function (old) { delete out[old]; });
     });

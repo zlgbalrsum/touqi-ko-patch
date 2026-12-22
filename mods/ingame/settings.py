@@ -22,7 +22,7 @@ RUNTIME_DIR = HERE / "runtime"
 CFG_VERSION = 2
 STORAGE_KEY = "touqi_mod_cfg"
 BOOT_KEY = "touqi_mod_boot"
-TABS = ("skin", "text", "screen", "effect", "deco")
+TABS = ("skin", "text", "screen", "effect", "ease")
 APPLY = ("now", "next", "restart")
 TYPES = ("choice", "bool", "range", "parts")
 # 옛 판(v1.2.x)이 읽는 이름. 새 항목 셋에서 거꾸로 셈해 같이 적어 둬요
@@ -112,6 +112,7 @@ def _schema_json() -> str:
     notes: dict[str, str] = {}
     options: list[dict[str, Any]] = []
     bundles: list[dict[str, Any]] = []
+    retired: list[str] = []  # 없앤 항목의 이름. 옛 저장본에 남아 있으면 조용히 버려요
     for fp in sorted(OPTIONS_DIR.glob("*.json")):
         raw = _read(fp)
         tab = raw["tab"]
@@ -129,10 +130,13 @@ def _schema_json() -> str:
             opt["tab"] = tab
             _check_option(opt, fp.name)
             options.append(opt)
+        retired += raw.get("retired", [])
         bundles += [{**b, "tab": tab} for b in raw.get("bundles", [])]
     by_key = {o["key"]: o for o in options}
     if len(by_key) != len(options):
         raise ValueError("options: 같은 key 가 두 번 나와요.")
+    if set(retired) & {n for o in options for n in (o["key"], *o.get("from", []))}:
+        raise ValueError("options: retired 에 적은 이름을 아직 쓰는 항목이 있어요.")
     if set(labels) != set(TABS):
         raise ValueError(f"options: 이름이 없는 탭이 있어요: {sorted(set(TABS) - set(labels))}")
     for b in bundles:
@@ -140,11 +144,11 @@ def _schema_json() -> str:
             if k not in by_key or _coerce(by_key[k], v) != v:
                 raise ValueError(f"options: 묶음 「{b['label']}」 의 {k} 값이 이상해요.")
     tabs = [{"id": t, "label": labels[t], **({"note": notes[t]} if t in notes else {})} for t in TABS]
-    return json.dumps({"tabs": tabs, "options": options, "bundles": bundles}, ensure_ascii=False)
+    return json.dumps({"tabs": tabs, "options": options, "bundles": bundles, "retired": retired}, ensure_ascii=False)
 
 
 def schema() -> dict[str, Any]:
-    """`{tabs, options, bundles}`. 읽을 때마다 새 사본이라 고쳐도 원본은 그대로예요."""
+    """`{tabs, options, bundles, retired}`. 읽을 때마다 새 사본이라 고쳐도 원본은 그대로예요."""
     return json.loads(_schema_json())
 
 
@@ -199,10 +203,11 @@ def default_cfg() -> dict[str, Any]:
 
 
 def normalize(raw: Any) -> dict[str, Any]:
-    """저장본 · 바깥 도구가 준 값을 지금 꼴로 맞춰요. 틀린 값은 그 항목만 처음 값, 모르는 이름은 그대로 남겨요."""
+    """저장본 · 바깥 도구가 준 값을 지금 꼴로 맞춰요. 틀린 값은 그 항목만 처음 값, 모르는 이름은 그대로 남기고 없앤 항목은 버려요."""
     src = raw if isinstance(raw, dict) else {}
-    options = schema()["options"]
-    old_names = {n for o in options for n in o.get("from", [])}
+    info = schema()
+    options = info["options"]
+    old_names = {n for o in options for n in o.get("from", [])} | set(info["retired"])
     out = {k: v for k, v in src.items() if k not in old_names}
     for opt in options:
         val = None

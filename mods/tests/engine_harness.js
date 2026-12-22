@@ -4,23 +4,9 @@
 const fs = require("fs");
 const vm = require("vm");
 
-// 부르는 쪽(파이썬)이 환경 변수로 자리를 알려 줘요. ENGINE_HARNESS_RUNTIME 은 settings.load_runtime_js() 를 적은 파일이에요
-const readJson = (p) => (p ? JSON.parse(fs.readFileSync(p, "utf8")) : {});
+// 부르는 쪽(파이썬)이 환경 변수로 자리를 알려 줘요. RUNTIME 은 settings.load_runtime_js(), AUDIO 는 horror_sounds.INDEX 를 적은 파일이에요
 const runtimeSrc = fs.readFileSync(process.env.ENGINE_HARNESS_RUNTIME, "utf8");
-const rawSymMap = readJson(process.env.ENGINE_HARNESS_SYMBOLS);
-const rawAudioMap = readJson(process.env.ENGINE_HARNESS_AUDIO);
-
-const realCompactSymbols = {
-  d: rawSymMap.default_symbol || "default",
-  e: rawSymMap.exact || {},
-  c: rawSymMap.contains || [],
-};
-const realCompactAudio = {
-  ui: Object.fromEntries(Object.entries(rawAudioMap.ui_se_map || {}).map(([k, v]) => [k.toLowerCase(), v])),
-  hs: (rawAudioMap.horror_se || []).map((x) => x.toLowerCase()),
-  hb: (rawAudioMap.horror_bgs || []).map((x) => x.toLowerCase()),
-  im: (rawAudioMap.impact_se || []).map((x) => x.toLowerCase()),
-};
+const horrorSounds = JSON.parse(fs.readFileSync(process.env.ENGINE_HARNESS_AUDIO, "utf8"));
 
 // options: { asyncStorage: 저장소가 나중에 답함, brokenSave: 저장 실패, before(ctx): 런타임을 올리기 전 }
 function buildHarness(initialStorage, diskFiles, modIndex, options = {}) {
@@ -75,10 +61,6 @@ function buildHarness(initialStorage, diskFiles, modIndex, options = {}) {
     onTouchY: 0,
     __TOUQI_MOD_INDEX__: modIndex || {
       v: 2,
-      standing: {
-        "graphics/half/q版/测试哭.png": "0000.png",
-        "graphics/other/立绘/女主笑.png": "0001.png",
-      },
       eyes: {
         "graphics/oafs/对话框眼睛/1.png": "34b180a1337d_e451eb37.png",
       },
@@ -88,8 +70,7 @@ function buildHarness(initialStorage, diskFiles, modIndex, options = {}) {
         "graphics/half/q版/测试哭.png": "skin_overlap_test.png",
         "graphics/oafs/对话框眼睛/1.png": "skin_eye_overlap.png",
       },
-      symbols: realCompactSymbols,
-      audio: realCompactAudio,
+      audio: horrorSounds,
     },
     __logs: logs,
     __storage: storage,
@@ -472,10 +453,6 @@ function buildHarness(initialStorage, diskFiles, modIndex, options = {}) {
 }
 
 const FULL_DISK = [
-  "Asset/mod/ribbon/0000.png",
-  "Asset/mod/blush/0000.png",
-  "Asset/mod/ribbon_blush/0000.png",
-  "Asset/mod/ribbon/0001.png", // 0001은 ribbon_blush 부재 -> 폴백 테스트용
   "Asset/mod/eyes_princess/34b180a1337d_e451eb37.png",
   "Asset/mod/eyes_pastel/34b180a1337d_e451eb37.png",
   "Asset/mod/skin_princess/skin_setting.png",
@@ -484,27 +461,6 @@ const FULL_DISK = [
   "Asset/mod/skin_princess/skin_eye_overlap.png",
   "Asset/mod/skin_daylight/skin_setting.png",
   "Asset/mod/skin_pastel/skin_setting.png",
-  "Asset/mod/cute/petal_sakura.png",
-  "Asset/mod/cute/sparkle_stars.png",
-  "Asset/mod/cute/pop_heart.png",
-  "Asset/mod/cute/cursor_heart.png",
-  "Asset/mod/cute/mascot_fox_normal.png",
-  "Asset/mod/cute/mascot_fox_happy.png",
-  "Asset/mod/cute/mascot_fox_wink.png",
-  "Asset/mod/cute/mascot_fox_surprised.png",
-  "Asset/mod/cute/mascot_fox_shy.png",
-  "Asset/mod/cute/mascot_fox_love.png",
-  "Asset/mod/cute/mascot_bunny.png", // 표정 6종 미존재 시 기본 폴백 테스트용
-  "Asset/mod/symbols/jache.png",
-  "Asset/mod/symbols/jubyeon.png",
-  "Asset/mod/symbols/nohwe.png",
-  "Asset/mod/symbols/protagonist.png",
-  "Asset/mod/symbols/default.png",
-  "Asset/mod/audio/ui_click.mp3",
-  "Asset/mod/audio/ui_hover.mp3",
-  "Asset/mod/audio/chat_ping.mp3",
-  "Asset/mod/audio/mascot_boop.mp3",
-  "Asset/mod/audio/horror_soft_chime.mp3",
   "Asset/mod/audio/silence.mp3",
 ];
 

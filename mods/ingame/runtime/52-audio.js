@@ -1,27 +1,16 @@
   // =========================================================================
-  // 52. `OAudio` 후킹: 프레임 루프(`oaudio.update`) + 공포음 순화/감쇄(`playSE`, `playBGS`, `fadeSE`, `fadeBGS`)
+  // 52. `OAudio` 후킹: 프레임 루프(`oaudio.update`) + 공포음 무음 · 큰 충격음 줄이기(`playSE`, `playBGS`, `fadeSE`, `fadeBGS`)
   // =========================================================================
-  function adjustAudioVolumeForCute(pathOrUrl, vol, isBgs) {
+  function calmVolume(pathOrUrl, vol, isBgs) {
     if (cfg.cuteAudio === "off") return vol;
     var v = Number(vol);
     if (!isFinite(v)) return vol;
     if (typeof pathOrUrl !== "string" || !pathOrUrl) return v;
-
-    if (pathOrUrl.indexOf("silence.mp3") !== -1) {
-      return 0;
-    }
-    if (pathOrUrl.indexOf("horror_soft_chime.mp3") !== -1) {
-      return Math.round(v * 0.35);
-    }
+    if (pathOrUrl.indexOf("silence.mp3") !== -1) return 0;
     var norm = normLogicalPath(pathOrUrl);
     var sets = ensureAudioLookup();
-    if (isBgs && sets.hb[norm]) {
-      return cfg.cuteAudio === "mute_horror" ? 0 : Math.round(v * 0.35);
-    }
-    if (!isBgs && (impactResolvedUrls[pathOrUrl] || sets.im[norm])) {
-      return Math.round(v * (cfg.cuteAudio === "mute_horror" ? 0.25 : 0.45));
-    }
-    return v;
+    if (isBgs) return sets.hb[norm] ? 0 : v;
+    return impactResolvedUrls[pathOrUrl] || sets.im[norm] ? Math.round(v * 0.25) : v;
   }
 
   function patchOAudioInstance(inst) {
@@ -40,30 +29,30 @@
       if (typeof inst.playSE === "function") {
         var origPlaySE = inst.playSE;
         inst.playSE = function (t, e) {
-          var nextVol = adjustAudioVolumeForCute(t, e, false);
+          var nextVol = calmVolume(t, e, false);
           return origPlaySE.call(this, t, nextVol);
         };
       }
       if (typeof inst.fadeSE === "function") {
         var origFadeSE = inst.fadeSE;
         inst.fadeSE = function (t, e, i, s) {
-          var v1 = adjustAudioVolumeForCute(t, e, false);
-          var v2 = adjustAudioVolumeForCute(t, i, false);
+          var v1 = calmVolume(t, e, false);
+          var v2 = calmVolume(t, i, false);
           return origFadeSE.call(this, t, v1, v2, s);
         };
       }
       if (typeof inst.playBGS === "function") {
         var origPlayBGS = inst.playBGS;
         inst.playBGS = function (t, e) {
-          var nextVol = adjustAudioVolumeForCute(t, e, true);
+          var nextVol = calmVolume(t, e, true);
           return origPlayBGS.call(this, t, nextVol);
         };
       }
       if (typeof inst.fadeBGS === "function") {
         var origFadeBGS = inst.fadeBGS;
         inst.fadeBGS = function (t, e, i, s) {
-          var v1 = adjustAudioVolumeForCute(t, e, true);
-          var v2 = adjustAudioVolumeForCute(t, i, true);
+          var v1 = calmVolume(t, e, true);
+          var v2 = calmVolume(t, i, true);
           return origFadeBGS.call(this, t, v1, v2, s);
         };
       }

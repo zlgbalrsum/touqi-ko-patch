@@ -1,0 +1,36 @@
+{
+  "tab": "ease",
+  "label": "편의",
+  "retired": ["ribbon", "cuteParticles", "cheekBlush", "emotionStickers", "miniMascot", "speakerSymbol"],
+  "options": [
+    {
+      "key": "qteMult",
+      "label": "제한 시간",
+      "type": "choice",
+      "values": [
+        { "value": 1, "text": "1배" },
+        { "value": 2, "text": "2배" },
+        { "value": 3, "text": "3배" },
+        { "value": 0, "text": "무제한" }
+      ],
+      "default": 1,
+      "apply": "next"
+    },
+    { "key": "cautionHints", "label": "위험한 선택지 [신중]", "type": "bool", "default": false, "apply": "next" },
+    { "key": "puzzleMoves", "label": "퍼즐 여유 (5회→9회)", "type": "bool", "default": false, "apply": "next" },
+    { "key": "replaceEyes", "label": "무서운 눈알 바꾸기", "type": "bool", "default": false, "apply": "now", "needs": "eyes_princess" },
+    {
+      "key": "cuteAudio",
+      "label": "무서운 소리",
+      "type": "choice",
+      "values": [
+        { "value": "off", "text": "원작" },
+        { "value": "mute_horror", "text": "공포음 무음" }
+      ],
+      "aliases": { "cute": "mute_horror" },
+      "default": "off",
+      "apply": "now",
+      "needs": "audio"
+    }
+  ]
+}
