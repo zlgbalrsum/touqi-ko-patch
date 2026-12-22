@@ -11,8 +11,7 @@
       "step": 5,
       "unit": "%",
       "default": 0,
-      "apply": "now",
-      "ready": false
+      "apply": "now"
     },
     {
       "key": "warm",
@@ -23,8 +22,55 @@
       "step": 4,
       "unit": "%",
       "default": 0,
-      "apply": "now",
-      "ready": false
+      "apply": "now"
+    },
+    {
+      "key": "desat",
+      "label": "배경 채도 줄이기",
+      "type": "range",
+      "min": 0,
+      "max": 30,
+      "step": 10,
+      "unit": "%",
+      "default": 0,
+      "apply": "now"
+    },
+    {
+      "key": "redCalm",
+      "label": "붉은 창 낮추기",
+      "help": "원작 대화 창과 이름표의 붉은색만 어둡게 해요. 메뉴는 글자가 검어서 그대로 둬요",
+      "type": "range",
+      "min": 0,
+      "max": 60,
+      "step": 10,
+      "unit": "%",
+      "default": 0,
+      "apply": "now"
+    },
+    {
+      "key": "flashLimit",
+      "label": "번쩍임 옅게",
+      "type": "range",
+      "min": 0,
+      "max": 80,
+      "step": 20,
+      "unit": "%",
+      "default": 0,
+      "apply": "now"
+    },
+    {
+      "key": "softDots",
+      "label": "배경 잔 격자무늬",
+      "help": "흑백 점무늬 배경을 살짝 흐리고 흰 점을 낮춰요",
+      "type": "choice",
+      "values": [
+        { "value": "auto", "text": "스킨 따라" },
+        { "value": "off", "text": "원작" },
+        { "value": "soft", "text": "부드럽게", "needs": "skin_eyeease" },
+        { "value": "strong", "text": "더 부드럽게", "needs": "skin_night" }
+      ],
+      "default": "auto",
+      "apply": "now"
     }
   ]
 }

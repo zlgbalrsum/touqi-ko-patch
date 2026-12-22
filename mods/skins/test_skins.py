@@ -27,7 +27,7 @@ if str(MODS_ROOT) not in sys.path:
     sys.path.insert(0, str(MODS_ROOT))
 
 from skins.build_skins import (
-    THEMES,
+    CUTE_THEMES,
     _load_index_and_map_multi,
     _read_entry_bytes_multi,
     _resolve_pack_search_dirs,
@@ -113,7 +113,7 @@ def test_skins_all_themes() -> None:
         "Graphics/Other/帖子/0/1/1-1.png",
     ]
 
-    for theme in THEMES:
+    for theme in CUTE_THEMES:
         t0 = time.perf_counter()
         overrides = build_skin_overrides(theme, TOUQI_DIR, STEAM_DIR, CACHE_DIR, replace_eyes=True, force=False)
         elapsed = time.perf_counter() - t0
@@ -262,7 +262,7 @@ def test_cache_follows_ko_patch_images() -> None:
         assert bs._ko_source_fingerprint(ko) != fp2, "목록이 바뀌었는데 지문이 그대로예요"
         assert bs._ko_source_fingerprint(Path(td) / "없는폴더") == "none"
 
-    for theme in THEMES:
+    for theme in CUTE_THEMES:
         meta = json.loads((CACHE_DIR / theme / "cache_manifest.json").read_text(encoding="utf-8"))
         assert meta.get("src_fp") == bs._ko_source_fingerprint(bs._resolve_ko_img_dir(TOUQI_DIR)), f"{theme}: 캐시 지문이 지금 한패 그림과 달라요"
     print("[PASS] 한패 식자 그림 지문: 그림·목록 변경 감지, 캐시 3종이 지금 그림과 일치")
@@ -294,7 +294,7 @@ def test_contrast_and_dm_stretch() -> None:
     got_black_mask = (orig_got[:, :, 3] > 200) & (orig_got[:, :, 0] < 30)
     got_red_mask = (orig_got[:, :, 3] > 200) & (orig_got[:, :, 0] > 150)
 
-    for theme in THEMES:
+    for theme in CUTE_THEMES:
         ov = build_skin_overrides(theme, TOUQI_DIR, STEAM_DIR, CACHE_DIR, replace_eyes=True, force=False)
 
         # 1) 조작 안내 노트(贴心提示 + 我知道了) 명암비 ≥ 7.0:1 확인
@@ -378,7 +378,7 @@ def test_recolor_legibility() -> None:
     bar_lp = "Graphics/Button/一键领取.png"
     tabs = {"홈": (157, 209, 94, 25), "인기": (287, 210, 94, 24), "생방송": (425, 210, 94, 24), "내 정보": (556, 210, 94, 24)}
 
-    for theme in THEMES:
+    for theme in CUTE_THEMES:
         ov = build_skin_overrides(theme, TOUQI_DIR, STEAM_DIR, CACHE_DIR, replace_eyes=True, force=False)
 
         # 1) 포럼 탭
