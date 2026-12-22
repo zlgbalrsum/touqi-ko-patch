@@ -31,6 +31,7 @@ import bake_fonts as bake  # noqa: E402
 import build_font as bf  # noqa: E402
 
 ROOT = bake.ROOT
+FONT_DIR = ROOT / "fonts" / "built-size24"  # 배포에 쓰는 폴더. 여기를 채울 때만 약속(지문 · 허가 글)을 새로 적어요
 LOCK = Path(__file__).with_name("pixel_fill.json")
 BASE_TTF = "fusion-pixel-12px-monospaced-ko.ttf"
 CELLS = (26, 18)
@@ -76,7 +77,7 @@ def fill(atlas: bf.XfiAtlas, chars: list[int], source_dir: Path) -> dict[int, st
                     continue
                 px, mid_x, mid_y = face.fit(target)
                 for k in range(20, 9, -1):  # 폭이 좁은 자리에서는 옆으로 눌러 넣지 않고 모양 그대로 작게 그려요
-                    glyph, squeezed = bake._place(face, cp, cell, by_cp[cp].w, (px * k / 20, mid_x, mid_y))
+                    glyph, squeezed = bake._place(face, cp, cell, by_cp[cp].w, (px * k / 20, mid_x * k / 20, mid_y * k / 20))
                     if not squeezed:
                         break
                 if glyph.any():
@@ -96,9 +97,9 @@ def _digest(atlas: bf.XfiAtlas, chars: list[int]) -> str:
     return h.hexdigest()
 
 
-def fill_dir(font_dir: Path, source_dir: Path) -> dict[int, dict[int, str]]:
-    """폴더의 26칸 · 18칸을 채우고 `pixel_fill.json` · 허가 글을 새로 적어요."""
-    ttf = source_dir / BASE_TTF
+def fill_dir(font_dir: Path, source_dir: Path, ttf: Path | None = None) -> dict[int, dict[int, str]]:
+    """폴더의 26칸 · 18칸을 채워요. 배포용 폴더면 `pixel_fill.json` · 허가 글도 새로 적어요."""
+    ttf = ttf or source_dir / BASE_TTF
     chars: set[int] = set()
     used: dict[int, dict[int, str]] = {}
     digests: dict[str, str] = {}
@@ -110,6 +111,8 @@ def fill_dir(font_dir: Path, source_dir: Path) -> dict[int, dict[int, str]]:
     for cell, atlas in atlases.items():
         bf.save_atlas(atlas, str(font_dir), cell)
         digests[str(cell)] = _digest(atlas, sorted(chars))
+    if font_dir.resolve() != FONT_DIR.resolve():
+        return used
     LOCK.write_text(json.dumps({"chars": [f"U+{cp:04X}" for cp in sorted(chars)], "sha256": digests}, indent=1) + "\n",
                     encoding="utf-8", newline="\n")
     urls = {u for got in used.values() for u in got.values()}
@@ -133,7 +136,7 @@ def check(font_dir: Path) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="도트 글꼴에 없는 글자를 공개 글꼴로 채우기")
-    ap.add_argument("--font-dir", type=Path, default=ROOT / "fonts" / "built-size24")
+    ap.add_argument("--font-dir", type=Path, default=FONT_DIR)
     ap.add_argument("--source-dir", type=Path, default=ROOT / "fonts" / "source")
     ap.add_argument("--check", action="store_true", help="굽지 않고 검사만")
     a = ap.parse_args(argv)

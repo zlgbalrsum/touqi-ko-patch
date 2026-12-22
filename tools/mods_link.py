@@ -477,7 +477,8 @@ SKIN_ART_NO_RIBBON = 7  # 리본을 뺀 스킨 그림의 판(`build_skins.CACHE_
 def has_old_skin_art(game_dir: Path) -> bool:
     """리본이 그려진 옛 스킨 그림이 깔려 있는지. 새 판이 깐 목록에는 `skin_art` 가 적혀 있어요."""
     root = _our_mod_root(game_dir)
-    return bool(root) and int(_load(root / "mod-index.json").get("skin_art") or 0) < SKIN_ART_NO_RIBBON and any(
+    art = _load(root / "mod-index.json").get("skin_art") if root else None
+    return bool(root) and (not isinstance(art, int) or art < SKIN_ART_NO_RIBBON) and any(
         (root / f"skin_{name}").is_dir() for name in ("princess", "daylight", "pastel"))
 
 

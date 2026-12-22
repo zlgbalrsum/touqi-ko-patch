@@ -676,7 +676,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     import pixel_fill  # 저장소에서만 써요(배포본에는 없어요)
 
-    pixel_fill.fill_dir(Path(args.out_dir), Path(args.source_dir) if args.source_dir else pixel_fill.ROOT / "fonts" / "source")
+    pixel_fill.fill_dir(Path(args.out_dir), Path(args.source_dir) if args.source_dir else pixel_fill.ROOT / "fonts" / "source", Path(args.ttf))
     files_18, files_26 = ([(n, os.path.getsize(os.path.join(args.out_dir, n))) for n, _ in f] for f in (files_18, files_26))
 
     ver_18 = verify_atlas(args.out_dir, 18, orig_18.cols, orig_18.rows, orig_18.cell_w, orig_18.cell_h)

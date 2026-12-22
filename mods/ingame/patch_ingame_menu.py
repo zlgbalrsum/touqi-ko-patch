@@ -382,6 +382,7 @@ def deploy_loose_assets(
     # 1) 테마 스킨 + 공포 눈알 캐시 수집 (`skins/cache/{princess,daylight,pastel}`)
     skins_cache_root = mods_path / "skins" / "cache"
     skin_themes_found: list[str] = []
+    ribbon_art: list[int] = []
     skin_art = _read_old_index(mod_root).get("skin_art")  # 깔린 스킨 그림의 판. 설치기가 옛 그림이 남았는지 볼 때 써요
     for theme in SKIN_THEMES:
         tdir = skins_cache_root / theme
@@ -391,7 +392,7 @@ def deploy_loose_assets(
         skin_themes_found.append(theme)
         mf = json.loads(mf_path.read_text(encoding="utf-8"))
         if theme in RIBBON_THEMES:
-            skin_art = mf.get("schema_version")
+            ribbon_art.append(int(mf.get("schema_version") or 0))
         overrides = mf.get("overrides") or {}
         for logical_path, cache_fname in sorted(overrides.items()):
             src = tdir / cache_fname
@@ -407,6 +408,11 @@ def deploy_loose_assets(
             else:
                 skin_map[norm] = ascii_name
                 enqueue_copy(src, mod_root / f"skin_{theme}" / ascii_name)
+
+    # 하나라도 옛 그림이면 옛것으로 적어요. 새로 안 깔린 스킨은 폴더가 있을 때만 옛 그림으로 봐요
+    if ribbon_art:
+        left = [t for t in RIBBON_THEMES if t not in skin_themes_found and (mod_root / f"skin_{t}").is_dir()]
+        skin_art = min([*ribbon_art, *([int(skin_art or 0)] if left else [])])
 
     # 2) 「공포음 무음」 이 쓰는 무음 파일
     silence = mods_path / "assets" / "audio" / "silence.mp3"

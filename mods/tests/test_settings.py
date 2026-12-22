@@ -164,6 +164,15 @@ def test_assets_deploy_carry_over_and_remove() -> None:
             {"schema_version": 7, "theme": "princess", "overrides": {"Graphics/ui/a.png": "a.png"}}), encoding="utf-8")
         pim.deploy_loose_assets(root, game, mods)
         assert not mods_link.has_old_skin_art(game)
+        (mod_root / "skin_pastel").mkdir()  # 하나라도 옛 그림이 섞이면 알려 줘요
+        old = mods / "skins" / "cache" / "pastel"
+        old.mkdir()
+        (old / "cache_manifest.json").write_text('{"schema_version": 6, "overrides": {}}', encoding="utf-8")
+        pim.deploy_loose_assets(root, game, mods)
+        assert mods_link.has_old_skin_art(game)
+        (old / "cache_manifest.json").write_text('{"schema_version": 7, "overrides": {}}', encoding="utf-8")
+        pim.deploy_loose_assets(root, game, mods)
+        assert not mods_link.has_old_skin_art(game)
         shutil.rmtree(mods / "skins")
         pim.deploy_loose_assets(root, game, mods)
         assert not mods_link.has_old_skin_art(game)  # 재료 없이 다시 깔아도 표시는 이어져요
