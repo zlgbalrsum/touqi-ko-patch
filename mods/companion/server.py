@@ -59,12 +59,13 @@ _discover_default_touqi_dir = ko_patch.discover_touqi_dir
 
 
 DEFAULT_TOUQI_DIR = _discover_default_touqi_dir()
+from look import look  # noqa: E402  (색 · 아이콘 · 부품은 모드 창과 같은 것을 써요)
 
 ALLOWED_ASSET_PREFIXES = ("Graphics/", "Audio/", "Font/")
 ALLOWED_DATA_FILES = frozenset(
     {"forum.json", "graph.json", "endings_codex.json", "glossary.json", "audio.json"}
 )
-ALLOWED_WEB_FILES = frozenset({"index.html", "style.css", "app.js"})
+ALLOWED_WEB_FILES = frozenset({"style.css", "app.js"})
 CHUNK_SIZE = 65536
 
 
@@ -408,6 +409,15 @@ class CompanionHandler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(raw)
 
+    def _send_bytes(self, content_type: str, raw: bytes) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(raw)
+
     def _send_error_json(self, status: int, message: str) -> None:
         self._send_json({"ok": False, "error": message}, status=status)
 
@@ -490,6 +500,19 @@ class CompanionHandler(BaseHTTPRequestHandler):
             self._send_json(srv.resolver.get_health_info(), 200)
             return
 
+        # 색 · 아이콘 · 글꼴(모드 창과 같은 것)
+        state_dir = ko_patch.mod_state_dir(srv.resolver.touqi_dir)
+        if path == "/api/look":
+            self._send_json(look.read(state_dir), 200)
+            return
+        made = look.asset(path)
+        if made is None and path in ("/", "/index.html"):
+            page = (srv.web_dir / "index.html").read_text(encoding="utf-8")
+            made = "text/html; charset=utf-8", look.render(page, state_dir).encode("utf-8")
+        if made is not None:
+            self._send_bytes(made[0], made[1])
+            return
+
         # 2) 온디맨드 게임 에셋 스트리밍 API
         if path == "/api/asset":
             raw_p = (query.get("path") or [""])[0]
@@ -501,7 +524,7 @@ class CompanionHandler(BaseHTTPRequestHandler):
             force_orig = (query.get("orig") or ["0"])[0] in ("1", "true", "yes")
             source_tag, target = srv.resolver.resolve_asset(norm, force_orig=force_orig)
             if target is None:
-                self._send_error_json(404, f"에셋을 찾을 수 없습니다: {norm}")
+                self._send_error_json(404, f"그림이나 소리를 찾지 못했어요: {norm}")
                 return
 
             ctype = guess_content_type(norm)
@@ -519,11 +542,11 @@ class CompanionHandler(BaseHTTPRequestHandler):
         if path.startswith("/data/"):
             fname = path[len("/data/") :]
             if "/" in fname or "\\" in fname or ".." in fname or fname not in ALLOWED_DATA_FILES:
-                self._send_error_json(403, "허용되지 않은 데이터 경로입니다.")
+                self._send_error_json(403, "열 수 없는 주소예요.")
                 return
             fp = srv.data_dir / fname
             if not fp.is_file():
-                self._send_error_json(404, f"데이터 파일이 없습니다: {fname}")
+                self._send_error_json(404, f"데이터 파일이 없어요: {fname}")
                 return
             self._stream_file_slice(
                 fp,
@@ -534,10 +557,8 @@ class CompanionHandler(BaseHTTPRequestHandler):
             )
             return
 
-        # 5) 정적 웹 UI 서빙 (/, /index.html, /style.css, /app.js)
-        if path == "/":
-            rel_web = "index.html"
-        elif path == "/favicon.ico":
+        # 5) 정적 웹 UI 서빙 (/style.css, /app.js)
+        if path == "/favicon.ico":
             self.send_response(HTTPStatus.NO_CONTENT)
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -546,12 +567,12 @@ class CompanionHandler(BaseHTTPRequestHandler):
             rel_web = path.lstrip("/")
 
         if "/" in rel_web or "\\" in rel_web or ".." in rel_web or rel_web not in ALLOWED_WEB_FILES:
-            self._send_error_json(404, "페이지를 찾을 수 없습니다.")
+            self._send_error_json(404, "페이지를 찾지 못했어요.")
             return
 
         wfp = srv.web_dir / rel_web
         if not wfp.is_file():
-            self._send_error_json(404, f"웹 파일이 없습니다: {rel_web}")
+            self._send_error_json(404, f"화면 파일이 없어요: {rel_web}")
             return
         self._stream_file_slice(
             wfp,
@@ -566,6 +587,28 @@ class CompanionHandler(BaseHTTPRequestHandler):
 
     def do_HEAD(self) -> None:
         self._handle_request()
+
+    def do_POST(self) -> None:
+        """고른 색 · 낮밤만 적어요. 다른 웹페이지가 보낸 것은 안 받아요."""
+        port = int(self.server.server_address[1])
+        origin = str(self.headers.get("Origin") or "").strip().lower()
+        ctype = str(self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if not _is_local_host(self.headers.get("Host"), port) or (origin and not _is_local_host(origin.removeprefix("http://"), port)):
+            self.close_connection = True  # 안 읽은 본문이 다음 요청으로 이어지지 않게 해요
+            self._send_error_json(403, "이 PC 에서 연 컴패니언 화면의 요청만 받아요.")
+            return
+        length = str(self.headers.get("Content-Length") or "0")
+        size = int(length) if length.isdecimal() else 0
+        if self.path != "/api/look" or ctype != "application/json" or not 0 < size <= 4096:
+            self.close_connection = True
+            self._send_error_json(404, "모르는 요청이에요.")
+            return
+        try:
+            raw = json.loads(self.rfile.read(size).decode("utf-8"))
+        except ValueError:
+            self._send_error_json(400, "요청 형식이 올바르지 않아요.")
+            return
+        self._send_json(look.save(ko_patch.mod_state_dir(self.server.resolver.touqi_dir), raw), 200)  # type: ignore[attr-defined]
 
 
 def create_server(

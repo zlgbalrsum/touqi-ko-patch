@@ -1,9 +1,7 @@
-"""《두칠(頭七)》 모드 매니저 로컬 웹 UI (Python 표준 라이브러리 전용).
+"""「두칠 한국어 패치」 창 — 설치 · 모드 고르기 · 되돌리기 · 컴패니언 열기(파이썬 표준 라이브러리만).
 
-`http://127.0.0.1:<빈 포트>`에서 실행되며 브라우저를 자동으로 엽니다.
-테마 6가지 미리보기 카드, 눈알을 스킨 색으로, 공포 완화, QoL 4종,
-폰트 3종, 인물 이름 표기, 실시간 진행 로그, 스킨 미리보기 바로가기,
-순정 한패 복구 및 중국어 원작 복구를 지원합니다.
+`http://127.0.0.1:<빈 포트>` 에 켜고 브라우저를 열어요. 이 파일은 서버예요.
+화면의 글과 동작은 gui/, 색 · 아이콘 · 부품은 look/ 에 있어요.
 """
 
 from __future__ import annotations
@@ -14,9 +12,11 @@ sys.dont_write_bytecode = True
 
 import argparse
 import html
+import importlib.util
 import json
 import mimetypes
 import os
+import subprocess
 import threading
 import time
 import urllib.parse
@@ -31,6 +31,7 @@ if str(MODS_DIR) not in sys.path:
     sys.path.insert(0, str(MODS_DIR))
 
 import mod_manager  # noqa: E402
+from look import look  # noqa: E402
 
 ALLOWED_STATIC_ROOTS = ("skins", "assets")
 # 미리보기에 필요한 종류만 내보내요(.py · 캐시 색인 · 원화 폴더의 다른 파일은 열지 않아요).
@@ -50,6 +51,7 @@ class _JobState:
         self._lock = threading.Lock()
         self.running: bool = False
         self.kind: str = ""
+        self.code: str = ""  # apply | install | restore-ko | restore-original | repair
         self.status: str = "idle"  # idle | running | done | error
         self.logs: list[str] = []
         self.result: dict[str, Any] | None = None
@@ -59,14 +61,15 @@ class _JobState:
         self._status_stale: bool = False
         self._cancel: bool = False
 
-    def start(self, kind: str) -> bool:
+    def start(self, kind: str, code: str = "") -> bool:
         with self._lock:
             if self.running:
                 return False
             self.running = True
             self.kind = kind
+            self.code = code
             self.status = "running"
-            self.logs = [f"[시작] {kind} 작업을 준비하고 있어요..."]
+            self.logs = [f"[시작] {kind} 준비를 하고 있어요..."]
             self.result = None
             self.error = ""
             self.started_at = time.time()
@@ -119,6 +122,7 @@ class _JobState:
             return {
                 "running": self.running,
                 "kind": self.kind,
+                "code": self.code,
                 "status": self.status,
                 "logs": list(self.logs),
                 "result": self.result,
@@ -131,1123 +135,34 @@ class _JobState:
             }
 
 
+GUI_DIR = MODS_DIR / "gui"
+
+
+def _skin_cards() -> str:
+    """스킨 고르는 카드. 이름과 눈 편한 판 · 밤 판의 견본 색은 게임 안 메뉴와 같은 palettes.json 에서 가져와요."""
+    palettes = {p["id"]: p for p in mod_manager.settings.palettes()["palettes"]}
+    cards = json.loads((GUI_DIR / "skins.json").read_text(encoding="utf-8"))
+    out = []
+    for theme in mod_manager.VALID_THEMES:
+        c = palettes[theme]["colors"]
+        pv = cards[theme].get("pv") or [c["inkBg"], c["line"], c["dialogBg"], c["dialogText"], c["nameBg"], c["nameText"]]
+        style = ";".join(f"--{k}:{v}" for k, v in zip(("pb", "pl", "pd", "pt", "pn", "pnt"), pv))
+        help_text, name = html.escape(cards[theme]["help"]), html.escape(palettes[theme]["label"])
+        out.append(f'<button type="button" class="pick-card" role="radio" data-theme="{theme}" aria-checked="false" data-help="{help_text}" '
+                   f'aria-description="{help_text}"><span class="pv" style="{style}" aria-hidden="true"><i></i><span>견본 대사예요.</span></span>'
+                   f'<span class="nm"><span class="mark"></span><span>{name}</span></span></button>')
+    return "\n      ".join(out)
+
+
 def _page() -> str:
-    """설정 화면. 판 번호 · 처음 고르는 스킨 · 눈 편한 판과 밤 판의 견본 색은 각각의 원본에서 가져와요."""
-    css = []
-    for p in mod_manager.settings.palettes()["palettes"]:
-        if p["id"] in ("eyeease", "night"):
-            c = p["colors"]
-            css.append(f"  .mini-{p['id']} {{ background: {c['inkBg']}; border: 1px solid {c['line']}; }}\n"
-                       f"  .mini-{p['id']} .mini-box {{ background: {c['dialogBg']}; border: 1.5px solid {c['line']}; color: {c['dialogText']}; }}")
-    return (_render_html().replace("__PACK_VERSION__", mod_manager.ko_patch.pack_version())
-            .replace("__DEFAULT_THEME__", mod_manager.DEFAULT_THEME).replace("__CALM_CARD_CSS__", "\n".join(css)))
+    """설정 화면. 색 · 아이콘은 look/, 글과 동작은 gui/ 에 있어요. 판 번호와 처음 고르는 스킨은 각각의 원본에서 가져와요."""
+    def part(name: str) -> str:
+        return (GUI_DIR / name).read_text(encoding="utf-8")
 
-
-def _render_html() -> str:
-    return r"""<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>《두칠(頭七)》 모드 설정 매니저</title>
-<style>
-  :root {
-    --bg: #fdf6fa;
-    --surface: #ffffff;
-    --surface-soft: #faf1f6;
-    --border: #eed7e5;
-    --text: #342430;
-    --muted: #7a6273;
-    --accent: #d86c9a;
-    --accent-deep: #b94f7d;
-    --ok: #2e8b57;
-    --warn: #c77b24;
-    --danger: #c7435a;
-    --shadow: 0 10px 30px rgba(145, 72, 112, 0.09);
-    --radius: 18px;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-    background: radial-gradient(circle at top left, #fff2f8 0%, #f7f4fb 55%, #f3f7fa 100%);
-    color: var(--text);
-    line-height: 1.55;
-  }
-  .wrap {
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: 24px 20px 60px;
-  }
-  header {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 22px;
-    padding: 20px 24px;
-    box-shadow: var(--shadow);
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 22px;
-  }
-  .title-block h1 {
-    margin: 0;
-    font-size: 22px;
-    letter-spacing: -0.02em;
-  }
-  .title-block p {
-    margin: 4px 0 0;
-    font-size: 13px;
-    color: var(--muted);
-  }
-  .status-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    font-weight: 700;
-    padding: 6px 12px;
-    border-radius: 999px;
-    background: var(--surface-soft);
-    border: 1px solid var(--border);
-    color: var(--text);
-    text-decoration: none;
-  }
-  .pill.ok { background: #eaf7f0; border-color: #bfe4ce; color: #206b42; }
-  .pill.warn { background: #fff5e6; border-color: #f3d2a2; color: #9c5b0e; }
-  .pill.danger { background: #fdecee; border-color: #f4bcc6; color: #9e263b; }
-  .pill.link {
-    background: #fff;
-    border-color: #e4bfd4;
-    color: var(--accent-deep);
-    transition: transform .12s, background .12s;
-  }
-  .pill.link:hover { background: #fff1f7; transform: translateY(-1px); }
-
-  .section {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 20px 22px;
-    box-shadow: var(--shadow);
-    margin-bottom: 18px;
-  }
-  .section-title {
-    margin: 0 0 14px;
-    font-size: 16px;
-    font-weight: 800;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .btn-mini {
-    border: 1px solid #e6b4ce;
-    background: linear-gradient(135deg, #fff0f7, #f8ecff);
-    color: var(--accent-deep);
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 800;
-    padding: 6px 12px;
-    border-radius: 999px;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: transform .12s, background .12s;
-  }
-  .btn-mini:hover { transform: translateY(-1px); background: linear-gradient(135deg, #ffe4f1, #f2e0ff); }
-  .section-sub {
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--muted);
-  }
-
-  /* 테마 미리보기 카드 */
-  .theme-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px 14px;
-  }
-  @media (max-width: 920px) {
-    .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  @media (max-width: 520px) {
-    .theme-grid { grid-template-columns: 1fr; }
-  }
-  .theme-card {
-    border: 2px solid var(--border);
-    border-radius: 16px;
-    padding: 12px;
-    cursor: pointer;
-    background: #fff;
-    transition: border-color .15s, transform .15s, box-shadow .15s;
-    position: relative;
-  }
-  .theme-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,.07); }
-  .theme-card.active {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 4px rgba(216, 108, 154, 0.16);
-  }
-  .theme-card .check-badge {
-    position: absolute;
-    top: -10px;
-    right: 12px;
-    z-index: 5;
-    font-size: 11px;
-    font-weight: 800;
-    padding: 3px 10px;
-    border-radius: 999px;
-    background: var(--accent);
-    color: #fff;
-    box-shadow: 0 2px 6px rgba(185, 79, 125, 0.28);
-    display: none;
-  }
-  .theme-card.active .check-badge { display: inline-block; }
-
-  .mini-screen {
-    height: 112px;
-    border-radius: 11px;
-    padding: 10px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    position: relative;
-    overflow: hidden;
-    margin-bottom: 10px;
-  }
-  .mini-box {
-    border-radius: 8px;
-    padding: 7px 9px;
-    font-size: 11px;
-    line-height: 1.35;
-    margin-top: auto;
-  }
-  .mini-speaker {
-    font-size: 10px;
-    font-weight: 800;
-    margin-bottom: 2px;
-    opacity: .9;
-  }
-  .mini-princess {
-    background: linear-gradient(135deg, #ffe3ef 0%, #fff6fa 52%, #f7e4ff 100%);
-    border: 1px solid #f2b7d1;
-  }
-  .mini-princess .mini-box {
-    background: rgba(255, 250, 253, 0.92);
-    border: 1.5px solid #e79bc0;
-    color: #5b2b45;
-  }
-  .mini-sunshine {
-    background: linear-gradient(135deg, #fff1cf 0%, #fff9eb 55%, #ffe3c4 100%);
-    border: 1px solid #f0cb8d;
-  }
-  .mini-sunshine .mini-box {
-    background: rgba(255, 252, 244, 0.93);
-    border: 1.5px solid #e3a755;
-    color: #51381c;
-  }
-  .mini-mint {
-    background: linear-gradient(135deg, #dcf7ef 0%, #f1fcf9 55%, #e8e6ff 100%);
-    border: 1px solid #a8dfd0;
-  }
-  .mini-mint .mini-box {
-    background: rgba(248, 255, 253, 0.93);
-    border: 1.5px solid #7ec7b7;
-    color: #214a44;
-  }
-  .mini-dark {
-    background: linear-gradient(135deg, #1b1720 0%, #2a212a 60%, #151218 100%);
-    border: 1px solid #493b4b;
-  }
-  .mini-dark .mini-box {
-    background: rgba(20, 17, 24, 0.88);
-    border: 1.5px solid #6b586e;
-    color: #ece3ee;
-  }
-__CALM_CARD_CSS__
-  .theme-name { font-weight: 800; font-size: 14px; }
-  .theme-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
-
-  /* 2열 설정 그리드 */
-  .two-col {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-  }
-  @media (max-width: 820px) {
-    .two-col { grid-template-columns: 1fr; }
-  }
-
-  .option-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 11px 0;
-    border-bottom: 1px dashed #efe1ea;
-  }
-  .option-row > div:first-child {
-    flex: 1;
-    min-width: 0;
-  }
-  .option-row:last-child { border-bottom: none; padding-bottom: 2px; }
-  .opt-label { font-weight: 700; font-size: 14px; }
-  .opt-hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
-  @media (max-width: 520px) {
-    .option-row.has-seg {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 8px;
-    }
-    .option-row.has-seg .seg {
-      max-width: 100%;
-    }
-  }
-
-  /* 토글 스위치 */
-  .switch {
-    position: relative;
-    display: inline-block;
-    width: 48px;
-    height: 26px;
-    flex-shrink: 0;
-  }
-  .switch input { opacity: 0; width: 0; height: 0; }
-  .slider {
-    position: absolute;
-    inset: 0;
-    cursor: pointer;
-    background: #dcd0d8;
-    border-radius: 999px;
-    transition: background .18s;
-  }
-  .slider:before {
-    content: "";
-    position: absolute;
-    width: 20px;
-    height: 20px;
-    left: 3px;
-    top: 3px;
-    background: #fff;
-    border-radius: 50%;
-    transition: transform .18s;
-    box-shadow: 0 2px 4px rgba(0,0,0,.18);
-  }
-  .switch input:checked + .slider { background: var(--accent); }
-  .switch input:checked + .slider:before { transform: translateX(22px); }
-
-  /* 세그먼트 버튼 */
-  .seg {
-    display: inline-flex;
-    background: var(--surface-soft);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 3px;
-    gap: 3px;
-    flex-wrap: nowrap;
-    flex-shrink: 0;
-  }
-  .seg button {
-    border: none;
-    background: transparent;
-    color: var(--muted);
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 700;
-    padding: 5px 9px;
-    border-radius: 8px;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background .15s, color .15s;
-  }
-  .seg button.active {
-    background: #fff;
-    color: var(--accent-deep);
-    box-shadow: 0 2px 6px rgba(130, 58, 96, 0.14);
-  }
-  .seg button:disabled { opacity: .45; cursor: not-allowed; }
-
-  /* 폰트 카드 */
-  .font-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    margin-top: 8px;
-  }
-  @media (max-width: 620px) {
-    .font-grid { grid-template-columns: 1fr; }
-  }
-  .font-card {
-    border: 2px solid var(--border);
-    border-radius: 13px;
-    padding: 11px 12px;
-    cursor: pointer;
-    background: #fff;
-    transition: border-color .15s, background .15s;
-  }
-  .font-card.active {
-    border-color: var(--accent);
-    background: #fff8fb;
-  }
-  .font-sample {
-    font-size: 15px;
-    margin-bottom: 4px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .font-pixel .font-sample { font-family: "Courier New", monospace; letter-spacing: 0.04em; }
-  .font-gothic .font-sample { font-family: "Malgun Gothic", sans-serif; }
-  .font-serif .font-sample { font-family: "HANBatang", "Batang", Georgia, serif; }
-  .font-phone .font-sample img { display: block; max-width: 100%; background: #3a0a0d; border-radius: 4px; padding: 2px 6px; box-sizing: border-box; }
-  .font-meta { font-size: 12px; color: var(--muted); }
-
-  /* 실행 바 & 로그 */
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-  }
-  .btn {
-    border: none;
-    border-radius: 12px;
-    padding: 12px 18px;
-    font-family: inherit;
-    font-size: 14px;
-    font-weight: 800;
-    cursor: pointer;
-    transition: transform .12s, filter .12s, opacity .12s;
-  }
-  .btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.03); }
-  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-  .btn-primary {
-    background: linear-gradient(135deg, #e278a6, #c65386);
-    color: #fff;
-    box-shadow: 0 6px 16px rgba(198, 83, 134, 0.28);
-  }
-  .btn-soft {
-    background: #f6e9f1;
-    color: #6b3854;
-    border: 1px solid #e4c6d8;
-  }
-  .btn-ko {
-    background: #edf5ff;
-    color: #26548a;
-    border: 1px solid #c3daf7;
-  }
-  .btn-danger {
-    background: #fff0f2;
-    color: #a8283f;
-    border: 1px solid #f0bec8;
-  }
-
-  .log-box {
-    margin-top: 14px;
-    background: #221b22;
-    color: #f4e9f2;
-    border-radius: 12px;
-    padding: 14px 16px;
-    font-family: Consolas, "D2Coding", monospace;
-    font-size: 12.5px;
-    min-height: 130px;
-    max-height: 290px;
-    overflow-y: auto;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-  .notice-bar {
-    display: none;
-    padding: 12px 15px;
-    border-radius: 12px;
-    font-size: 13px;
-    font-weight: 700;
-    margin-bottom: 14px;
-  }
-  .notice-bar.show { display: block; }
-  .notice-bar.warn { background: #fff5e6; border: 1px solid #f0cb8d; color: #8c4f09; }
-  .notice-bar.danger { background: #fdecee; border: 1px solid #f1b6c1; color: #962238; }
-
-  .sub-indent {
-    margin-top: 8px;
-    padding: 10px 12px;
-    background: var(--surface-soft);
-    border-radius: 11px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
-  .ingame-card {
-    background: linear-gradient(135deg, #fff5fa 0%, #f6f3ff 100%);
-    border: 1.5px solid #e7bed6;
-  }
-  .ingame-badge {
-    display: inline-block;
-    margin-top: 6px;
-    font-size: 11.5px;
-    font-weight: 700;
-    color: var(--accent-deep);
-    background: #fff;
-    border: 1px solid #ebd0e1;
-    border-radius: 8px;
-    padding: 4px 9px;
-  }
-  .font-preview-pixel .mini-box { font-family: "Courier New", monospace; }
-  .font-preview-gothic .mini-box { font-family: "Malgun Gothic", sans-serif; }
-  .font-preview-phone .mini-box { font-family: "Malgun Gothic", sans-serif; font-weight: 700; }
-  .font-preview-serif .mini-box { font-family: "HANBatang", "Batang", Georgia, serif; }
-</style>
-</head>
-<body class="font-preview-pixel">
-<div class="wrap">
-  <header>
-    <div class="title-block">
-      <h1>👑 《두칠(頭七)》 모드 설정 매니저</h1>
-      <p>한국어 패치 v__PACK_VERSION__ 위에 테마 · 공포 완화 · 편의 기능 · 폰트를 원하는 대로 조합해요.</p>
-    </div>
-    <div class="status-pills">
-      <a class="pill link" href="/files/assets/phone/guide.html" target="_blank" rel="noopener">폰으로 하기</a>
-      <span id="pill-game" class="pill">게임 폴더 확인 중...</span>
-      <span id="pill-running" class="pill">실행 상태 확인 중...</span>
-      <span id="pill-mode" class="pill">현재 상태 확인 중...</span>
-      <a id="link-skins" style="display:none" class="pill link" href="/preview/skins" target="_blank" rel="noopener">🎨 스킨 미리보기</a>
-    </div>
-  </header>
-
-  <div id="warn-banner" class="notice-bar"></div>
-
-  <!-- 0. 인게임 [모드 설정] 실시간 메뉴 토글 카드 -->
-  <section class="section ingame-card">
-    <div class="option-row" style="padding:2px 0; border-bottom:none;">
-      <div>
-        <div class="opt-label">🎮 인게임 [모드 설정] 메뉴 (추천 · 기본 켜짐)</div>
-        <div class="opt-hint">게임 안 [설정] 화면 아래에 [모드 설정] 버튼을 넣어 테마·공포 완화·QTE·외곽선을 게임 종료 없이 실시간 변경합니다. (글꼴·이름 표기는 여기서 적용)</div>
-        <div id="ingame-mode-badge" class="ingame-badge">✨ 아래 테마·공포 완화·QoL 선택값이 게임 초기 설정으로 들어가며, 게임 안에서도 언제든 실시간 전환돼요.</div>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="opt-ingame-menu" checked />
-        <span class="slider"></span>
-      </label>
-    </div>
-  </section>
-
-  <!-- 폰(원격 플레이)으로 할 때 쓰는 묶음 -->
-  <section class="section">
-    <div class="option-row" style="padding:2px 0; border-bottom:none;">
-      <div>
-        <div class="opt-label">📱 폰으로 누워서 할 때</div>
-        <div class="opt-hint">Steam Link 처럼 폰 화면으로 볼 때 편한 값으로 바꿔요: 굵고 큰 글꼴 · QTE 2배 · [신중] 표시 · 퍼즐 9회. 테마는 그대로예요. 누른 뒤 맨 아래 [적용하기]를 눌러 주세요.</div>
-      </div>
-      <button type="button" class="btn-mini" id="btn-phone-set">폰용으로 맞추기</button>
-    </div>
-  </section>
-
-  <!-- 1. 테마 실시간 미리보기 카드 -->
-  <section class="section">
-    <div class="section-title">
-      <span>1. 화면 테마 고르기</span>
-      <span class="section-sub">카드를 눌러 분위기를 바로 비교해 보세요</span>
-    </div>
-    <div class="theme-grid" id="theme-grid">
-      <div class="theme-card" data-theme="eyeease">
-        <span class="check-badge">선택됨</span>
-        <div class="mini-screen mini-eyeease">
-          <div class="mini-box">
-            <div class="mini-speaker">이우정</div>
-            <div class="mini-line">쨍한 붉은색을 가라앉혀 오래 봐도 편해요.</div>
-          </div>
-        </div>
-        <div class="theme-name">👓 눈 편한 판</div>
-        <div class="theme-desc">가라앉은 붉은색 · 또렷한 글자 (추천)</div>
-      </div>
-
-      <div class="theme-card" data-theme="night">
-        <span class="check-badge">선택됨</span>
-        <div class="mini-screen mini-night">
-          <div class="mini-box">
-            <div class="mini-speaker">이우정</div>
-            <div class="mini-line">불 끈 방에서 보기 좋게 더 어두워요.</div>
-          </div>
-        </div>
-        <div class="theme-name">🌙 밤 판</div>
-        <div class="theme-desc">더 어두운 바탕 · 부드러운 글자</div>
-      </div>
-
-      <div class="theme-card" data-theme="princess">
-        <span class="check-badge">선택됨</span>
-        <div class="mini-screen mini-princess">
-          <div class="mini-box">
-            <div class="mini-speaker">이우정</div>
-            <div class="mini-line">부드러운 로즈 크림 톤으로 편하게 읽어요.</div>
-          </div>
-        </div>
-        <div class="theme-name">👑 로얄 공주풍</div>
-        <div class="theme-desc">로즈 핑크 · 크림 · 부드러운 빛감</div>
-      </div>
-
-      <div class="theme-card" data-theme="daylight">
-        <span class="check-badge">선택됨</span>
-        <div class="mini-screen mini-sunshine">
-          <div class="mini-box">
-            <div class="mini-speaker">이우정</div>
-            <div class="mini-line">따스한 햇살 잡지사 분위기로 밝아져요.</div>
-          </div>
-        </div>
-        <div class="theme-name">☀️ 햇살 잡지사</div>
-        <div class="theme-desc">따뜻한 햇살 크림 · 에디토리얼 톤</div>
-      </div>
-
-      <div class="theme-card" data-theme="pastel">
-        <span class="check-badge">선택됨</span>
-        <div class="mini-screen mini-mint">
-          <div class="mini-box">
-            <div class="mini-speaker">이우정</div>
-            <div class="mini-line">산뜻한 파스텔 민트와 라벤더 색감이에요.</div>
-          </div>
-        </div>
-        <div class="theme-name">🌿 파스텔 민트</div>
-        <div class="theme-desc">청량한 민트 · 라벤더 파스텔 무드</div>
-      </div>
-
-      <div class="theme-card" data-theme="original">
-        <span class="check-badge">선택됨</span>
-        <div class="mini-screen mini-dark">
-          <div class="mini-box">
-            <div class="mini-speaker">이우정</div>
-            <div class="mini-line">원작 특유의 어두운 괴담 분위기를 유지해요.</div>
-          </div>
-        </div>
-        <div class="theme-name">🕯️ 원작 다크</div>
-        <div class="theme-desc">스킨 없이 원작 색감 그대로 유지</div>
-      </div>
-    </div>
-  </section>
-
-  <div class="two-col">
-    <!-- 2. 공포 완화 -->
-    <section class="section">
-      <div class="section-title">
-        <span>2. 공포 완화 · 글자 외곽선</span>
-        <span class="section-sub">비주얼 &amp; 연출 조절</span>
-      </div>
-
-      <div class="option-row">
-        <div>
-          <div class="opt-label">👁️ 눈알을 스킨 색으로</div>
-          <div class="opt-hint">모양과 깜빡임은 원작 그대로 두고 색만 스킨에 맞춰요. 원작 스킨은 원작 눈알 그대로예요.</div>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="opt-replace-eyes" />
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <div class="option-row has-seg">
-        <div>
-          <div class="opt-label">🫧 공포 연출·셰이더 완화</div>
-          <div class="opt-hint">글리치·흔들림 셰이더와 화면 공포 효과를 부드럽게 낮춰요.</div>
-        </div>
-        <div class="seg" id="seg-horror-calm">
-          <button type="button" data-val="off" class="active">끄기</button>
-          <button type="button" data-val="soft">부드럽게</button>
-          <button type="button" data-val="zero">최소화</button>
-        </div>
-      </div>
-
-      <div class="option-row has-seg">
-        <div>
-          <div class="opt-label">🔇 무서운 소리</div>
-          <div class="opt-hint">비명 · 심장 소리 같은 공포 효과음을 끄고, 총성이나 유리 깨지는 소리는 작게 줄여요.</div>
-        </div>
-        <div class="seg" id="seg-cute-audio">
-          <button type="button" data-val="off" class="active">원작</button>
-          <button type="button" data-val="mute_horror">공포음 무음</button>
-        </div>
-      </div>
-
-      <div class="option-row has-seg">
-        <div>
-          <div class="opt-label">🖋️ 밝은 글자 외곽선 강도</div>
-          <div class="opt-hint">밝은 테마 배경에서도 흰 글자가 또렷하게 보이게 해요(표준/진하게 권장).</div>
-        </div>
-        <div class="seg" id="seg-text-outline">
-          <button type="button" data-val="off">끄기</button>
-          <button type="button" data-val="standard" class="active">표준</button>
-          <button type="button" data-val="strong">진하게</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. 편의 기능 (QoL 4종) -->
-    <section class="section">
-      <div class="section-title">
-        <span>3. 플레이 편의 기능 (QoL 4종)</span>
-        <span class="section-sub">DLC·업적은 건드리지 않아요</span>
-      </div>
-
-      <div class="option-row">
-        <div>
-          <div class="opt-label">⏱️ QTE 제한시간 2배 연장</div>
-          <div class="opt-hint">진짜 QTE 195곳만 2배로 늘려요. 포럼 댓글과 반전 QTE(버티기)는 자동 보호돼요.</div>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="opt-qte" checked />
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <div class="option-row">
-        <div>
-          <div class="opt-label">🛡️ 죽음(BE) 선택지 [신중] 경고</div>
-          <div class="opt-hint">원작에 표시가 없는 즉사·분기 선택지 10곳에 깔끔하게 경고 표식을 붙여요.</div>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="opt-caution" checked />
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <div class="option-row">
-        <div>
-          <div class="opt-label">🧩 오장 퍼즐 이동 횟수 5회 → 9회</div>
-          <div class="opt-hint">퍼즐 미니게임 남은 행동 횟수를 9회로 넉넉하게 늘려줘요.</div>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="opt-puzzle" checked />
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <div class="option-row has-seg">
-        <div>
-          <div class="opt-label">🌙 화면 흔들림·번쩍임 이벤트 완화</div>
-          <div class="opt-hint">흔들기 588회 · 강렬한 플래시 100회의 자극을 줄여요.</div>
-        </div>
-        <div class="seg" id="seg-calm-events">
-          <button type="button" data-val="off">원본</button>
-          <button type="button" data-val="soft" class="active">부드럽게</button>
-          <button type="button" data-val="zero">끄기(최소)</button>
-        </div>
-      </div>
-    </section>
-  </div>
-
-  <!-- 4. 폰트 & 이름 표기 -->
-  <section class="section">
-    <div class="section-title">
-      <span>4. 폰트 · 인물 이름 표기</span>
-      <span class="section-sub">한패 v__PACK_VERSION__ 줄바꿈 폭과 100% 호환돼요</span>
-    </div>
-
-    <div class="font-grid" id="font-grid">
-      <div class="font-card font-pixel active" data-font="pixel">
-        <div class="font-sample">두칠괴담 — 다정하게 읽어 봐요</div>
-        <div class="font-meta"><strong>도트 픽셀</strong> · 한패 기본 (즉시 적용)</div>
-      </div>
-      <div class="font-card font-gothic" data-font="gothic">
-        <div class="font-sample">두칠괴담 — 다정하게 읽어 봐요</div>
-        <div class="font-meta"><strong>깔끔 고딕</strong> · 맑은 고딕 기반</div>
-      </div>
-      <div class="font-card font-serif" data-font="serif">
-        <div class="font-sample">두칠괴담 — 다정하게 읽어 봐요</div>
-        <div class="font-meta"><strong>우아한 명조</strong> · 함초롬바탕 기반 (공주풍 추천)</div>
-      </div>
-      <div class="font-card font-phone" data-font="phone">
-        <div class="font-sample"><img src="/files/assets/preview/font-notosans-bold-large.png" alt="게임에 들어가는 글자 그대로예요" /></div>
-        <div class="font-meta"><strong>굵고 큰 고딕</strong> · Noto Sans KR · 폰처럼 작은 화면용</div>
-      </div>
-    </div>
-
-    <div class="option-row has-seg" style="margin-top:12px;">
-      <div>
-        <div class="opt-label">🏷️ 인물 이름 표기</div>
-        <div class="opt-hint">한국 한자 독음(예: 이우정·자거보소) 또는 중국어 발음(예: 리위팅·즈처 푸자오)을 골라요.</div>
-      </div>
-      <div class="seg" id="seg-name-mode">
-        <button type="button" data-val="hanja" class="active">한자 독음 (기본)</button>
-        <button type="button" data-val="pinyin">중국어 발음</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- 5. 적용 / 복구 실행 & 실시간 로그 -->
-  <section class="section">
-    <div class="section-title">
-      <span>5. 적용 및 복구</span>
-      <span class="section-sub" id="job-status-text">대기 중이에요</span>
-    </div>
-    <div class="actions">
-      <button type="button" class="btn btn-primary" id="btn-apply">✨ 선택한 모드 적용하기</button>
-      <button type="button" class="btn btn-soft" id="btn-preview">🔍 미리보기 검증 (파일 무수정)</button>
-      <button type="button" class="btn btn-ko" id="btn-restore-ko">🔄 순정 한국어 패치 복구</button>
-      <button type="button" class="btn btn-danger" id="btn-restore-orig">📦 중국어 원작 완전 복구</button>
-    </div>
-    <div class="log-box" id="log-box">준비가 완료되었어요. 원하시는 옵션을 고른 뒤 [선택한 모드 적용하기]를 눌러 주세요.</div>
-  </section>
-</div>
-
-<script>
-const state = {
-  ingame_menu: true,
-  theme: "__DEFAULT_THEME__",
-  replace_eyes: true,
-  horror_calm: "soft",
-  calm_events: "soft",
-  timeout_mult: 2.0,
-  caution_hints: true,
-  puzzle_moves: true,
-  font_preset: "pixel",
-  name_mode: "hanja",
-  text_outline: "standard",
-  cute_audio: "off",
-};
-
-// 게임 안에서 고른 값 가운데 이 화면이 못 보여 주는 것. 여기서 새로 고르기 전에는 건드리지 않아요
-const keepIngame = new Set();
-
-// 게임 안에서 바꾼 값이 있으면 지난번 적용값보다 그것을 먼저 보여 줘요
-function useIngameCfg(c) {
-  const known = [...document.querySelectorAll(".theme-card")].map(el => el.dataset.theme);
-  if (known.includes(c.theme)) state.theme = c.theme; else keepIngame.add("theme");
-  if (c.flashCalm === c.shakeCalm && c.shakeCalm === c.effectCalm) state.horror_calm = c.flashCalm;
-  else keepIngame.add("horrorCalm");
-  state.replace_eyes = c.replaceEyes;
-  state.timeout_mult = c.qteMult;
-  state.caution_hints = c.cautionHints;
-  state.puzzle_moves = c.puzzleMoves;
-  state.text_outline = c.textOutline;
-  state.cute_audio = c.cuteAudio;
-}
-
-let pollTimer = null;
-
-// 카드에 적힌 이름 그대로 보여 줘요
-function themeName(id) {
-  const card = [...document.querySelectorAll(".theme-card")].find(el => el.dataset.theme === id);
-  return card ? card.querySelector(".theme-name").textContent.trim() : (id || "직접 고른 조합");
-}
-
-function setSegValue(segId, val) {
-  const seg = document.getElementById(segId);
-  if (!seg) return;
-  seg.querySelectorAll("button").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.val === val);
-  });
-}
-
-function syncUI() {
-  document.querySelectorAll(".theme-card").forEach(c => {
-    c.classList.toggle("active", c.dataset.theme === state.theme);
-  });
-  document.querySelectorAll(".font-card").forEach(c => {
-    c.classList.toggle("active", c.dataset.font === state.font_preset);
-  });
-  document.body.classList.remove("font-preview-pixel", "font-preview-gothic", "font-preview-serif", "font-preview-phone");
-  document.body.classList.add("font-preview-" + state.font_preset);
-
-  document.getElementById("opt-ingame-menu").checked = state.ingame_menu;
-  const igBadge = document.getElementById("ingame-mode-badge");
-  if (igBadge) {
-    igBadge.textContent = state.ingame_menu
-      ? "✨ 아래 테마·공포 완화·QoL 선택값이 게임 초기 설정으로 들어가며, 게임 안에서도 언제든 실시간 전환돼요."
-      : "📦 정적 팩 베이킹 모드(V1): 선택한 테마·QoL을 게임 팩(data00~05.bin)에 직접 구워 적용해요.";
-  }
-
-  document.getElementById("opt-replace-eyes").checked = state.replace_eyes;
-  document.getElementById("opt-qte").checked = state.timeout_mult > 1.0;
-  document.getElementById("opt-caution").checked = state.caution_hints;
-  document.getElementById("opt-puzzle").checked = state.puzzle_moves;
-
-  setSegValue("seg-horror-calm", state.horror_calm);
-  setSegValue("seg-calm-events", state.calm_events);
-  setSegValue("seg-name-mode", state.name_mode);
-  setSegValue("seg-text-outline", state.text_outline);
-  setSegValue("seg-cute-audio", state.cute_audio);
-
-  const spk = state.name_mode === "hanja" ? "이우정" : "리위팅";
-  const cautionTag = state.caution_hints ? " [신중]" : "";
-  document.querySelectorAll(".mini-speaker").forEach(el => { el.textContent = spk; });
-  document.querySelectorAll(".mini-line").forEach(el => {
-    if (!el.dataset.line) el.dataset.line = el.textContent;
-    el.textContent = el.dataset.line + cautionTag;
-  });
-}
-
-function setButtonsDisabled(disabled) {
-  ["btn-apply", "btn-preview", "btn-restore-ko", "btn-restore-orig"].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.disabled = disabled;
-  });
-}
-
-async function refreshStatus() {
-  try {
-    const res = await fetch("/api/status");
-    const st = await res.json();
-    // 배포본에는 미리보기 그림이 없어요. 없으면 단추도 안 보여요
-    document.getElementById("link-skins").style.display = (st.previews || {}).skins ? "" : "none";
-
-    const pGame = document.getElementById("pill-game");
-    if (st.game_found) {
-      pGame.textContent = "✅ 게임 폴더 찾음";
-      pGame.className = "pill ok";
-      pGame.title = st.game_dir;
-    } else {
-      pGame.textContent = "⚠️ 게임 폴더 미발견";
-      pGame.className = "pill danger";
-    }
-
-    const pRun = document.getElementById("pill-running");
-    const banner = document.getElementById("warn-banner");
-    if (st.touqi_running) {
-      pRun.textContent = "⛔ Touqi.exe 실행 중";
-      pRun.className = "pill danger";
-      banner.textContent = "지금 《두칠(頭七)》 게임이 실행 중이에요. 게임을 완전히 종료한 뒤 적용하거나 복구해 주세요.";
-      banner.className = "notice-bar show danger";
-    } else {
-      pRun.textContent = "🟢 게임 종료됨";
-      pRun.className = "pill ok";
-      if (st.missing_packages_help) {
-        banner.textContent = "모드 기능에 필요한 부품이 아직 없어요. 까만 창을 닫고 「모드-설정.bat」을 다시 열면 받을 수 있어요.";
-        banner.className = "notice-bar show warn";
-        if (!window._shownPackagesHelp) {
-          window._shownPackagesHelp = true;
-          document.getElementById("log-box").textContent = st.missing_packages_help;
-        }
-      } else if (!st.touqi_backup_ok) {
-        banner.textContent = "한국어 패치의 원본 백업을 찾지 못했어요. 이 창을 닫고 install.bat 으로 한국어 패치를 먼저 설치해 주세요. 이미 설치했다면 설치했던 폴더의 모드-설정.bat 을 열어 주세요.";
-        banner.className = "notice-bar show warn";
-      } else {
-        banner.className = "notice-bar";
-      }
-    }
-
-    const pMode = document.getElementById("pill-mode");
-    const act = st.active_mods;
-    if (!act) {
-      pMode.textContent = "📌 상태: 기록 없음";
-      pMode.className = "pill";
-    } else if (act.mode === "modded") {
-      const opt = act.options || {};
-      pMode.textContent = "✨ 적용됨: " + themeName(opt.theme);
-      pMode.className = "pill ok";
-    } else if (act.mode === "ko_vanilla") {
-      pMode.textContent = "🔄 순정 한패 v__PACK_VERSION__";
-      pMode.className = "pill ok";
-    } else if (act.mode === "original") {
-      pMode.textContent = "📦 중국어 원작";
-      pMode.className = "pill warn";
-    }
-
-    if (act && act.options && !window._loadedInitialState) {
-      window._loadedInitialState = true;
-      const o = act.options;
-      if (typeof o.ingame_menu === "boolean") state.ingame_menu = o.ingame_menu;
-      if (o.theme) state.theme = o.theme;
-      if (typeof o.replace_eyes === "boolean") state.replace_eyes = o.replace_eyes;
-      if (o.horror_calm) state.horror_calm = o.horror_calm;
-      if (o.calm_events) state.calm_events = o.calm_events;
-      if (typeof o.timeout_mult === "number") state.timeout_mult = o.timeout_mult;
-      if (typeof o.caution_hints === "boolean") state.caution_hints = o.caution_hints;
-      if (typeof o.puzzle_moves === "boolean") state.puzzle_moves = o.puzzle_moves;
-      if (o.font_preset) state.font_preset = o.font_preset;
-      if (o.name_mode) state.name_mode = o.name_mode;
-      if (typeof o.text_outline === "string") state.text_outline = o.text_outline;
-      else if (typeof o.text_outline === "boolean") state.text_outline = o.text_outline ? "standard" : "off";
-      if (o.cute_audio) state.cute_audio = o.cute_audio === "off" ? "off" : "mute_horror";  // 옛 판의 「귀엽게」 는 없어졌어요
-      syncUI();
-    } else if (!window._loadedInitialState && st.default_name_mode) {
-      window._loadedInitialState = true;
-      state.name_mode = st.default_name_mode;
-      syncUI();
-    }
-    if (st.ingame_cfg && !window._loadedIngame) {
-      window._loadedIngame = true;
-      useIngameCfg(st.ingame_cfg);
-      syncUI();
-    }
-  } catch (e) {
-    console.error(e);
-  }
-}
-
-let pollMisses = 0;
-function showLost() {
-  document.getElementById("log-box").textContent =
-    "이 화면과 이어진 까만 창이 닫힌 것 같아요.\n" +
-    "「모드-설정.bat」을 다시 더블클릭하고, 새로 열린 화면에서 이어서 해 주세요.\n" +
-    "적용하는 도중에 닫혔다면 다시 적용하면 돼요. 끊긴 작업은 알아서 정리해요.";
-  document.getElementById("job-status-text").textContent = "❌ 연결이 끊겼어요";
-  setButtonsDisabled(false);
-}
-
-async function pollJob() {
-  try {
-    const res = await fetch("/api/job");
-    const job = await res.json();
-    pollMisses = 0;
-    const box = document.getElementById("log-box");
-    const txt = document.getElementById("job-status-text");
-    if (job.logs && job.logs.length > 0) {
-      box.textContent = job.logs.join("\n");
-      box.scrollTop = box.scrollHeight;
-    }
-    if (job.running) {
-      txt.textContent = "진행 중이에요... (" + job.elapsed_sec + "초)";
-      setButtonsDisabled(true);
-    } else {
-      setButtonsDisabled(false);
-      if (job.status === "done") {
-        txt.textContent = "✅ 완료되었어요! (" + job.elapsed_sec + "초)";
-      } else if (job.status === "error") {
-        txt.textContent = "❌ 오류가 발생했어요";
-      } else {
-        txt.textContent = "대기 중이에요";
-      }
-      if (pollTimer) {
-        clearInterval(pollTimer);
-        pollTimer = null;
-      }
-      refreshStatus();
-    }
-  } catch (e) {
-    console.error(e);
-    if (++pollMisses >= 5) {
-      if (pollTimer) clearInterval(pollTimer);
-      pollTimer = null;
-      pollMisses = 0;
-      showLost();
-    }
-  }
-}
-
-async function startRequest(url, payload) {
-  setButtonsDisabled(true);
-  document.getElementById("job-status-text").textContent = "요청을 보내고 있어요...";
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      document.getElementById("log-box").textContent = "[오류] " + (data.error || res.statusText);
-      document.getElementById("job-status-text").textContent = "❌ 시작하지 못했어요";
-      setButtonsDisabled(false);
-      return;
-    }
-    if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(pollJob, 350);
-    pollJob();
-  } catch (e) {
-    console.error(e);
-    showLost();
-  }
-}
-
-function buildPayload(dryRun) {
-  return {
-    ingame_menu: state.ingame_menu,
-    theme: state.theme,
-    replace_eyes: state.replace_eyes,
-    horror_calm: state.horror_calm,
-    calm_events: state.calm_events,
-    timeout_mult: state.timeout_mult,
-    caution_hints: state.caution_hints,
-    puzzle_moves: state.puzzle_moves,
-    font_preset: state.font_preset,
-    name_mode: state.name_mode,
-    text_outline: state.text_outline,
-    cute_audio: state.cute_audio,
-    keep_ingame: [...keepIngame],
-    dry_run: !!dryRun,
-  };
-}
-
-// 이벤트 바인딩
-document.querySelectorAll(".theme-card").forEach(card => {
-  card.addEventListener("click", () => {
-    state.theme = card.dataset.theme;
-    keepIngame.delete("theme");
-    syncUI();
-  });
-});
-document.querySelectorAll(".font-card").forEach(card => {
-  card.addEventListener("click", () => {
-    state.font_preset = card.dataset.font;
-    syncUI();
-  });
-});
-document.getElementById("opt-ingame-menu").addEventListener("change", e => {
-  state.ingame_menu = e.target.checked;
-  syncUI();
-});
-document.getElementById("opt-replace-eyes").addEventListener("change", e => {
-  state.replace_eyes = e.target.checked;
-});
-document.getElementById("opt-qte").addEventListener("change", e => {
-  state.timeout_mult = e.target.checked ? 2.0 : 1.0;
-});
-document.getElementById("opt-caution").addEventListener("change", e => {
-  state.caution_hints = e.target.checked;
-  syncUI();
-});
-document.getElementById("opt-puzzle").addEventListener("change", e => {
-  state.puzzle_moves = e.target.checked;
-});
-document.getElementById("btn-phone-set").addEventListener("click", () => {
-  state.font_preset = "phone";
-  if (state.timeout_mult > 0 && state.timeout_mult < 2) state.timeout_mult = 2.0;  // 0 은 무제한이라 그대로 둬요
-  state.caution_hints = true;
-  state.puzzle_moves = true;
-  syncUI();
-});
-
-function bindSeg(id, onPick) {
-  document.getElementById(id).querySelectorAll("button").forEach(btn => {
-    btn.addEventListener("click", () => {
-      onPick(btn.dataset.val);
-      syncUI();
-    });
-  });
-}
-bindSeg("seg-horror-calm", v => { state.horror_calm = v; keepIngame.delete("horrorCalm"); });
-bindSeg("seg-calm-events", v => { state.calm_events = v; });
-bindSeg("seg-name-mode", v => { state.name_mode = v; });
-bindSeg("seg-text-outline", v => { state.text_outline = v; });
-bindSeg("seg-cute-audio", v => { state.cute_audio = v; });
-
-document.getElementById("btn-apply").addEventListener("click", () => {
-  startRequest("/api/apply", buildPayload(false));
-});
-document.getElementById("btn-preview").addEventListener("click", () => {
-  startRequest("/api/preview", buildPayload(true));
-});
-document.getElementById("btn-restore-ko").addEventListener("click", () => {
-  if (!confirm("모드·스킨·QoL을 모두 빼고 순정 한국어 패치(v__PACK_VERSION__)로 되돌릴까요?")) return;
-  startRequest("/api/restore", { target: "ko", name_mode: state.name_mode });
-});
-document.getElementById("btn-restore-orig").addEventListener("click", () => {
-  if (!confirm("한국어 패치와 모드를 모두 제거하고 중국어 원작으로 완전히 복구할까요?")) return;
-  startRequest("/api/restore", { target: "original" });
-});
-
-syncUI();
-refreshStatus();
-</script>
-</body>
-</html>
-"""
+    page = (part("index.html").replace("<!--skins-->", _skin_cards())
+            .replace("/*__GUI_CSS__*/", part("gui.css")).replace("/*__GUI_JS__*/", part("gui.js"))
+            .replace("__PACK_VERSION__", mod_manager.ko_patch.pack_version()).replace("__DEFAULT_THEME__", mod_manager.DEFAULT_THEME))
+    return look.render(page, mod_manager.MOD_BACKUPS_DIR)
 
 
 def _describe_error(exc: BaseException) -> str:
@@ -1290,15 +205,11 @@ def _render_missing_preview_html(label: str, rel_path: str) -> bytes:
     safe_label = html.escape(label)
     safe_path = html.escape(rel_path)
     body = f"""<!DOCTYPE html>
-<html lang="ko"><head><meta charset="utf-8"><title>{safe_label} 준비 중</title>
-<style>body{{font-family:"Malgun Gothic",sans-serif;background:#fdf6fa;color:#342430;padding:48px;text-align:center;}}
-.card{{max-width:520px;margin:0 auto;background:#fff;border:1px solid #eed7e5;border-radius:18px;padding:28px;}}</style>
-</head><body><div class="card">
-<h2>{safe_label} 파일이 아직 준비되지 않았어요</h2>
-<p><code>{safe_path}</code> 파일이 생성되면 이곳에서 바로 미리 볼 수 있어요.</p>
-<p><a href="/">← 모드 설정 화면으로 돌아가기</a></p>
-</div></body></html>"""
-    return body.encode("utf-8")
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{safe_label}</title>
+<!--look--></head><body class="app"><main class="tq-main"><section class="win"><div class="win-head"><h2>{safe_label}</h2><span class="stripes"></span></div>
+<div class="win-body stack"><p>아직 준비되지 않았어요. <code>{safe_path}</code> 파일이 생기면 여기서 볼 수 있어요.</p>
+<div class="acts"><a class="btn" href="/">모드 설정으로 돌아가기</a></div></div></section></main></body></html>"""
+    return look.render(body, mod_manager.MOD_BACKUPS_DIR).encode("utf-8")
 
 
 def _safe_resolve_static(rel_path: str) -> Path | None:
@@ -1325,7 +236,7 @@ class _StatusCache:
     """`get_status` 는 백업 수백 MB 를 SHA-256 으로 다시 읽어요 — 몇 초 동안은 같은 답을 돌려줘요."""
 
     def __init__(self, game_dir: Path | None) -> None:
-        self._game_dir = game_dir
+        self.game_dir = game_dir  # 화면에서 폴더를 알려 주면 바뀌어요
         self._lock = threading.Lock()
         self._value: dict[str, Any] | None = None
         self._at = 0.0
@@ -1334,13 +245,90 @@ class _StatusCache:
         with self._lock:
             now = time.monotonic()
             if fresh or self._value is None or now - self._at > STATUS_CACHE_SEC:
-                self._value = mod_manager.get_status(game_dir=self._game_dir)
+                self._value = mod_manager.get_status(game_dir=self.game_dir)
                 self._at = time.monotonic()
             return self._value
 
 
+def _install_patch(name_mode: str, game_dir: Path | None, log: Any) -> dict[str, Any]:
+    """한국어 패치 설치기를 그대로 불러요. 글은 진행 기록으로 옮겨요."""
+    script = mod_manager.ko_patch.tools_dir(mod_manager.TOUQI_DIR) / "install.py"
+    if not script.is_file():
+        raise FileNotFoundError("설치기를 찾지 못했어요. 압축을 푼 폴더 안의 파일을 옮기거나 지우지 않았는지 봐 주세요.")
+    cmd = [sys.executable, "-B", "-X", "utf8", str(script), "--yes", "--no-update", "--name-mode", name_mode]
+    if game_dir is not None:
+        cmd += ["--game-dir", str(game_dir)]
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"}
+    # 까만 창을 함께 써요. 창에서 Ctrl+C 를 누르면 설치기도 스스로 되돌리고 끝나요
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=str(script.parent))
+    cancelled: BaseException | None = None
+    lines: list[str] = []
+    assert proc.stdout is not None
+    for raw in proc.stdout:
+        lines.append(raw.decode("utf-8", errors="replace").rstrip())
+        try:
+            log(lines[-1])
+        except JobCancelled as exc:
+            cancelled = exc  # 되돌리기가 끝날 때까지 기다렸다가 알려요
+    code = proc.wait()
+    if cancelled is not None:
+        raise cancelled
+    if code != 0:
+        told = [line for line in lines if line.startswith(("[오류]", "[중단]", "오류"))]
+        raise RuntimeError((told or [line for line in lines if line] or ["설치하지 못했어요."])[-1].removeprefix("[오류]").strip())
+    return {"installed": True, "name_mode": name_mode}
+
+
+def _open_steam_game() -> None:
+    os.startfile("steam://rungameid/3686930")  # type: ignore[attr-defined]  # Steam 이 게임을 켜요
+
+
+class _Companion:
+    """컴패니언은 처음 누를 때 이 창 안에서 켜요. 까만 창을 하나 더 열지 않아요."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._server: Any = None
+
+    def url(self, game_dir: Path | None) -> str:
+        with self._lock:
+            if self._server is None:
+                spec = importlib.util.spec_from_file_location("touqi_companion_server", MODS_DIR / "companion" / "server.py")
+                assert spec is not None and spec.loader is not None
+                mod = importlib.util.module_from_spec(spec)
+                sys.modules[spec.name] = mod
+                spec.loader.exec_module(mod)
+                os.environ.setdefault("COMPANION_QUIET", "1")
+                problem = mod._touqi_dir_problem(mod_manager.TOUQI_DIR)
+                if problem:
+                    raise ValueError(problem)
+                try:   # 처음 한 번은 게임과 한패에서 글 · 분기 · 도감 자료를 만들어요
+                    mod.ensure_companion_data(touqi_dir=mod_manager.TOUQI_DIR, steam_dir=game_dir)
+                except FileNotFoundError as exc:
+                    raise ValueError("컴패니언이 읽을 게임 파일을 못 찾았어요. 한국어 패치를 먼저 깔아 주세요.") from exc
+                server = mod.create_server(port=0, touqi_dir=mod_manager.TOUQI_DIR, steam_dir=game_dir)
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                self._server = server
+            return f"http://127.0.0.1:{int(self._server.server_address[1])}/"
+
+
 def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTPRequestHandler]:
     status_cache = _StatusCache(default_game_dir)
+    companion = _Companion()
+
+    def run_job(kind: str, code: str, work: Any) -> bool:
+        """뒤에서 한 가지 일만 돌려요. 이미 도는 일이 있으면 False."""
+        if not job.start(kind, code):
+            return False
+
+        def worker() -> None:
+            try:
+                job.finish_ok(work())
+            except BaseException as exc:
+                job.finish_err(_describe_error(exc))
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True
 
     class ModGuiHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
@@ -1389,7 +377,16 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 return
 
             if path == "/api/status":
-                self._send_json(HTTPStatus.OK, status_cache.get(fresh=not job.running and job.just_finished()))
+                self._send_json(HTTPStatus.OK, status_cache.get(fresh=not job.running and (job.just_finished() or parsed.query == "fresh=1")))
+                return
+
+            if path == "/api/look":
+                self._send_json(HTTPStatus.OK, look.read(mod_manager.MOD_BACKUPS_DIR))
+                return
+
+            made = look.asset(path)
+            if made is not None:
+                self._send_bytes(HTTPStatus.OK, *made)
                 return
 
             if path == "/api/job":
@@ -1440,70 +437,95 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"요청 형식이 올바르지 않아요: {exc}"})
                 return
 
+            if path == "/api/look":
+                self._send_json(HTTPStatus.OK, look.save(mod_manager.MOD_BACKUPS_DIR, body))
+                return
+
+            if path == "/api/game-dir":
+                found = mod_manager.discover_steam_game_dir(str(body.get("path") or "").strip().strip('"') or None)
+                if job.running or not body.get("path") or found is None or not (found / "Asset" / "data" / "filemap.bin").is_file():
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "그 폴더에는 게임이 없어요. Asset 폴더가 들어 있는 폴더의 주소를 붙여 넣어 주세요."})
+                    return
+                status_cache.game_dir = found
+                status_cache.get(fresh=True)
+                self._send_json(HTTPStatus.OK, {"game_dir": str(found)})
+                return
+
+            if path in ("/api/play", "/api/companion"):
+                try:
+                    if path == "/api/play":
+                        _open_steam_game()
+                        self._send_json(HTTPStatus.OK, {"started": True})
+                    else:
+                        self._send_json(HTTPStatus.OK, {"url": companion.url(status_cache.game_dir)})
+                except Exception as exc:
+                    what = "Steam 을 열지 못했어요. Steam 에서 직접 켜 주세요" if path == "/api/play" else "컴패니언을 열지 못했어요"
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{what}: {_describe_error(exc)}"})
+                return
+
+            name_mode = str(body.get("name_mode") or "hanja")
+            if name_mode not in mod_manager.VALID_NAME_MODES:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "모르는 이름 표기예요."})
+                return
+
             if path in ("/api/apply", "/api/preview"):
                 dry_run = (path == "/api/preview") or bool(body.get("dry_run", False))
-                ingame_menu = bool(body.get("ingame_menu", True))
-                label = "미리보기 검증" if dry_run else "모드 적용"
-                if not job.start(label):
-                    self._send_json(HTTPStatus.CONFLICT, {"error": "이미 다른 작업이 진행 중이에요. 잠시만 기다려 주세요."})
-                    return
+                kind, code = ("미리 검사" if dry_run else "모드 적용"), "apply"
 
-                def worker() -> None:
-                    try:
-                        res = mod_manager.apply_mods(
-                            game_dir=default_game_dir,
-                            theme=str(body.get("theme") or mod_manager.DEFAULT_THEME),
-                            replace_eyes=bool(body.get("replace_eyes", False)),
-                            horror_calm=str(body.get("horror_calm") or "off"),
-                            calm_events=str(body.get("calm_events") or "off"),
-                            timeout_mult=float(body.get("timeout_mult", 1.0)),
-                            caution_hints=bool(body.get("caution_hints", False)),
-                            puzzle_moves=bool(body.get("puzzle_moves", False)),
-                            font_preset=str(body.get("font_preset") or "pixel"),
-                            name_mode=str(body.get("name_mode") or "hanja"),
-                            text_outline=body.get("text_outline", "standard"),
-                            cute_audio=str(body.get("cute_audio") or "off"),
-                            ingame_menu=ingame_menu,
-                            keep_ingame=tuple(str(k) for k in body.get("keep_ingame") or ()),
-                            dry_run=dry_run,
-                            log=job.append_log,
-                        )
-                        job.finish_ok(res)
-                    except BaseException as exc:
-                        job.finish_err(_describe_error(exc))
-
-                threading.Thread(target=worker, daemon=True).start()
-                self._send_json(HTTPStatus.ACCEPTED, {"started": True, "kind": label})
-                return
-
-            if path == "/api/restore":
+                def work() -> dict[str, Any]:
+                    return mod_manager.apply_mods(
+                        game_dir=status_cache.game_dir,
+                        theme=str(body.get("theme") or mod_manager.DEFAULT_THEME),
+                        replace_eyes=bool(body.get("replace_eyes", False)),
+                        horror_calm=str(body.get("horror_calm") or "off"),
+                        calm_events=str(body.get("calm_events") or "off"),
+                        timeout_mult=float(body.get("timeout_mult", 1.0)),
+                        caution_hints=bool(body.get("caution_hints", False)),
+                        puzzle_moves=bool(body.get("puzzle_moves", False)),
+                        font_preset=str(body.get("font_preset") or "pixel"),
+                        name_mode=name_mode,
+                        text_outline=body.get("text_outline", "standard"),
+                        cute_audio=str(body.get("cute_audio") or "off"),
+                        ingame_menu=bool(body.get("ingame_menu", True)),
+                        keep_ingame=tuple(str(k) for k in body.get("keep_ingame") or ()),
+                        dry_run=dry_run,
+                        log=job.append_log,
+                    )
+            elif path == "/api/restore":
                 target = str(body.get("target") or "").strip().lower()
                 if target not in ("ko", "original"):
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "복구 대상은 ko 또는 original이어야 해요."})
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "되돌릴 곳은 ko 또는 original 이어야 해요."})
                     return
-                label = "순정 한국어 패치 복구" if target == "ko" else "중국어 원작 완전 복구"
-                if not job.start(label):
-                    self._send_json(HTTPStatus.CONFLICT, {"error": "이미 다른 작업이 진행 중이에요. 잠시만 기다려 주세요."})
-                    return
+                kind, code = ("모드 빼기" if target == "ko" else "원작으로 되돌리기"), f"restore-{target}"
 
-                def worker() -> None:
-                    try:
-                        res = mod_manager.restore_mods(
-                            target=target,
-                            game_dir=default_game_dir,
-                            name_mode=body.get("name_mode"),
-                            dry_run=bool(body.get("dry_run", False)),
-                            log=job.append_log,
-                        )
-                        job.finish_ok(res)
-                    except BaseException as exc:
-                        job.finish_err(_describe_error(exc))
+                def work() -> dict[str, Any]:
+                    return mod_manager.restore_mods(
+                        target=target,
+                        game_dir=status_cache.game_dir,
+                        name_mode=body.get("name_mode"),
+                        dry_run=bool(body.get("dry_run", False)),
+                        log=job.append_log,
+                    )
+            elif path == "/api/install":
+                kind, code = "한국어 패치 설치", "install"
 
-                threading.Thread(target=worker, daemon=True).start()
-                self._send_json(HTTPStatus.ACCEPTED, {"started": True, "kind": label})
+                def work() -> dict[str, Any]:
+                    return _install_patch(name_mode, status_cache.game_dir, job.append_log)
+            elif path == "/api/repair":
+                kind, code = "고치기", "repair"
+
+                def work() -> dict[str, Any]:
+                    st = status_cache.get(fresh=True)
+                    if st.get("interrupted") == "install":  # 설치가 끊긴 것은 설치기가 처음부터 깨끗하게 깔아요
+                        return _install_patch(str(st.get("default_name_mode") or "hanja"), status_cache.game_dir, job.append_log)
+                    return mod_manager.repair_mods(game_dir=status_cache.game_dir, log=job.append_log)
+            else:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "알 수 없는 요청 경로예요."})
                 return
-
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "알 수 없는 요청 경로예요."})
+            if not run_job(kind, code, work):
+                self._send_json(HTTPStatus.CONFLICT, {"error": "이미 다른 일을 하고 있어요. 잠시만 기다려 주세요."})
+                return
+            self._send_json(HTTPStatus.ACCEPTED, {"started": True, "kind": kind})
 
     return ModGuiHandler
 

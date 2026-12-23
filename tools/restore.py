@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 from pathlib import Path
@@ -148,6 +149,91 @@ def _atomic_copy2(src: Path, dst: Path) -> None:
         raise
 
 
+class SwapTxn:
+    """게임 파일 교체를 한 묶음으로 다뤄요.
+
+    바꾸기 직전의 파일을 같은 폴더의 `.touqi-prev` 이름으로 옮겨 두고, 도중에 실패하면
+    전부 되돌려요. 이미 패치된 게임을 업데이트하다 실패해도 옛 팩과 새 팩이 섞이지 않아요.
+    """
+
+    SUFFIX = ".touqi-prev"
+
+    def __init__(self) -> None:
+        self._done: list[tuple[Path, Path | None]] = []
+
+    @property
+    def active(self) -> bool:
+        """하나라도 바꿨거나 바꾸려 했는지."""
+        return bool(self._done)
+
+    @staticmethod
+    def _keep(dst: Path, prev: Path) -> None:
+        """지금 파일을 `prev` 이름으로도 남겨요. 치우지 않으므로 언제 꺼져도 제자리 파일은 있어요."""
+        for fp in (dst, prev):
+            if fp.is_file() and not fp.stat().st_mode & stat.S_IWRITE:
+                fp.chmod(fp.stat().st_mode | stat.S_IWRITE)
+        os.rename(dst, dst)  # 다른 프로그램이 쥐고 있으면 여기서 막혀요. 이름을 하나 더 붙이기 전에 알아야 흔적이 안 남아요
+        prev.unlink(missing_ok=True)
+        try:
+            os.link(dst, prev)
+        except OSError:  # 하드 링크를 못 쓰는 드라이브(exFAT 등)
+            shutil.copy2(dst, prev)
+
+    def protect(self, path: Path) -> None:
+        """다른 함수가 `path` 를 바꾸기 전에 지금 내용을 옆에 복사해 둬요."""
+        if not path.is_file():
+            self._done.append((path, None))
+            return
+        prev = path.with_name(path.name + self.SUFFIX)
+        prev.unlink(missing_ok=True)
+        shutil.copy2(path, prev)
+        self._done.append((path, prev))
+
+    def swap_in(self, src: Path, dst: Path) -> None:
+        """`src` 를 `dst` 자리에 넣어요. 새 파일을 먼저 다 복사한 뒤 이름만 바꿔요."""
+        assert_distinct_paths(src, dst, "복사")
+        new = dst.with_name(f".{dst.name}.tmp.{os.getpid()}.{time.time_ns()}")
+        prev = dst.with_name(dst.name + self.SUFFIX)
+        try:
+            shutil.copyfile(src, new)
+            if new.stat().st_size != src.stat().st_size:
+                raise OSError(f"복사한 크기가 달라요: {dst.name}")
+            had = dst.is_file()
+            if had:
+                self._keep(dst, prev)
+            self._done.append((dst, prev if had else None))
+            os.replace(new, dst)
+        finally:
+            new.unlink(missing_ok=True)
+
+    def rollback(self) -> list[str]:
+        failed: list[str] = []
+        for dst, prev in reversed(self._done):
+            try:
+                if prev is None:
+                    dst.unlink(missing_ok=True)
+                elif prev.is_file():
+                    if dst.is_file() and os.path.samefile(prev, dst):  # 아직 안 바뀐 파일이에요
+                        prev.unlink()
+                        continue
+                    os.replace(prev, dst)
+                print(f"  -> 되돌림: {dst.name}", file=sys.stderr)
+            except OSError as exc:
+                failed.append(dst.name)
+                print(f"  [WARN] 되돌리기 실패: {dst.name} ({exc})", file=sys.stderr)
+        self._done.clear()
+        return failed
+
+    def commit(self) -> None:
+        for _, prev in self._done:
+            if prev is not None:
+                try:
+                    prev.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        self._done.clear()
+
+
 def read_steam_buildid(game_dir: Path, appid: int) -> str | None:
     """지금 설치된 Steam 빌드 번호. 알 수 없으면 None."""
     if appid <= 0:
@@ -179,6 +265,24 @@ def _build_changed_message(manifest: dict, game_dir: Path) -> str | None:
     )
 
 
+def blocked_message(exc: BaseException, failed: list[str]) -> str:
+    """되돌리다 막혔을 때의 안내. 무엇이 막혔고, 게임이 지금 어떤 상태이고, 무엇을 하면 되는지."""
+    name = Path(str(getattr(exc, "filename2", None) or getattr(exc, "filename", None) or "")).name
+    why = f"「{name}」 파일을 바꿀 수 없어서" if name else "파일을 바꾸다 막혀서"
+    if failed:
+        return (
+            f"[ERROR] {why} 멈췄는데, 이 파일은 제자리로 돌리지 못했어요: {', '.join(failed)}\n"
+            "  컴퓨터를 다시 켠 뒤 restore.bat 을 한 번 더 누르거나, Steam 의 「게임 파일 무결성 검사」를 해 주세요.\n"
+            f"  자세히: {exc}"
+        )
+    return (
+        f"[ERROR] {why} 되돌리기를 멈췄어요. 게임은 누르기 전 그대로예요(반만 바뀌지 않았어요).\n"
+        "  1. 게임(Touqi.exe)과 백신 · 탐색기 창처럼 게임 폴더를 쓰는 프로그램을 닫아 주세요.\n"
+        "  2. restore.bat 을 다시 눌러 주세요. 계속 막히면 컴퓨터를 다시 켠 뒤 눌러 주세요.\n"
+        f"  자세히: {exc}"
+    )
+
+
 def restore(
     backup_root: Path,
     game_dir: Path,
@@ -186,8 +290,13 @@ def restore(
     force_version: bool = False,
     extra: dict[str, Path] | None = None,
     before_write: Callable[[], object] | None = None,
+    txn: SwapTxn | None = None,
 ) -> int:
-    """백업으로 되돌려요. `extra` 는 같이 되돌릴 모드의 원본(`{게임 안 경로: 원본}`), `before_write` 는 첫 파일을 바꾸기 직전에 불러요."""
+    """백업으로 되돌려요. `extra` 는 같이 되돌릴 모드의 원본(`{게임 안 경로: 원본}`), `before_write` 는 첫 파일을 바꾸기 직전에 불러요.
+
+    도중에 막히면 이미 바꾼 파일까지 전부 이전 그대로 돌려놓아요. `txn` 을 주면 그 묶음에 담기만 하고,
+    확정(commit)과 되돌리기(rollback)는 부른 쪽이 해요 — 엔진 · 글꼴 · 셰이더까지 한 묶음으로 바꾸려고요.
+    """
     assert_distinct_paths(backup_root, game_dir, "backup/game")
     manifest_path = resolve_safe_rel(backup_root, "manifest.json", "manifest.json")
     if not manifest_path.is_file():
@@ -242,42 +351,36 @@ def restore(
     if apply and before_write is not None:
         before_write()
     changed = 0
-    restored_list: list[str] = []
-    for idx, (entry, src, dst) in enumerate(resolved_pairs):
-        if not dst.is_file():
-            status = "MISSING"
-        elif dst.stat().st_size == entry["size"] and sha256_file(dst) == entry["sha256"]:
-            status = "UNCHANGED"
-        else:
-            status = "DIFF"
-
-        print(f"  {entry['game_rel_path']}: {status}")
-        if status != "UNCHANGED":
+    group = txn or SwapTxn()
+    try:
+        for entry, src, dst in resolved_pairs:
+            rel = str(entry["game_rel_path"])
+            if not dst.is_file():
+                status = "MISSING"
+            elif dst.stat().st_size == entry["size"] and sha256_file(dst) == entry["sha256"]:
+                status = "UNCHANGED"
+            else:
+                status = "DIFF"
+            print(f"  {rel}: {status}")
+            if status == "UNCHANGED":
+                continue
             changed += 1
             if apply:
-                remaining = [str(e["game_rel_path"]) for e, _, _ in resolved_pairs[idx + 1 :]]
-                try:
-                    _atomic_copy2(src, dst)
-                    if sha256_file(dst) != entry["sha256"]:
-                        raise IOError(f"복구 후 SHA-256 불일치: {entry['game_rel_path']}")
-                except PermissionError as exc:
-                    print(
-                        f"[ERROR] {entry['game_rel_path']}을(를) 복구할 수 없습니다(Touqi.exe가 실행 중이거나 권한이 부족할 수 있음). "
-                        f"게임을 완전히 종료한 뒤 다시 실행해 주세요: {exc}",
-                        file=sys.stderr,
-                    )
-                    if restored_list or remaining:
-                        print(f"  [안내] 이미 복구됨: {restored_list} / 미복구 남음: {[entry['game_rel_path'], *remaining]}", file=sys.stderr)
-                        print("  [안내] 게임을 종료한 뒤 restore.bat을 다시 실행하거나 Steam 무결성 검사를 실행해 주세요.", file=sys.stderr)
-                    return 1
-                except OSError as exc:
-                    print(f"[ERROR] {entry['game_rel_path']} 복구 중 파일 오류가 발생했습니다: {exc}", file=sys.stderr)
-                    if restored_list or remaining:
-                        print(f"  [안내] 이미 복구됨: {restored_list} / 미복구 남음: {[entry['game_rel_path'], *remaining]}", file=sys.stderr)
-                        print("  [안내] restore.bat을 다시 실행하거나 Steam 무결성 검사를 실행해 주세요.", file=sys.stderr)
-                    return 1
-                restored_list.append(str(entry["game_rel_path"]))
-                print(f"    -> RESTORED & VERIFIED")
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                group.swap_in(src, dst)
+                if sha256_file(dst) != entry["sha256"]:
+                    raise IOError(f"복구 후 SHA-256 불일치: {rel}")
+                print("    -> RESTORED & VERIFIED")
+    except BaseException as exc:
+        if txn is not None:
+            raise  # 묶음을 쥔 쪽이 엔진 · 글꼴까지 함께 되돌려요
+        failed = group.rollback()
+        if isinstance(exc, OSError):
+            print(blocked_message(exc, failed), file=sys.stderr)
+            return 1
+        raise
+    if txn is None:
+        group.commit()
 
     if not apply:
         print(f"[DRY-RUN] 변경 없음 (복구 필요 파일: {changed}개). 실제 복구는 --apply를 지정하세요.")
@@ -286,33 +389,49 @@ def restore(
     return 0
 
 
-def _restore_single(src: Path, backup_root: Path, game_dir: Path, rel: str, apply: bool) -> int:
+def _restore_single(src: Path, backup_root: Path, game_dir: Path, rel: str, apply: bool, txn: SwapTxn) -> None:
     """manifest.json에 없는 파일 하나(폰트·셰이더)를 백업에서 복구합니다."""
     dst = resolve_safe_rel(game_dir, rel, f"{Path(rel).name} 대상")
     assert_distinct_paths(src, dst, Path(rel).name)
     want = sha256_file(src)
     if dst.is_file() and sha256_file(dst) == want:
         print(f"  {rel}: UNCHANGED")
-        return 0
+        return
     print(f"  {rel}: {'DIFF' if dst.is_file() else 'MISSING'}")
     if not apply:
         print(f"[DRY-RUN] {rel} 복구 예정 (변경 없음)")
-        return 0
-    try:
-        _atomic_copy2(src, dst)
-    except PermissionError as exc:
-        print(
-            f"[ERROR] {rel}을(를) 복구할 수 없습니다(Touqi.exe가 실행 중이거나 권한이 부족할 수 있음). "
-            f"게임을 완전히 종료한 뒤 다시 실행해 주세요: {exc}",
-            file=sys.stderr,
-        )
-        return 1
-    except OSError as exc:
-        print(f"[ERROR] {rel} 복구 중 파일 오류가 발생했습니다: {exc}", file=sys.stderr)
-        return 1
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    txn.swap_in(src, dst)
     if sha256_file(dst) != want:
         raise IOError(f"{rel} 복구 후 SHA-256 검증 실패")
     print(f"    -> RESTORED & VERIFIED ({src.relative_to(backup_root).as_posix()})")
+
+
+def _restore_all(args: argparse.Namespace, txn: SwapTxn) -> int:
+    rc = restore(args.backup_dir, args.game_dir, apply=args.apply, force_version=args.force_version, txn=txn)
+    if rc != 0:
+        return rc
+    msyh_bk = find_msyh_backup(args.backup_dir)
+    if msyh_bk is not None:
+        _restore_single(msyh_bk, args.backup_dir, args.game_dir, "Asset/font/msyh.ttc", args.apply, txn)
+
+    # manifest.json에 bitmap.cmgl이 없는 백업 폴더(배포 ZIP backup/)를 위한 폴백 복구
+    manifest_has_shader = False
+    try:
+        mf_path = resolve_safe_rel(args.backup_dir, "manifest.json", "manifest.json")
+        if mf_path.is_file():
+            mf_obj = json.loads(mf_path.read_text(encoding="utf-8"))
+            manifest_has_shader = any(
+                isinstance(e, dict) and str(e.get("game_rel_path") or "").replace("\\", "/") == "Asset/shader/bitmap.cmgl"
+                for e in (mf_obj.get("files") or [])
+            )
+    except (ValueError, OSError, json.JSONDecodeError):
+        manifest_has_shader = False
+    if not manifest_has_shader:
+        shader_bk = find_bitmap_shader_backup(args.backup_dir)
+        if shader_bk is not None:
+            _restore_single(shader_bk, args.backup_dir, args.game_dir, "Asset/shader/bitmap.cmgl", args.apply, txn)
     return 0
 
 
@@ -335,35 +454,22 @@ def main() -> int:
     args = parser.parse_args()
     if args.apply and args.dry_run:
         parser.error("--apply와 --dry-run은 함께 쓸 수 없습니다.")
+    txn = SwapTxn()
     try:
-        rc = restore(args.backup_dir, args.game_dir, apply=args.apply, force_version=args.force_version)
-    except (ValueError, FileNotFoundError, RuntimeError, OSError) as exc:
-        print(f"[ERROR] {exc}", file=sys.stderr)
+        rc = _restore_all(args, txn)
+    except (ValueError, RuntimeError, OSError) as exc:
+        touched = txn.active
+        failed = txn.rollback()
+        message = blocked_message(exc, failed) if touched and isinstance(exc, OSError) else f"[ERROR] {exc}"
+        print(message, file=sys.stderr)
         return 1
+    except BaseException:
+        txn.rollback()
+        raise
     if rc != 0:
+        txn.rollback()
         return rc
-    msyh_bk = find_msyh_backup(args.backup_dir)
-    if msyh_bk is not None:
-        rc = _restore_single(msyh_bk, args.backup_dir, args.game_dir, "Asset/font/msyh.ttc", args.apply)
-        if rc != 0:
-            return rc
-
-    # manifest.json에 bitmap.cmgl이 없는 백업 폴더(배포 ZIP backup/)를 위한 폴백 복구
-    manifest_has_shader = False
-    try:
-        mf_path = resolve_safe_rel(args.backup_dir, "manifest.json", "manifest.json")
-        if mf_path.is_file():
-            mf_obj = json.loads(mf_path.read_text(encoding="utf-8"))
-            manifest_has_shader = any(
-                isinstance(e, dict) and str(e.get("game_rel_path") or "").replace("\\", "/") == "Asset/shader/bitmap.cmgl"
-                for e in (mf_obj.get("files") or [])
-            )
-    except (ValueError, OSError, json.JSONDecodeError):
-        manifest_has_shader = False
-    if not manifest_has_shader:
-        shader_bk = find_bitmap_shader_backup(args.backup_dir)
-        if shader_bk is not None:
-            return _restore_single(shader_bk, args.backup_dir, args.game_dir, "Asset/shader/bitmap.cmgl", args.apply)
+    txn.commit()
     return 0
 
 

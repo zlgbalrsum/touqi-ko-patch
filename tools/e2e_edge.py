@@ -114,33 +114,38 @@ class World:
             expect(f"전제: {Path(script).name} 이 {kill[0]} 을 {kill[1]}번째로 놓은 직후 끊겨요", False, (code, out[-300:]))
         return code, out
 
-    def call(self, *cmd: object, answer: str | None = None) -> tuple[int, str]:
+    def status(self) -> dict:
+        """모드 창이 받는 상태."""
+        code, out = self.mods("status", "--json")
+        return json.loads(out[out.index("{"):out.rindex("}") + 1]) if code == 0 else {"error": out}
+
+    def call(self, *cmd: object, answer: str | None = None, env: dict[str, str] | None = None) -> tuple[int, str]:
         feed: dict = {"stdin": subprocess.DEVNULL} if answer is None else {"input": answer}
         r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           env=box_env(self.box), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), **feed)
+                           env=box_env(self.box) | (env or {}), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), **feed)
         return r.returncode, r.stdout + r.stderr
 
     def temp_dirs(self) -> list[str]:
         """제품이 임시 폴더에 남긴 큰 폴더."""
         return sorted(p.name for p in (self.box / "temp").iterdir() if p.is_dir() and p.name.startswith("touqi-"))
 
-    def online(self, root: Path, new_zip: Path, *args: object) -> tuple[int, str]:
+    def online(self, root: Path, new_zip: Path, *args: object, game_update: dict | None = None) -> tuple[int, str]:
         """공개된 최신 판이 `new_zip` 일 때 `root` 의 설치기를 돌려요."""
         ver, repo = meta_of(new_zip)
         latest = self.box / "latest.json"
         latest.write_text(json.dumps({
             "version": ver, "asset_name": f"touqi-ko-patch-v{ver}.zip", "sha256": sha256_file(new_zip), "size_bytes": new_zip.stat().st_size,
             "download_url": f"https://github.com/{repo}/releases/download/v{ver}/touqi-ko-patch-v{ver}.zip", "notes_ko": "",
-            "steam_buildid": OLD_BUILD}), encoding="utf-8")
+            "steam_buildid": OLD_BUILD} | ({"game_update": game_update} if game_update else {})), encoding="utf-8")
         return self.call(sys.executable, "-B", "-c", NET, latest, new_zip, root / "scripts" / "install.py", *args, "--game-dir", self.game)
 
-    def bat(self, fp: Path, *args: object, answer: str | None = None) -> tuple[int, str]:
+    def bat(self, fp: Path, *args: object, answer: str | None = None, env: dict[str, str] | None = None) -> tuple[int, str]:
         """진짜 bat 을 돌려요. Steam 을 켜는 줄은 길이가 같은 빈 줄로 바꿔요."""
         raw = fp.read_bytes()
         line = b'start "" "steam://rungameid/3686930"'
         fp.write_bytes(raw.replace(line, b"rem ".ljust(len(line), b"-")))
         assert b"steam://" not in fp.read_bytes()
-        return self.call("cmd", "/c", fp, *args, "--game-dir", self.game, answer=answer)
+        return self.call("cmd", "/c", fp, *args, "--game-dir", self.game, answer=answer, env=env)
 
     def installed(self, root: Path) -> str:
         return json.loads((root / "backup" / "installed-version.json").read_text(encoding="utf-8"))["version"]
@@ -481,9 +486,127 @@ def inside_updates(w: World) -> None:
     expect("updates 안의 install.bat 도 바깥 백업을 써요", code == 0 and not (inner / "backup").exists(), out[-400:])
 
 
+# ---- 2026-12-24 점검이 찾은 여섯 가지. v1.2.6 ZIP 을 `--zip` 으로 주면 여섯이 모두 FAIL 로 재현돼요
+
+
+def mods_off_keeps_menu(w: World) -> None:
+    """「모드만 빼기」는 게임 안 [모드 설정] 화면을 남기고, 다음에 켤 때 옛 방식(팩에 굽기)으로 돌아가지 않아요."""
+    w.install()
+    ko = w.snap()
+    w.mods("apply", "--theme", "princess", "--replace-eyes", "--timeout-mult", "2", "--name-mode", "pinyin")
+    code, out = w.mods("restore", "--target", "ko")
+    now = w.snap()
+    expect("모드만 빼도 게임 안 설정 화면은 남아요", code == 0 and "Asset/mod/mod-index.json" in now, (code, out[-400:]))
+    expect("스킨 그림과 고른 값은 함께 빠져요", not [k for k in now if k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_"))]
+           and "Asset/save/touqi_mod_cfg" not in now, [k for k in now if k.startswith("Asset/mod/skin_")][:2])
+    d = {k for k in ko.keys() | now.keys() if ko.get(k) != now.get(k)} - {
+        "Asset/mod/mod-index.json", "Asset/script/engine.cg", "Asset/data/data04.bin", "Asset/data/data05.bin",
+        "Asset/data/data02.bin", "Asset/data/data03.bin", "Asset/data/filemap.bin"}  # 이름 표기를 바꿔서 팩은 달라요
+    expect("그 밖의 파일은 한패를 막 깐 때와 같아요", not d, d)
+    st = w.status()
+    expect("다음에 켤 때 옛 방식을 처음 값으로 쓰지 않아요", st["ingame_menu"] is True and st["active_mods"]["mode"] == "ko_vanilla", st["ingame_menu"])
+    expect("빼기 전에 고른 조합을 다시 불러올 수 있어요", ((st["active_mods"].get("last_options") or {}).get("theme")) == "princess", st["active_mods"].get("last_options"))
+    w.install(*QUIET, "--no-mod-menu")
+    w.mods("restore", "--target", "ko")
+    expect("설정 화면을 빼고 깐 사람에게는 안 넣어요", "Asset/mod/mod-index.json" not in w.snap())
+
+
+def play_after_restore(w: World) -> None:
+    """원작으로 되돌린 뒤 play.bat 을 눌러도 묻지 않고 다시 깔지 않아요."""
+    w.install(*QUIET, "--name-mode", "pinyin")
+    pinyin = w.snap()
+    for label, undo in (("restore.bat", lambda: w.bat(w.ko / "restore.bat")),
+                        ("모드 창의 원작 복구", lambda: w.mods("restore", "--target", "original"))):
+        code, out = undo()
+        expect(f"전제: {label} 뒤 원작이에요", code == 0 and w.snap() == w.clean, (code, out[-400:]))
+        for answer, how in ((None, "대답할 수 없을 때"), ("\n", "그냥 Enter"), ("1\n", "1번")):
+            code, out = w.bat(w.ko / "play.bat", "--no-update", answer=answer)
+            expect(f"{label} 뒤 play.bat 은 원작 그대로 켜요({how})", code == 0 and w.snap() == w.clean
+                   and "원작으로 되돌려 둔" in out and "Steam으로 게임을 실행" in out, (code, out[-400:]))
+        code, out = w.bat(w.ko / "play.bat", "--no-update", answer="2\n")
+        expect(f"{label} 뒤 2번을 고르면 쓰던 이름 표기로 다시 깔아요", code == 0 and w.snap() == pinyin, (code, out[-400:]))
+
+
+def restore_blocked(w: World) -> None:
+    """복구 도중 파일 하나가 막히면 전부 이전 그대로 돌려놓아요."""
+    w.install()
+    before = w.snap()
+    for rel in ("Asset/font/msyh.ttc", "Asset/script/engine.cg", "Asset/data/filemap.bin"):
+        with (w.game / rel).open("rb"):  # 윈도우에서는 열려 있는 파일을 바꿀 수 없어요(게임이 켜진 때와 같아요)
+            code, out = w.restore()
+            now = w.snap()
+            d = [k for k in before if before[k] != now.get(k)]
+            expect(f"{Path(rel).name} 이 막히면 아무것도 안 바뀐 채 멈춰요", code == 1 and not d and w.whole(), (code, d))
+            expect("무엇을 하면 되는지 알려 줘요", "그대로" in out and "restore.bat" in out, out[-400:])
+        left = [p.name for p in (w.game / "Asset").rglob("*.touqi-prev")]
+        expect("옆에 치워 둔 파일이 안 남아요", not left, left)
+    expect("그 뒤에도 「끊긴 상태」로 보지 않아요", w.status().get("interrupted") in (None, ""), w.status().get("interrupted"))
+    code, out = w.restore()
+    expect("막던 것이 없어지면 바로 되돌아가요", code == 0 and w.snap() == w.clean, out[-400:])
+
+
+def interrupted_is_told(w: World) -> None:
+    """도중에 끊긴 적용을 「적용됨」이라고 하지 않고, 고치기 한 번으로 풀어요."""
+    w.install()
+    w.mods("apply", "--theme", "princess")
+    done = w.snap()
+    expect("전제: 다 적용됐으면 끊김이 아니에요", w.status().get("interrupted") in (None, ""))
+    w.mods("apply", "--theme", "pastel", "--name-mode", "pinyin", kill=("data04.bin", 1))
+    st = w.status()
+    expect("끊긴 적용을 상태가 알려 줘요", st.get("interrupted") == "apply", st.get("interrupted"))
+    code, out = w.mods("repair")
+    now = w.snap()
+    d = [k for k in done.keys() | now.keys() if done.get(k) != now.get(k) and k != "Asset/mod/mod-index.json"]
+    expect("고치기를 누르면 마지막으로 끝까지 적용된 조합이 돼요", code == 0 and not d and w.whole(), (code, d[:4], out[-400:]))
+    expect("고친 뒤에는 끊김 표시가 없어요", w.status().get("interrupted") in (None, ""))
+    w.mods("restore", "--target", "original", kill=("data04.bin", 1))
+    expect("끊긴 원작 복구도 알려 줘요", w.status().get("interrupted") == "restore", w.status().get("interrupted"))
+    code, out = w.mods("repair")
+    expect("고치면 원작까지 마저 되돌려요", code == 0 and w.snap() == w.clean, (code, out[-400:]))
+
+
+def no_python_needed(w: World) -> None:
+    """파이썬을 깔지 않은 PC 에서도 ZIP 만으로 돌아가요."""
+    system = str(Path(os.environ["SystemRoot"]) / "System32")
+    bare = {"PATH": system, "LOCALAPPDATA": str(w.box / "none"), "APPDATA": str(w.box / "none")}
+    code, out = w.call("cmd", "/d", "/c", "where python & where py", env=bare)
+    expect("전제: 이 환경에는 파이썬이 없어요", code != 0, out)
+    code, out = w.bat(w.ko / "install.bat", *QUIET, env=bare)
+    expect("install.bat 이 돌아요", code == 0 and w.whole() and w.snap() != w.clean, (code, out[-400:]))
+    code, out = w.bat(w.ko / "play.bat", "--no-update", env=bare)
+    expect("play.bat 이 돌아요", code == 0 and "건너뜁니다" in out, (code, out[-400:]))
+    code, out = w.call("cmd", "/d", "/c", w.ko / "모드-설정.bat", "--help", env=bare, answer="n\n")
+    expect("모드-설정.bat 이 함께 든 파이썬으로 열려요", code == 0 and "usage" in out.lower(), (code, out[-400:]))
+    code, out = w.bat(w.ko / "restore.bat", env=bare)
+    expect("restore.bat 이 돌아요", code == 0 and w.snap() == w.clean, (code, out[-400:]))
+    code, out = w.bat(w.ko / "install.bat", "--dry-run", *QUIET, env=bare | {"PYTHONHOME": "C:/nowhere", "PYTHONPATH": "C:/nowhere"})
+    expect("다른 프로그램이 남긴 파이썬 환경변수에 안 흔들려요", code == 0, (code, out[-400:]))
+
+
+def game_update_waiting(w: World) -> None:
+    """게임이 업데이트됐는데 새 패치가 아직 없을 때, 지금 어떤 상태이고 무엇을 하면 되는지 알려 줘요."""
+    w.install()
+    w.set_build(NEW_BUILD)
+    before = w.snap()
+    steps = ("할 일 1", "할 일 2", "할 일 3")
+    note = {"buildid": NEW_BUILD, "status": "preparing", "note_ko": "새 회차 번역 중이에요", "updated_at_utc": "2026-12-24T00:00:00Z"}
+    code, out = w.online(w.ko, a.zip, "--yes", game_update=note)
+    expect("준비 중이라는 소식과 할 일 세 단계를 알려 줘요", code == 1 and w.snap() == before and "준비하고 있어요" in out
+           and note["note_ko"] in out and all(s in out for s in steps), (code, out[-600:]))
+    st = w.status()
+    expect("모드 창도 같은 소식을 받아요", (st.get("game_update") or {}).get("status") == "preparing", st.get("game_update"))
+    code, out = w.online(w.ko, a.zip, "--yes")
+    expect("소식이 없으면 없다고 말해요", code == 1 and "아직 소식이 없어요" in out and all(s in out for s in steps), (code, out[-600:]))
+    code, out = w.install()
+    expect("인터넷을 못 봐도 할 일은 알려 줘요", code == 1 and w.snap() == before and all(s in out for s in steps), (code, out[-600:]))
+    code, out = w.online(w.ko, a.zip, "--yes", game_update={"buildid": "1", "status": "<x>", "note_ko": 3})
+    expect("이상한 소식은 무시해요", code == 1 and "아직 소식이 없어요" in out and "<x>" not in out, (code, out[-400:]))
+
+
 TESTS = (updated_from_old, update_under_running_bat, killed_install, killed_restore, gap_from_old_version, one_at_a_time, empty_shells, game_updated,
          game_updated_packs_only, game_brought_new_engine, forced_on_other_build, old_mods_after_update,
-         old_mods_with_shader, baked_mod_without_backup, inside_updates)
+         old_mods_with_shader, baked_mod_without_backup, inside_updates,
+         mods_off_keeps_menu, play_after_restore, restore_blocked, interrupted_is_told, no_python_needed, game_update_waiting)
 
 if __name__ == "__main__":
     a = ap.parse_args()

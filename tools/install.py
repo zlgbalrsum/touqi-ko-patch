@@ -46,8 +46,10 @@ import mods_link
 from check_batches import load_speaker_glossary
 from pack import check_pack_contiguity, ensure_backup, load_index_and_map, sha256_file
 from restore import (
+    SwapTxn as _ApplyTxn,
     _atomic_copy2,
     assert_distinct_paths,
+    blocked_message,
     ensure_safe_subdir,
     find_bitmap_shader_backup,
     find_msyh_backup,
@@ -132,12 +134,30 @@ def _read_installed_name_mode(backup_dir: Path) -> str | None:
         return None
     try:
         data = json.loads(fp.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or data.get("restored") is True:
+        if not isinstance(data, dict):
             return None
         mode = str(data.get("name_mode") or "").strip().lower()
         return mode if mode in ("pinyin", "hanja") else None
     except Exception:
         return None
+
+
+def _keep_original(backup_dir: Path, game_dir: Path) -> bool:
+    """원작으로 되돌려 둔 사람이 play.bat 을 눌렀을 때, 원작 그대로 켤지 물어요. 대답이 없으면 원작이에요."""
+    if not mods_link.is_restored(backup_dir) or mods_link.unfinished(backup_dir, game_dir):
+        return False
+    print("[안내] 지금은 원작으로 되돌려 둔 상태예요.")
+    print("  1. 원작 그대로 시작 (그냥 Enter)")
+    print("  2. 한국어 패치를 다시 깔고 시작")
+    try:
+        answer = input("번호를 골라 주세요 [1/2]: ").strip()
+    except EOFError:
+        print("")
+        answer = ""
+    if answer == "2":
+        return False
+    print("  원작 그대로 둘게요. 한국어로 바꾸려면 install.bat 을 눌러 주세요.")
+    return True
 
 
 def _prompt_name_mode(saved_mode: str | None) -> str:
@@ -178,7 +198,7 @@ def _is_steam_common_dir(game_dir: Path) -> bool:
         return False
 
 
-def _check_steam_buildid_guard(game_dir: Path, meta: dict, force_version: bool) -> None:
+def _check_steam_buildid_guard(game_dir: Path, meta: dict, force_version: bool, news: dict | None = None) -> None:
     """Steam appmanifest buildid가 패치 기준과 다르면 구 빌드 덮어쓰기를 차단합니다."""
     meta_bid = str(meta.get("steam_buildid") or "").strip()
     try:
@@ -190,12 +210,7 @@ def _check_steam_buildid_guard(game_dir: Path, meta: dict, force_version: bool) 
     steam_bid = read_steam_buildid(game_dir, appid)
     if steam_bid is not None:
         if steam_bid != meta_bid:
-            msg = (
-                f"Steam 게임 빌드(buildid {steam_bid})가 패치 기준(buildid {meta_bid})과 다릅니다.\n"
-                "  게임이 업데이트됐는데 이 한국어 패치는 아직 그 판을 지원하지 않아요. 아무것도 바꾸지 않고 멈췄어요.\n"
-                "  새 패치가 나오면 install.bat 을 다시 눌러 주세요. 그때까지는 중국어 원작으로 즐길 수 있어요\n"
-                "  (글자가 섞여 보이면 Steam 라이브러리 → 게임 우클릭 → 속성 → 설치된 파일 → 「게임 파일 무결성 검사」)."
-            )
+            msg = mods_link.game_update_help(steam_bid, meta_bid, news)
             if not force_version:
                 raise RuntimeError(msg)
             print(f"  [WARN] {msg}")
@@ -376,13 +391,14 @@ def _validate_latest_manifest(data: object, github_repo: str) -> dict:
         "sha256": sha256_hex.lower(),
         "size_bytes": size_bytes,
         "notes_ko": notes_ko,
+        "game_update": mods_link.clean_news(data.get("game_update")),
     }
 
 
 def _is_core_update_member(member: str) -> bool:
     if member in ("install.bat", "restore.bat", "play.bat", "patch-data/meta.json"):
         return True
-    return member.startswith(("scripts/", "mods/")) and member.endswith(".py")
+    return (member.startswith(("scripts/", "mods/")) and member.endswith(".py")) or member.startswith("python/")
 
 
 def _safe_extract_zip(zip_path: Path, target_dir: Path, forbidden_roots: tuple[Path, ...] = ()) -> dict[str, str]:
@@ -662,6 +678,7 @@ def _run_forwarded_installer(
 ) -> int:
     cmd = [
         sys.executable,
+        *(("-X", "utf8") if sys.flags.utf8_mode else ()),  # 함께 든 파이썬은 환경변수 PYTHONUTF8 을 안 읽어요
         "-B",
         str(new_script),
         "--no-update",
@@ -770,6 +787,7 @@ def _check_and_run_update(
     except ValueError as exc:
         print(f"[ERROR] 업데이트 정보 보안 검증 실패: {exc}")
         return 1
+    mods_link.save_news(backup_dir, latest["game_update"])
 
     new_ver = latest["version"]
     latest_bid = str(latest.get("steam_buildid") or "").strip()
@@ -1123,7 +1141,7 @@ if not script.is_file():  # updates 폴더를 지웠으면 따로 둔 설치기�
     script = here / "latest" / "scripts" / "install.py"
 if not script.is_file():
     script = here / "install-base.py"
-sys.path[0] = str(script.parent)
+sys.path.insert(0, str(script.parent))
 sys.argv[:1] = [str(script), "--backup-dir", str(here.parent / "backup")]
 runpy.run_path(str(script), run_name="__main__")
 '''
@@ -1429,7 +1447,7 @@ def _apply_engine_cg(plan: dict) -> None:
     print(f"  -> 적용됨: Asset/script/engine.cg ({len(spec.patches)}곳 Δ=0 패치)")
 
 
-def _restore_engine_cg(pdata: Path, backup_dir: Path, game_dir: Path, apply: bool) -> int:
+def _restore_engine_cg(pdata: Path, backup_dir: Path, game_dir: Path, apply: bool, txn: _ApplyTxn) -> int:
     backup_path = backup_dir / "original" / "engine.cg"
     patch_file = pdata / "engine-ui.json"
     engine_path = game_dir / "Asset" / "script" / "engine.cg"
@@ -1467,21 +1485,7 @@ def _restore_engine_cg(pdata: Path, backup_dir: Path, game_dir: Path, apply: boo
         print("[DRY-RUN] Asset/script/engine.cg 복구 예정 (변경 없음)")
         return 0
     engine_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        if pec is not None:
-            pec._atomic_write_bytes(engine_path, backup_path.read_bytes())
-        else:
-            _atomic_copy2(backup_path, engine_path)
-    except PermissionError as exc:
-        print(
-            "[ERROR] Asset/script/engine.cg를 복구할 수 없습니다(Touqi.exe가 실행 중이거나 권한이 부족할 수 있음). "
-            f"게임을 완전히 종료한 뒤 다시 실행해 주세요: {exc}",
-            file=sys.stderr,
-        )
-        return 1
-    except OSError as exc:
-        print(f"[ERROR] Asset/script/engine.cg 복구 중 파일 오류가 발생했습니다: {exc}", file=sys.stderr)
-        return 1
+    txn.swap_in(backup_path, engine_path)
     if sha256_file(engine_path) != expected_sha:
         raise IOError("Asset/script/engine.cg 복구 후 SHA-256 검증 실패")
     print("    -> RESTORED & VERIFIED")
@@ -1584,6 +1588,7 @@ def _restore_msyh_font(
     backup_dir: Path,
     game_dir: Path,
     apply: bool,
+    txn: _ApplyTxn,
     expected_sha: str | None = None,
 ) -> int:
     backup_path = find_msyh_backup(backup_dir)
@@ -1613,13 +1618,8 @@ def _restore_msyh_font(
     if not apply:
         print("[DRY-RUN] Asset/font/msyh.ttc 복구 예정 (변경 없음)")
         return 0
-    try:
-        _atomic_copy2(backup_path, msyh_path)
-    except PermissionError as exc:
-        raise PermissionError(
-            "Asset/font/msyh.ttc에 쓸 수 없습니다(Touqi.exe가 실행 중일 수 있음). "
-            "게임을 완전히 종료한 뒤 다시 실행하세요."
-        ) from exc
+    msyh_path.parent.mkdir(parents=True, exist_ok=True)
+    txn.swap_in(backup_path, msyh_path)
     if sha256_file(msyh_path) != bk_sha:
         raise IOError("Asset/font/msyh.ttc 복구 후 SHA-256 검증 실패")
     print("    -> RESTORED & VERIFIED")
@@ -1755,6 +1755,7 @@ def _restore_bitmap_shader(
     backup_dir: Path,
     game_dir: Path,
     apply: bool,
+    txn: _ApplyTxn,
 ) -> int:
     expected_sha = ""
     meta_path = pdata / "meta.json"
@@ -1798,101 +1799,11 @@ def _restore_bitmap_shader(
         print("[DRY-RUN] Asset/shader/bitmap.cmgl 복구 예정 (변경 없음)")
         return 0
     shader_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        if pbs is not None:
-            pbs._atomic_write_bytes(shader_path, backup_path.read_bytes())
-        else:
-            _atomic_copy2(backup_path, shader_path)
-    except PermissionError as exc:
-        print(
-            "[ERROR] Asset/shader/bitmap.cmgl을 복구할 수 없습니다(Touqi.exe가 실행 중이거나 권한이 부족할 수 있음). "
-            f"게임을 완전히 종료한 뒤 다시 실행해 주세요: {exc}",
-            file=sys.stderr,
-        )
-        return 1
-    except OSError as exc:
-        print(f"[ERROR] Asset/shader/bitmap.cmgl 복구 중 파일 오류가 발생했습니다: {exc}", file=sys.stderr)
-        return 1
+    txn.swap_in(backup_path, shader_path)
     if sha256_file(shader_path) != bk_sha:
         raise IOError("Asset/shader/bitmap.cmgl 복구 후 SHA-256 검증 실패")
     print("    -> RESTORED & VERIFIED")
     return 0
-
-
-class _ApplyTxn:
-    """게임 파일 교체를 한 묶음으로 다뤄요.
-
-    바꾸기 직전의 파일을 같은 폴더의 `.touqi-prev` 이름으로 옮겨 두고, 도중에 실패하면
-    전부 되돌려요. 이미 패치된 게임을 업데이트하다 실패해도 옛 팩과 새 팩이 섞이지 않아요.
-    """
-
-    SUFFIX = ".touqi-prev"
-
-    def __init__(self) -> None:
-        self._done: list[tuple[Path, Path | None]] = []
-
-    @staticmethod
-    def _keep(dst: Path, prev: Path) -> None:
-        """지금 파일을 `prev` 이름으로도 남겨요. 치우지 않으므로 언제 꺼져도 제자리 파일은 있어요."""
-        for fp in (dst, prev):
-            if fp.is_file() and not fp.stat().st_mode & stat.S_IWRITE:
-                fp.chmod(fp.stat().st_mode | stat.S_IWRITE)
-        prev.unlink(missing_ok=True)
-        try:
-            os.link(dst, prev)
-        except OSError:  # 하드 링크를 못 쓰는 드라이브(exFAT 등)
-            shutil.copy2(dst, prev)
-
-    def protect(self, path: Path) -> None:
-        """다른 함수가 `path` 를 바꾸기 전에 지금 내용을 옆에 복사해 둬요."""
-        if not path.is_file():
-            self._done.append((path, None))
-            return
-        prev = path.with_name(path.name + self.SUFFIX)
-        prev.unlink(missing_ok=True)
-        shutil.copy2(path, prev)
-        self._done.append((path, prev))
-
-    def swap_in(self, src: Path, dst: Path) -> None:
-        """`src` 를 `dst` 자리에 넣어요. 새 파일을 먼저 다 복사한 뒤 이름만 바꿔요."""
-        assert_distinct_paths(src, dst, "복사")
-        new = dst.with_name(f".{dst.name}.tmp.{os.getpid()}.{time.time_ns()}")
-        prev = dst.with_name(dst.name + self.SUFFIX)
-        try:
-            shutil.copyfile(src, new)
-            if new.stat().st_size != src.stat().st_size:
-                raise OSError(f"복사한 크기가 달라요: {dst.name}")
-            had = dst.is_file()
-            if had:
-                self._keep(dst, prev)
-            self._done.append((dst, prev if had else None))
-            os.replace(new, dst)
-        finally:
-            new.unlink(missing_ok=True)
-
-    def rollback(self) -> list[str]:
-        failed: list[str] = []
-        for dst, prev in reversed(self._done):
-            try:
-                if prev is None:
-                    dst.unlink(missing_ok=True)
-                elif prev.is_file():
-                    os.replace(prev, dst)
-                print(f"  -> 되돌림: {dst.name}", file=sys.stderr)
-            except OSError as exc:
-                failed.append(dst.name)
-                print(f"  [WARN] 되돌리기 실패: {dst.name} ({exc})", file=sys.stderr)
-        self._done.clear()
-        return failed
-
-    def commit(self) -> None:
-        for _, prev in self._done:
-            if prev is not None:
-                try:
-                    prev.unlink(missing_ok=True)
-                except OSError:
-                    pass
-        self._done.clear()
 
 
 def _clean_leftovers(game_dir: Path) -> None:
@@ -2083,6 +1994,8 @@ def _execute_main(args: argparse.Namespace, game_dir: Path) -> int:
     if args.restore:
         return _execute_restore(args, game_dir, pdata)
 
+    if args.update_only and not args.dry_run and _keep_original(args.backup_dir, game_dir):
+        return 0
     meta = json.loads((pdata / "meta.json").read_text(encoding="utf-8"))
     if meta.get("github_repo") and not args.dry_run and not args.no_update:
         upd_rc = _check_and_run_update(meta=meta, backup_dir=args.backup_dir, game_dir=game_dir, args=args)
@@ -2153,27 +2066,42 @@ def _restore_locked(args: argparse.Namespace, game_dir: Path, pdata: Path) -> in
         meta_fp = pdata / "meta.json"
         _carry_known_originals(args.backup_dir, game_dir, json.loads(meta_fp.read_text(encoding="utf-8")) if meta_fp.is_file() else {}, pdata)
     mod_files = _mod_leftovers(args.backup_dir, game_dir)
-    rc = restore_backup(
-        args.backup_dir,
-        game_dir,
-        apply=apply,
-        force_version=args.force_version,
-        extra=mod_files,
-        before_write=lambda: mods_link.begin(args.backup_dir, "restore"),
-    )
-    if rc != 0:
-        return rc
-    partial_missing: list[str] = mods_link.stuck_shaders(mod_state, game_dir)
-    for rel, fn in (
-        ("Asset/script/engine.cg", _restore_engine_cg),
-        ("Asset/font/msyh.ttc", _restore_msyh_font),
-        ("Asset/shader/bitmap.cmgl", _restore_bitmap_shader),
-    ):
-        rc = fn(pdata, args.backup_dir, game_dir, apply=apply)
-        if rc == 2:
-            partial_missing.append(rel)
-        elif rc != 0:
+    if apply:  # 지난번에 끊긴 채 남은 옆자리 파일이 이번 묶음의 「이전 파일」과 섞이지 않게 해요
+        _clean_leftovers(game_dir)
+    was_broken: list[bool] = []
+    txn = _ApplyTxn()
+    try:
+        rc = restore_backup(
+            args.backup_dir,
+            game_dir,
+            apply=apply,
+            force_version=args.force_version,
+            extra=mod_files,
+            before_write=lambda: was_broken.append(mods_link.begin(args.backup_dir, "restore")),
+            txn=txn,
+        )
+        if rc != 0:
             return rc
+        partial_missing: list[str] = mods_link.stuck_shaders(mod_state, game_dir)
+        for rel, fn in (
+            ("Asset/script/engine.cg", _restore_engine_cg),
+            ("Asset/font/msyh.ttc", _restore_msyh_font),
+            ("Asset/shader/bitmap.cmgl", _restore_bitmap_shader),
+        ):
+            if fn(pdata, args.backup_dir, game_dir, apply=apply, txn=txn) == 2:
+                partial_missing.append(rel)
+    except BaseException as exc:
+        if not txn.active and not was_broken:
+            raise
+        print("[WARN] 되돌리다 막혀서 누르기 전 상태로 돌려놓습니다...", file=sys.stderr)
+        failed = txn.rollback()
+        if not failed and was_broken == [False]:
+            mods_link.finish(args.backup_dir)
+        if isinstance(exc, OSError):
+            print(blocked_message(exc, failed), file=sys.stderr)
+            return 1
+        raise
+    txn.commit()
     if apply:
         # 게임 파일을 다 되돌린 뒤에 모드 그림을 지워요. 먼저 지우면 도중에 끊겼을 때 엔진만 모드를 찾아요
         _clean_leftovers(game_dir)
@@ -2182,10 +2110,7 @@ def _restore_locked(args: argparse.Namespace, game_dir: Path, pdata: Path) -> in
         if removed:
             print(f"  게임 폴더에 풀어 둔 모드 그림 · 소리 · 설정을 지웠어요 ({removed:,}개)")
         mods_link.mark_state(mod_state, "original")
-        record: dict = {"version": "0.0.0", "restored": not partial_missing, "restored_at_utc": _utc_now_str()}
-        if partial_missing:
-            record |= {"partial_restore": True, "missing_backups": partial_missing}
-        _write_installed_version(args.backup_dir, record)
+        mods_link.mark_restored(args.backup_dir, partial_missing)
         mods_link.finish(args.backup_dir)
     if partial_missing:
         print(
@@ -2208,7 +2133,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         # 이어받은 뒤에 봐요. 옆 폴더에 더 높은 판이 깔린 기록이 있을 수 있어요
         installed, _ = _read_installed_info(args.backup_dir)
         _guard_no_downgrade(installed, _normalize_ver(str(meta.get("patch_version") or "")), args.force_version)
-    _check_steam_buildid_guard(game_dir, meta, args.force_version)
+    _check_steam_buildid_guard(game_dir, meta, args.force_version, mods_link.read_news(args.backup_dir))
     kept_name_mode = _set_aside_old_build(args.backup_dir, game_dir, meta, args.dry_run)
     if not args.dry_run:
         _carry_known_originals(args.backup_dir, game_dir, meta, pdata)

@@ -3,8 +3,9 @@
   python -B tools/build_phone_guide.py          # mods/assets/phone/guide.html 만들기
   python -B tools/build_phone_guide.py --check  # 바꾸지 않고, 오프라인 안내가 원고와 다르면 실패
 
+색은 `mods/look/look.json`(두칠 색 원본)의 기본 색에서 받아요. 그림 속 색도 아래 `ART_COLORS` 로 그때그때 바꿔 넣어요.
 그림까지 파일 하나에 담아서 인터넷 없이 열려요. `docs/play-on-phone/*.png` 는 GitHub 에서 보이는 그림이에요.
-SVG 를 고치면 브라우저에서 1.5배로 찍어 같은 이름의 PNG 도 바꿔 주세요.
+SVG 나 색을 고치면 `picture()` 가 돌려주는 그림을 브라우저에서 1.5배로 찍어 같은 이름의 PNG 도 바꿔 주세요.
 """
 
 from __future__ import annotations
@@ -24,25 +25,43 @@ SOURCE = ROOT / "docs" / "play-on-phone.md"
 ART = ROOT / "docs" / "play-on-phone"
 OUT = ROOT / "mods" / "assets" / "phone" / "guide.html"
 
+sys.path.insert(0, str(ROOT / "mods"))
+from look import look  # noqa: E402
+
+# 그림 원고(SVG)에 적힌 자리 색 → 두칠 색 원본의 이름
+ART_COLORS = {"#A83F6F": "main", "#2B2230": "text", "#665A66": "muted", "#CFC3CC": "line2", "#CDBFC9": "line2", "#35303A": "strip",
+              "#F6F2F5": "soft", "#F1EBEF": "soft", "#F6E3EC": "sel", "#E6DEE4": "line", "#E9E1E7": "line", "#FFFFFF": "paper"}
+
+
+def _root(tone: str) -> str:
+    c = look.colors(look.source()["default"]["hue"], tone)
+    return ":root { color-scheme: %s; %s }" % ("dark" if tone == "night" else "light", " ".join(
+        f"--{k}: {c[k]};" for k in ("paper", "text", "title", "muted", "soft", "line", "main-text")))
+
+
+def style() -> str:
+    return _root("day") + "\n@media (prefers-color-scheme: dark) { " + _root("night") + " }\n" + STYLE
+
+
 STYLE = """
-:root { color-scheme: light; }
 * { box-sizing: border-box; }
-body { margin: 0; background: #fff; color: #2b2230; font: 400 17px/1.7 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+body { margin: 0; background: var(--paper); color: var(--text); font: 400 17px/1.7 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
 main { max-width: 680px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: var(--title); }
 h1 { font-size: 28px; line-height: 1.35; margin: 0 0 12px; }
-h2 { font-size: 22px; line-height: 1.4; margin: 44px 0 10px; padding-top: 20px; border-top: 1px solid #e3dae1; }
+h2 { font-size: 22px; line-height: 1.4; margin: 44px 0 10px; padding-top: 20px; border-top: 1px solid var(--line); }
 h3 { font-size: 18px; line-height: 1.45; margin: 30px 0 8px; }
 p, ul, ol { margin: 10px 0; }
 ul, ol { padding-left: 1.5em; }
 li { margin: 5px 0; }
-a { color: #a83f6f; text-underline-offset: 3px; }
-code { font: inherit; font-weight: 600; background: #f6f2f5; border-radius: 5px; padding: 1px 5px; }
-blockquote { margin: 16px 0; padding: 10px 14px; background: #f6f2f5; border-radius: 8px; color: #665a66; font-size: 15px; }
+a { color: var(--main-text); text-underline-offset: 3px; }
+code { font: inherit; font-weight: 600; background: var(--soft); border-radius: 5px; padding: 1px 5px; }
+blockquote { margin: 16px 0; padding: 10px 14px; background: var(--soft); border-radius: 8px; color: var(--muted); font-size: 15px; }
 blockquote p { margin: 0; }
-img { display: block; width: 100%; max-width: 520px; height: auto; margin: 14px auto; }
+img { display: block; width: 100%; max-width: 520px; height: auto; margin: 14px auto; border-radius: 10px; }
 table { width: 100%; border-collapse: collapse; margin: 14px 0; }
-th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid #e3dae1; }
-th { font-size: 15px; color: #665a66; }
+th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+th { font-size: 15px; color: var(--muted); }
 """.strip()
 
 
@@ -53,8 +72,17 @@ def _inline(text: str) -> str:
     return re.sub(r"\[([^\[\]]+)\]\((https://[^)\s]+)\)", r'<a href="\2" target="_blank" rel="noopener noreferrer">\1</a>', out)
 
 
+def picture(name: str) -> bytes:
+    """그림 원고 한 장을 두칠 색으로. QR 은 찍혀야 하니 그대로 둬요."""
+    text = (ART / f"{name}.svg").read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+    if name == "qr":
+        return text.encode("utf-8")
+    c = look.colors(look.source()["default"]["hue"], "day")
+    return re.sub(r"#[0-9A-Fa-f]{6}\b", lambda m: c[ART_COLORS[m[0].upper()]] if m[0].upper() in ART_COLORS else m[0], text).encode("utf-8")
+
+
 def _image(alt: str, src: str) -> str:
-    raw = (ART / f"{Path(src).stem}.svg").read_bytes().replace(b"\r\n", b"\n")
+    raw = picture(Path(src).stem)
     return f'<img alt="{html.escape(alt)}" src="data:image/svg+xml;base64,{base64.b64encode(raw).decode("ascii")}">'
 
 
@@ -88,7 +116,7 @@ def render_html() -> str:
     return (
         '<!DOCTYPE html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{html.escape(blocks[0].removeprefix('# '))}</title>\n<style>\n{STYLE}\n</style>\n</head>\n<body>\n<main>\n{body}\n</main>\n</body>\n</html>\n"
+        f"<title>{html.escape(blocks[0].removeprefix('# '))}</title>\n<style>\n{style()}\n</style>\n</head>\n<body>\n<main>\n{body}\n</main>\n</body>\n</html>\n"
     )
 
 

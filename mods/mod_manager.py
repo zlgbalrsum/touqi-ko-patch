@@ -20,11 +20,13 @@ sys.dont_write_bytecode = True
 
 import argparse
 import contextlib
+import contextvars
 import datetime
 import functools
 import hashlib
 import importlib
 import importlib.util
+import inspect
 import json
 import math
 import os
@@ -487,6 +489,10 @@ def _locked_when_writing(fn: Callable[..., Any]) -> Callable[..., Any]:
     return wrapper
 
 
+# 「모드만 빼기」가 부른 적용인지. 끊겼을 때 무엇을 마저 해야 하는지 적는 데 써요
+_REMOVING: contextvars.ContextVar[bool] = contextvars.ContextVar("removing", default=False)
+
+
 def _mark_begin(mod_backups_dir: Path, what: str) -> bool:
     """게임 파일을 바꾸기 직전에 `backup/in-progress.json` 을 남깁니다. 도중에 꺼지면 설치기가 이걸 보고 다시 깔아요.
 
@@ -664,9 +670,12 @@ def offer_packages() -> bool:
         print("[안내] 받지 않았어요. 한국어 패치는 그대로 쓸 수 있고, 모드는 부품을 받은 뒤에 켤 수 있어요.")
         return False
     print("부품을 받고 있어요. 1~3분쯤 걸려요...", flush=True)
-    rc = subprocess.call(
-        [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--prefer-binary", "-r", str(MODS_DIR / "requirements.txt")]
-    )
+    rc = subprocess.call([
+        *ko_patch.pip_command(), "install", "--disable-pip-version-check", "--prefer-binary", *ko_patch.pip_target(),
+        "-r", str(MODS_DIR / "requirements.txt"),
+    ])
+    importlib.invalidate_caches()
+    ko_patch.use_parts()
     if rc != 0:
         print("[오류] 부품을 받지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요. 계속 안 되면 위에 나온 글을 복사해 제보해 주세요.")
         return False
@@ -1304,6 +1313,27 @@ def _read_active_mods(mod_backups_dir: Path = MOD_BACKUPS_DIR) -> dict[str, Any]
     return obj if isinstance(obj, dict) else None
 
 
+def _menu_wanted(active: dict[str, Any] | None, available: bool) -> bool:
+    """모드 창의 처음 값: 게임 안 [모드 설정] 화면을 쓰는 방식인지.
+
+    모드를 뺀 기록(ko_vanilla · original)의 값은 쓰지 않아요. v1.2.6 까지는 「모드만 빼기」가 여기에 「안 씀」을 적어서,
+    다시 켜면 팩에 굽는 옛 방식으로 깔렸어요.
+    """
+    if not isinstance(active, dict) or active.get("mode") != "modded":
+        return available
+    return bool((active.get("options") or {}).get("ingame_menu", available))
+
+
+def _installed_version(backup_root: Path) -> str | None:
+    """한패가 깔려 있으면 그 판 번호. 안 깔렸거나 원작으로 되돌렸으면 None."""
+    try:
+        obj = _load_json_object(Path(backup_root) / "installed-version.json", "설치 기록")
+    except (RuntimeError, OSError):
+        return None
+    version = str(obj.get("version") or "")
+    return version if version not in ("", "0.0.0") else None
+
+
 def get_status(
     game_dir: Path | str | None = None,
     touqi_dir: Path = TOUQI_DIR,
@@ -1345,6 +1375,11 @@ def get_status(
     build_ok, backup_build, game_build = (
         check_steam_build(resolved_game, touqi_dir) if resolved_game else (None, None, None)
     )
+    link = _mods_link()
+    backup_root = Path(mod_backups_dir).parent
+    seen = link.read_news(backup_root) if hasattr(link, "read_news") else None
+    news = (seen or {}).get("news")
+    ingame_menu = _menu_wanted(active_mods, modules["ingame"])
     return {
         "pack_version": ko_patch.pack_version(),
         "missing_packages_help": missing_packages_help(),
@@ -1362,11 +1397,14 @@ def get_status(
         "mod_backup_exists": mod_bk_exists,
         "mod_backup_count": mod_bk_count,
         "modules": modules,
-        "ingame_menu": bool(
-            (active_mods.get("options") or {}).get("ingame_menu", modules["ingame"])
-            if isinstance(active_mods, dict)
-            else modules["ingame"]
-        ),
+        "ingame_menu": ingame_menu,
+        # 끊긴 작업의 이름(install · apply · restore-ko · restore · unknown). 안 끊겼으면 빈 글이에요
+        "interrupted": link.interrupted(backup_root, resolved_game) if resolved_game and hasattr(link, "interrupted") else "",
+        "restored": bool(hasattr(link, "is_restored") and link.is_restored(backup_root)),
+        "installed_version": _installed_version(backup_root),
+        "game_update": news if news and news["buildid"] == game_build else None,
+        "game_update_line": link.news_line(game_build, seen) if build_ok is False and hasattr(link, "news_line") else "",
+        "game_update_steps": list(getattr(link, "GAME_UPDATE_STEPS", ())) if build_ok is False else [],
         "cached_fonts": cached_fonts,
         "previews": {
             "skins": (MODS_DIR / "skins" / "preview.html").is_file(),
@@ -1863,7 +1901,7 @@ def apply_mods(
         save_cfg_sync = None
         shader_report: dict[str, Any] = {}
         _stop_if_running(touqi_dir)  # 만드는 사이에 게임을 켰을 수 있어요
-        was_broken = _mark_begin(mod_backups_dir, "mods")
+        was_broken = _mark_begin(mod_backups_dir, "restore-ko" if _REMOVING.get() else "apply")
 
         try:
             # 6-a) 변경된 팩 교체 + 이전에 다른 모드가 건드렸다가 이번엔 미변경된 팩은 원본으로 정돈
@@ -2034,6 +2072,73 @@ def _js_check_label(val: Any) -> str:
     return "생략(Node.js 없음)" if val is None else str(val)
 
 
+def _last_options(active: dict[str, Any] | None) -> dict[str, Any] | None:
+    """모드를 빼기 직전에 고른 조합. 다시 켤 때 「빼기 전 조합 불러오기」로 써요."""
+    if not isinstance(active, dict):
+        return None
+    options = active.get("options") if active.get("mode") == "modded" else active.get("last_options")
+    return dict(options) if isinstance(options, dict) and options else None
+
+
+def _keep_game_menu(game_dir: Path, touqi_dir: Path, mod_backups_dir: Path, ingame_mod: Any | None, emit: LogFn) -> bool:
+    """모드를 뺀 한패 위에 게임 안 [모드 설정] 화면을 다시 얹어요(한패 설치기와 같은 방법 · 처음 값은 원작 그대로).
+
+    설정 화면을 빼고 깐 사람(`--no-mod-menu`)에게는 안 얹어요. 못 얹어도 한패는 그대로예요.
+    """
+    try:
+        record = _load_json_object(Path(mod_backups_dir).parent / "installed-version.json", "설치 기록")
+    except (RuntimeError, OSError):
+        record = {}
+    if ingame_mod is None or record.get("mod_menu") is False:
+        return False
+    try:
+        ingame_mod.install_ingame_runtime(touqi_dir, game_dir, MODS_DIR, mod_backups_dir, skins=False)
+    except Exception as exc:
+        emit(f"[안내] 게임 안 [모드 설정] 화면은 넣지 못했어요. 한국어 패치는 그대로예요: {exc}")
+        return False
+    emit("  -> 게임 안 [모드 설정] 화면은 남겨 뒀어요(처음 값은 원작 그대로)")
+    return True
+
+
+@_locked_when_writing
+def repair_mods(
+    *,
+    game_dir: Path | str | None = None,
+    touqi_dir: Path = TOUQI_DIR,
+    mod_backups_dir: Path = MOD_BACKUPS_DIR,
+    log: LogFn | None = None,
+) -> dict[str, Any]:
+    """도중에 끊긴 작업을 풀어요.
+
+    모드 적용이 끊겼으면 마지막으로 끝까지 적용된 조합으로, 모드 빼기 · 원작 복구가 끊겼으면 그 일을 마저 해요.
+    """
+    emit = log or (lambda msg: print(msg))
+    link = _mods_link()
+    resolved_game = discover_steam_game_dir(game_dir)
+    if resolved_game is None or link is None:
+        raise FileNotFoundError("Steam 《頭七》 설치 폴더를 찾지 못했습니다. --game-dir로 지정해 주세요.")
+    what = link.interrupted(Path(mod_backups_dir).parent, resolved_game)
+    if not what:
+        emit("[안내] 끊긴 작업이 없어요. 고칠 것이 없어요.")
+        return {"repaired": False}
+    common: dict[str, Any] = {"game_dir": resolved_game, "touqi_dir": touqi_dir, "mod_backups_dir": mod_backups_dir, "log": emit}
+    if what == "restore":
+        emit("[고치기] 원작으로 되돌리다 끊겼어요. 마저 되돌려요...")
+        return {**restore_mods(target="original", **common), "repaired": True}
+    if what == "install":
+        raise RuntimeError("한국어 패치 설치가 도중에 끊겼어요. install.bat 을 다시 누르면 처음부터 깨끗하게 깔아요.")
+    active = _read_active_mods(mod_backups_dir) or {}
+    if active.get("mode") == "modded" and what != "restore-ko":
+        emit("[고치기] 모드를 적용하다 끊겼어요. 마지막으로 끝까지 적용된 조합으로 다시 맞춰요...")
+        known = inspect.signature(apply_mods).parameters
+        options = {k: v for k, v in (active.get("options") or {}).items() if k in known}
+        res = apply_mods(**options, **common)
+    else:
+        emit("[고치기] 도중에 끊겼어요. 모드를 뺀 한국어 패치로 깨끗하게 맞춰요...")
+        res = restore_mods(target="ko", **common)
+    return {**res, "repaired": True}
+
+
 @_locked_when_writing
 def restore_mods(
     *,
@@ -2074,6 +2179,7 @@ def restore_mods(
     if target == "ko":
         _require_packages()  # 한패를 다시 빌드해요. 게임 파일을 건드리기 전에 확인해요
         ingame_mod = _optional_import("ingame.patch_ingame_menu")
+        before = _read_active_mods(mod_backups_dir)
         # engine.cg 를 건드리기 전에 백업부터 확인해요
         ensure_mod_backups(resolved_game, touqi_dir=touqi_dir, mod_backups_dir=mod_backups_dir, dry_run=True)
         eff_name_mode = name_mode or _read_installed_ko_name_mode(touqi_dir)
@@ -2092,6 +2198,7 @@ def restore_mods(
                 except Exception as exc:
                     emit(f"  [안내] 인게임 런타임 원복 폴백 처리: {exc}")
         # 모드·스킨·QoL·인게임 메뉴 전부 OFF + 픽셀 폰트 + 한패 bitmap 외곽선 ON으로 빌드
+        removing = _REMOVING.set(True)
         res = apply_mods(
             game_dir=resolved_game,
             touqi_dir=touqi_dir,
@@ -2110,6 +2217,7 @@ def restore_mods(
             dry_run=dry_run,
             log=emit,
         )
+        _REMOVING.reset(removing)
         # 순정 한패 복구 시 bitmap.cmgl이 정확히 한패 외곽선 SHA-256인지 최종 보증
         _apply_vanilla_bitmap_outline(
             resolved_game,
@@ -2120,6 +2228,10 @@ def restore_mods(
         )
         if not dry_run:
             res["mode"] = "ko_vanilla"
+            last = _last_options(before)
+            if last:
+                res["last_options"] = last
+            _mark_begin(mod_backups_dir, "restore-ko")  # 아래에서 엔진을 한 번 더 바꿔요. 끝나야 지워져요
             _atomic_write_json(mod_backups_dir / "active-mods.json", res)
             # 상태를 먼저 적고 그림을 지워요. 지우다 끊겨도 게임은 멀쩡하고, 다시 누르면 마저 지워요
             link = _mods_link()
@@ -2131,7 +2243,12 @@ def restore_mods(
             if removed:
                 emit(f"  -> 게임 폴더에 풀어 둔 모드 그림 · 소리 · 설정을 지웠어요 ({removed:,}개)")
             res["removed_mod_assets"] = removed
-        emit("[완료] 순정 한국어 패치 상태로 깨끗하게 복구했어요!")
+            res["ingame_menu"] = res["options"]["ingame_menu"] = _keep_game_menu(
+                resolved_game, touqi_dir, mod_backups_dir, ingame_mod, emit
+            )
+            _atomic_write_json(mod_backups_dir / "active-mods.json", res)
+            _mark_finish(mod_backups_dir)
+        emit("[완료] 모드를 모두 뺐어요. 한국어 패치는 그대로예요.")
         return res
 
     # target == "original": 완전 중국어 원작 복구
@@ -2189,7 +2306,15 @@ def restore_mods(
         "unrestored_files": ["Asset/font/msyh.ttc"] if font_problem else [],
     }
     if not dry_run:
+        last = _last_options(_read_active_mods(mod_backups_dir))
+        if last:
+            result["last_options"] = last
         _atomic_write_json(mod_backups_dir / "active-mods.json", result)
+        with contextlib.suppress(ImportError, OSError):
+            import mods_link  # type: ignore
+
+            if hasattr(mods_link, "mark_restored"):  # 없으면 play.bat 이 묻지 않고 한패를 다시 깔아요
+                mods_link.mark_restored(Path(mod_backups_dir).parent, ["Asset/font/msyh.ttc"] if font_problem else None)
         _mark_finish(mod_backups_dir)
     if font_problem:
         message = (
@@ -2374,6 +2499,9 @@ def main(argv: list[str] | None = None) -> int:
     p_restore.add_argument("--name-mode", choices=VALID_NAME_MODES, default=None, help="ko 복구 시 이름 표기")
     p_restore.add_argument("--dry-run", action="store_true")
 
+    p_repair = sub.add_parser("repair", help="도중에 끊긴 모드 적용 · 복구를 고치기")
+    p_repair.add_argument("--game-dir", type=Path, default=None)
+
     sub.add_parser("packages", help="모드에 필요한 부품이 없으면 물어보고 받기")
 
     args = parser.parse_args(argv)
@@ -2414,6 +2542,10 @@ def main(argv: list[str] | None = None) -> int:
             )
             if is_dry:
                 print(json.dumps(res, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.cmd == "repair":
+            repair_mods(game_dir=args.game_dir)
             return 0
 
         if args.cmd == "restore":

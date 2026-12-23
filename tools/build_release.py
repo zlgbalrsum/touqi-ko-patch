@@ -16,11 +16,13 @@ sys.dont_write_bytecode = True
 import argparse
 import datetime
 import hashlib
+import io
 import json
 import os
 import re
 import subprocess
 import time
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -51,7 +53,9 @@ MODS_REQUIRED = (
     "companion/server.py", "companion/build_data.py", "companion/web/index.html",
     "ingame/patch_ingame_menu.py", "ingame/settings.py", "ingame/horror_sounds.py",
     "ingame/palettes.json", "ingame/options/10-skin.json", "ingame/runtime/00-base.js", "ingame/runtime/90-bridge.js",
-    "assets/fonts/fonts.json", "assets/preview/font-pixel.png", "assets/audio/silence.mp3",
+    "look/look.py", "look/look.json", "look/icons.json", "look/base.css", "look/look.js", "look/font-400.woff2", "look/font-700.woff2",
+    "gui/index.html", "gui/gui.js", "gui/gui.css", "gui/skins.json",
+    "assets/find-python.cmd", "assets/fonts/fonts.json", "assets/preview/font-pixel.png", "assets/audio/silence.mp3",
     "qol/patch_qol.py", "qol/font_preset.py", "skins/build_skins.py", "skins/calm_skins.py",
 )
 
@@ -154,6 +158,52 @@ def _mod_files(work_dir: Path) -> dict[str, Path]:
     if missing or not any(n.endswith(".bat") for n in files) or not any(n.startswith("assets/raw/") for n in files):
         raise RuntimeError(f"모드팩에 빠진 파일이 있어요: {missing or '실행 파일 또는 그림'}")
     return files
+
+
+# ZIP 에 함께 넣는 파이썬. python.org 의 공식 「Windows embeddable package (64-bit)」 와 PyPI 의 pip 예요.
+# 판을 올릴 때는 주소와 SHA-256 을 함께 바꿔요. 모드 부품(numpy · opencv)이 그 파이썬용으로 나와 있는지 먼저 봐요
+PYTHON_PARTS = {
+    "python-3.12.10-embed-amd64.zip": (
+        "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
+        "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3",
+    ),
+    "pip-26.3.1-py3-none-any.whl": (
+        "https://files.pythonhosted.org/packages/81/58/267b69da183283de67d6f1567dca30b7725f556a5a96451a096e426097e4/pip-26.3.1-py3-none-any.whl",
+        "5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb",
+    ),
+}
+
+
+def _python_files(work_dir: Path) -> dict[str, bytes]:
+    """사용자가 파이썬을 따로 깔지 않아도 되게 `python/` 폴더에 넣을 파일. 처음 한 번만 받고 `build/python` 에 둬요."""
+    cache = work_dir / "build" / "python"
+    cache.mkdir(parents=True, exist_ok=True)
+    raws: dict[str, bytes] = {}
+    for name, (url, sha) in PYTHON_PARTS.items():
+        fp = cache / name
+        if not fp.is_file() or _sha256_file_stream(fp) != sha:
+            with urllib.request.urlopen(url, timeout=60) as resp:
+                raw = resp.read()
+            if hashlib.sha256(raw).hexdigest() != sha:
+                raise RuntimeError(f"받은 파이썬 파일이 적어 둔 것과 달라요: {name}")
+            mods_link.write_atomic(fp, raw)
+        raws[name] = fp.read_bytes()
+    out: dict[str, bytes] = {}
+    for name, raw in raws.items():
+        if name.endswith(".whl"):
+            out[f"python/{name}"] = raw
+            continue
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            out |= {f"python/{i.filename}": zf.read(i) for i in zf.infolist() if not i.is_dir()}
+    pth = next(n for n in out if n.endswith("._pth"))
+    # 이 파일이 있으면 PC 에 깔린 다른 파이썬 · 환경변수를 안 봐요. site 는 부품(python-parts)을 쓰려고 켜요
+    out[pth] = (Path(pth).stem.split(".")[0] + ".zip\r\n.\r\nimport site\r\n").encode("ascii")
+    out["python/touqi-python.txt"] = (
+        "두칠 한국어 패치에 함께 넣은 파이썬이에요. 이 폴더는 이 패치만 쓰고, PC 에는 아무것도 깔지 않아요.\r\n"
+        + "".join(f"  {name}\r\n    {url}\r\n    SHA-256 {sha}\r\n" for name, (url, sha) in PYTHON_PARTS.items())
+        + "라이선스: LICENSE.txt (Python) · pip 는 MIT\r\n"
+    ).encode("utf-8")
+    return out
 
 
 def _is_done_batch_file(fp: Path) -> bool:
@@ -308,14 +358,17 @@ def _render_launcher_bat(restore: bool) -> str:
         "chcp 65001 >nul",
         'cd /d "%~dp0" || goto :cd_fail',
         'if not exist "scripts\\install.py" goto :no_script',
+        'if not exist "%~dp0python\\python.exe" goto :find_python',
+        '"%~dp0python\\python.exe" -s -c "import ssl" >nul 2>&1',
+        'if "%ERRORLEVEL%"=="0" goto :use_bundled',
+        ":find_python",
         'py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1',
         'if "%ERRORLEVEL%"=="0" goto :use_py',
         'python -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1',
         'if "%ERRORLEVEL%"=="0" goto :use_python',
-        "echo [오류] Python 3.10 이상을 찾을 수 없습니다.",
-        "echo 아래 주소에서 Python을 설치한 뒤 다시 실행해 주세요.",
-        "echo https://www.python.org/downloads/",
-        'echo 참고: 설치 시 "Add python.exe to PATH" 항목을 체크하는 것을 권장합니다.',
+        "echo [오류] ZIP에 함께 든 파이썬(python 폴더)을 열지 못했습니다.",
+        "echo ZIP을 새 폴더에 모두 다시 풀고 실행해 주세요. 백신이 막았다면 이 폴더를 허용해 주세요.",
+        "echo 그래도 안 되면 https://www.python.org/downloads/ 에서 Python 3.10 이상을 설치해 주세요.",
         'set "RC=1"',
         "goto :done",
         ":cd_fail",
@@ -326,6 +379,10 @@ def _render_launcher_bat(restore: bool) -> str:
         "echo [오류] scripts\\install.py 파일을 찾을 수 없습니다.",
         "echo ZIP 압축을 한 폴더에 모두 푼 뒤 다시 실행해 주세요.",
         'set "RC=1"',
+        "goto :done",
+        ":use_bundled",
+        f'"%~dp0python\\python.exe" -s -X utf8 -B scripts\\install.py {args}',
+        'set "RC=%ERRORLEVEL%"',
         "goto :done",
         ":use_py",
         f"py -3 -B scripts\\install.py {args}",
@@ -353,12 +410,15 @@ def _render_play_bat() -> str:
         "chcp 65001 >nul",
         'cd /d "%~dp0" || goto :cd_fail',
         'if not exist "scripts\\install.py" goto :no_script',
+        'if not exist "%~dp0python\\python.exe" goto :find_python',
+        '"%~dp0python\\python.exe" -s -c "import ssl" >nul 2>&1',
+        'if "%ERRORLEVEL%"=="0" goto :use_bundled',
+        ":find_python",
         'py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1',
         'if "%ERRORLEVEL%"=="0" goto :use_py',
         'python -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1',
         'if "%ERRORLEVEL%"=="0" goto :use_python',
-        "echo [안내] Python 3.10 이상을 찾을 수 없어 업데이트 확인을 건너뜁니다.",
-        "echo 참고: https://www.python.org/downloads/",
+        "echo [안내] 함께 든 파이썬(python 폴더)을 열지 못해 업데이트 확인을 건너뜁니다. ZIP을 다시 풀면 풀려요.",
         'choice /c YN /n /m "그래도 Steam으로 게임을 실행할까요? [Y/N]: "',
         'if "%ERRORLEVEL%"=="1" goto :launch',
         "goto :end_fail",
@@ -371,6 +431,9 @@ def _render_play_bat() -> str:
         'choice /c YN /n /m "그래도 Steam으로 게임을 실행할까요? [Y/N]: "',
         'if "%ERRORLEVEL%"=="1" goto :launch',
         "goto :end_fail",
+        ":use_bundled",
+        'set PY_CMD="%~dp0python\\python.exe" -s -X utf8',
+        "goto :check_update",
         ":use_py",
         'set "PY_CMD=py -3"',
         "goto :check_update",
@@ -485,7 +548,7 @@ def _render_readme(meta: dict) -> str:
         f"- 포함 폰트: {len(meta['included_fonts'])}개 / 포함 이미지: {img_cnt}장{img_manifest_note}{eng_summary}{shader_summary}\n"
         f"- 빌드 시각(UTC): {meta['built_at_utc']}\n\n"
         f"2. 사전 준비\n"
-        f"- Python 3.10 이상 (Windows)\n"
+        f"- Windows 10 이상(64비트). 파이썬은 이 ZIP의 python 폴더에 함께 들어 있어서 따로 깔지 않아도 됩니다.\n"
         f"- 패치 적용 전 게임(Touqi.exe)을 완전히 종료하세요.\n\n"
         f"3. 설치 방법\n"
         f"  (1) 이 ZIP 파일의 압축을 원하는 폴더에 풉니다.\n"
@@ -530,8 +593,9 @@ def _render_readme(meta: dict) -> str:
         f"{img_license_note}"
         f"  각 폰트의 전문 라이선스는 licenses/ 폴더를 확인해 주세요.\n\n"
         f"7. 주의사항 및 원작 보존·미확인 항목\n"
-        f"- 게임이 업데이트되어 원본이 달라지면 아무것도 바꾸지 않고 멈춥니다. 새 패치가 나오면 Steam 무결성 검사 후\n"
-        f"  install.bat을 다시 누르면 되고, 예전 백업은 backup-빌드번호 폴더로 자동으로 옮겨 둡니다.\n"
+        f"- 게임이 업데이트되어 원본이 달라지면 아무것도 바꾸지 않고 멈추고, 새 패치가 준비 중인지와 할 일을 알려 줍니다.\n"
+        f"  새 패치가 나오면 Steam 무결성 검사 후 install.bat을 다시 누르면 되고, 예전 백업은 backup-빌드번호 폴더로 자동으로 옮겨 둡니다.\n"
+        f"- 원본으로 되돌린 뒤 play.bat을 누르면 원작 그대로 켤지, 한국어 패치를 다시 깔지 물어봅니다.\n"
         f"- 설치·복구·모드 적용은 한 번에 하나만 돌아갑니다. 도중에 꺼졌으면 install.bat(또는 play.bat)을 다시 누르세요.\n"
         f"{partial_note}"
         f"- 원작 그대로 유지되는 항목:\n"
@@ -575,6 +639,10 @@ def _audit_zip(zip_path: Path, expect_fonts: bool) -> dict:
             "install.bat",
             "restore.bat",
             "play.bat",
+            "python/python.exe",
+            "python/python312._pth",
+            "python/touqi-python.txt",
+            "python/LICENSE.txt",
             "README.txt",
             "LICENSE.txt",
             "patch-data/translations-hanja-delta.json",
@@ -826,6 +894,8 @@ def build_release(
         add_bytes(f"mods/{name}", fp.read_bytes())
     for name, raw in mods_link.launchers(work_dir / "mods", "mods\\").items():
         add_bytes(name, raw)
+    for name, raw in _python_files(work_dir).items():
+        add_bytes(name, raw)
     add_bytes("LICENSE.txt", (work_dir / "LICENSE").read_bytes())
     add_bytes("install.bat", _render_launcher_bat(restore=False).encode("utf-8"))
     add_bytes("restore.bat", _render_launcher_bat(restore=True).encode("utf-8"))
@@ -862,6 +932,9 @@ def build_release(
             "released_at_utc": meta["built_at_utc"],
             "notes_ko": release_notes,
         }
+        news = mods_link.clean_news(load_release(work_dir).get("game_update"))
+        if news:
+            latest_obj["game_update"] = news
         latest_raw = (json.dumps(latest_obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
         _scan_text_leaks("latest.json", latest_raw)
         latest_path.parent.mkdir(parents=True, exist_ok=True)

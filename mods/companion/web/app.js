@@ -5,15 +5,15 @@
    ========================================================================== */
 
 const STORAGE_KEYS = {
-  theme: "touqi_companion_theme",
   nameMode: "touqi_companion_name_mode",
   spoiler: "touqi_companion_spoiler",
+  size: "touqi_companion_read_size",
 };
 
 const state = {
-  theme: localStorage.getItem(STORAGE_KEYS.theme) || "royal",
   nameMode: localStorage.getItem(STORAGE_KEYS.nameMode) || "hanja",
   spoilerShield: localStorage.getItem(STORAGE_KEYS.spoiler) !== "0",
+  readSize: localStorage.getItem(STORAGE_KEYS.size) || "16",
   activeTab: "forum",
 
   // 캐시 데이터
@@ -67,10 +67,11 @@ const state = {
 // ---------------------------------------------------------------------------
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
+  if (attrs.text) node.textContent = attrs.text;
   for (const [k, v] of Object.entries(attrs)) {
-    if (v === null || v === undefined || v === false) continue;
+    if (v === null || v === undefined || v === false || k === "text") continue;
     if (k === "class") node.className = v;
-    else if (k === "text") node.textContent = v;
+    else if (k === "icon") node.prepend(Look.icon(v, "s"));
     else if (k.startsWith("on") && typeof v === "function") {
       node.addEventListener(k.slice(2).toLowerCase(), v);
     } else if (k === "dataset" && typeof v === "object") {
@@ -163,10 +164,8 @@ function renderRuns(container, runs, highlightQuery = "") {
     if (color) {
       const parts = color.split(",").map((x) => Math.max(0, Math.min(255, parseInt(x, 10) || 0)));
       const span = document.createElement("span");
-      span.style.color = `rgb(${parts[0]},${parts[1]},${parts[2]})`;
-      if (parts[0] < 40 && parts[1] < 40 && parts[2] < 40) {
-        span.className = "cc-dark-fix";
-      }
+      span.className = "cc";   // 게임의 어두운 바탕에 맞춘 색이라, 낮 · 밤 어디서나 읽히게 글자색과 섞어요
+      span.style.setProperty("--c", `rgb(${parts[0]},${parts[1]},${parts[2]})`);
       appendHighlighted(span, txt, highlightQuery);
       container.appendChild(span);
       continue;
@@ -178,50 +177,70 @@ function renderRuns(container, runs, highlightQuery = "") {
 // ---------------------------------------------------------------------------
 // 글로벌 컨트롤: 테마 / 이름 표기 / 스포일러 가림막 / 탭 전환
 // ---------------------------------------------------------------------------
-function applyTheme(theme) {
-  if (!["royal", "sunny", "mint", "dark"].includes(theme)) theme = "royal";
-  state.theme = theme;
-  document.documentElement.setAttribute("data-theme", theme);
-  localStorage.setItem(STORAGE_KEYS.theme, theme);
-  document.querySelectorAll("[data-theme-btn]").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.themeBtn === theme);
-  });
+/** 고른 단추 표시. 갈래(tab)와 켜고 끄는 단추가 이 하나를 써요 */
+function mark(btn, on) {
+  btn.setAttribute(btn.getAttribute("role") === "tab" ? "aria-selected" : "aria-pressed", on ? "true" : "false");
 }
 
 function applyNameMode(mode) {
   state.nameMode = mode === "pinyin" ? "pinyin" : "hanja";
   localStorage.setItem(STORAGE_KEYS.nameMode, state.nameMode);
-  document.getElementById("btn-name-hanja").classList.toggle("is-active", state.nameMode === "hanja");
-  document.getElementById("btn-name-pinyin").classList.toggle("is-active", state.nameMode === "pinyin");
   rerenderActiveView();
+}
+
+function applyReadSize(px) {
+  state.readSize = ["16", "18", "20"].includes(String(px)) ? String(px) : "16";
+  localStorage.setItem(STORAGE_KEYS.size, state.readSize);
+  document.documentElement.style.setProperty("--read", `${state.readSize}px`);
 }
 
 function applySpoilerShield(on) {
   state.spoilerShield = Boolean(on);
   localStorage.setItem(STORAGE_KEYS.spoiler, state.spoilerShield ? "1" : "0");
   const btn = document.getElementById("btn-spoiler");
-  btn.classList.toggle("is-active", state.spoilerShield);
-  btn.setAttribute("aria-pressed", state.spoilerShield ? "true" : "false");
-  btn.textContent = state.spoilerShield ? "🛡️ 스포일러 가림 ON" : "🔓 스포일러 표시 중";
-  const hint = document.getElementById("codex-spoiler-hint");
-  if (hint) {
-    hint.textContent = state.spoilerShield
-      ? "🛡️ 스포일러 가림막이 켜져 있어요. 가려진 카드를 누르면 그 항목만 개별 해제돼요."
-      : "🔓 스포일러 가림막이 꺼져 있어 모든 엔딩·CG·후반 분기가 바로 보여요.";
-  }
+  mark(btn, state.spoilerShield);
+  btn.replaceChildren(Look.icon(state.spoilerShield ? "blind" : "eye"));
+  btn.title = state.spoilerShield ? "뒤쪽 이야기를 가려 뒀어요 · 누르면 보여요" : "다 보여 주고 있어요 · 누르면 가려요";
+  document.getElementById("codex-spoiler-hint").textContent = state.spoilerShield
+    ? "뒤쪽 이야기는 가려 뒀어요. 가려진 카드를 누르면 그것만 보여요."
+    : "가림을 풀어서 엔딩과 그림이 바로 보여요.";
   rerenderActiveView();
+}
+
+/** 보기 설정 창: 색 · 낮밤 · 이름 표기 · 가리기 · 글자 크기 */
+function openSettings() {
+  const chips = (name, values, now, pick) => {
+    const box = el("div", { class: "chips", role: "group", "aria-label": name });
+    for (const [v, text] of values) {
+      box.append(el("button", { type: "button", class: "chip", "aria-pressed": String(v === now), text, onclick: (e) => {
+        for (const b of box.children) mark(b, b === e.currentTarget);
+        pick(v);
+      } }));
+    }
+    return Look.group(name, box);
+  };
+  const sw = el("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(state.spoilerShield), "aria-label": "뒤쪽 이야기 가리기", onclick: () => {
+    applySpoilerShield(!state.spoilerShield);
+    sw.setAttribute("aria-checked", String(state.spoilerShield));
+  } });
+  Look.dialog("보기 설정", [
+    ...Look.lookPicker(),
+    chips("인물 이름 표기", [["hanja", "한국 한자 독음"], ["pinyin", "중국어 발음"]], state.nameMode, applyNameMode),
+    chips("읽는 글자 크기", [["16", "보통"], ["18", "크게"], ["20", "아주 크게"]], state.readSize, applyReadSize),
+    el("div", { class: "opt" }, el("button", { type: "button", class: "help", "data-help": "아직 안 본 장의 글과 그림을 흐리게 해요. 끄면 끝까지 다 보여요." }, el("span", { text: "뒤쪽 이야기 가리기" })), sw),
+  ]);
 }
 
 async function switchTab(tabName) {
   state.activeTab = tabName;
   document.querySelectorAll(".tab-btn").forEach((b) => {
     const active = b.dataset.tab === tabName;
-    b.classList.toggle("is-active", active);
-    b.setAttribute("aria-selected", active ? "true" : "false");
+    mark(b, active);
+    b.tabIndex = active ? 0 : -1;
+    if (active) b.scrollIntoView({ block: "nearest", inline: "center" });
   });
   document.querySelectorAll(".tab-panel").forEach((p) => {
     const active = p.id === `tab-${tabName}`;
-    p.classList.toggle("is-active", active);
     p.hidden = !active;
   });
 
@@ -274,19 +293,23 @@ async function fetchJson(url) {
 }
 
 async function loadHealth() {
-  const badge = document.getElementById("health-badge");
+  const line = document.getElementById("health-badge");
+  const lamp = (cls) => el("i", { class: `lamp ${cls}` });
   try {
     const h = await fetchJson("/api/health");
     const c = h.counts || {};
-    document.getElementById("cnt-forum").textContent = String(c.forum_stories || 150);
-    document.getElementById("cnt-graph").textContent = String(c.graph_stories || 512);
-    document.getElementById("cnt-codex").textContent = `${c.endings || 19}·${c.cgs || 125}`;
-    document.getElementById("cnt-glossary").textContent = `${c.speakers || 404}·${c.terms || 148}`;
-    document.getElementById("cnt-audio").textContent = String(c.bgm || 71);
-    const packState = h.steam_connected ? `스팀 팩 연결 (${(h.available_packs || []).length}/6)` : "백업 팩 연결";
-    badge.textContent = `● ${packState} · 한패 이미지 ${h.patch_images_count}장`;
+    document.getElementById("cnt-forum").textContent = String(c.forum_stories ?? 150);
+    document.getElementById("cnt-graph").textContent = String(c.graph_stories ?? 512);
+    document.getElementById("cnt-codex").textContent = `${c.endings ?? 19}·${c.cgs ?? 125}`;
+    document.getElementById("cnt-glossary").textContent = c.terms === 0 ? String(c.speakers ?? "") : `${c.speakers ?? 404}·${c.terms ?? 148}`;
+    // 배포본에는 용어 풀이가 안 들어 있어요. 없는 것은 단추도 안 보여요
+    document.querySelector("[data-gloss-sub=terms]").hidden = c.terms === 0;
+    document.querySelector("[data-gloss-sub=speakers]").lastChild.textContent = `인물 ${c.speakers ?? 404}`;
+    if (c.terms === 0) document.querySelector("[data-tab=glossary]").childNodes[1].textContent = "인물 ";
+    document.getElementById("cnt-audio").textContent = String(c.bgm ?? 71);
+    line.replaceChildren(lamp(""), h.steam_connected ? "게임과 이어졌어요" : "백업에서 읽고 있어요");
   } catch (err) {
-    badge.textContent = "⚠️ 서버 상태 확인 실패";
+    line.replaceChildren(lamp("warn"), "이어지지 않았어요 ", el("button", { type: "button", class: "chip", text: "다시 연결", onclick: () => location.reload() }));
   }
 }
 
@@ -309,12 +332,13 @@ async function ensureForumLoaded() {
   const mkChip = (label, val) =>
     el("button", {
       type: "button",
-      class: `chip-btn${state.forumTag === val ? " is-active" : ""}`,
+      class: "chip",
+      "aria-pressed": String(state.forumTag === val),
       text: label,
       dataset: { ftag: val },
       onclick: () => {
         state.forumTag = val;
-        wrap.querySelectorAll(".chip-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.ftag === val));
+        wrap.querySelectorAll(".chip").forEach((b) => mark(b, b.dataset.ftag === val));
         renderForumList();
       },
     });
@@ -413,12 +437,12 @@ function renderForumList() {
   const q = state.forumQuery.trim();
 
   infoEl.textContent = q
-    ? `검색 결과 ${filtered.length}개 스레드`
+    ? `검색 결과 ${filtered.length}개`
     : `표시 중 ${filtered.length} / 전체 ${state.forumData.stories.length}개`;
 
   clear(listEl);
   if (filtered.length === 0) {
-    listEl.appendChild(el("div", { class: "empty-state", text: "조건에 맞는 스레드가 없어요." }));
+    listEl.appendChild(el("div", { class: "empty-state", text: "찾는 글이 없어요." }));
     return;
   }
 
@@ -468,7 +492,7 @@ function renderForumDetail(storyId) {
   const reader = document.getElementById("forum-reader");
   clear(reader);
   if (!s) {
-    reader.appendChild(el("div", { class: "empty-state", text: "스레드를 선택해 주세요." }));
+    reader.appendChild(el("div", { class: "empty-state", text: "글을 골라 주세요." }));
     return;
   }
 
@@ -477,8 +501,9 @@ function renderForumDetail(storyId) {
 
   const backBtn = el("button", {
     type: "button",
-    class: "action-btn secondary mobile-back-btn",
-    text: "← 목록으로",
+    class: "btn mobile-back-btn",
+    icon: "back",
+    text: "목록으로",
     onclick: () => document.getElementById("forum-layout").classList.remove("mobile-show-detail"),
   });
 
@@ -505,7 +530,7 @@ function renderForumDetail(storyId) {
         {},
         el(
           "div",
-          { class: "pill-row", style: { marginBottom: "6px" } },
+          { class: "tags", style: { marginBottom: "6px" } },
           s.tag ? el("span", { class: "tag-pill", text: s.tag }) : null,
           s.badge ? el("span", { class: "tag-pill live", text: s.badge }) : null,
           s.part_label ? el("span", { class: "tag-pill gold", text: s.part_label }) : null,
@@ -516,8 +541,9 @@ function renderForumDetail(storyId) {
       ),
       el("button", {
         type: "button",
-        class: "action-btn secondary",
-        text: "🗺️ 분기 지도에서 보기",
+        class: "btn",
+        icon: "branch",
+        text: "분기에서 보기",
         onclick: () => jumpToStoryInGraph(s.story_id),
       })
     )
@@ -709,20 +735,20 @@ function renderGraphList() {
       el(
         "div",
         { class: "list-item-top" },
-        el("span", { class: "list-item-title", text: `${st.is_folder ? "📁 " : ""}#${st.story_id} ${title}` }),
+        el("span", { class: "list-item-title", icon: st.is_folder ? "folder" : null, text: `#${st.story_id} ${title}` }),
         el(
           "span",
           { class: "list-item-meta" },
-          st.endings.length ? el("span", { class: "tag-pill live", text: `🎴${st.endings.length}` }) : null,
-          st.cgs.length ? el("span", { class: "tag-pill gold", text: `🖼️${st.cgs.length}` }) : null,
-          st.has_forum ? el("span", { class: "tag-pill", text: "💬" }) : null,
-          st.choice_count ? el("span", { class: "tag-pill", text: `⚡${st.choice_count}` }) : null
+          st.endings.length ? el("span", { class: "tag-pill live", icon: "scroll", title: "엔딩", text: String(st.endings.length) }) : null,
+          st.cgs.length ? el("span", { class: "tag-pill gold", icon: "eye", title: "그림", text: String(st.cgs.length) }) : null,
+          st.has_forum ? el("span", { class: "tag-pill", icon: "chat", title: "포럼 글이 있어요" }) : null,
+          st.choice_count ? el("span", { class: "tag-pill", icon: "branch", title: "선택지", text: String(st.choice_count) }) : null
         )
       ),
       !st.is_folder
         ? el("div", {
             class: "list-item-meta",
-            text: `대사 ${st.dialogue_count} · ←${st.incoming.length} / →${st.jumps_to.length + st.calls_to.length}`,
+            text: `대사 ${st.dialogue_count} · 들어옴 ${st.incoming.length} · 나감 ${st.jumps_to.length + st.calls_to.length}`,
           })
         : null
     );
@@ -760,8 +786,9 @@ function renderGraphDetail(storyId) {
   detail.appendChild(
     el("button", {
       type: "button",
-      class: "action-btn secondary mobile-back-btn",
-      text: "← 스토리 목록",
+      class: "btn mobile-back-btn",
+      icon: "back",
+      text: "목록으로",
       onclick: () => document.getElementById("graph-layout").classList.remove("mobile-show-detail"),
     })
   );
@@ -775,7 +802,7 @@ function renderGraphDetail(storyId) {
       bc.appendChild(
         el("button", {
           type: "button",
-          class: "crumb-btn",
+          class: "chip",
           text: `#${hid} ${pickMode(hst, "name_hanja", "name_pinyin")}`,
           onclick: () => selectStoryNode(hid, false),
         })
@@ -788,13 +815,14 @@ function renderGraphDetail(storyId) {
   const parentSt = st.parent_id ? state.storyIndex.get(st.parent_id) : null;
 
   // 상단 히어로 카드
-  const quickBtns = el("div", { class: "pill-row" });
+  const quickBtns = el("div", { class: "tags" });
   if (st.has_forum) {
     quickBtns.appendChild(
       el("button", {
         type: "button",
-        class: "action-btn",
-        text: "💬 포럼/채팅 원문 보기",
+        class: "btn pri",
+        icon: "chat",
+        text: "포럼 글 보기",
         onclick: () => jumpToForumStory(st.story_id),
       })
     );
@@ -803,8 +831,8 @@ function renderGraphDetail(storyId) {
     quickBtns.appendChild(
       el("button", {
         type: "button",
-        class: "action-btn secondary",
-        text: `⬆️ 상위: #${parentSt.story_id} ${pickMode(parentSt, "name_hanja", "name_pinyin")}`,
+        class: "btn",
+        text: `윗갈래: #${parentSt.story_id} ${pickMode(parentSt, "name_hanja", "name_pinyin")}`,
         onclick: () => selectStoryNode(parentSt.story_id, true),
       })
     );
@@ -822,8 +850,8 @@ function renderGraphDetail(storyId) {
           {},
           el(
             "div",
-            { class: "pill-row", style: { marginBottom: "6px" } },
-            el("span", { class: "tag-pill", text: `Story #${st.story_id}` }),
+            { class: "tags", style: { marginBottom: "6px" } },
+            el("span", { class: "tag-pill", text: `스토리 #${st.story_id}` }),
             el("span", { class: "tag-pill gold", text: st.chapter_title }),
             el("span", { class: "tag-pill", text: `원제: ${st.name_zh}` })
           ),
@@ -838,8 +866,8 @@ function renderGraphDetail(storyId) {
         el("span", { class: "tag-pill", text: `대사 ${st.dialogue_count.toLocaleString()}` }),
         st.chat_count ? el("span", { class: "tag-pill", text: `채팅 ${st.chat_count}` }) : null,
         el("span", { class: "tag-pill", text: `선택지 ${st.choice_count}` }),
-        st.endings.length ? el("span", { class: "tag-pill live", text: `엔딩 ${st.endings.map((n) => `End ${n}`).join(", ")}` }) : null,
-        st.cgs.length ? el("span", { class: "tag-pill gold", text: `CG ${st.cgs.length}종 해금` }) : null
+        st.endings.length ? el("span", { class: "tag-pill live", text: `엔딩 ${st.endings.join(", ")}` }) : null,
+        st.cgs.length ? el("span", { class: "tag-pill gold", text: `그림 ${st.cgs.length}장` }) : null
       )
     )
   );
@@ -851,15 +879,15 @@ function renderGraphDetail(storyId) {
   const inCol = el(
     "div",
     { class: "flow-col" },
-    el("h3", { class: "flow-col-title", text: `← 들어오는 길 (${st.incoming.length})` })
+    el("h3", { class: "flow-col-title", text: `들어오는 길 (${st.incoming.length})` })
   );
   if (st.incoming.length === 0) {
-    inCol.appendChild(el("div", { class: "match-info", text: "직접 점프·호출하는 이전 스토리가 없어요." }));
+    inCol.appendChild(el("div", { class: "match-info", text: "여기로 오는 스토리가 없어요." }));
   } else {
     for (const edge of st.incoming) {
       const src = state.storyIndex.get(edge.story_id);
       if (!src) continue;
-      inCol.appendChild(makeNodeLinkCard(src, edge.kind === "jump" ? "점프로 진입" : "서브 호출", edge.count));
+      inCol.appendChild(makeNodeLinkCard(src, edge.kind === "jump" ? "이어지는 길" : "들렀다 오는 길", edge.count));
     }
   }
 
@@ -871,7 +899,7 @@ function renderGraphDetail(storyId) {
     !state.revealedSpoilers.has(spKey) &&
     (st.endings.length > 0 || isLateChapterSpoiler(st.chapter_id));
 
-  midCol.appendChild(el("h3", { class: "flow-col-title", text: `⚡ 선택지 (${st.choices.length}) · 조건 (${st.conditions.length})` }));
+  midCol.appendChild(el("h3", { class: "flow-col-title", text: `선택지 (${st.choices.length}) · 조건 (${st.conditions.length})` }));
 
   const midBody = el("div", {
     class: `spoiler-box${shouldHideSpoiler ? " is-hidden" : ""}`,
@@ -887,36 +915,36 @@ function renderGraphDetail(storyId) {
       const block = el(
         "div",
         { class: "choice-block" },
-        el("div", { class: "match-info", text: `선택지 묶음 #${ci + 1} (op=${cb.op}, 위치 ${cb.ei})` })
+        el("div", { class: "match-info", text: `선택지 묶음 ${ci + 1}` })
       );
       for (const opt of cb.options) {
-        const optEl = el("div", { class: "choice-option", text: `▸ ${pickMode(opt, "hanja", "pinyin")}` });
+        const optEl = el("div", { class: "choice-option", text: pickMode(opt, "hanja", "pinyin") });
         if (opt.cond) optEl.appendChild(el("div", { class: "choice-cond", text: `조건: ${opt.cond}` }));
         block.appendChild(optEl);
       }
       midInner.appendChild(block);
     });
   } else {
-    midInner.appendChild(el("div", { class: "match-info", text: "이 스토리에는 플레이어 선택지가 없어요." }));
+    midInner.appendChild(el("div", { class: "match-info", text: "고르는 곳이 없는 스토리예요." }));
   }
 
   if (st.conditions.length > 0) {
-    midInner.appendChild(el("h4", { style: { margin: "6px 0 0", fontSize: "13px" }, text: "주요 분기 조건 (op=200 / 217)" }));
+    midInner.appendChild(el("h4", { text: "갈라지는 조건" }));
     for (const c of st.conditions.slice(0, 12)) {
       midInner.appendChild(el("div", { class: "cond-row", text: pickMode(c, "hanja", "pinyin") }));
     }
   }
 
   if (st.children && st.children.length > 0) {
-    midInner.appendChild(el("h4", { style: { margin: "6px 0 0", fontSize: "13px" }, text: `하위 스토리 (${st.children.length})` }));
-    const chWrap = el("div", { class: "story-chips-wrap" });
+    midInner.appendChild(el("h4", { text: `하위 스토리 (${st.children.length})` }));
+    const chWrap = el("div", { class: "chips" });
     for (const cid of st.children.slice(0, 30)) {
       const cst = state.storyIndex.get(cid);
       if (!cst) continue;
       chWrap.appendChild(
         el("button", {
           type: "button",
-          class: "story-chip-link",
+          class: "chip",
           text: `#${cid} ${pickMode(cst, "name_hanja", "name_pinyin")}`,
           onclick: () => selectStoryNode(cid, true),
         })
@@ -928,9 +956,11 @@ function renderGraphDetail(storyId) {
   midBody.appendChild(midInner);
   if (shouldHideSpoiler) {
     midBody.appendChild(
-      el("div", {
+      el("button", {
+        type: "button",
         class: "spoiler-overlay",
-        text: "🛡️ 후반 분기/엔딩 스포일러 가림 중\n눌러서 이 스토리 분기 보기",
+        icon: "blind",
+        text: "뒤쪽 이야기라 가려 뒀어요 · 눌러서 보기",
         onclick: () => {
           state.revealedSpoilers.add(spKey);
           renderGraphDetail(storyId);
@@ -942,15 +972,16 @@ function renderGraphDetail(storyId) {
 
   // 연결된 BGM 바로 재생 버튼
   if (st.bgms && st.bgms.length > 0) {
-    midCol.appendChild(el("h4", { style: { margin: "8px 0 0", fontSize: "13px" }, text: `🎵 이 스토리의 BGM (${st.bgms.length})` }));
-    const bgmWrap = el("div", { class: "story-chips-wrap" });
+    midCol.appendChild(el("h4", { text: `이 스토리의 음악 (${st.bgms.length})` }));
+    const bgmWrap = el("div", { class: "chips" });
     for (const bpath of st.bgms) {
       const stem = bpath.split("/").pop().replace(/\.mp3$/i, "");
       bgmWrap.appendChild(
         el("button", {
           type: "button",
-          class: "story-chip-link",
-          text: `▶️ ${stem}`,
+          class: "chip",
+          icon: "play",
+          text: stem,
           onclick: () => playTrackByPath(bpath),
         })
       );
@@ -963,18 +994,18 @@ function renderGraphDetail(storyId) {
   const outCol = el(
     "div",
     { class: "flow-col" },
-    el("h3", { class: "flow-col-title", text: `→ 나가는 길 (${outTotal})` })
+    el("h3", { class: "flow-col-title", text: `나가는 길 (${outTotal})` })
   );
   if (outTotal === 0) {
-    outCol.appendChild(el("div", { class: "match-info", text: "다른 스토리로 점프하거나 호출하는 경로가 없어요." }));
+    outCol.appendChild(el("div", { class: "match-info", text: "여기서 나가는 스토리가 없어요." }));
   } else {
     for (const edge of st.jumps_to) {
       const dst = state.storyIndex.get(edge.story_id);
-      if (dst) outCol.appendChild(makeNodeLinkCard(dst, "op=206 점프 →", edge.count));
+      if (dst) outCol.appendChild(makeNodeLinkCard(dst, "이어지는 길", edge.count));
     }
     for (const edge of st.calls_to) {
       const dst = state.storyIndex.get(edge.story_id);
-      if (dst) outCol.appendChild(makeNodeLinkCard(dst, "op=251 호출 ↗", edge.count));
+      if (dst) outCol.appendChild(makeNodeLinkCard(dst, "들렀다 오는 길", edge.count));
     }
   }
 
@@ -1015,7 +1046,8 @@ async function jumpToForumStory(storyId) {
   state.forumTag = "";
   state.forumQuery = "";
   document.getElementById("forum-search").value = "";
-  document.querySelectorAll("#forum-kind-pills .pill-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.fkind === "all"));
+  document.querySelectorAll("#forum-kind-pills .chip").forEach((b) => mark(b, b.dataset.fkind === "all"));
+  document.querySelectorAll("[data-ftag]").forEach((b) => mark(b, b.dataset.ftag === ""));
   await switchTab("forum");
   document.getElementById("forum-layout").classList.add("mobile-show-detail");
   renderForumDetail(storyId);
@@ -1077,9 +1109,8 @@ function renderCodex() {
           { class: "ending-body" },
           el(
             "div",
-            { class: "pill-row" },
-            el("span", { class: "tag-pill live", text: `End ${e.num}` }),
-            el("span", { class: "tag-pill gold", text: `EX[${e.ex_id}]` }),
+            { class: "tags" },
+            el("span", { class: "tag-pill live", text: `엔딩 ${e.num}` }),
             el("span", { class: "tag-pill", text: e.chapter_title })
           ),
           el("h3", { class: "ending-title", text: `【${name}】` }),
@@ -1087,11 +1118,12 @@ function renderCodex() {
           el(
             "div",
             { class: "list-item-top", style: { marginTop: "auto", paddingTop: "6px" } },
-            el("span", { class: "match-info", text: `#${e.story_id} ${storyName} (이벤트 ${e.event_index})` }),
+            el("span", { class: "match-info", text: `#${e.story_id} ${storyName}` }),
             el("button", {
               type: "button",
-              class: "story-chip-link",
-              text: "🗺️ 스토리 이동",
+              class: "chip",
+              icon: "branch",
+              text: "분기에서 보기",
               onclick: () => jumpToStoryInGraph(e.story_id),
             })
           )
@@ -1101,9 +1133,11 @@ function renderCodex() {
       card.appendChild(inner);
       if (hidden) {
         card.appendChild(
-          el("div", {
+          el("button", {
+            type: "button",
             class: "spoiler-overlay",
-            text: `🛡️ 엔딩 ${e.num} 가림 중\n눌러서 이 엔딩만 살짝 보기`,
+            icon: "blind",
+            text: `엔딩 ${e.num} · 눌러서 보기`,
             onclick: () => {
               state.revealedSpoilers.add(spKey);
               renderCodex();
@@ -1147,8 +1181,8 @@ function renderCodex() {
             onclick: () =>
               openLightbox(
                 assetUrl(c.full_path || c.thumb_path),
-                `CG #${c.num} · ${name}`,
-                `EX[${c.ex_id}] · ${c.chapter_title} · #${c.story_id} ${storyName}`,
+                `그림 ${c.num} · ${name}`,
+                `${c.chapter_title} · #${c.story_id} ${storyName}`,
                 { storyId: c.story_id, frames }
               ),
           },
@@ -1162,10 +1196,10 @@ function renderCodex() {
           el(
             "div",
             { class: "list-item-top" },
-            el("span", { class: "tag-pill gold", text: `#${c.num} · EX[${c.ex_id}]` }),
+            el("span", { class: "tag-pill gold", text: `#${c.num}` }),
             el("button", {
               type: "button",
-              class: "story-chip-link",
+              class: "chip",
               text: `#${c.story_id}`,
               onclick: () => jumpToStoryInGraph(c.story_id),
             })
@@ -1178,9 +1212,11 @@ function renderCodex() {
       card.appendChild(inner);
       if (hidden) {
         card.appendChild(
-          el("div", {
+          el("button", {
+            type: "button",
             class: "spoiler-overlay",
-            text: `🛡️ CG #${c.num}\n눌러서 확인`,
+            icon: "blind",
+            text: `그림 ${c.num} · 눌러서 보기`,
             onclick: () => {
               state.revealedSpoilers.add(spKey);
               renderCodex();
@@ -1227,11 +1263,13 @@ function renderGlossary() {
     cats.set(row.category, (cats.get(row.category) || 0) + 1);
   }
   clear(catWrap);
+  catWrap.hidden = [...cats.keys()].every((c) => c === "all" || !CATEGORY_LABELS[c]);   // 갈래를 모르면 단추를 안 보여요
   for (const [cat, cnt] of cats.entries()) {
     catWrap.appendChild(
       el("button", {
         type: "button",
-        class: `pill-btn${state.glossaryCat === cat ? " is-active" : ""}`,
+        class: "chip",
+        "aria-pressed": String(state.glossaryCat === cat),
         text: `${CATEGORY_LABELS[cat] || cat} (${cnt})`,
         onclick: () => {
           state.glossaryCat = cat;
@@ -1254,6 +1292,7 @@ function renderGlossary() {
     );
   });
 
+  if (!source.some((r) => r.count)) filtered.sort((a, b) => Boolean(b.sprite) - Boolean(a.sprite));   // 나온 횟수를 모르면 그림 있는 인물부터
   document.getElementById("glossary-match-info").textContent = `표시 중 ${filtered.length} / 전체 ${source.length}건`;
   const grid = document.getElementById("glossary-grid");
   clear(grid);
@@ -1287,7 +1326,7 @@ function renderGlossary() {
         "div",
         { class: "list-item-top" },
         el("h3", { class: "gloss-name", text: mainName }),
-        el("span", { class: "tag-pill", text: `${row.count.toLocaleString()}회` })
+        row.count ? el("span", { class: "tag-pill", text: `${row.count.toLocaleString()}회` }) : null
       ),
       el(
         "div",
@@ -1296,9 +1335,9 @@ function renderGlossary() {
       ),
       el(
         "div",
-        { class: "pill-row" },
-        el("span", { class: "tag-pill gold", text: CATEGORY_LABELS[row.category] || row.category }),
-        hasSp ? el("span", { class: "tag-pill", text: `스탠딩 ${row.sprite_variants.length}종` }) : null
+        { class: "tags" },
+        CATEGORY_LABELS[row.category] ? el("span", { class: "tag-pill gold", text: CATEGORY_LABELS[row.category] }) : null,
+        hasSp ? el("span", { class: "tag-pill", text: `그림 ${row.sprite_variants.length}장` }) : null
       ),
       row.note ? el("p", { class: "gloss-note", text: row.note }) : null
     );
@@ -1323,8 +1362,8 @@ function renderSpriteModal() {
 
   const mainName = pickMode(sp, "ko_hanja", "ko_pinyin");
   document.getElementById("sprite-title").textContent = `${mainName} (${sp.zh})`;
-  document.getElementById("sprite-sub").textContent = `파일 경로: ${curPath}`;
-  document.getElementById("sprite-note").textContent = sp.note || "등록된 설명이 없어요.";
+  document.getElementById("sprite-sub").textContent = `그림 ${state.spriteVariantIdx + 1} / ${variants.length}`;
+  document.getElementById("sprite-note").textContent = sp.note || "";
 
   const stage = document.getElementById("sprite-stage");
   clear(stage);
@@ -1343,14 +1382,15 @@ function renderSpriteModal() {
         "button",
         {
           type: "button",
-          class: `variant-btn${idx === state.spriteVariantIdx ? " is-active" : ""}`,
+          class: "variant-btn",
+          "aria-pressed": String(idx === state.spriteVariantIdx),
+          "aria-label": `그림 ${idx + 1}`,
           onclick: () => {
             state.spriteVariantIdx = idx;
             renderSpriteModal();
           },
         },
         el("img", { src: assetUrl(vp), alt: stem, loading: "lazy" }),
-        el("span", { text: stem })
       )
     );
   });
@@ -1394,8 +1434,8 @@ function renderAudioList() {
         el("button", {
           type: "button",
           class: "audio-play-btn",
-          title: `${t.title_ko} 재생`,
-          text: isNow && !audioEl.paused ? "⏸️" : "▶️",
+                    icon: isNow && !audioEl.paused ? "pause" : "play",
+          "aria-label": `${t.title_ko} ${isNow && !audioEl.paused ? "멈추기" : "틀기"}`,
           onclick: () => {
             if (isNow) {
               togglePlayPause();
@@ -1414,12 +1454,12 @@ function renderAudioList() {
     );
 
     if (t.stories.length > 0) {
-      const chips = el("div", { class: "story-chips-wrap" });
+      const chips = el("div", { class: "chips" });
       for (const s of t.stories.slice(0, 6)) {
         chips.appendChild(
           el("button", {
             type: "button",
-            class: "story-chip-link",
+            class: "chip",
             text: `#${s.story_id} ${pickMode(s, "name_hanja", "name_pinyin")}`,
             onclick: () => jumpToStoryInGraph(s.story_id),
           })
@@ -1430,7 +1470,7 @@ function renderAudioList() {
       }
       card.appendChild(chips);
     } else {
-      card.appendChild(el("div", { class: "match-info", text: "스토리 직접 호출 기록 없음 (시스템/미사용 트랙)" }));
+      card.appendChild(el("div", { class: "match-info", text: "나오는 스토리를 못 찾은 곡이에요" }));
     }
 
     frag.appendChild(card);
@@ -1506,16 +1546,19 @@ function playPrevTrack() {
 function updatePlayerUI() {
   const track = state.playlist[state.playIndex];
   const isPlaying = Boolean(track && !audioEl.paused);
-  document.getElementById("player-title").textContent = track ? track.title_ko : "재생 중인 곡이 없어요";
+  document.getElementById("player-title").textContent = track ? track.title_ko : "";
   document.getElementById("player-sub").textContent = track
     ? `${track.title_zh || track.path} (${state.playIndex + 1}/${state.playlist.length})`
-    : "BGM 감상실에서 곡을 눌러 재생해 보세요";
-  document.getElementById("player-play").textContent = isPlaying ? "⏸️" : "▶️";
-  document.getElementById("player-disc").classList.toggle("spinning", isPlaying);
-  document.getElementById("player-shuffle").classList.toggle("is-active", state.shuffle);
-  document.getElementById("player-shuffle").setAttribute("aria-pressed", state.shuffle ? "true" : "false");
+    : "";
+  const play = document.getElementById("player-play");
+  play.replaceChildren(Look.icon(isPlaying ? "pause" : "play"));
+  play.title = isPlaying ? "멈추기" : "틀기";
+  play.setAttribute("aria-label", play.title);
+  document.getElementById("audio-player").hidden = !track;   // 곡을 틀 때만 나와요
+  syncLayoutOffsets();
+  mark(document.getElementById("player-shuffle"), state.shuffle);
   const loopBtn = document.getElementById("player-loop");
-  loopBtn.textContent = state.loopMode === "one" ? "🔂" : "🔁";
+  loopBtn.replaceChildren(Look.icon(state.loopMode === "one" ? "loop1" : "loop"));
   loopBtn.title = state.loopMode === "one" ? "한 곡 반복 중" : "전체 연속 재생 중";
 }
 
@@ -1548,12 +1591,13 @@ function openLightbox(src, title, sub = "", opts = {}) {
       framesWrap.appendChild(
         el("button", {
           type: "button",
-          class: `pill-btn${idx === 0 ? " is-active" : ""}`,
+          class: "chip",
+          "aria-pressed": String(idx === 0),
           text: `장면 ${idx + 1}`,
           onclick: (ev) => {
             img.src = assetUrl(fp);
-            framesWrap.querySelectorAll(".pill-btn").forEach((b) => b.classList.remove("is-active"));
-            ev.currentTarget.classList.add("is-active");
+            framesWrap.querySelectorAll(".chip").forEach((b) => mark(b, false));
+            mark(ev.currentTarget, true);
           },
         })
       );
@@ -1575,14 +1619,21 @@ function closeModals() {
 // 이벤트 바인딩 & 초기화
 // ---------------------------------------------------------------------------
 function bindEvents() {
-  // 테마 스위처
-  document.querySelectorAll("[data-theme-btn]").forEach((btn) => {
-    btn.addEventListener("click", () => applyTheme(btn.dataset.themeBtn));
+  document.getElementById("btn-settings").addEventListener("click", openSettings);
+  document.getElementById("main-tabs").addEventListener("keydown", (e) => {
+    if (!/^Arrow(Left|Right)$/.test(e.key)) return;
+    const all = [...document.querySelectorAll(".tab-btn")];
+    const next = all[(all.indexOf(document.activeElement) + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length];
+    next.focus();
+    next.click();
   });
-
-  // 이름 표기 토글
-  document.querySelectorAll("[data-name-mode]").forEach((btn) => {
-    btn.addEventListener("click", () => applyNameMode(btn.dataset.nameMode));
+  document.getElementById("player-close").addEventListener("click", () => {
+    audioEl.pause();
+    audioEl.removeAttribute("src");
+    state.playlist = [];
+    state.playIndex = -1;
+    updatePlayerUI();
+    if (state.activeTab === "audio") renderAudioList();
   });
 
   // 스포일러 가림막 토글
@@ -1615,8 +1666,8 @@ function bindEvents() {
     btn.addEventListener("click", () => {
       state.forumKind = btn.dataset.fkind;
       if (state.forumKind !== "all" && state.forumKind !== "forum") state.forumTag = "";
-      document.querySelectorAll("[data-fkind]").forEach((b) => b.classList.toggle("is-active", b === btn));
-      document.querySelectorAll("[data-ftag]").forEach((b) => b.classList.toggle("is-active", b.dataset.ftag === state.forumTag));
+      document.querySelectorAll("[data-fkind]").forEach((b) => mark(b, b === btn));
+      document.querySelectorAll("[data-ftag]").forEach((b) => mark(b, b.dataset.ftag === state.forumTag));
       renderForumList();
     });
   });
@@ -1643,7 +1694,7 @@ function bindEvents() {
     btn.addEventListener("click", () => {
       const k = btn.dataset.gfilter;
       state.graphFilters[k] = !state.graphFilters[k];
-      btn.classList.toggle("is-active", state.graphFilters[k]);
+      mark(btn, state.graphFilters[k]);
       renderGraphList();
     });
   });
@@ -1652,7 +1703,7 @@ function bindEvents() {
   document.querySelectorAll("[data-codex-sub]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.codexSub = btn.dataset.codexSub;
-      document.querySelectorAll("[data-codex-sub]").forEach((b) => b.classList.toggle("is-active", b === btn));
+      document.querySelectorAll("[data-codex-sub]").forEach((b) => mark(b, b === btn));
       renderCodex();
     });
   });
@@ -1670,7 +1721,7 @@ function bindEvents() {
     btn.addEventListener("click", () => {
       state.glossarySub = btn.dataset.glossSub;
       state.glossaryCat = "all";
-      document.querySelectorAll("[data-gloss-sub]").forEach((b) => b.classList.toggle("is-active", b === btn));
+      document.querySelectorAll("[data-gloss-sub]").forEach((b) => mark(b, b === btn));
       renderGlossary();
     });
   });
@@ -1680,7 +1731,7 @@ function bindEvents() {
   });
   document.getElementById("glossary-sprite-only").addEventListener("click", (e) => {
     state.glossarySpriteOnly = !state.glossarySpriteOnly;
-    e.currentTarget.classList.toggle("is-active", state.glossarySpriteOnly);
+    mark(e.currentTarget, state.glossarySpriteOnly);
     renderGlossary();
   });
 
@@ -1688,7 +1739,7 @@ function bindEvents() {
   document.querySelectorAll("[data-audio-sub]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.audioSub = btn.dataset.audioSub;
-      document.querySelectorAll("[data-audio-sub]").forEach((b) => b.classList.toggle("is-active", b === btn));
+      document.querySelectorAll("[data-audio-sub]").forEach((b) => mark(b, b === btn));
       renderAudioList();
     });
   });
@@ -1733,11 +1784,13 @@ function bindEvents() {
   vol.addEventListener("input", () => {
     audioEl.volume = parseFloat(vol.value);
     audioEl.muted = audioEl.volume === 0;
-    muteBtn.textContent = audioEl.muted ? "🔇" : "🔊";
+    muteBtn.replaceChildren(Look.icon(audioEl.muted ? "mute" : "sound"));
+    mark(muteBtn, audioEl.muted);
   });
   muteBtn.addEventListener("click", () => {
     audioEl.muted = !audioEl.muted;
-    muteBtn.textContent = audioEl.muted ? "🔇" : "🔊";
+    muteBtn.replaceChildren(Look.icon(audioEl.muted ? "mute" : "sound"));
+    mark(muteBtn, audioEl.muted);
   });
 
   audioEl.addEventListener("timeupdate", () => {
@@ -1786,6 +1839,7 @@ function syncLayoutOffsets() {
   if (header && header.offsetHeight > 0) {
     document.documentElement.style.setProperty("--header-h", `${Math.ceil(header.offsetHeight)}px`);
   }
+  document.documentElement.style.setProperty("--player-h", `${document.getElementById("audio-player").offsetHeight}px`);
 }
 
 function observeLayoutOffsets() {
@@ -1800,7 +1854,7 @@ function observeLayoutOffsets() {
 }
 
 async function init() {
-  applyTheme(state.theme);
+  applyReadSize(state.readSize);
   applyNameMode(state.nameMode);
   applySpoilerShield(state.spoilerShield);
   observeLayoutOffsets();

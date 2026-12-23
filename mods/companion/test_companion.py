@@ -159,7 +159,7 @@ def verify_http_server() -> None:
             txt = body.decode("utf-8")
             assert not CDN_URL_RE.search(txt), f"{route}에 외부 URL/CDN 참조 발견!"
         html = http_get(base + "/")[2].decode("utf-8")
-        for marker in ("로얄 공주풍", "햇살 잡지사", "파스텔 민트", "원작 다크", "한자 독음", "중국어 발음", "스포일러 가림"):
+        for marker in ("두칠 컴패니언", "보기 설정", "뒤쪽 이야기 가리기", "글 목록", "인물 · 용어"):
             assert marker in html, f"index.html 필수 컨트롤 누락: {marker}"
         print(f"[PASS] 6. HTTP 정적 UI 서빙 통과 ({base}, 외부 CDN 0건)")
 

@@ -355,8 +355,12 @@ def deploy_loose_assets(
     steam_dir: str | Path,
     mods_dir: str | Path,
     dry_run: bool = False,
+    skins: bool = True,
 ) -> dict[str, Any]:
-    """스킨 · 눈 그림 · 글꼴 · 견본 · 무음 소리를 Steam `Asset/mod/`에 순수 ASCII 파일명으로 증분 배치합니다."""
+    """스킨 · 눈 그림 · 글꼴 · 견본 · 무음 소리를 Steam `Asset/mod/`에 순수 ASCII 파일명으로 증분 배치합니다.
+
+    `skins=False` 면 만들어 둔 스킨 그림이 있어도 안 풀어요(모드를 빼고 설정 화면만 남길 때).
+    """
     _ = Path(touqi_dir)
     steam_path = Path(steam_dir)
     mods_path = Path(mods_dir)
@@ -383,7 +387,7 @@ def deploy_loose_assets(
     # 깔린 스킨 그림의 판을 스킨마다 적어요. 설치기가 옛 그림이 남았는지 볼 때 써요(이번에 안 깐 스킨은 전에 적은 값 그대로)
     skin_art = _read_old_index(mod_root).get("skin_art")
     skin_art = dict(skin_art) if isinstance(skin_art, dict) else {}
-    for theme in SKIN_THEMES:
+    for theme in SKIN_THEMES if skins else ():
         tdir = skins_cache_root / theme
         mf_path = tdir / "cache_manifest.json"
         if not mf_path.is_file():
@@ -633,6 +637,7 @@ def install_ingame_runtime(
     backup_dir: str | Path,
     default_cfg: dict[str, Any] | None = None,
     dry_run: bool = False,
+    skins: bool = True,
 ) -> dict[str, Any]:
     """인게임 모드 설정 UI·런타임 훅을 `engine.cg`와 `bitmap.cmgl`에 안전하게 설치합니다."""
     touqi_path = Path(touqi_dir)
@@ -651,7 +656,7 @@ def install_ingame_runtime(
         _check_touqi_not_running()
 
     bk_info = _ensure_ingame_backups(touqi_path, steam_path, backup_path, dry_run=dry_run)
-    assets_info = deploy_loose_assets(touqi_path, steam_path, mods_path, dry_run=dry_run)
+    assets_info = deploy_loose_assets(touqi_path, steam_path, mods_path, dry_run=dry_run, skins=skins)
 
     cur_cipher = engine_path.read_bytes()
     base_js, key = decrypt_engine_cg(cur_cipher)

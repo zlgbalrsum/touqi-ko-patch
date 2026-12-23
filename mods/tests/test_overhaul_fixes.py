@@ -1759,7 +1759,7 @@ def test_68_phone_set_only_uses_values_the_manager_accepts() -> None:
     assert tuple(fp.FONT_PRESETS) == tuple(mod_manager.VALID_FONT_PRESETS)
     assert set(fp.RENDER_PX) == set(fp.FONT_PRESETS) - {"pixel"}
     assert all(p18 <= 18 and p26 <= 26 for p18, p26 in fp.RENDER_PX.values()), "글자가 칸보다 크면 안 돼요"
-    page = (MODS_DIR / "mod_gui.py").read_text(encoding="utf-8")
+    page = "".join((MODS_DIR / "gui" / n).read_text(encoding="utf-8") for n in ("index.html", "gui.js"))
     assert set(re.findall(r'data-font="(\w+)"', page)) == set(fp.FONT_PRESETS)
     handler = re.search(r'getElementById\("btn-phone-set"\)\.addEventListener\("click", \(\) => \{(.*?)\n\}\);', page, re.S)
     assert handler, "폰용 단추가 이어져 있어야 해요"

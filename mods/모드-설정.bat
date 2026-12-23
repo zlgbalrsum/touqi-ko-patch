@@ -1,22 +1,18 @@
 @echo off
 chcp 65001 > nul
 setlocal
+set "PYTHONUTF8=1"
+title 두칠 모드 설정
 cd /d "%~dp0"
 if not exist "%~dp0mod_gui.py" goto :not_unzipped
 
-echo ========================================================
-echo   《두칠(頭七)》 모드 설정 매니저를 시작할게요...
-echo ========================================================
+echo.
+echo   두칠 모드 설정을 여는 중이에요. 곧 브라우저에 창이 떠요.
+echo   이 까만 창은 모드 창이 도는 동안 켜 두세요. 다 쓰면 모드 창의 「닫기」를 누르거나 이 창을 닫으면 돼요.
+echo.
 
-set "PY_CMD="
-set "PY_CHECK=import sys; raise SystemExit(0 if sys.version_info[:2] >= (3, 10) else 1)"
-python -c "%PY_CHECK%" > nul 2>&1
-if not errorlevel 1 set "PY_CMD=python"
+call "%~dp0assets\find-python.cmd" parts
 if defined PY_CMD goto :have_python
-py -3 -c "%PY_CHECK%" > nul 2>&1
-if not errorlevel 1 set "PY_CMD=py -3"
-if defined PY_CMD goto :have_python
-echo [오류] Python 3.10 이상을 찾지 못했어요. python.org 에서 설치할 때 "Add python.exe to PATH" 를 체크한 뒤 다시 실행해 주세요.
 pause
 exit /b 1
 
@@ -24,7 +20,7 @@ exit /b 1
 %PY_CMD% -B "%~dp0mod_manager.py" packages
 %PY_CMD% -B "%~dp0mod_gui.py" %*
 if errorlevel 1 (
-    echo [안내] 실행이 오류로 종료되었어요. 위 메시지를 확인해 주세요.
+    echo [안내] 도중에 문제가 생겨 멈췄어요. 위에 나온 글을 확인해 주세요.
     pause
     exit /b 1
 )

@@ -232,6 +232,95 @@ def unfinished(backup_root: Path, game_dir: Path) -> bool:
     )
 
 
+def interrupted(backup_root: Path, game_dir: Path) -> str:
+    """끊긴 작업의 이름(install · apply · restore-ko · restore). 안 끊겼으면 빈 글, 흔적만 있고 이름을 모르면 "unknown"."""
+    if not unfinished(backup_root, game_dir):
+        return ""
+    what = _load(Path(backup_root) / _PROGRESS).get("what")
+    return what if what in ("install", "apply", "restore-ko", "restore") else "unknown"
+
+
+# ---- 원작으로 되돌린 기록
+
+
+def mark_restored(backup_root: Path, missing: list[str] | None = None) -> None:
+    """원작으로 되돌렸다고 적어요. 고른 이름 표기 · 설정 화면을 뺀 선택은 남겨서 다시 깔 때 그대로 써요."""
+    fp = Path(backup_root) / "installed-version.json"
+    kept = {k: v for k, v in _load(fp).items() if k in ("name_mode", "mod_menu")}
+    record = {"version": "0.0.0", "restored": not missing, "restored_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **kept}
+    if missing:
+        record |= {"partial_restore": True, "missing_backups": missing}
+    write_atomic(fp, (json.dumps(record, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+
+
+def is_restored(backup_root: Path) -> bool:
+    data = _load(Path(backup_root) / "installed-version.json")
+    return data.get("restored") is True or data.get("partial_restore") is True
+
+
+# ---- 게임이 업데이트됐을 때의 소식(`latest.json` 의 `game_update`)
+
+NEWS_STATUS = {
+    "preparing": "새 게임에 맞는 한국어 패치를 준비하고 있어요.",
+    "ready": "새 게임에 맞는 한국어 패치가 나왔어요.",
+    "paused": "새 게임에 맞는 한국어 패치는 아직 시작하지 못했어요.",
+}
+_NEWS = "game-update-news.json"
+
+
+def clean_news(raw: object) -> dict | None:
+    """`{"buildid", "status", "note_ko", "updated_at_utc"}` 만 골라요. 모르는 값이 섞였으면 통째로 버려요."""
+    if not isinstance(raw, dict) or raw.get("status") not in NEWS_STATUS:
+        return None
+    build, note, when = raw.get("buildid"), raw.get("note_ko") or "", raw.get("updated_at_utc") or ""
+    if not isinstance(build, str) or not re.fullmatch(r"\d{1,20}", build) or not isinstance(note, str) or not isinstance(when, str):
+        return None
+    note = re.sub(r"[\x00-\x1f\x7f]+", " ", note).strip()[:200]
+    return {"buildid": build, "status": raw["status"], "note_ko": note, "updated_at_utc": when if re.fullmatch(r"[0-9TZ:\-]{10,20}", when) else ""}
+
+
+def save_news(backup_root: Path, news: dict | None) -> None:
+    """마지막으로 본 소식을 적어 둬요(모드 창이 읽어요). 못 적어도 설치는 계속해요."""
+    if not (Path(backup_root) / "manifest.json").is_file():
+        return  # 아직 아무것도 안 깐 폴더에 빈 백업 폴더를 만들지 않아요
+    with contextlib.suppress(OSError):
+        write_atomic(Path(backup_root) / _NEWS, (json.dumps({"checked": time.time(), "news": news}, ensure_ascii=False) + "\n").encode("utf-8"))
+
+
+def read_news(backup_root: Path) -> dict | None:
+    """`{"checked": 확인한 때, "news": 소식 또는 None}`. 하루가 지났거나 확인한 적이 없으면 None."""
+    data = _load(Path(backup_root) / _NEWS)
+    checked = data.get("checked")
+    if not isinstance(checked, (int, float)) or not 0 <= time.time() - checked < 24 * 3600:
+        return None
+    return {"checked": checked, "news": clean_news(data.get("news"))}
+
+
+def news_line(game_build: str | None, seen: dict | None) -> str:
+    """지금 상태를 한 줄로."""
+    if seen is None:
+        return "인터넷에서 소식을 확인하지 못했어요."
+    news = seen["news"]
+    if not news or news["buildid"] != str(game_build or ""):
+        return "이번 게임 업데이트에 맞는 패치는 아직 소식이 없어요."
+    return NEWS_STATUS[news["status"]] + (f" {news['note_ko']}" if news["note_ko"] else "")
+
+
+GAME_UPDATE_STEPS = (
+    "Steam 라이브러리 → 게임 우클릭 → 속성 → 설치된 파일 → 「게임 파일 무결성 검사」를 눌러요. 글자가 섞여 보이던 것이 원작으로 깨끗해져요.",
+    "새 패치가 나올 때까지는 Steam 에서 원작(중국어)으로 해요. 세이브는 그대로 이어져요.",
+    "며칠 뒤 install.bat 을 다시 눌러요. 새 패치가 나와 있으면 알아서 받아 깔아요.",
+)
+
+
+def game_update_help(game_build: str | None, patch_build: str | None, seen: dict | None) -> str:
+    return (
+        f"게임이 새 판(빌드 {game_build})으로 업데이트됐는데, 이 한국어 패치는 빌드 {patch_build} 까지 맞아요. 게임 파일은 건드리지 않았어요.\n"
+        f"  지금 상태: {news_line(game_build, seen)}\n"
+        + "\n".join(f"  할 일 {i}. {step}" for i, step in enumerate(GAME_UPDATE_STEPS, 1))
+    )
+
+
 def pack_entries(filemap: Path) -> list | None:
     try:
         return parse_filemap(Path(filemap).read_bytes())

@@ -1,19 +1,21 @@
 @echo off
 chcp 65001 > nul
 setlocal
+set "PYTHONUTF8=1"
+title 두칠 되돌리기
 cd /d "%~dp0"
 if not exist "%~dp0mod_manager.py" goto :not_unzipped
 
-echo ========================================================
-echo   《두칠(頭七)》 모드 복구 도구
-echo ========================================================
-echo   [1] 순정 한국어 패치로 복구 (모드/스킨만 제거)
-echo   [2] 중국어 원작으로 완전 복구 (한패 포함 전부 원복)
-echo   [3] 취소
-echo ========================================================
+echo.
+echo   무엇으로 되돌릴까요? 세이브는 어느 쪽이든 그대로예요.
+echo.
+echo   [1] 모드만 빼기        한국어 패치와 게임 안 [모드 설정] 화면은 남아요
+echo   [2] 원작으로 되돌리기  한국어 패치까지 전부 빼고 중국어 원작이 돼요
+echo   [3] 그만두기
+echo.
 set "CHOICE="
 set "TARGET="
-set /p "CHOICE=원하시는 번호를 입력해 주세요 (1/2/3): "
+set /p "CHOICE=번호를 입력해 주세요 (1/2/3): "
 if not defined CHOICE goto :invalid
 set "CHOICE=%CHOICE:"=%"
 if not defined CHOICE goto :invalid
@@ -25,15 +27,8 @@ if "%CHOICE%"=="2" set "TARGET=original"
 if "%CHOICE%"=="3" goto :cancel
 if not defined TARGET goto :invalid
 
-set "PY_CMD="
-set "PY_CHECK=import sys; raise SystemExit(0 if sys.version_info[:2] >= (3, 10) else 1)"
-python -c "%PY_CHECK%" > nul 2>&1
-if not errorlevel 1 set "PY_CMD=python"
+call "%~dp0assets\find-python.cmd" parts
 if defined PY_CMD goto :have_python
-py -3 -c "%PY_CHECK%" > nul 2>&1
-if not errorlevel 1 set "PY_CMD=py -3"
-if defined PY_CMD goto :have_python
-echo [오류] Python 3.10 이상을 찾지 못했어요. python.org 에서 설치할 때 "Add python.exe to PATH" 를 체크한 뒤 다시 실행해 주세요.
 pause
 exit /b 1
 
@@ -46,23 +41,23 @@ if errorlevel 1 goto :no_packages
 :restore
 %PY_CMD% -B "%~dp0mod_manager.py" restore --target %TARGET% %*
 if errorlevel 1 set "RC=1"
-if "%RC%"=="1" echo [안내] 복구가 오류로 끝났어요. 위 메시지를 확인해 주세요.
+if "%RC%"=="1" echo [안내] 되돌리지 못했어요. 위에 나온 글을 확인해 주세요.
 echo.
 pause
 endlocal & exit /b %RC%
 
 :no_packages
-echo [안내] 부품이 없어서 아무것도 바꾸지 않았어요. 모드까지 모두 빼고 원작으로 돌아가는 [2] 번은 부품 없이도 돼요.
+echo [안내] 부품이 없어서 아무것도 바꾸지 않았어요. 원작으로 돌아가는 [2] 번은 부품 없이도 돼요.
 pause
 exit /b 1
 
 :invalid
-echo [안내] 올바른 번호를 입력하지 않아 취소했어요.
+echo [안내] 1 · 2 · 3 가운데 하나가 아니라서 그만뒀어요. 게임은 그대로예요.
 pause
 exit /b 0
 
 :cancel
-echo [안내] 복구를 취소했어요.
+echo [안내] 그만뒀어요. 게임은 그대로예요.
 pause
 exit /b 0
 

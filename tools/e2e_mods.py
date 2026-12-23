@@ -71,6 +71,11 @@ def engine_text(root: Path, game: Path) -> tuple[str, str, list]:
     return tuple(json.loads(r.stdout.strip().splitlines()[-1]))
 
 
+def skin_files(files: dict) -> list[str]:
+    """모드가 풀어 둔 스킨 · 눈알 그림과 고른 값. 게임 안 설정 화면의 글꼴 · 견본은 한패의 것이라 안 세요."""
+    return [k for k in files if k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_")) or k == "Asset/save/touqi_mod_cfg"]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="한패 + 모드팩 시험(가짜 게임 폴더)")
     for name in ("--zip", "--old-zip", "--old-mods", "--sandbox"):
@@ -219,10 +224,11 @@ def main() -> int:
     same_index = first == index.read_bytes()
     expect("[가] 다시 적용해도 결과가 같아요", not d and same_index, d)
     py(mm, "restore", "--target", "ko", "--game-dir", game)
-    d = diff(plain, without_mods(snapshot(game)))
-    expect("[가] 원복(한패)하면 설정 화면까지 빠진 한패와 같아요", not d, d)
-    left = [k for k in snapshot(game) if k.startswith("Asset/mod/") or k == "Asset/save/touqi_mod_cfg"]
-    expect("[가] 풀어 둔 모드 그림 · 설정도 남지 않아요", not left, len(left))
+    now = snapshot(game)
+    d = [k for k in diff(ko, now) if k not in ("Asset/mod/mod-index.json", "Asset/script/engine.cg")]
+    expect("[가] 모드만 빼면 막 깐 한패(게임 안 설정 화면 있음)와 같아요", not d and "Asset/mod/mod-index.json" in now, d)
+    left = skin_files(now)
+    expect("[가] 풀어 둔 스킨 그림 · 고른 값은 남지 않아요", not left, len(left))
     py(mm, "apply", "--game-dir", game, *MOD_ARGS, "--name-mode", "pinyin")
     pinyin = snapshot(game)
     py(mm, "restore", "--target", "ko", "--game-dir", game)
@@ -326,8 +332,8 @@ def main() -> int:
     expect("[바] 저장된 설정 파일에서도 없앤 항목이 빠져요", not retired & cfg.keys() and cfg["theme"] == "princess", sorted(cfg))
     print(f"       Asset/mod: {before_size:,}B → {size():,}B")
     py(new_root / "mods/mod_manager.py", "restore", "--target", "ko", "--game-dir", game)
-    left = [k for k in snapshot(game) if k.startswith("Asset/mod/") or k == "Asset/save/touqi_mod_cfg"]
-    expect("[바] 원복(한패) 뒤 모드 파일 0개", not left and not (game / "Asset/mod").exists(), left[:3])
+    left = skin_files(snapshot(game))
+    expect("[바] 모드만 뺀 뒤 스킨 그림 0개 · 게임 안 설정 화면은 있어요", not left and (game / "Asset/mod/mod-index.json").is_file(), left[:3])
     bat(old_root / "restore.bat", "--game-dir", game)
     d = diff(base, snapshot(game))
     expect("[바] 원작 복구 뒤 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")

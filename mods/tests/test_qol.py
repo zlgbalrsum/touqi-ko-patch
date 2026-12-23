@@ -381,11 +381,11 @@ def test_manager_dry_run_and_gui() -> None:
         with urllib.request.urlopen(url, timeout=5) as resp:
             assert resp.status == 200
             html_text = resp.read().decode("utf-8")
-            assert "로얄 공주풍" in html_text
-            assert "햇살 잡지사" in html_text
-            assert "파스텔 민트" in html_text
-            assert "원작 다크" in html_text
-            assert "인게임 [모드 설정] 메뉴" in html_text
+            assert "공주풍" in html_text
+            assert "햇살" in html_text
+            assert "파스텔" in html_text
+            assert "눈 편한 판" in html_text
+            assert "게임 안 [모드 설정]" in html_text
             for gone in ("리본", "귀염", "스티커", "마스코트", "볼터치", "홍조", "깜냥이", "벚꽃"):
                 assert gone not in html_text, gone
             assert "공포음 무음" in html_text

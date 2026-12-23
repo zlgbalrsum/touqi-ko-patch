@@ -132,6 +132,43 @@ def pack_version() -> str:
     return "알 수 없음"
 
 
+# ---- ZIP 에 함께 든 파이썬(`python/`)
+# 그 안에는 pip 와 부품이 없어요. 부품은 바깥 폴더의 `python-parts/` 에 한 번만 받아 두고 판이 바뀌어도 이어 써요
+
+
+def bundled_python() -> bool:
+    """지금 도는 파이썬이 ZIP 에 함께 든 것인지."""
+    return (Path(sys.executable).parent / "touqi-python.txt").is_file()
+
+
+def _parts_dir() -> Path:
+    tag = f"cp{sys.version_info[0]}{sys.version_info[1]}"
+    return install_root(MODS_DIR.parent) / "python-parts" / tag
+
+
+def use_parts() -> None:
+    """받아 둔 부품을 불러 쓸 수 있게 해요. 따로 깐 파이썬이면 아무 일도 안 해요."""
+    path = str(_parts_dir())
+    if bundled_python() and path not in sys.path and Path(path).is_dir():
+        sys.path.append(path)
+
+
+def pip_command() -> list[str]:
+    if not bundled_python():
+        return [sys.executable, "-m", "pip"]
+    wheel = next(iter(sorted(Path(sys.executable).parent.glob("pip-*.whl"))), None)
+    if wheel is None:
+        raise RuntimeError("부품을 받는 도구(pip)가 python 폴더에 없어요. ZIP 을 새 폴더에 다시 풀어 주세요.")
+    return [sys.executable, "-s", "-X", "utf8", str(wheel / "pip")]
+
+
+def pip_target() -> list[str]:
+    return ["--target", str(_parts_dir()), "--upgrade", "--no-warn-script-location"] if bundled_python() else []
+
+
+use_parts()
+
+
 def problem(touqi_dir: Path) -> str | None:
     """한패 폴더를 쓸 수 없으면 해결 방법이 담긴 안내문을, 괜찮으면 None 을 돌려줘요."""
     if has_tools(touqi_dir):
