@@ -359,7 +359,7 @@ def test_manager_dry_run_and_gui() -> None:
         assert res["ingame_menu"] is False
         assert res["qol_report"]["qte_changed"] == 195
         assert res["qol_report"]["puzzle_moves_replaced"] == 2
-        assert res["layer_counts"]["skins"] == 216
+        assert res["layer_counts"]["skins"] == 222
         assert set(res["layer_counts"]) >= {"skins"} and "ribbon" not in res["layer_counts"]
         assert "data04.bin" in res["repack"]["written_files"]
         assert "data05.bin" in res["repack"]["written_files"]
