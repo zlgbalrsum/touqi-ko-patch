@@ -1,24 +1,16 @@
-MIT License
+깡통 안에서만 써 줘! 깡통 안에서는 수정 · 공유 자유, 언급해 주면 나깡이 기뻐함!
 
 Copyright (c) 2026 zlgbalrsum
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+- 깡통 커뮤니티 안에서만 써 주세요. 깡통 밖으로 옮기거나 다시 올리지 말아 주세요.
+- 깡통 안에서는 수정 · 재배포 · 공유 모두 자유예요. 알려 주면 기쁘지만 의무는 아니에요.
+- 이 안내가 들어간 판부터 적용돼요. 앞서 MIT 라이선스로 받은 판은 그때 조건 그대로예요.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+For use within the Kkangtong community only. Please do not move or re-upload it
+outside the community. Within the community you may freely modify, redistribute
+and share it; a mention is appreciated but not required. This applies from the
+first version that carries this notice; copies already received under the MIT
+License keep those terms.
 
 ---
 
@@ -26,6 +18,6 @@ SOFTWARE.
 
 - 본 저장소는 Steam 《頭七》(두칠)을 위한 비공식 팬 모드팩입니다.
 - 원작 게임 《頭七》 및 원작의 모든 캐릭터·그래픽·사운드·스크립트·스토리·상표에 대한
-  권리는 원저작자 및 유통사에 있으며, 위 MIT 라이선스의 적용 대상이 아닙니다.
+  권리는 원저작자 및 유통사에 있으며, 위 안내의 적용 대상이 아닙니다.
 - 본 저장소에는 원작 게임의 바이너리·팩 파일·에셋·폰트·전체 대사 원문이 포함되어 있지 않으며,
   모든 모드 합성은 사용자의 정품 로컬 설치 환경에서만 수행됩니다.

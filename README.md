@@ -211,12 +211,12 @@ python -B scripts/install.py --game-dir "C:\Program Files (x86)\Steam\steamapps\
 
 ## 라이선스
 
-폴더마다 따로 적어 뒀어요. 둘 다 MIT 라이선스예요.
+깡통 안에서만 써 줘! 깡통 안에서는 수정 · 공유 자유, 언급해 주면 나깡이 기뻐함! 자세한 조건은 폴더마다 적어 뒀고, 둘 다 같아요.
 
 - **한국어 패치**(`mods/` 밖 전부 — 스크립트와 번역문): [LICENSE](LICENSE)
 - **모드팩**(`mods/` 안 전부 — 코드 · 그림 · 효과음): [mods/LICENSE](mods/LICENSE)
 
-원작 《頭七》과 캐릭터·원본 리소스의 모든 권리는 원작사에 있고 이 라이선스에 포함되지 않아요.
+원작 《頭七》과 캐릭터·원본 리소스의 모든 권리는 원작사에 있고 이 조건에 포함되지 않아요.
 
 글꼴은 모두 SIL Open Font License 1.1이고, 전문은 배포 파일의 `licenses/`에 있어요 — Fusion Pixel, Ark Pixel, BoutiqueBitmap9x9, Cubic 11, East Sea Dokdo, Galmuri, Noto Sans KR, Song Myung, Hahmlet. 도트 글꼴에 없는 기호 92자는 거의 다 Noto 글꼴로 구워 채웠어요(`licenses/noto-symbols/`).
 
