@@ -75,9 +75,14 @@ tests["떠 있는 눈알 그림도 스킨을 바꾸면 바로 새 그림으로 �
   const data = (pic) => ({ MaxWidth: 960, MaxHeight: 540, picList: [pic], getActionData: () => [[{ picPath: ctx.fileListFato("Graphics/Oafs/" + pic) }]] });
   const eye = new ctx.CAnimation();
   eye.buildAnimation(data("对话框眼睛/1.png"), ["0,1", "3,2"], "말하는 이");
+  // 이어하기로 불러온 한 번짜리는 멈춰 있어요. 다시 만들면 뜬금없이 재생돼요
+  const once = new ctx.CAnimation();
+  const pics = data("对话框眼睛/1.png");
+  once.buildAnimation({ ...pics, getActionData: (n) => (n ? [...pics.getActionData(), ...pics.getActionData()] : pics.getActionData()) }, ["0,0", "1,0"], "");
+  const [oneFrame, oneShot] = once.animationList.map((it) => it.animation);
   const other = new ctx.CAnimation();
   other.buildAnimation(data("비/1.png"), ["0,1"], "");
-  ctx.tv.canvas.GamePictrue.push(eye, other);
+  ctx.tv.canvas.GamePictrue.push(eye, once, other);
   const shown = () => eye.animationList.map((it) => it.animation.info.frames[0][0].picPath);
   const first = eye.animationList.map((it) => it.animation);
   const still = other.animationList[0].animation;
@@ -89,6 +94,8 @@ tests["떠 있는 눈알 그림도 스킨을 바꾸면 바로 새 그림으로 �
   set({ theme: "pastel", replaceEyes: true });
   assert.deepStrictEqual(shown(), Array(2).fill("Asset/mod/eyes_pastel/34b180a1337d_e451eb37.png"));
   assert.ok(first.every((el) => el.disposed));
+  assert.ok(oneFrame.disposed && !oneShot.disposed);
+  assert.strictEqual(once.animationList[1].animation, oneShot);
   assert.deepStrictEqual(eye.animationList.map((it) => [it.animation.zIndex, it.animation.info.loop]), [[0, 1], [3, 1]]);
   assert.deepStrictEqual(plays, [[eye.animationList[1].animation, false]]); // 말할 때만 움직이는 것은 멈춘 채예요
   set({ theme: "original", replaceEyes: false });

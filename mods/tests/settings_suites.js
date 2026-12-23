@@ -629,6 +629,30 @@ tests["창에서 기울인 스틱은 창을 닫은 뒤에도 놓을 때까지 �
   assert.strictEqual(got.at(-1).joysticks[0].AXIS_LEFT_Y, 0.8);
 };
 
+tests["창을 닫는 단추와 같은 순간에 누른 것도 뗄 때까지 게임으로 안 가요"] = () => {
+  const got = [];
+  const ctx = buildHarness({}, [], null, { before: (c) => { c.OnKeyDown = (p) => got.push(typeof p === "string" ? JSON.parse(p) : p); } });
+  const ui = openTab(ctx, "스킨");
+  const pad = (B, y) => ctx.OnKeyDown(JSON.stringify({ joysticks: [{ B, AXIS_LEFT_X: 0, AXIS_LEFT_Y: y }] }));
+  pad(true, 0.8);
+  assert.strictEqual(ui.sys._touqiModal, null);
+  pad(false, 0.8);
+  assert.strictEqual(got.at(-1).joysticks[0].AXIS_LEFT_Y, 0);
+  pad(false, 0);
+  pad(false, 0.8);
+  assert.strictEqual(got.at(-1).joysticks[0].AXIS_LEFT_Y, 0.8);
+
+  const again = openTab(ctx, "스킨");
+  got.length = 0;
+  const keys = (status) => ctx.OnKeyDown(JSON.stringify({ data: [{ key: KEY.esc, status }, { key: 90, status }] }));
+  keys(1);
+  assert.strictEqual(again.sys._touqiModal, null);
+  keys(0);
+  assert.deepStrictEqual(got, []);
+  keys(1);
+  assert.strictEqual(got.length, 1);
+};
+
 tests["대사 속도: 원작이면 그대로, 고르면 그만큼만 달라지고 엔진 값은 되돌려요"] = () => {
   const run = (speed, talk = {}) => {
     const ctx = stage(save({ textSpeed: speed }), { engine: talkEngine });

@@ -43,7 +43,7 @@
   // 키 하나. 게임으로 넘기지 않을 것이면 true.
   // 누름이 0 인지 1 인지 확인하지 못해서, 짝의 앞쪽을 누름으로 봐요. 창에서 누른 키는 뗄 때까지 우리가 받아요
   var uiKeyDown = {};
-  function uiKey(ev) {
+  function uiKey(ev, wasOpen) {
     var key = ev.key;
     var held = hasOwn(uiKeyDown, key) ? uiKeyDown[key] : null;
     if (ev.status === 2) {
@@ -56,7 +56,7 @@
       return Boolean(held.ours || (uiPanel && hasOwn(UI_KEYS, key)));
     }
     var open = !uiPanel && hasOwn(KEY_OPEN, key) ? uiSettingsScene() : null;
-    uiKeyDown[key] = { status: ev.status, ours: Boolean(uiPanel || open) };
+    uiKeyDown[key] = { status: ev.status, ours: Boolean(uiPanel || open || wasOpen) };
     if (open) openModModal(open);
     else if (uiPanel) uiSend(UI_KEYS[key], false, "key");
     return uiKeyDown[key].ours;
@@ -64,7 +64,7 @@
 
   // 패드 하나. 바뀔 때만 알려 주는지 매 장면 알려 주는지 몰라서 둘 다 되게 해요. 게임에 넘길 것을 돌려줘요
   var uiPads = {};
-  function uiPad(raw, index) {
+  function uiPad(raw, index, wasOpen) {
     var state = uiPads[index] || (uiPads[index] = {});
     var now = {};
     for (var name in raw) {
@@ -96,7 +96,7 @@
       if (fresh) {
         s.since = s.fired = uiTick;
         var open = !uiPanel && name === PAD_OPEN ? uiSettingsScene() : null;
-        s.ours = Boolean(uiPanel || open);
+        s.ours = Boolean(uiPanel || open || wasOpen);
         if (open) {
           openModModal(open);
           if (uiPanel) uiPanel.device("pad");
@@ -126,16 +126,16 @@
       var rest = packet;
       try {
         var p = typeof packet === "string" ? JSON.parse(packet) : packet;
-        var closedHere = Boolean(uiPanel);
+        var wasOpen = Boolean(uiPanel); // 이 묶음의 앞쪽 단추가 창을 닫아도, 같이 누른 것은 뗄 때까지 우리가 받아요
         if (p && Array.isArray(p.data)) {
-          var keys = p.data.filter(function (ev) { return !(ev && uiKey(ev)); });
+          var keys = p.data.filter(function (ev) { return !(ev && uiKey(ev, wasOpen)); });
           if (keys.length < p.data.length) {
             if (!keys.length) return undefined;
             rest = { data: keys };
           }
         } else if (p && Array.isArray(p.joysticks)) {
-          var pads = p.joysticks.map(function (j, i) { return j && typeof j === "object" ? uiPad(j, i) : j; });
-          if (closedHere || uiPanel) return undefined;
+          var pads = p.joysticks.map(function (j, i) { return j && typeof j === "object" ? uiPad(j, i, wasOpen) : j; });
+          if (wasOpen || uiPanel) return undefined;
           rest = { joysticks: pads };
         }
       } catch (_e) {

@@ -113,12 +113,13 @@
       if (look === ani._touqiAniLook) return false;
       var made = ani.animationList.map(function (_item, i) {
         var type = ani.typeList[i];
-        return root.SALAnimation(JSON.stringify({
-          width: data.MaxWidth, height: data.MaxHeight, loop: type === 2 ? 1 : type, frames: data.getActionData(ani.actionList[i])
-        }));
+        var frames = data.getActionData(ani.actionList[i]);
+        if (type === 0 && frames && frames.length > 1) return null; // 한 번짜리는 다시 만들면 처음부터 또 재생돼요
+        return root.SALAnimation(JSON.stringify({ width: data.MaxWidth, height: data.MaxHeight, loop: type === 2 ? 1 : type, frames: frames }));
       });
       ani._touqiAniLook = look;
       made.forEach(function (el, i) {
+        if (!el) return;
         var item = ani.animationList[i];
         root.SAL_setElementIndex(ani.element, el, ani.actionList[i]);
         root.SAL_destroyElement(item.animation);
