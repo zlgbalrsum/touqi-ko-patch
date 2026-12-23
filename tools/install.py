@@ -1988,6 +1988,10 @@ def _default_backup_dir() -> Path:
 
 
 def main() -> int:
+    # bat 없이 바로 돌리면 화면 글자표(cp949)에 없는 글자에서 멈출 수 있어요. 그 글자만 풀어 써요
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description="《두칠(頭七)》 한국어 패치 설치/원복")
     parser.add_argument("--game-dir", type=Path, default=None, help="스팀 게임 설치 폴더")
     parser.add_argument(

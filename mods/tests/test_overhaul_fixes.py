@@ -533,6 +533,21 @@ def test_18_cli_survives_cp949_pipe() -> None:
     assert proc.returncode == 0, f"rc={proc.returncode}\n{out}\n{err}"
     assert "게임 폴더" in out and "codec" not in err, f"{out}\n{err}"
 
+    # 설치기를 bat 없이 바로 돌려도 글자 때문에 멈추지 않아요(빈 게임 폴더라 까닭을 말하고 끝나요)
+    (odd / "Asset" / "data").mkdir(parents=True, exist_ok=True)
+    (odd / "Touqi.exe").touch()
+    (odd / "Asset" / "data" / "filemap.bin").touch()
+    proc = subprocess.run(
+        [sys.executable, "-B", str(MODS_DIR.parent / "tools" / "install.py"), "--dry-run", "--no-update",
+         "--game-dir", str(odd), "--backup-dir", str(root / "backup")],
+        capture_output=True,
+        env=env,
+        timeout=300,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    said = (proc.stdout + proc.stderr).decode("cp949", errors="replace")
+    assert proc.returncode != 0 and "\\u5bf9" in said and "Traceback" not in said and "codec" not in said, said
+
 
 def test_19_bat_files_are_crlf_without_bom() -> None:
     for name in ("모드-설정.bat", "원복.bat", "컴패니언-열기.bat"):

@@ -29,8 +29,12 @@ if str(MODS_ROOT) not in sys.path:
 
 from skins.build_skins import (
     CUTE_THEMES,
+    DM_FRAME_PATH,
+    PAGE_ARROW_PATHS,
+    SAVE_SLOT_PATH,
     _load_index_and_map_multi,
     _read_entry_bytes_multi,
+    _red_mask,
     _resolve_pack_search_dirs,
     _stretch_dm_bubble_engine_sim,
     _wcag_contrast,
@@ -454,6 +458,10 @@ def test_recolor_legibility() -> None:
         fill = (o[:, :, 0] > 0.90 * fill_r) & (o[:, :, 3] > 200)
         c_bar = _cr(n[text].mean(axis=0), np.median(n[fill], axis=0))
         assert c_bar >= 4.5, f"[{theme}] 일괄 수령 글자 명암비 부족: {c_bar:.2f}:1"
+
+        # 저장 화면과 쪽지 화면에 원작의 붉은 조각이 남지 않아요
+        for lp in (SAVE_SLOT_PATH, *PAGE_ARROW_PATHS, DM_FRAME_PATH):
+            assert not _red_mask(np.array(Image.open(ov[lp]).convert("RGBA"))).any(), f"[{theme}] 붉은색이 남았어요: {lp}"
 
         # 4) 호버 글로우 가장자리
         edge_max = 0

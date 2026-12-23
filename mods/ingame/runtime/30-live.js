@@ -92,3 +92,63 @@
     WrappedONButton.prototype = OrigONButton.prototype;
     root.ONButton = WrappedONButton;
   }
+
+  // 움직이는 그림(눈알 등)은 만들 때 장면마다의 그림 주소를 굳혀요. 그중 모드가 바꾸는 것만 모아 지금 모습을 적어요
+  function animationLook(data) {
+    var idx = getModIndex();
+    var seen = {};
+    ((data && data.picList) || []).forEach(function (p) {
+      var norm = normLogicalPath("graphics/oafs/" + p);
+      if ((idx.eyes && idx.eyes[norm]) || (idx.skin && idx.skin[norm])) seen[norm] = resolveModPath(norm);
+    });
+    return JSON.stringify(seen);
+  }
+
+  // 스킨이 바뀌었으면 떠 있는 움직이는 그림도 새 주소로 다시 만들어요. 모습이 그대로면 손대지 않아요
+  function reloadAnimationInstance(ani) {
+    try {
+      var data = ani._touqiAniData;
+      if (!data || !ani.element || !Array.isArray(ani.animationList)) return false;
+      var look = animationLook(data);
+      if (look === ani._touqiAniLook) return false;
+      var made = ani.animationList.map(function (_item, i) {
+        var type = ani.typeList[i];
+        return root.SALAnimation(JSON.stringify({
+          width: data.MaxWidth, height: data.MaxHeight, loop: type === 2 ? 1 : type, frames: data.getActionData(ani.actionList[i])
+        }));
+      });
+      ani._touqiAniLook = look;
+      made.forEach(function (el, i) {
+        var item = ani.animationList[i];
+        root.SAL_setElementIndex(ani.element, el, ani.actionList[i]);
+        root.SAL_destroyElement(item.animation);
+        item.animation = el;
+      });
+      ani.pauseFollowNameAnimation(ani.followName);
+      if (cfg.reduceMotion) fxPlayLoops(ani, false);
+      return true;
+    } catch (_e) {}
+    return false;
+  }
+
+  if (typeof root.CAnimation === "function" && typeof root.SALAnimation === "function") {
+    var OrigCAnimation = root.CAnimation;
+    var WrappedCAnimation = function () {
+      OrigCAnimation.apply(this, arguments);
+      var origBuild = this.buildAnimation;
+      if (typeof origBuild !== "function") return;
+      this.buildAnimation = function (data) {
+        var res = origBuild.apply(this, arguments);
+        try {
+          this._touqiAniData = data;
+          this._touqiAniLook = animationLook(data);
+        } catch (_e) {}
+        return res;
+      };
+      this._touqiReload = function () {
+        return reloadAnimationInstance(this);
+      };
+    };
+    WrappedCAnimation.prototype = OrigCAnimation.prototype;
+    root.CAnimation = WrappedCAnimation;
+  }

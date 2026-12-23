@@ -19,6 +19,7 @@
     {
       "key": "font",
       "label": "글꼴",
+      "help": "줄바꿈이 안 바뀌게 도트와 폭을 맞췄어요. 넓어 보이면 자간을 줄여요",
       "type": "choice",
       "values": [
         { "value": "pixel", "text": "도트" },

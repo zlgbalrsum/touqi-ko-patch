@@ -45,6 +45,60 @@ function make(cfg, disk = DISK) {
 const noErrors = (ctx) => assert.strictEqual(ctx.__TOUQI_MODS__.getStatus().errors.length, 0, JSON.stringify(ctx.__TOUQI_MODS__.getStatus().errors));
 const tests = {};
 
+tests["떠 있는 눈알 그림도 스킨을 바꾸면 바로 새 그림으로 바뀌고, 상관없는 그림과 설정에는 손대지 않아요"] = () => {
+  const EYE = "graphics/oafs/对话框眼睛/1.png";
+  const plays = [];
+  const ctx = buildHarness(save({ theme: "princess", replaceEyes: true }), FULL_DISK, null, {
+    before(c) {
+      c.SALAnimation = (json) => ({ _kind: "animation", info: JSON.parse(json) });
+      c.SAL_setAnimationPlay = (el, on) => { plays.push([el, on]); };
+      // 엔진의 CAnimation 가운데 여기서 쓰는 부분만 같은 순서로 옮겼어요
+      c.CAnimation = function () {
+        this.element = c.SALContainer(960, 540);
+        this.actionList = []; this.typeList = []; this.animationList = []; this.followName = "";
+        this.buildAnimation = function (data, list, name) {
+          this.followName = name;
+          list.forEach((row) => {
+            const [n, a] = row.split(",").map(Number);
+            this.actionList.push(n); this.typeList.push(a);
+            const el = c.SALAnimation(JSON.stringify({ width: data.MaxWidth, height: data.MaxHeight, loop: a === 2 ? 1 : a, frames: data.getActionData(n) }));
+            this.animationList.push({ animation: el, followName: a === 2 ? name : null });
+            c.SAL_setElementIndex(this.element, el, n);
+          });
+        };
+        this.pauseFollowNameAnimation = function (name) {
+          this.animationList.forEach((it, i) => { if (this.typeList[i] === 2 && it.followName === name) c.SAL_setAnimationPlay(it.animation, false); });
+        };
+      };
+    },
+  });
+  const data = (pic) => ({ MaxWidth: 960, MaxHeight: 540, picList: [pic], getActionData: () => [[{ picPath: ctx.fileListFato("Graphics/Oafs/" + pic) }]] });
+  const eye = new ctx.CAnimation();
+  eye.buildAnimation(data("对话框眼睛/1.png"), ["0,1", "3,2"], "말하는 이");
+  const other = new ctx.CAnimation();
+  other.buildAnimation(data("비/1.png"), ["0,1"], "");
+  ctx.tv.canvas.GamePictrue.push(eye, other);
+  const shown = () => eye.animationList.map((it) => it.animation.info.frames[0][0].picPath);
+  const first = eye.animationList.map((it) => it.animation);
+  const still = other.animationList[0].animation;
+  assert.deepStrictEqual(shown(), Array(2).fill("Asset/mod/eyes_princess/34b180a1337d_e451eb37.png"));
+
+  const set = (o) => { ctx.__TOUQI_MODS__.setCfg(o); ctx.__TOUQI_MODS__.refreshLiveScene(); };
+  set({ theme: "princess", replaceEyes: true, dim: 5 });
+  assert.strictEqual(eye.animationList[0].animation, first[0]);
+  set({ theme: "pastel", replaceEyes: true });
+  assert.deepStrictEqual(shown(), Array(2).fill("Asset/mod/eyes_pastel/34b180a1337d_e451eb37.png"));
+  assert.ok(first.every((el) => el.disposed));
+  assert.deepStrictEqual(eye.animationList.map((it) => [it.animation.zIndex, it.animation.info.loop]), [[0, 1], [3, 1]]);
+  assert.deepStrictEqual(plays, [[eye.animationList[1].animation, false]]); // 말할 때만 움직이는 것은 멈춘 채예요
+  set({ theme: "original", replaceEyes: false });
+  assert.deepStrictEqual(shown(), Array(2).fill("https://cdn.orig/" + EYE));
+  set({ theme: "princess", replaceEyes: true, reduceMotion: true });
+  assert.deepStrictEqual(plays.at(-1), [eye.animationList[0].animation, false]);
+  assert.strictEqual(other.animationList[0].animation, still);
+  noErrors(ctx);
+};
+
 tests["처음 값이면 아무것도 덮거나 걸지 않고 그림도 글자색도 원작이에요"] = () => {
   const h = make({});
   h.pic("Graphics/Background/1/길.jpg");

@@ -34,7 +34,12 @@ from skins import calm_skins  # noqa: E402
 
 CUTE_THEMES = ("princess", "daylight", "pastel")
 THEMES = CUTE_THEMES + calm_skins.CALM_THEMES
-CACHE_SCHEMA_VERSION = 7  # 7: 리본·하트·꽃잎 장식을 뺌(2026-12-23)
+CACHE_SCHEMA_VERSION = 8  # 8: 저장 화면의 칸·쪽 넘김, 쪽지 화면 틀도 바꿈(2026-12-23)
+
+# 어두운 판(저장·상점) 위에 얹히는 붉은 조각. 단추 공통 색(짙은 잉크)으로는 벨벳에 묻혀서 따로 칠해요
+SAVE_SLOT_PATH = "Graphics/Button/档案按钮.png"
+PAGE_ARROW_PATHS = tuple(f"Graphics/Button/{n}{side}翻页.png" for n in ("档案", "商城") for side in ("左", "右"))
+DM_FRAME_PATH = "Graphics/Half/私聊/私聊.png"
 
 # ---------------------------------------------------------------------------
 # 테마 팔레트 정의
@@ -1132,6 +1137,38 @@ def _recolor_velvet_canvas(img: Image.Image, pal: dict[str, Any], red_mode: str 
     return Image.fromarray(out, mode="RGBA")
 
 
+def _red_mask(rgba: np.ndarray) -> np.ndarray:
+    """붉은 화소인지(0/1). 저장 칸·화살표·쪽지 틀은 붉은색 하나로만 그려져 있어요."""
+    r, g, b, a = (rgba[:, :, i].astype(np.float32) for i in range(4))
+    return ((r > 35.0) & (r > np.maximum(g, b) * 1.35) & (a > 20.0)).astype(np.uint8)
+
+
+def _recolor_page_arrow(img: Image.Image, pal: dict[str, Any]) -> Image.Image:
+    """저장·상점 화면의 쪽 넘김 화살표 → 벨벳 위에서 보이는 밝은 강조색. 모양(투명도)은 그대로예요."""
+    rgba = np.array(img.convert("RGBA"))
+    rgba[:, :, :3] = pal["light_ink"]
+    return Image.fromarray(rgba, mode="RGBA")
+
+
+def _recolor_save_slot(img: Image.Image, pal: dict[str, Any]) -> Image.Image:
+    """저장 칸: 얇은 틀과 띠 테두리는 메탈, 띠 속은 짙은 벨벳. 띠 위의 날짜·이름은 게임이 밝은 글자로 써요."""
+    rgba = np.array(img.convert("RGBA"))
+    inside = cv2.erode(_red_mask(rgba), np.ones((3, 3), np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0) > 0
+    band = tuple(int(v * 0.62) for v in pal["velvet_bg"])
+    rgba[:, :, :3] = np.where(inside[:, :, None], np.array(band, np.uint8), np.array(pal["metal_mid"], np.uint8))
+    return Image.fromarray(rgba, mode="RGBA")
+
+
+def _recolor_dm_frame(img: Image.Image, pal: dict[str, Any]) -> Image.Image:
+    """쪽지 화면: 붉은 틀만 바꾸고 넓은 검은 바탕은 원작 그대로 둬요. 이야기가 그 위에 붉은 글자를 얹거든요."""
+    src = np.array(img.convert("RGBA"))
+    out = np.array(_recolor_velvet_canvas(img, pal, red_mode="bright"))
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(1 - _red_mask(src), connectivity=4)
+    wide = np.isin(labels, np.flatnonzero(stats[:, cv2.CC_STAT_AREA] > 2000)) & (labels > 0)
+    out[wide] = src[wide]
+    return Image.fromarray(out, mode="RGBA")
+
+
 def _recolor_light_panel(img: Image.Image, pal: dict[str, Any], hover: bool = False) -> Image.Image:
     """빨간 바탕 + 검은 한글 글자 패널(`设置.png`, `取名.png`, `封面/*.png`, `我知道了.png`, `商品A/B`, `已购/未上`)."""
     rgba = np.array(img.convert("RGBA"), dtype=np.float32)
@@ -1530,6 +1567,9 @@ def _collect_target_paths(map_paths: set[str], ko_manifest: dict[str, str], repl
         "Graphics/Other/封面/读档.png",
         "Graphics/Other/封面/商城.png",
         "Graphics/Other/封面/番外.png",
+        SAVE_SLOT_PATH,
+        *PAGE_ARROW_PATHS,
+        DM_FRAME_PATH,
     ]
     for p in core_dialogs + core_choices_timers + core_screens:
         if p in map_paths:
@@ -1662,6 +1702,13 @@ def _render_single_asset(
         "Graphics/Half/我的界面2.png",
     ):
         return _recolor_velvet_canvas(base_img, pal, red_mode="bright")
+
+    if lpath == SAVE_SLOT_PATH:
+        return _recolor_save_slot(base_img, pal)
+    if lpath in PAGE_ARROW_PATHS:
+        return _recolor_page_arrow(base_img, pal)
+    if lpath == DM_FRAME_PATH:
+        return _recolor_dm_frame(base_img, pal)
 
     # --- 레터박스 / 화면 테두리 ---
     if lpath == "Graphics/Half/直播边框.png":
