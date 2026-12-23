@@ -144,7 +144,7 @@ function showNotices(st) {
       "게임을 켜기 전에 고쳐 주세요. 바꾸다 만 파일을 깨끗하게 맞춰요.", { text: "고치기", pri: true, run: () => startRequest("/api/repair", {}) }]);
     if (st.touqi_running) list.push(["warn", "alert", "게임이 켜져 있어요", "게임을 끄면 이어서 할 수 있어요.", again]);
     if (st.steam_build_ok === false) list.push(["warn", "alert", "게임이 새 판으로 바뀌었어요", st.game_update_line || "새 한국어 패치가 나올 때까지 설치 · 적용 · 되돌리기를 잠가 뒀어요. 고장이 아니에요.", again, st.game_update_steps]);
-    if (st.missing_packages_help) list.push(["warn", "chest", "모드에 필요한 부품이 아직 없어요", "처음 한 번만 받아요 · 약 70MB · 1~3분쯤 걸려요. 한국어 패치만 쓰면 없어도 돼요.",
+    if (st.missing_packages_help && (tab === "mods" || tab === "undo")) list.push(["warn", "chest", "모드에 필요한 부품이 아직 없어요", "처음 한 번만 받아요 · 약 70MB · 1~3분쯤 걸려요. 한국어 패치만 쓰면 없어도 돼요.",
       busy ? null : { text: "지금 받기", pri: true, run: () => startRequest("/api/packages", {}) }]);
     if (st.leftovers && !st.interrupted && !busy) list.push(["info", "undo", "모드 그림이 조금 남아 있어요", "원작으로 되돌릴 때 다른 프로그램이 쥐고 있어서 못 지웠어요. 게임에는 영향이 없어요.",
       { text: "마저 지우기", run: () => startRequest("/api/restore", { target: "original" }) }]);
