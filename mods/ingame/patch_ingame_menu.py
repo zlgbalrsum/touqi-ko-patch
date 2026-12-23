@@ -330,7 +330,7 @@ def _mods_link() -> Any | None:
         import mods_link  # type: ignore
     except ImportError:
         return None
-    return mods_link if hasattr(mods_link, "remove_retired") else None
+    return mods_link if hasattr(mods_link, "is_old_eye_dir") else None
 
 
 def _dirs_on_disk(mod_root: Path, skin_art: dict[str, Any]) -> list[str]:
@@ -426,6 +426,8 @@ def deploy_loose_assets(
     link = _mods_link()
     if link is not None:
         copy_plan = [(s, d) for s, d in copy_plan if not link.is_old_eye_dir(d.relative_to(mod_root).parts[0], {"skin_art": skin_art})]
+        planned = {d.name for _s, d in copy_plan if d.parent.name.startswith("eyes_")}
+        eyes_map = {k: v for k, v in eyes_map.items() if v in planned}
 
     # 이 PC 에 재료가 없어도(한패만 새 판으로 오른 경우) 전에 깔아 둔 그림이 게임 폴더에 있으면 이어 써요
     old_index = _read_old_index(mod_root)

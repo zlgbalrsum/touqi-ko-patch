@@ -232,7 +232,7 @@ def test_old_rose_eyes_are_swept_and_new_eyes_stay() -> None:
             (mod_root / f"eyes_{theme}" / name).write_bytes(b"rose")
             (mod_root / f"skin_{theme}").mkdir()
         (mod_root / "eyes_pastel" / "내 눈.png").write_bytes(b"mine")
-        (mod_root / "mod-index.json").write_text(json.dumps({"eyes": {eye.lower(): name}, "skin_art": {"princess": 8}}), encoding="utf-8")
+        (mod_root / "mod-index.json").write_text(json.dumps({"skin_art": {"princess": 8}}), encoding="utf-8")
         # 한패만 새로 깔 때: 고를 수 없는 것으로 보이고(적용을 눌러야 켜져요), 장미 그림은 지워져요
         res = pim.deploy_loose_assets(root, game, mods)
         assert not [d for d in res["compact_index"]["have"] if d.startswith("eyes_")]
@@ -250,7 +250,7 @@ def test_old_rose_eyes_are_swept_and_new_eyes_stay() -> None:
         now = {"schema_version": mods_link.SKIN_ART_NOW, "overrides": {eye: name, "Graphics/UI/x.png": "0123456789ab_89abcdef.png"}}
         (cache / "cache_manifest.json").write_text(json.dumps(now), encoding="utf-8")
         res = pim.deploy_loose_assets(root, game, mods)
-        assert "eyes_princess" not in res["compact_index"]["have"] and not (mod_root / "eyes_princess").exists()
+        assert "eyes_princess" not in res["compact_index"]["have"] and res["compact_index"]["eyes"] == {} and not (mod_root / "eyes_princess").exists()
         # 새 그림을 깔면 그대로 남아요
         (cache / name).write_bytes(b"tinted")
         (cache / "cache_manifest.json").write_text(json.dumps(manifest | {"schema_version": mods_link.SKIN_ART_NOW}), encoding="utf-8")
