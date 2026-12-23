@@ -1690,20 +1690,50 @@ def test_63_name_mode_is_written_to_the_install_record() -> None:
 def test_64_packages_are_offered_and_installed_with_this_python() -> None:
     import builtins
 
-    saved = (mm.REQUIRED_PACKAGES, mm.subprocess.call, builtins.input)
+    class Pip:
+        code, line = 0, b"Collecting numpy\r\n"
+
+        def __init__(self, cmd: list[str], **_kw: object) -> None:
+            calls.append(cmd)
+            self.stdout = io.BytesIO(self.line)
+            if self.code == 0:
+                mm.REQUIRED_PACKAGES = {}  # 받았으니 이제 있어요
+
+        def wait(self) -> int:
+            return self.code
+
+        poll = wait
+
+    saved = (mm.REQUIRED_PACKAGES, mm.subprocess.Popen, builtins.input)
     calls: list[list[str]] = []
     mm.REQUIRED_PACKAGES = {"no_such_package_here": "없는부품"}
-    mm.subprocess.call = lambda cmd: calls.append(cmd) or 0  # type: ignore[assignment,func-returns-value]
+    mm.subprocess.Popen = Pip  # type: ignore[assignment,misc]
     try:
         builtins.input = lambda _p="": "n"
         assert mm.offer_packages() is False and not calls
         builtins.input = lambda _p="": ""
         assert mm.offer_packages() is True
         assert calls[0][:4] == [sys.executable, "-m", "pip", "install"] and calls[0][-1].endswith("requirements.txt"), calls
-        mm.subprocess.call = lambda _cmd: 1  # type: ignore[assignment]
+        mm.REQUIRED_PACKAGES, Pip.code = {"no_such_package_here": "없는부품"}, 1
         assert mm.offer_packages() is False, "못 받았으면 받았다고 하면 안 돼요"
+        # 모드 창의 「지금 받기」도 같은 길이에요. 받은 줄은 진행 기록에 보여요
+        for code, want in ((1, "error"), (0, "done")):
+            mm.REQUIRED_PACKAGES, Pip.code = {"no_such_package_here": "없는부품"}, code
+            _gui, server, th, port = _gui_server()
+            try:
+                assert _gui_request(port, "POST", "/api/packages", {"Content-Type": "application/json"}, b"{}")[0] == 202
+                for _ in range(200):
+                    job = json.loads(_gui_request(port, "GET", "/api/job")[1])
+                    if not job["running"]:
+                        break
+                    time.sleep(0.05)
+            finally:
+                server.shutdown()
+                server.server_close()
+                th.join(timeout=2)
+            assert job["status"] == want and "Collecting numpy" in job["logs"], job
     finally:
-        mm.REQUIRED_PACKAGES, mm.subprocess.call, builtins.input = saved  # type: ignore[assignment]
+        mm.REQUIRED_PACKAGES, mm.subprocess.Popen, builtins.input = saved  # type: ignore[assignment,misc]
     assert mm.offer_packages() is True
 
 

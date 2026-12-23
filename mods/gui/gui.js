@@ -71,20 +71,37 @@ function syncUI() {
     for (const r of all) r.tabIndex = r === on ? 0 : -1;
   }
   const n = changes(), on = was !== null;
-  $("#chg-n").textContent = recalled ? "빼기 전 조합을 불러왔어요" : !on ? "아직 모드를 안 켰어요" : n ? `바꾼 것 ${n}가지` : "바꾼 것이 없어요";
-  $("#chg-t").textContent = !on || n ? "[적용]을 눌러야 게임에 들어가요" : "지금 게임에 들어가 있는 그대로예요";
+  const [say, more] = whyLocked() || [recalled ? "빼기 전 조합을 불러왔어요" : !on ? "아직 모드를 안 켰어요" : n ? `바꾼 것 ${n}가지` : "바꾼 것이 없어요",
+    !on || n ? "[적용]을 눌러야 게임에 들어가요" : "지금 게임에 들어가 있는 그대로예요"];
+  $("#chg-n").textContent = say;
+  $("#chg-t").textContent = more;
   $("#btn-revert").disabled = busy || !n;
   lockButtons();
 }
 
+/** [적용]이 잠긴 까닭과 할 일. 안 잠겼으면 null. 잠긴 동안 아래 띠가 [적용]을 누르라고 하면 안 돼요 */
+function whyLocked() {
+  const st = status;
+  if (!st) return ["살펴보고 있어요", "잠시만 기다려 주세요"];
+  if (st.lost) return ["연결이 끊겼어요", "맨 위 안내대로 다시 열어 주세요"];
+  if (busy) return ["하는 중이에요", "끝나면 이어서 고를 수 있어요"];
+  if (!st.game_found) return ["게임 폴더를 못 찾았어요", "맨 위에서 폴더를 알려 주세요"];
+  if (st.interrupted) return ["끊긴 작업이 있어요", "먼저 맨 위의 [고치기]를 눌러 주세요"];
+  if (st.touqi_running) return ["게임이 켜져 있어요", "게임을 끄고 [다시 확인]을 눌러 주세요"];
+  if (st.steam_build_ok === false) return ["게임이 새 판이에요", "맨 위 안내를 봐 주세요"];
+  if (st.restored) return ["원작 상태예요", "「설치」에서 한국어로 바꾸면 켤 수 있어요"];
+  if (!st.touqi_backup_ok) return ["한국어 패치가 아직 없어요", "「설치」에서 먼저 깔아 주세요"];
+  if (st.missing_packages_help) return ["부품이 아직 없어요", "맨 위의 [지금 받기]를 먼저 눌러 주세요"];
+  return null;
+}
 /** 누르면 게임 파일이 바뀌는 단추를 지금 눌러도 되는지. 까닭은 위 알림이 말해 줘요 */
 function lockButtons() {
   const st = status || {}, stop = busy || !st.game_found || st.touqi_running || st.steam_build_ok === false;
   const noKo = !st.touqi_backup_ok || st.restored;
   $("#btn-install").disabled = busy || !st.game_found || st.touqi_running || st.steam_build_ok === false;
-  $("#btn-apply").disabled = stop || noKo || Boolean(st.interrupted) || (was !== null && !changes());
-  $("#btn-restore-ko").disabled = stop || noKo;
-  $("#btn-restore-orig").disabled = stop || !st.touqi_backup_ok || st.restored;
+  $("#btn-apply").disabled = Boolean(whyLocked()) || (was !== null && !changes());
+  $("#btn-restore-ko").disabled = stop || noKo || Boolean(st.missing_packages_help);   // 한국어 패치를 다시 굽는 데 부품이 필요해요
+  $("#btn-restore-orig").disabled = stop || !st.touqi_backup_ok || (st.restored && !st.leftovers);
   $("#btn-play").disabled = busy || Boolean(st.lost);
   $("#btn-companion").disabled = Boolean(st.lost);
   if (st.lost) $("#btn-revert").disabled = true;
@@ -127,7 +144,10 @@ function showNotices(st) {
       "게임을 켜기 전에 고쳐 주세요. 바꾸다 만 파일을 깨끗하게 맞춰요.", { text: "고치기", pri: true, run: () => startRequest("/api/repair", {}) }]);
     if (st.touqi_running) list.push(["warn", "alert", "게임이 켜져 있어요", "게임을 끄면 이어서 할 수 있어요.", again]);
     if (st.steam_build_ok === false) list.push(["warn", "alert", "게임이 새 판으로 바뀌었어요", st.game_update_line || "새 한국어 패치가 나올 때까지 설치 · 적용 · 되돌리기를 잠가 뒀어요. 고장이 아니에요.", again, st.game_update_steps]);
-    if (st.missing_packages_help) list.push(["warn", "chest", "모드에 필요한 부품이 아직 없어요", "까만 창을 닫고 「모드-설정.bat」을 다시 열면 받을 수 있어요."]);
+    if (st.missing_packages_help) list.push(["warn", "chest", "모드에 필요한 부품이 아직 없어요", "처음 한 번만 받아요 · 약 70MB · 1~3분쯤 걸려요. 한국어 패치만 쓰면 없어도 돼요.",
+      busy ? null : { text: "지금 받기", pri: true, run: () => startRequest("/api/packages", {}) }]);
+    if (st.leftovers && !st.interrupted && !busy) list.push(["info", "undo", "모드 그림이 조금 남아 있어요", "원작으로 되돌릴 때 다른 프로그램이 쥐고 있어서 못 지웠어요. 게임에는 영향이 없어요.",
+      { text: "마저 지우기", run: () => startRequest("/api/restore", { target: "original" }) }]);
     if (st.game_found && !st.touqi_backup_ok && !st.interrupted && !busy) list.push(["info", "install", "한국어 패치가 아직 없어요", "「설치」에서 한 번 누르면 깔려요.", tab === "home" ? null : { text: "설치로 가기", run: () => go("home") }]);
   }
   const key = JSON.stringify(list.map(l => [l[2], l[3], l[4]?.text, l[5]]));
@@ -226,7 +246,7 @@ function showJob(job) {
   if (!bad) $("#btn-copy-log").lastChild.textContent = "문제 글 복사";
   $("#btn-close-job").hidden = job.running;
 }
-const DONE = { apply: "다 됐어요. 게임을 켜면 바로 보여요.", install: "다 됐어요. 게임을 켜면 한국어로 나와요.", "restore-ko": "모드를 뺐어요. 한국어 패치는 그대로예요.", "restore-original": "원작으로 되돌렸어요. 세이브는 그대로예요.", repair: "깨끗하게 고쳤어요. 이제 게임을 켜도 돼요." };
+const DONE = { apply: "다 됐어요. 게임을 켜면 바로 보여요.", install: "다 됐어요. 게임을 켜면 한국어로 나와요.", "restore-ko": "모드를 뺐어요. 한국어 패치는 그대로예요.", "restore-original": "원작으로 되돌렸어요. 세이브는 그대로예요.", repair: "깨끗하게 고쳤어요. 이제 게임을 켜도 돼요.", packages: "부품을 다 받았어요. 이제 [적용]을 누를 수 있어요." };
 
 async function pollJob() {
   try {
@@ -236,7 +256,7 @@ async function pollJob() {
     showJob(job);
     if (job.running) { stateLine("warn", `${job.kind} 중`, "이에요 · 창을 닫지 말아 주세요"); syncUI(); return; }
     stopPolling();
-    loaded = job.status !== "done" && loaded;   // 끝났으면 게임에 들어간 값을 새로 읽어요. 못 했으면 고르던 것을 그대로 둬요
+    if (job.status === "done" && job.code !== "packages") loaded = false;   // 끝났으면 게임에 들어간 값을 새로 읽어요. 못 했거나 부품만 받았으면 고르던 것을 그대로 둬요
     await refreshStatus();
   } catch (e) {
     console.error(e);

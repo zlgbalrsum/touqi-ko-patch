@@ -349,7 +349,8 @@ def test_retired_sweep_survives_locks_and_links() -> None:
                 mods_link.remove_assets(root / "game", settings=True)
                 raise AssertionError("원복은 남는 파일이 있으면 알려야 해요")
             except OSError:
-                assert (mod_root / "mod-index.json").is_file(), "표시가 있어야 다시 눌렀을 때 지워요"
+                assert _files(mod_root) - {"blush/0000.png"} == {"cute/cursor_heart.png", "mod-index.json"}, "막힌 하나만 남고, 표시가 있어야 다시 눌렀을 때 지워요"
+                assert mods_link.has_leftovers(root / "game")
         assert (outside / "0000.png").is_file() and (mod_root / "cute/cursor_heart.png").is_file()
         assert mods_link.remove_retired(root / "game") == 1 and not (mod_root / "cute").exists(), "다음에 다시 지워요"
         os.rmdir(mod_root / "blush")

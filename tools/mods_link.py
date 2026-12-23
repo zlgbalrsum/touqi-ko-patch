@@ -610,46 +610,77 @@ def _retired_files(mod_root: Path) -> Iterator[tuple[Path, list[Path]]]:
         yield folder, old
 
 
-def remove_retired(game_dir: Path, *, strict: bool = False) -> int:
+def _delete(fp: Path, stuck: list[OSError]) -> int:
+    """파일 하나를 지워요. 못 지우면 멈추지 않고 `stuck` 에 적어요."""
+    try:
+        fp.chmod(0o666)
+        fp.unlink()
+        return 1
+    except OSError as exc:
+        stuck.append(exc)
+        return 0
+
+
+def _delete_tree(folder: Path, stuck: list[OSError]) -> int:
+    """폴더째 지워요. 한 파일이 막혀도 나머지는 끝까지 지워요. 안쪽의 바로 가기 폴더는 따라가지 않아요."""
+    removed = 0
+    for child in list(folder.iterdir()):
+        if _is_link(child):
+            with contextlib.suppress(OSError):  # 바로 가기만 떼요. 바깥의 진짜 파일은 그대로예요
+                os.unlink(child)
+        elif child.is_dir():
+            removed += _delete_tree(child, stuck)
+        else:
+            removed += _delete(child, stuck)
+    with contextlib.suppress(OSError):  # 못 지운 파일이 있으면 폴더도 남아요. 그 까닭은 이미 적었어요
+        folder.rmdir()
+    return removed
+
+
+def remove_retired(game_dir: Path, stuck: list[OSError] | None = None) -> int:
     """옛 판이 깔아 둔 꾸미기 그림 · 소리와 장미 눈알을 지워요. 지운 개수를 돌려줘요.
 
-    못 지운 파일(다른 프로그램이 쥐고 있음)은 그대로 둬요. 새 판은 그 파일을 쓰지 않고, 다음 설치나 원복 때 다시 지워요.
-    `strict`(원복)면 못 지웠을 때 OSError 를 내요. 표시를 지우고 나면 남은 것을 다시 알아볼 수 없어요.
+    못 지운 파일(다른 프로그램이 쥐고 있음)은 그대로 두고 `stuck` 에 적어요. 새 판은 그 파일을 쓰지 않고, 다음 설치나 원복 때 다시 지워요.
     """
-    quiet = () if strict else (OSError,)
+    stuck = [] if stuck is None else stuck
     mod_root = _our_mod_root(game_dir)
     removed = 0
     for folder, old in _retired_files(mod_root) if mod_root else ():
-        for fp in old:
-            if fp.is_file() and not fp.is_symlink():
-                with contextlib.suppress(*quiet):
-                    fp.chmod(0o666)
-                    fp.unlink()
-                    removed += 1
+        removed += sum(_delete(fp, stuck) for fp in old if fp.is_file() and not fp.is_symlink())
         with contextlib.suppress(OSError):  # 직접 넣은 파일이 있으면 폴더도 남아요
             folder.rmdir()
     return removed
 
 
 def remove_assets(game_dir: Path, *, settings: bool) -> int:
-    """게임 폴더에 풀어 둔 모드 그림 · 소리(`Asset/mod`)를 지워요. `settings` 면 모드 설정 파일도 지워요."""
-    removed = remove_retired(game_dir, strict=True)  # 이 폴더들은 이름이 맞는 파일만 지워요. 직접 넣은 파일은 남아요
+    """게임 폴더에 풀어 둔 모드 그림 · 소리(`Asset/mod`)를 지워요. `settings` 면 모드 설정 파일도 지워요.
+
+    한 파일이 막혀도 나머지는 끝까지 지우고, 다 돈 뒤에 OSError 로 알려요.
+    우리 표시(mod-index.json)는 남은 것이 없을 때만 지워요. 표시가 있어야 다음에 남은 것을 알아보고 마저 지워요.
+    """
+    stuck: list[OSError] = []
+    removed = remove_retired(game_dir, stuck)  # 이 폴더들은 이름이 맞는 파일만 지워요. 직접 넣은 파일은 남아요
     mod_root = _our_mod_root(game_dir)
     if mod_root:
         for child in list(mod_root.iterdir()):
             if child.is_dir() and is_asset_dir(child.name) and child.name not in RETIRED_DIRS and not _is_link(child):
-                removed += sum(1 for p in child.rglob("*") if p.is_file())
-                shutil.rmtree(child)
-        (mod_root / "mod-index.json").unlink()
-        removed += 1
-        if not any(mod_root.iterdir()):
-            mod_root.rmdir()
+                removed += _delete_tree(child, stuck)
     for name in SETTING_FILES if settings else ():
         fp = game_dir / "Asset" / "save" / name
         if fp.is_file():
-            fp.unlink()
-            removed += 1
+            removed += _delete(fp, stuck)
+    if mod_root and not stuck:
+        removed += _delete(mod_root / "mod-index.json", stuck)
+        with contextlib.suppress(OSError):  # 직접 넣은 파일이 있으면 폴더도 남아요
+            mod_root.rmdir()
+    if stuck:
+        raise OSError(f"{len(stuck)}개가 남았어요 · {stuck[0]}")
     return removed
+
+
+def has_leftovers(game_dir: Path) -> bool:
+    """우리가 풀어 둔 모드 그림이 게임 폴더에 있는지. 원작으로 되돌린 뒤에도 있으면 지우다 막힌 거예요."""
+    return _our_mod_root(game_dir) is not None
 
 
 def menu_hashes(state_dir: Path) -> set[str]:

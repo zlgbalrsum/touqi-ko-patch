@@ -46,7 +46,7 @@ input[type=search]::-webkit-search-cancel-button{ display:none }
 .msg-author{ display:flex; align-items:center; gap:var(--sk-sm); font-weight:var(--sk-w-bold); color:var(--main-text) }
 .msg-avatar{ flex:none; width:32px; height:32px; border:var(--sk-hair) solid var(--line2); border-radius:var(--sk-r-control); object-fit:cover; background:var(--soft) }
 .msg-floor{ font-size:var(--sk-fs-tiny); color:var(--muted) }
-.msg-body{ font-size:var(--read,16px); line-height:1.55; letter-spacing:-.03em; overflow-wrap:anywhere }
+.msg-body{ font-size:var(--read,16px); line-height:1.55; overflow-wrap:anywhere } .app .msg-body,.app .msg-body *{ letter-spacing:-.03em; word-spacing:.03em }
 .msg-bubble-row{ display:flex; align-items:flex-start; gap:var(--sk-md); max-width:min(82%,680px) } .msg-bubble-row.align-right{ margin-inline-start:auto; flex-direction:row-reverse } .msg-bubble-row.align-center{ margin-inline:auto; max-width:92% }
 .msg-bubble{ min-width:0; padding:var(--sk-md) var(--sk-gap); border:var(--sk-hair) solid var(--line); border-radius:var(--sk-r-card); background:var(--soft) }
 .align-right .msg-bubble{ border-color:var(--main-icon); background:var(--sel) } .align-center .msg-bubble{ border-style:dashed; background:none; text-align:center }

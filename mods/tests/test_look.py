@@ -88,7 +88,7 @@ def test_every_color_is_readable() -> None:
 def test_own_icons_and_no_emoji() -> None:
     icons = look.icons()
     text = {fp: fp.read_text(encoding="utf-8") for fp in SCREENS}
-    used = {n for t in text.values() for n in re.findall(r'data-ic="(\w+)"|Look\.icon\("(\w+)"|\bicon: "(\w+)"', t) for n in n if n}
+    used = {n for t in text.values() for n in re.findall(r'data-ic="(\w+)"|Look\.icon\("(\w+)"|\bicon: "(\w+)"|\["(?:bad|warn|info)", "(\w+)"', t) for n in n if n}
     assert used and used <= set(icons), used - set(icons)
     for fp, t in text.items():
         assert not EMOJI.search(t), (fp.name, EMOJI.search(t))

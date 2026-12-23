@@ -545,6 +545,27 @@ def restore_blocked(w: World) -> None:
     expect("막던 것이 없어지면 바로 되돌아가요", code == 0 and w.snap() == w.clean, out[-400:])
 
 
+def leftover_pictures(w: World) -> None:
+    """원작으로 되돌릴 때 모드 그림 하나가 잠겨 있어도 나머지는 다 지우고, 다시 누르면 마저 지워요."""
+    for label, undo in (("모드 창", lambda: w.mods("restore", "--target", "original")), ("restore.bat", w.restore)):
+        w.install()
+        code, out = w.mods("apply", "--theme", "princess", "--replace-eyes")
+        pic = next(iter(sorted((w.game / "Asset/mod/skin_princess").rglob("*.png"))), None)
+        if code or pic is None:
+            expect("전제: 스킨 그림이 깔려요", False, (code, out[-300:]))
+            return
+        with pic.open("rb"):
+            code, out = undo()
+            now = w.snap()
+            left = {k for k in now if w.clean.get(k) != now[k]}
+            expect(f"{label}: 잠긴 그림 하나와 우리 표시만 남아요", left == {pic.relative_to(w.game).as_posix(), "Asset/mod/mod-index.json"}, (len(left), sorted(left)[:4]))
+            expect(f"{label}: 원작으로 되돌린 것은 끝난 일이에요", code == 0 and "다시 되돌리면 마저 지워요" in out, (code, out[-400:]))
+        st = w.status()
+        expect(f"{label}: 남은 것을 상태가 알려 줘요", st.get("leftovers") is True and st["restored"] and not st["interrupted"], [st.get(k) for k in ("leftovers", "restored", "interrupted")])
+        code, out = undo()
+        expect(f"{label}: 다시 되돌리면 마저 지워요", code == 0 and w.snap() == w.clean and not w.status().get("leftovers"), (code, out[-400:]))
+
+
 def interrupted_is_told(w: World) -> None:
     """도중에 끊긴 적용을 「적용됨」이라고 하지 않고, 고치기 한 번으로 풀어요."""
     w.install()
@@ -606,7 +627,7 @@ def game_update_waiting(w: World) -> None:
 TESTS = (updated_from_old, update_under_running_bat, killed_install, killed_restore, gap_from_old_version, one_at_a_time, empty_shells, game_updated,
          game_updated_packs_only, game_brought_new_engine, forced_on_other_build, old_mods_after_update,
          old_mods_with_shader, baked_mod_without_backup, inside_updates,
-         mods_off_keeps_menu, play_after_restore, restore_blocked, interrupted_is_told, no_python_needed, game_update_waiting)
+         mods_off_keeps_menu, play_after_restore, restore_blocked, leftover_pictures, interrupted_is_told, no_python_needed, game_update_waiting)
 
 if __name__ == "__main__":
     a = ap.parse_args()

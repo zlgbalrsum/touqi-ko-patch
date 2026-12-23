@@ -51,7 +51,7 @@ class _JobState:
         self._lock = threading.Lock()
         self.running: bool = False
         self.kind: str = ""
-        self.code: str = ""  # apply | install | restore-ko | restore-original | repair
+        self.code: str = ""  # apply | install | restore-ko | restore-original | repair | packages
         self.status: str = "idle"  # idle | running | done | error
         self.logs: list[str] = []
         self.result: dict[str, Any] | None = None
@@ -519,6 +519,11 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
 
                 def work() -> dict[str, Any]:
                     return _install_patch(name_mode, status_cache.game_dir, job.append_log)
+            elif path == "/api/packages":
+                kind, code = "부품 받기", "packages"
+
+                def work() -> dict[str, Any]:
+                    return mod_manager.get_packages(job.append_log)
             elif path == "/api/repair":
                 kind, code = "고치기", "repair"
 

@@ -650,8 +650,7 @@ def missing_packages_help() -> str | None:
         return None
     return (
         f"모드 기능에 필요한 부품이 아직 없어요: {', '.join(missing)}\n"
-        "  1. 이 화면과 같이 열린 까만 창을 닫아요.\n"
-        "  2. 「모드-설정.bat」을 다시 더블클릭해요. 부품을 받을지 물어보면 Enter 를 눌러요(인터넷 연결이 필요해요)."
+        f"  - 모드 창(모드-설정.bat) 맨 위의 「지금 받기」를 누르면 받아요. 처음 한 번만 받고 약 {_PACKAGES_MB}MB 예요(인터넷 연결이 필요해요)."
     )
 
 
@@ -669,18 +668,44 @@ def offer_packages() -> bool:
     if answer not in ("", "y", "yes", "ㅛ"):
         print("[안내] 받지 않았어요. 한국어 패치는 그대로 쓸 수 있고, 모드는 부품을 받은 뒤에 켤 수 있어요.")
         return False
-    print("부품을 받고 있어요. 1~3분쯤 걸려요...", flush=True)
-    rc = subprocess.call([
-        *ko_patch.pip_command(), "install", "--disable-pip-version-check", "--prefer-binary", *ko_patch.pip_target(),
+    try:
+        get_packages()
+    except (RuntimeError, OSError) as exc:
+        print(f"[오류] {exc}")
+        return False
+    return True
+
+
+def get_packages(log: LogFn | None = None) -> dict[str, Any]:
+    """모드에 필요한 부품을 지금 도는 파이썬으로 받아요. 창을 다시 열지 않아도 바로 쓸 수 있어요."""
+    emit = log or (lambda msg: print(msg, flush=True))
+    emit(f"부품을 받고 있어요. 약 {_PACKAGES_MB}MB 라 1~3분쯤 걸려요...")
+    cmd = [
+        *ko_patch.pip_command(), "install", "--disable-pip-version-check", "--prefer-binary", "--progress-bar", "off", *ko_patch.pip_target(),
         "-r", str(MODS_DIR / "requirements.txt"),
-    ])
+    ]
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"}
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    assert proc.stdout is not None
+    try:
+        for raw in proc.stdout:
+            line = raw.decode("utf-8", errors="replace").rstrip()
+            if line:
+                emit(line)
+        code = proc.wait()
+    finally:  # 창에서 Ctrl+C 로 멈추면 받던 것도 멈춰요
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        proc.stdout.close()
     importlib.invalidate_caches()
     ko_patch.use_parts()
-    if rc != 0:
-        print("[오류] 부품을 받지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요. 계속 안 되면 위에 나온 글을 복사해 제보해 주세요.")
-        return False
-    print("[완료] 부품을 다 받았어요.")
-    return True
+    if code != 0:
+        raise RuntimeError("부품을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. 계속 안 되면 위에 나온 글을 복사해 제보해 주세요.")
+    if _missing_packages():
+        raise RuntimeError("부품을 받았는데 아직 못 찾아요. 까만 창을 닫고 「모드-설정.bat」을 다시 열어 주세요.")
+    emit("[완료] 부품을 다 받았어요. 이제 모드를 적용할 수 있어요.")
+    return {"packages": True}
 
 
 def _require_packages() -> None:
@@ -1401,6 +1426,8 @@ def get_status(
         # 끊긴 작업의 이름(install · apply · restore-ko · restore · unknown). 안 끊겼으면 빈 글이에요
         "interrupted": link.interrupted(backup_root, resolved_game) if resolved_game and hasattr(link, "interrupted") else "",
         "restored": bool(hasattr(link, "is_restored") and link.is_restored(backup_root)),
+        # 원작으로 되돌릴 때 막혀서 남은 모드 그림이 있는지. 화면이 「마저 지우기」를 보여 줘요
+        "leftovers": bool(resolved_game and hasattr(link, "has_leftovers") and link.is_restored(backup_root) and link.has_leftovers(resolved_game)),
         "installed_version": _installed_version(backup_root),
         "game_update": news if news and news["buildid"] == game_build else None,
         "game_update_line": link.news_line(game_build, seen) if build_ok is False and hasattr(link, "news_line") else "",
@@ -2299,7 +2326,10 @@ def restore_mods(
         with contextlib.suppress(ImportError):
             import mods_link  # type: ignore
 
-            removed_assets = mods_link.remove_assets(resolved_game, settings=True)
+            try:
+                removed_assets = mods_link.remove_assets(resolved_game, settings=True)
+            except OSError as exc:  # 게임 파일은 이미 원작이에요. 남은 그림은 게임이 안 읽어요
+                emit(f"[경고] 모드 그림을 다 지우지 못했어요. 게임에는 영향이 없고, 다시 되돌리면 마저 지워요: {exc}")
     result = {
         "schema_version": 1,
         "mode": "original",
@@ -2563,7 +2593,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
     except ModuleNotFoundError as exc:
         print(f"[오류] 필요한 파이썬 모듈을 찾지 못했어요: {exc.name}", file=sys.stderr)
-        print("        「모드-설정.bat」을 다시 열고, 부품을 받을지 물어보면 Enter 를 눌러 주세요.", file=sys.stderr)
+        print("        「모드-설정.bat」을 열고 맨 위의 「지금 받기」를 눌러 주세요.", file=sys.stderr)
         return 1
     except Exception as exc:
         print(f"[오류] {exc}", file=sys.stderr)

@@ -6,8 +6,10 @@ html{ height:100% } body.app{ margin:0; min-height:100dvh; display:flex; flex-di
 @media (min-width:900px){ .app{ --sk-card:18px; --sk-page:20px; --sk-win-head:52px; --sk-drop-x:3px; --sk-drop-y:4px; --sk-fs-win:20px; --sk-lining:0px; --sk-chip:28px; --sk-chip-lining:0px; --sk-in:var(--sk-row); --sk-out:var(--sk-block) } }
 .app{ position:relative; min-height:100%; background:var(--desk); color:var(--text); font:var(--sk-w) var(--sk-fs)/var(--sk-lh) 'Touqi UI',Freesentation,'Pretendard Variable',Pretendard,'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif; letter-spacing:var(--sk-track); word-break:keep-all; overflow-wrap:anywhere; -webkit-text-size-adjust:100%; text-align:start }
 .app *,.app *::before,.app *::after{ box-sizing:border-box }
+/* 자간은 물려받으면 16px 때의 값으로 굳어요. 작은 글에서 더 좁아지지 않게 글자마다 다시 재고, 낱말 사이는 글꼴의 제 폭을 지켜요 */
+.app,.app *{ word-spacing:calc(-1 * var(--sk-track)) } .app *{ letter-spacing:var(--sk-track) }
 .app :is(h1,h2,h3,p,ul,ol,figure){ margin:0; padding:0 }
-.app :is(button,input,select,textarea){ font:inherit; letter-spacing:inherit; color:inherit; margin:0 }
+.app :is(button,input,select,textarea){ font:inherit; color:inherit; margin:0 }
 .app [hidden],.app[hidden]{ display:none !important }
 .app .small{ font-size:var(--sk-fs-small) }
 .app .num{ font-variant-numeric:tabular-nums }
