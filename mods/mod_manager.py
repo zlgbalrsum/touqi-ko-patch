@@ -640,7 +640,8 @@ REQUIRED_PACKAGES = {"PIL": "Pillow", "numpy": "numpy", "cv2": "opencv-python", 
 
 
 def _missing_packages() -> list[str]:
-    return [label for name, label in REQUIRED_PACKAGES.items() if importlib.util.find_spec(name) is None]
+    """없는 부품의 이름. 받다가 끊겨 빈 폴더만 남은 것도 없는 거예요(그런 폴더는 origin 이 없어요)."""
+    return [label for name, label in REQUIRED_PACKAGES.items() if getattr(importlib.util.find_spec(name), "origin", None) is None]
 
 
 def missing_packages_help() -> str | None:
@@ -2321,13 +2322,15 @@ def restore_mods(
             raise
         swap.commit()
 
-    removed_assets = 0
+    removed_assets, leftovers = 0, False
     if not dry_run:
         with contextlib.suppress(ImportError):
             import mods_link  # type: ignore
 
+            leftovers = True
             try:
                 removed_assets = mods_link.remove_assets(resolved_game, settings=True)
+                leftovers = False
             except OSError as exc:  # 게임 파일은 이미 원작이에요. 남은 그림은 게임이 안 읽어요
                 emit(f"[경고] 모드 그림을 다 지우지 못했어요. 게임에는 영향이 없고, 다시 되돌리면 마저 지워요: {exc}")
     result = {
@@ -2338,6 +2341,7 @@ def restore_mods(
         "game_dir": str(resolved_game),
         "restored_files": [g_rel for g_rel, _src, _sha in todo],
         "removed_mod_assets": removed_assets,
+        "leftovers": leftovers,
         "unrestored_files": ["Asset/font/msyh.ttc"] if font_problem else [],
     }
     if not dry_run:

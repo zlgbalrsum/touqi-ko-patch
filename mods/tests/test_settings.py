@@ -354,6 +354,25 @@ def test_retired_sweep_survives_locks_and_links() -> None:
         assert (outside / "0000.png").is_file() and (mod_root / "cute/cursor_heart.png").is_file()
         assert mods_link.remove_retired(root / "game") == 1 and not (mod_root / "cute").exists(), "다음에 다시 지워요"
         os.rmdir(mod_root / "blush")
+        # 안쪽의 바로 가기는 떼기만 하고, 폴더 자체를 다른 창이 쥐고 있으면 표시를 남겨요
+        inner = mod_root / "skin_princess" / "sub"
+        inner.parent.mkdir(exist_ok=True)
+        (inner.parent / "b.png").write_bytes(b"x")
+        subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(inner), str(outside)], check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        (mod_root / "mod-index.json").write_text("{}", encoding="utf-8")
+        with subprocess.Popen([sys.executable, "-c", "print(1, flush=True); input()"], cwd=inner.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              creationflags=subprocess.CREATE_NO_WINDOW) as holder:
+            assert holder.stdout is not None
+            holder.stdout.readline()
+            try:
+                mods_link.remove_assets(root / "game", settings=True)
+                raise AssertionError("폴더가 남으면 알려야 해요")
+            except OSError:
+                assert mods_link.has_leftovers(root / "game") and not list(inner.parent.iterdir()) and (outside / "0000.png").is_file()
+            finally:
+                holder.communicate(b"\n")
+        mods_link.remove_assets(root / "game", settings=True)
+        assert not mod_root.exists() and (outside / "0000.png").is_file()
 
 
 def test_menu_needs_no_extra_packages() -> None:

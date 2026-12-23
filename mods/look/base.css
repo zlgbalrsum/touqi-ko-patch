@@ -185,7 +185,7 @@ details.more[open] summary::before,.fold[open] > summary::before{ rotate:90deg }
 .steps li{ padding-top:var(--sk-sm); border-top:3px solid var(--line2); font-size:var(--sk-fs-small); line-height:var(--sk-lh-tight); color:var(--muted) }
 .steps li.done{ border-top-color:var(--ok) } .steps li.now{ border-top-color:var(--main-icon); color:var(--title); font-weight:var(--sk-w-bold) }
 /* 자세한 기록 */
-.logbox{ max-height:260px; overflow:auto; padding:var(--sk-md) var(--sk-gap); border:var(--sk-hair) solid var(--line2); border-radius:var(--sk-r-control); background:var(--soft); color:var(--text); font:400 13px/1.5 'Cascadia Mono',Consolas,'Malgun Gothic',monospace; letter-spacing:0; white-space:pre-wrap; overflow-wrap:anywhere }
+.logbox{ max-height:260px; overflow:auto; padding:var(--sk-md) var(--sk-gap); border:var(--sk-hair) solid var(--line2); border-radius:var(--sk-r-control); background:var(--soft); color:var(--text); font:400 13px/1.5 'Cascadia Mono',Consolas,'Malgun Gothic',monospace; letter-spacing:0; word-spacing:0; white-space:pre-wrap; overflow-wrap:anywhere }
 /* 색 고르기 — 종이 · 띠 · 인주 세 색 조각 */
 .swatch{ display:flex; height:28px; border:1px solid var(--line2); border-radius:6px; overflow:hidden } .swatch i{ flex:1 } .swatch i:first-child{ flex:2 }
 .app .picks.hues{ grid-template-columns:repeat(3,minmax(0,1fr)) } .app .picks.hues .pick-card{ padding:var(--sk-sm) } .app .picks.hues .nm{ font-size:var(--sk-fs-small) }

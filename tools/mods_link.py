@@ -623,17 +623,27 @@ def _delete(fp: Path, stuck: list[OSError]) -> int:
 
 def _delete_tree(folder: Path, stuck: list[OSError]) -> int:
     """폴더째 지워요. 한 파일이 막혀도 나머지는 끝까지 지워요. 안쪽의 바로 가기 폴더는 따라가지 않아요."""
-    removed = 0
-    for child in list(folder.iterdir()):
+    removed, before = 0, len(stuck)
+    try:
+        children = list(folder.iterdir())
+    except OSError as exc:
+        stuck.append(exc)
+        return 0
+    for child in children:
         if _is_link(child):
-            with contextlib.suppress(OSError):  # 바로 가기만 떼요. 바깥의 진짜 파일은 그대로예요
-                os.unlink(child)
+            try:
+                os.unlink(child)  # 바로 가기만 떼요. 바깥의 진짜 파일은 그대로예요
+            except OSError as exc:
+                stuck.append(exc)
         elif child.is_dir():
             removed += _delete_tree(child, stuck)
         else:
             removed += _delete(child, stuck)
-    with contextlib.suppress(OSError):  # 못 지운 파일이 있으면 폴더도 남아요. 그 까닭은 이미 적었어요
+    try:
         folder.rmdir()
+    except OSError as exc:
+        if len(stuck) == before:  # 못 지운 파일 때문에 남은 것이면 그 까닭을 이미 적었어요
+            stuck.append(exc)
     return removed
 
 

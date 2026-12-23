@@ -1735,6 +1735,16 @@ def test_64_packages_are_offered_and_installed_with_this_python() -> None:
     finally:
         mm.REQUIRED_PACKAGES, mm.subprocess.Popen, builtins.input = saved  # type: ignore[assignment,misc]
     assert mm.offer_packages() is True
+    # 받다가 끊겨 빈 폴더만 남은 부품은 「있어요」가 아니에요
+    root = _tmp("t64")
+    (root / "touqi_half_part").mkdir()
+    sys.path.append(str(root))
+    mm.REQUIRED_PACKAGES = {"touqi_half_part": "반쪽부품"}
+    try:
+        assert mm._missing_packages() == ["반쪽부품"]
+    finally:
+        mm.REQUIRED_PACKAGES = saved[0]
+        sys.path.remove(str(root))
 
 
 def test_65_cli_passes_the_game_folder_when_adopting() -> None:

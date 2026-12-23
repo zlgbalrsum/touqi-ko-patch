@@ -146,7 +146,7 @@ function showNotices(st) {
     if (st.steam_build_ok === false) list.push(["warn", "alert", "게임이 새 판으로 바뀌었어요", st.game_update_line || "새 한국어 패치가 나올 때까지 설치 · 적용 · 되돌리기를 잠가 뒀어요. 고장이 아니에요.", again, st.game_update_steps]);
     if (st.missing_packages_help && (tab === "mods" || tab === "undo")) list.push(["warn", "chest", "모드에 필요한 부품이 아직 없어요", "처음 한 번만 받아요 · 약 70MB · 1~3분쯤 걸려요. 한국어 패치만 쓰면 없어도 돼요.",
       busy ? null : { text: "지금 받기", pri: true, run: () => startRequest("/api/packages", {}) }]);
-    if (st.leftovers && !st.interrupted && !busy) list.push(["info", "undo", "모드 그림이 조금 남아 있어요", "원작으로 되돌릴 때 다른 프로그램이 쥐고 있어서 못 지웠어요. 게임에는 영향이 없어요.",
+    if (st.leftovers && !st.interrupted && !st.touqi_running && st.steam_build_ok !== false && !busy) list.push(["info", "undo", "모드 그림이 조금 남아 있어요", "원작으로 되돌릴 때 다른 프로그램이 쥐고 있어서 못 지웠어요. 게임에는 영향이 없어요.",
       { text: "마저 지우기", run: () => startRequest("/api/restore", { target: "original" }) }]);
     if (st.game_found && !st.touqi_backup_ok && !st.interrupted && !busy) list.push(["info", "install", "한국어 패치가 아직 없어요", "「설치」에서 한 번 누르면 깔려요.", tab === "home" ? null : { text: "설치로 가기", run: () => go("home") }]);
   }
@@ -241,7 +241,7 @@ function showJob(job) {
   $("#job-bar i").style.width = at * 100 + "%";
   $("#job-title").textContent = job.kind;
   $("#job-status-text").textContent = job.running ? `하는 중이에요 · ${Math.round(job.elapsed_sec)}초 지났어요 · 까만 창을 닫지 말아 주세요`
-    : done ? (DONE[job.code] || "다 됐어요") : bad ? `못 했어요 — ${job.error}` : "";
+    : done ? (job.result?.leftovers ? "원작으로 되돌렸어요. 모드 그림만 조금 남았어요." : DONE[job.code] || "다 됐어요") : bad ? `못 했어요 — ${job.error}` : "";
   $("#btn-copy-log").hidden = !bad;
   if (!bad) $("#btn-copy-log").lastChild.textContent = "문제 글 복사";
   $("#btn-close-job").hidden = job.running;
