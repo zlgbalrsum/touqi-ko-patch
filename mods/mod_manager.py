@@ -2063,7 +2063,8 @@ def apply_mods(
     }
     _atomic_write_json(mod_backups_dir / "active-mods.json", active_state)
     _save_ko_name_mode(touqi_dir, name_mode, emit)
-    _mark_finish(mod_backups_dir)
+    if not _REMOVING.get():  # 모드 빼기는 뒤에 할 일이 더 있어요. 끊김 표시는 restore_mods 가 지워요
+        _mark_finish(mod_backups_dir)
     emit("[완료] 선택한 모드 적용과 검증을 모두 마쳤어요!")
     return active_state
 
@@ -2128,6 +2129,9 @@ def repair_mods(
     if what == "install":
         raise RuntimeError("한국어 패치 설치가 도중에 끊겼어요. install.bat 을 다시 누르면 처음부터 깨끗하게 깔아요.")
     active = _read_active_mods(mod_backups_dir) or {}
+    if what == "unknown" and link.is_restored(Path(mod_backups_dir).parent):  # 원작으로 되돌려 둔 분께 한패를 다시 깔지 않아요
+        emit("[고치기] 원작 파일이 어긋나 있어요. 원작으로 다시 맞춰요...")
+        return {**restore_mods(target="original", **common), "repaired": True}
     if active.get("mode") == "modded" and what != "restore-ko":
         emit("[고치기] 모드를 적용하다 끊겼어요. 마지막으로 끝까지 적용된 조합으로 다시 맞춰요...")
         known = inspect.signature(apply_mods).parameters
@@ -2199,25 +2203,27 @@ def restore_mods(
                     emit(f"  [안내] 인게임 런타임 원복 폴백 처리: {exc}")
         # 모드·스킨·QoL·인게임 메뉴 전부 OFF + 픽셀 폰트 + 한패 bitmap 외곽선 ON으로 빌드
         removing = _REMOVING.set(True)
-        res = apply_mods(
-            game_dir=resolved_game,
-            touqi_dir=touqi_dir,
-            mod_backups_dir=mod_backups_dir,
-            theme="original",
-            replace_eyes=False,
-            horror_calm="off",
-            calm_events="off",
-            timeout_mult=1.0,
-            caution_hints=False,
-            puzzle_moves=False,
-            font_preset="pixel",
-            name_mode=eff_name_mode,
-            text_outline="standard",
-            ingame_menu=False,
-            dry_run=dry_run,
-            log=emit,
-        )
-        _REMOVING.reset(removing)
+        try:
+            res = apply_mods(
+                game_dir=resolved_game,
+                touqi_dir=touqi_dir,
+                mod_backups_dir=mod_backups_dir,
+                theme="original",
+                replace_eyes=False,
+                horror_calm="off",
+                calm_events="off",
+                timeout_mult=1.0,
+                caution_hints=False,
+                puzzle_moves=False,
+                font_preset="pixel",
+                name_mode=eff_name_mode,
+                text_outline="standard",
+                ingame_menu=False,
+                dry_run=dry_run,
+                log=emit,
+            )
+        finally:
+            _REMOVING.reset(removing)
         # 순정 한패 복구 시 bitmap.cmgl이 정확히 한패 외곽선 SHA-256인지 최종 보증
         _apply_vanilla_bitmap_outline(
             resolved_game,
@@ -2231,7 +2237,6 @@ def restore_mods(
             last = _last_options(before)
             if last:
                 res["last_options"] = last
-            _mark_begin(mod_backups_dir, "restore-ko")  # 아래에서 엔진을 한 번 더 바꿔요. 끝나야 지워져요
             _atomic_write_json(mod_backups_dir / "active-mods.json", res)
             # 상태를 먼저 적고 그림을 지워요. 지우다 끊겨도 게임은 멀쩡하고, 다시 누르면 마저 지워요
             link = _mods_link()

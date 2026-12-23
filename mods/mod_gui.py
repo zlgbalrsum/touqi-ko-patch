@@ -188,6 +188,8 @@ def _is_local_request(headers: Any, port: int) -> bool:
     host = str(headers.get("Host") or "").strip().lower()
     if host not in allowed_hosts:
         return False
+    if str(headers.get("Sec-Fetch-Site") or "").strip().lower() == "cross-site":
+        return False
     origin = str(headers.get("Origin") or "").strip().lower()
     if origin and origin not in {f"http://{h}" for h in allowed_hosts}:
         return False
@@ -241,8 +243,10 @@ class _StatusCache:
         self._value: dict[str, Any] | None = None
         self._at = 0.0
 
-    def get(self, fresh: bool = False) -> dict[str, Any]:
+    def get(self, fresh: bool = False, working: bool = False) -> dict[str, Any]:
         with self._lock:
+            if working and self._value is not None:  # 게임 파일을 바꾸는 동안에는 같은 파일을 열지 않아요(윈도우에서 서로 막혀요)
+                return self._value
             now = time.monotonic()
             if fresh or self._value is None or now - self._at > STATUS_CACHE_SEC:
                 self._value = mod_manager.get_status(game_dir=self.game_dir)
@@ -271,7 +275,7 @@ def _install_patch(name_mode: str, game_dir: Path | None, log: Any) -> dict[str,
         except JobCancelled as exc:
             cancelled = exc  # 되돌리기가 끝날 때까지 기다렸다가 알려요
     code = proc.wait()
-    if cancelled is not None:
+    if cancelled is not None and code != 0:  # 멈추라고 했어도 끝까지 깔렸으면 깔린 거예요
         raise cancelled
     if code != 0:
         told = [line for line in lines if line.startswith(("[오류]", "[중단]", "오류"))]
@@ -340,6 +344,7 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")  # 다른 웹페이지가 이 화면을 몰래 끼워 넣고 누르게 하지 못해요
             self.end_headers()
             try:
                 self.wfile.write(data)
@@ -377,7 +382,7 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 return
 
             if path == "/api/status":
-                self._send_json(HTTPStatus.OK, status_cache.get(fresh=not job.running and (job.just_finished() or parsed.query == "fresh=1")))
+                self._send_json(HTTPStatus.OK, status_cache.get(working=job.running, fresh=not job.running and (job.just_finished() or parsed.query == "fresh=1")))
                 return
 
             if path == "/api/look":
@@ -452,6 +457,9 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 return
 
             if path in ("/api/play", "/api/companion"):
+                if job.running:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "지금 하는 일이 끝나면 눌러 주세요."})
+                    return
                 try:
                     if path == "/api/play":
                         _open_steam_game()

@@ -2106,7 +2106,11 @@ def _restore_locked(args: argparse.Namespace, game_dir: Path, pdata: Path) -> in
         # 게임 파일을 다 되돌린 뒤에 모드 그림을 지워요. 먼저 지우면 도중에 끊겼을 때 엔진만 모드를 찾아요
         _clean_leftovers(game_dir)
         mods_link.clear_interrupted(game_dir)
-        removed = mods_link.remove_assets(game_dir, settings=True)
+        try:
+            removed = mods_link.remove_assets(game_dir, settings=True)
+        except OSError as exc:  # 게임 파일은 이미 원작이에요. 남은 그림은 게임이 안 읽어요
+            removed = 0
+            print(f"[WARN] 모드 그림을 다 지우지 못했어요. 게임에는 영향이 없고, 다시 되돌리면 마저 지워요: {exc}", file=sys.stderr)
         if removed:
             print(f"  게임 폴더에 풀어 둔 모드 그림 · 소리 · 설정을 지웠어요 ({removed:,}개)")
         mods_link.mark_state(mod_state, "original")

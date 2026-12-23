@@ -279,8 +279,12 @@ def clean_news(raw: object) -> dict | None:
     return {"buildid": build, "status": raw["status"], "note_ko": note, "updated_at_utc": when if re.fullmatch(r"[0-9TZ:\-]{10,20}", when) else ""}
 
 
+_seen_now: dict = {}  # 이번에 켠 동안 본 소식. 처음 까는 분은 적어 둘 백업 폴더가 아직 없어요
+
+
 def save_news(backup_root: Path, news: dict | None) -> None:
     """마지막으로 본 소식을 적어 둬요(모드 창이 읽어요). 못 적어도 설치는 계속해요."""
+    _seen_now.update(checked=time.time(), news=news)
     if not (Path(backup_root) / "manifest.json").is_file():
         return  # 아직 아무것도 안 깐 폴더에 빈 백업 폴더를 만들지 않아요
     with contextlib.suppress(OSError):
@@ -289,7 +293,7 @@ def save_news(backup_root: Path, news: dict | None) -> None:
 
 def read_news(backup_root: Path) -> dict | None:
     """`{"checked": 확인한 때, "news": 소식 또는 None}`. 하루가 지났거나 확인한 적이 없으면 None."""
-    data = _load(Path(backup_root) / _NEWS)
+    data = _load(Path(backup_root) / _NEWS) or _seen_now
     checked = data.get("checked")
     if not isinstance(checked, (int, float)) or not 0 <= time.time() - checked < 24 * 3600:
         return None

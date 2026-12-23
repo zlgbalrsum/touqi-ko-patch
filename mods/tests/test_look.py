@@ -141,6 +141,68 @@ def test_color_picked_before_install_is_kept() -> None:
         assert look.read(state)["hue"] == "jijeon"
 
 
+def test_swaps_roll_back_to_the_very_first_file() -> None:
+    """같은 파일을 두 번 바꿔도, 하드 링크가 안 되는 드라이브에서 막혀도 처음 그대로 돌아와요."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import restore
+
+    with tempfile.TemporaryDirectory() as tmp:
+        dst, a, b = (Path(tmp) / n for n in ("game.bin", "a", "b"))
+        for fp, text in ((dst, "처음"), (a, "하나"), (b, "둘")):
+            fp.write_text(text, encoding="utf-8")
+        txn = restore.SwapTxn()
+        txn.protect(dst)
+        txn.swap_in(a, dst)
+        txn.swap_in(b, dst)
+        assert dst.read_text(encoding="utf-8") == "둘" and txn.rollback() == [] and dst.read_text(encoding="utf-8") == "처음"
+        link, replace = restore.os.link, restore.os.replace
+
+        def no(*_a: object, **_k: object) -> None:
+            raise PermissionError("막힘")
+
+        restore.os.link = restore.os.replace = no
+        try:
+            txn = restore.SwapTxn()
+            try:
+                txn.swap_in(a, dst)
+                raise AssertionError("막혀야 해요")
+            except PermissionError:
+                assert txn.rollback() == [], "안 바뀐 파일을 못 되돌렸다고 하면 안 돼요"
+        finally:
+            restore.os.link, restore.os.replace = link, replace
+        assert sorted(p.name for p in Path(tmp).iterdir()) == ["a", "b", "game.bin"] and dst.read_text(encoding="utf-8") == "처음"
+
+
+def test_window_refuses_frames_and_work_during_a_job() -> None:
+    gui, _url = mod_gui.create_server(port=0)
+    port = serve(gui)
+    started, seen = threading.Event(), []
+    real_get, real_play = mod_manager.get_status, mod_gui._open_steam_game
+    real_restore = mod_manager.restore_mods
+    release = threading.Event()
+    mod_manager.get_status = lambda **_k: seen.append(1) or {"game_found": True}
+    mod_manager.restore_mods = lambda **_k: (started.set(), release.wait(10), {})[2]
+    mod_gui._open_steam_game = lambda: None
+    try:
+        con = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        con.request("GET", "/")
+        assert con.getresponse().getheader("X-Frame-Options") == "DENY"
+        con.close()
+        assert ask(port, "GET", "/api/status", Sec_Fetch_Site="cross-site")[0] == 403
+        assert ask(port, "GET", "/api/status")[0] == 200
+        ask(port, "POST", "/api/restore", {"target": "original"})
+        assert started.wait(5)
+        n = len(seen)
+        assert ask(port, "GET", "/api/status?fresh=1")[0] == 200 and len(seen) == n, "하는 중에는 게임 파일을 열어 보지 않아요"
+        assert ask(port, "POST", "/api/play", {})[0] == ask(port, "POST", "/api/companion", {})[0] == 409
+        release.set()
+    finally:
+        release.set()
+        mod_manager.get_status, mod_gui._open_steam_game, mod_manager.restore_mods = real_get, real_play, real_restore
+        gui.shutdown()
+        gui.server_close()
+
+
 def test_companion_from_the_window_makes_its_data_first() -> None:
     """막 깐 분은 컴패니언 자료가 아직 없어요. 창에서 열어도 자료부터 만들어야 빈 화면이 안 나와요."""
     src = (MODS_DIR / "mod_gui.py").read_text(encoding="utf-8")

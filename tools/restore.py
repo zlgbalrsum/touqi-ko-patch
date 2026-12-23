@@ -10,6 +10,8 @@ import sys
 sys.dont_write_bytecode = True
 
 import argparse
+import contextlib
+import filecmp
 import json
 import os
 import re
@@ -177,16 +179,34 @@ class SwapTxn:
         try:
             os.link(dst, prev)
         except OSError:  # 하드 링크를 못 쓰는 드라이브(exFAT 등)
-            shutil.copy2(dst, prev)
+            SwapTxn._copy(dst, prev)
+
+    @staticmethod
+    def _copy(src: Path, prev: Path) -> None:
+        """옆에 복사해요. 복사하다 막히면 반쪽짜리를 남기지 않아요."""
+        try:
+            shutil.copy2(src, prev)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                prev.unlink(missing_ok=True)
+            raise
+
+    def _known(self, path: Path) -> bool:
+        """이번 묶음에서 이미 챙긴 파일인지. 두 번 바꿔도 맨 처음 내용으로 되돌아가야 해요."""
+        return any(dst == path for dst, _ in self._done)
 
     def protect(self, path: Path) -> None:
         """다른 함수가 `path` 를 바꾸기 전에 지금 내용을 옆에 복사해 둬요."""
+        if self._known(path):
+            return
         if not path.is_file():
             self._done.append((path, None))
             return
+        if not path.stat().st_mode & stat.S_IWRITE:  # 읽기 전용이면 되돌릴 때 막혀요
+            path.chmod(path.stat().st_mode | stat.S_IWRITE)
         prev = path.with_name(path.name + self.SUFFIX)
         prev.unlink(missing_ok=True)
-        shutil.copy2(path, prev)
+        self._copy(path, prev)
         self._done.append((path, prev))
 
     def swap_in(self, src: Path, dst: Path) -> None:
@@ -198,10 +218,11 @@ class SwapTxn:
             shutil.copyfile(src, new)
             if new.stat().st_size != src.stat().st_size:
                 raise OSError(f"복사한 크기가 달라요: {dst.name}")
-            had = dst.is_file()
-            if had:
-                self._keep(dst, prev)
-            self._done.append((dst, prev if had else None))
+            if not self._known(dst):
+                had = dst.is_file()
+                if had:
+                    self._keep(dst, prev)
+                self._done.append((dst, prev if had else None))
             os.replace(new, dst)
         finally:
             new.unlink(missing_ok=True)
@@ -219,6 +240,10 @@ class SwapTxn:
                     os.replace(prev, dst)
                 print(f"  -> 되돌림: {dst.name}", file=sys.stderr)
             except OSError as exc:
+                with contextlib.suppress(OSError):  # 막혔어도 내용이 처음 그대로면 되돌릴 것이 없어요
+                    if prev is not None and filecmp.cmp(prev, dst, shallow=False):
+                        prev.unlink()
+                        continue
                 failed.append(dst.name)
                 print(f"  [WARN] 되돌리기 실패: {dst.name} ({exc})", file=sys.stderr)
         self._done.clear()
