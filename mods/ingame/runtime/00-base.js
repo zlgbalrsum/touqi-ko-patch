@@ -35,7 +35,7 @@
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
 
-  // 판 이름표 → { id, label, status, outline, flash, eyes, colors, modal }. 색은 [R, G, B] 로 풀어 둬요
+  // 판 이름표 → { id, label, status, outline, flash, colors, modal }. 색은 [R, G, B] 로 풀어 둬요
   var PALETTES = {};
   (function () {
     for (var i = 0; i < PALETTE_SRC.palettes.length; i++) {

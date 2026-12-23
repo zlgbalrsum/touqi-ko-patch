@@ -1753,7 +1753,7 @@ def apply_mods(
                     replace_eyes=replace_eyes,
                 ) or {}
                 skin_status = f"loaded:{len(skin_ov)}"
-                emit(f"  -> 스킨 레이어({theme}, 눈알교체={replace_eyes}): {len(skin_ov)}개")
+                emit(f"  -> 스킨 레이어({theme}, 눈알 스킨 색={replace_eyes}): {len(skin_ov)}개")
             else:
                 skin_status = "module_not_installed"
                 emit("  -> [안내] skins.build_skins 모듈이 아직 없어 스킨 이미지 레이어는 건너뜁니다.")
@@ -2312,7 +2312,7 @@ def _add_apply_options(p: argparse.ArgumentParser) -> None:
         default=DEFAULT_THEME,
         help=f"UI/배경 스킨 테마 ({' | '.join(VALID_THEMES)} · 기본 {DEFAULT_THEME})",
     )
-    p.add_argument("--replace-eyes", action="store_true", help="공포 눈알 그래픽을 장미 그림으로 교체")
+    p.add_argument("--replace-eyes", action="store_true", help="눈알 그림을 모양은 그대로 두고 스킨 색으로 칠하기(원작 스킨은 그대로)")
     p.add_argument("--horror-calm", choices=VALID_CALM_MODES, default="off", help="공포 연출·셰이더 완화 단계")
     p.add_argument(
         "--calm-events",

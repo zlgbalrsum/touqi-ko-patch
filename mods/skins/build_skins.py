@@ -4,8 +4,7 @@
   1. 한글 UI 100% 보존: `touqi/images/all/manifest.json`에 한글 식자판이 있으면 반드시 한글판을 베이스로 사용합니다.
   2. 원본 크기·포맷 100% 일치: 모든 출력 이미지는 원본과 정확히 같은 (W, H) 해상도와 PNG/JPG 포맷을 유지합니다.
   3. Map.bin 해시 공유 무충돌: 같은 `hash_str`을 공유하는 논리 경로들은 동일한 캐시 파일을 가리키도록 통합합니다.
-  4. 공포 눈알 애니메이션 교체(`replace_eyes=True`): `对话框眼睛`, `背景眼`, `直播眼`, `番外眼` 프레임을
-     장미·반짝이 애니메이션으로 교체합니다.
+  4. 눈알 그림(`replace_eyes=True`)은 원작 모양 그대로 두고 스킨 색으로만 칠합니다(`eye_tint.py`).
 """
 
 from __future__ import annotations
@@ -18,7 +17,6 @@ import hashlib
 import io
 import json
 import math
-import re
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -30,11 +28,11 @@ from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ko_patch  # noqa: E402
-from skins import calm_skins  # noqa: E402
+from skins import calm_skins, eye_tint  # noqa: E402
 
 CUTE_THEMES = ("princess", "daylight", "pastel")
 THEMES = CUTE_THEMES + calm_skins.CALM_THEMES
-CACHE_SCHEMA_VERSION = 8  # 8: 저장 화면의 칸·쪽 넘김, 쪽지 화면 틀도 바꿈(2026-12-23)
+CACHE_SCHEMA_VERSION = 9  # 9: 눈알은 장미 대신 스킨 색 눈알, 메뉴의 꽃 캐릭터도 바꿈(2026-12-23)
 
 # 어두운 판(저장·상점) 위에 얹히는 붉은 조각. 단추 공통 색(짙은 잉크)으로는 벨벳에 묻혀서 따로 칠해요
 SAVE_SLOT_PATH = "Graphics/Button/档案按钮.png"
@@ -1358,142 +1356,28 @@ def _recolor_cinema_frame(img: Image.Image, pal: dict[str, Any]) -> Image.Image:
 
 
 # ---------------------------------------------------------------------------
-# 4. 공포 눈알 애니메이션 교체 (Oafs: 对话框眼睛, 背景眼, 直播眼, 番外眼)
+# 4. 눈알 · 머리 그림의 색
 # ---------------------------------------------------------------------------
 
-
-# 주인공 머리 그림으로 고를 수 있는 「눈」. 대화창 오른쪽 동그라미·인물 상세·쪽지 단추에 나와요.
-AVATAR_EYE_WITH_BG = ("Graphics/Button/眼.png", "Graphics/Face/眼.png")
-AVATAR_EYE_PATHS = AVATAR_EYE_WITH_BG + (
-    "Graphics/Half/头像/眼.png",
-    "Graphics/Half/头像/眼-90%.png",
-    *(f"Graphics/Other/头像详情/眼{i}.png" for i in range(1, 5)),
-    *(f"Graphics/Oafs/{g}/{i}.png" for g in ("眼", "眼-80%", "眼-90%") for i in range(1, 5)),
-    *(f"Graphics/Oafs/{g}_容错.png" for g in ("眼", "眼-80%", "眼-90%")),
-)
 # 머리 그림 애니메이션 묶음마다 따로 들어 있는 테두리(대화창 테두리와 같은 그림)
 AVATAR_FRAME_PATHS = tuple(f"Graphics/Oafs/{g}-90%/对话头像框.png" for g in ("耳", "鼻", "嘴", "眼"))
+# 「내 정보」 의 머리 그림 뒤에 깔린 붉은 동그라미. 여섯 자리가 한 그림이에요
+AVATAR_DISC_PATHS = (
+    "Graphics/Half/我的头像遮挡.png",
+    "Graphics/Other/头像详情/遮挡.png",
+    *(f"Graphics/Oafs/{g}/我的头像遮挡.png" for g in ("耳", "鼻", "嘴", "眼")),
+)
+# 메뉴 · 포럼 홈의 꽃 캐릭터. 마우스를 올린 그림(B)에만 글자가 있어서 한글판 목록에는 B 만 있어요
+FLOWER_PATHS = ("Graphics/Button/菜单小花A.png", "Graphics/Button/首页小花A.png")
 
 
-def _is_avatar_eye(lpath: str) -> bool:
-    return lpath in AVATAR_EYE_PATHS
-
-
-def _parse_frame_idx(lpath: str) -> int:
-    """파일명 끝의 프레임 번호(1~4)를 추출합니다. `_容错`은 2 반환."""
-    stem = Path(lpath).stem
-    if "容错" in stem:
-        return 2
-    m = re.search(r"(\d+)$", stem)
-    if m:
-        return int(m.group(1))
-    return 1
-
-
-def _render_floral_eye_replacement(
-    orig_img: Image.Image,
-    lpath: str,
-    pal: dict[str, Any],
-    floral_img: Image.Image,
-) -> Image.Image:
-    """원본 공포 눈알 프레임 크기·투명도·위치를 존중하며 장미·반짝이 클러스터로 교체합니다.
-
-    중요: 프레임 2와 4는 동일한 결과를 생성해 Map.bin 공유 해시(`番外眼/2&4`, `图鉴眼2&4`, `直播眼2&4`) 충돌을 100% 방지합니다!
-    """
-    w, h = orig_img.size
-    orig_arr = np.array(orig_img.convert("RGBA"))
-    orig_a = orig_arr[:, :, 3]
-    vis_a = orig_a[orig_a > 10]
-    mean_alpha_scale = float(np.clip((vis_a.mean() / 255.0) if len(vis_a) else 0.9, 0.48, 1.0))
-
-    fidx = _parse_frame_idx(lpath)
-    # 1 -> 2 -> 3 -> 4(==2) 부드러운 호흡 펄스
-    pulse_map = {1: (0.90, 0.86, 0), 2: (0.98, 0.95, 1), 3: (1.07, 1.00, 2), 4: (0.98, 0.95, 1)}
-    scale_f, alpha_f, sparkle_stage = pulse_map.get(fidx, (0.98, 0.95, 1))
-
-    # `背景眼/底图.png`는 눈알 뒤의 검정 네모 배경이므로 부드러운 테마 벨벳 창으로 변환
-    if lpath.endswith("背景眼/底图.png"):
-        return _recolor_cinema_frame(orig_img, pal)
-
-    # 대화 머리 그림의 눈(바탕 투명)과 그 눈이 박힌 작은 단추·얼굴 그림
-    if _is_avatar_eye(lpath):
-        canvas = orig_img.convert("RGBA") if lpath in AVATAR_EYE_WITH_BG else Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        if lpath in AVATAR_EYE_WITH_BG:
-            # 눈 획(어두운 점)만 둘레의 바탕색으로 메우고, 테두리는 그대로 둬요
-            arr = np.array(canvas)
-            yy, xx = np.mgrid[0:h, 0:w]
-            inner = (xx - (w - 1) / 2.0) ** 2 + (yy - (h - 1) / 2.0) ** 2 <= (min(w, h) * 0.415) ** 2
-            bright = inner & (arr[:, :, 0] > 90) & (arr[:, :, 3] > 200)
-            if bright.any():
-                arr[inner] = np.median(arr[bright], axis=0).astype(np.uint8)
-                canvas = Image.fromarray(arr, mode="RGBA")
-        d = ImageDraw.Draw(canvas)
-        sz = int(round(min(w, h) * (0.66 if lpath in AVATAR_EYE_WITH_BG else 0.80) * scale_f))
-        _paste_fitted(canvas, floral_img, (w / 2.0, h / 2.0), sz)
-        if sparkle_stage >= 1:
-            _draw_sparkle(d, w * 0.78, h * 0.24, min(w, h) * 0.055 * scale_f, (*pal["sparkle_col"], 245))
-        if sparkle_stage >= 2:
-            _draw_sparkle(d, w * 0.22, h * 0.76, min(w, h) * 0.045 * scale_f, (*pal["glow_col"], 240))
-        return canvas
-
-    canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(canvas)
-
-    if "直播眼" in lpath:
-        # 41x37 초소형 눈알 -> 아기자기한 장미 송이 + 별 반짝이
-        sz = max(20, int(round(min(w, h) * 0.90 * scale_f)))
-        _paste_fitted(canvas, floral_img, (w / 2.0, h / 2.0), sz)
-        if sparkle_stage >= 1:
-            _draw_sparkle(d, w * 0.80, h * 0.22, 4.2 * scale_f, (*pal["sparkle_col"], 245))
-        if sparkle_stage >= 2:
-            _draw_sparkle(d, w * 0.20, h * 0.78, 3.6 * scale_f, (*pal["glow_col"], 240))
-    elif "对话框眼睛" in lpath:
-        # 960x540 상단(y=10..115) & 하단(y=425..530) 2줄 눈알 밴드 -> 화사한 장미·반짝이 화환!
-        xs = [72, 208, 344, 480, 616, 752, 888]
-        for row_idx, cy in enumerate((62, 478)):
-            for i, cx in enumerate(xs):
-                # 교대로 살짝 크기 변화
-                local_sz = int(round((84 if i % 2 == 0 else 68) * scale_f))
-                fl = floral_img if (i + row_idx) % 2 == 0 else floral_img.transpose(Image.FLIP_LEFT_RIGHT)
-                _paste_fitted(canvas, fl, (cx, cy + (6 if i % 2 else -4)), local_sz)
-                # 꽃 사이 반짝이 별
-                if i < len(xs) - 1:
-                    mx = (cx + xs[i + 1]) / 2.0
-                    sr = (8.5 if sparkle_stage == 2 else (6.5 if sparkle_stage == 1 else 4.5))
-                    _draw_sparkle(d, mx, cy + (-10 if i % 2 else 10), sr, (*pal["sparkle_col"], 240))
-                    if sparkle_stage >= 1:
-                        _draw_sparkle(d, mx + 12, cy + (14 if i % 2 else -14), sr * 0.55, (*pal["glow_col"], 215))
-    elif "番外眼" in lpath:
-        # 960x540 중앙 대형 반투명 눈알 -> 중앙 로맨틱 장미 부케 + 떠다니는 별빛
-        main_sz = int(round(320 * scale_f))
-        _paste_fitted(canvas, floral_img, (w / 2.0, h / 2.0), main_sz)
-        side_sz = int(round(118 * scale_f))
-        _paste_fitted(canvas, floral_img.transpose(Image.FLIP_LEFT_RIGHT), (w * 0.27, h * 0.44), side_sz)
-        _paste_fitted(canvas, floral_img, (w * 0.73, h * 0.56), side_sz)
-        stars = [(220, 180, 14), (740, 190, 13), (260, 385, 11), (700, 365, 15), (480, 118, 12), (480, 422, 12)]
-        for sx, sy, sr in stars:
-            _draw_sparkle(d, sx, sy, sr * (0.78 + 0.16 * sparkle_stage), (*pal["sparkle_col"], 235))
-        # 원본의 은은한 반투명도 반영
-        arr = np.array(canvas)
-        arr[:, :, 3] = np.clip(arr[:, :, 3].astype(np.float32) * min(0.76, mean_alpha_scale * 1.15) * alpha_f, 0, 255).astype(np.uint8)
-        return Image.fromarray(arr, mode="RGBA")
-    else:
-        # 背景眼/图鉴眼1~4, 背景眼_容错 (960x540 중앙 중형 장미 엠블럼)
-        main_sz = int(round(255 * scale_f))
-        _paste_fitted(canvas, floral_img, (w / 2.0, h / 2.0), main_sz)
-        stars = [(330, 200, 12), (630, 205, 12), (340, 345, 10), (620, 340, 11)]
-        for sx, sy, sr in stars:
-            _draw_sparkle(d, sx, sy, sr * (0.75 + 0.18 * sparkle_stage), (*pal["sparkle_col"], 235))
-        arr = np.array(canvas)
-        arr[:, :, 3] = np.clip(arr[:, :, 3].astype(np.float32) * min(0.84, mean_alpha_scale * 1.15) * alpha_f, 0, 255).astype(np.uint8)
-        return Image.fromarray(arr, mode="RGBA")
-
-    # 프레임 펄스 알파 적용
-    if alpha_f < 0.999:
-        arr = np.array(canvas)
-        arr[:, :, 3] = np.clip(arr[:, :, 3].astype(np.float32) * alpha_f, 0, 255).astype(np.uint8)
-        canvas = Image.fromarray(arr, mode="RGBA")
-    return canvas
+def eye_colors(theme: str) -> dict[str, np.ndarray]:
+    """눈알에 쓸 색. 스킨 색표에 이미 있는 값만 골라 써요."""
+    if theme in calm_skins.CALM_THEMES:
+        return calm_skins.eye_colors(theme)
+    pal = THEME_PALETTES[theme]
+    names = {"accent": "accent_mid", "ink": "dark_ink", "ground": "velvet_bg", "mark": "dark_ink"}
+    return {k: np.array(pal[v], dtype=np.float32) for k, v in names.items()}
 
 
 # ---------------------------------------------------------------------------
@@ -1527,6 +1411,7 @@ def _collect_target_paths(map_paths: set[str], ko_manifest: dict[str, str], repl
         "Graphics/Half/对话头像框.png",
         "Graphics/Other/对话头像框.png",
         *AVATAR_FRAME_PATHS,
+        *AVATAR_DISC_PATHS,
         "Graphics/UI/气泡.png",
     ]
     # 2) 선택지 버튼 & 타이머 바
@@ -1570,6 +1455,7 @@ def _collect_target_paths(map_paths: set[str], ko_manifest: dict[str, str], repl
         SAVE_SLOT_PATH,
         *PAGE_ARROW_PATHS,
         DM_FRAME_PATH,
+        *FLOWER_PATHS,
     ]
     for p in core_dialogs + core_choices_timers + core_screens:
         if p in map_paths:
@@ -1588,22 +1474,9 @@ def _collect_target_paths(map_paths: set[str], ko_manifest: dict[str, str], repl
         if lp.startswith("Graphics/Other/帖子/") or lp.startswith("Graphics/Button/"):
             targets.add(lp)
 
-    # 6) 공포 눈알 애니메이션 4그룹 + 머리 그림의 눈 (replace_eyes=True)
+    # 6) 눈알 애니메이션 4그룹 + 머리 그림의 눈 (replace_eyes=True)
     if replace_eyes:
-        targets.update(p for p in AVATAR_EYE_PATHS if p in map_paths)
-        eye_prefixes = (
-            "Graphics/Oafs/对话框眼睛/",
-            "Graphics/Oafs/对话框眼睛_",
-            "Graphics/Oafs/背景眼/",
-            "Graphics/Oafs/背景眼_",
-            "Graphics/Oafs/直播眼/",
-            "Graphics/Oafs/直播眼_",
-            "Graphics/Oafs/番外眼/",
-            "Graphics/Oafs/番外眼_",
-        )
-        for p in map_paths:
-            if p.endswith(".png") and p.startswith(eye_prefixes):
-                targets.add(p)
+        targets.update(p for p in map_paths if eye_tint.is_eye(p))
 
     return sorted(targets)
 
@@ -1671,9 +1544,8 @@ def _render_single_asset(
     if lpath == "Graphics/Other/限时条B.png":
         return _render_timer_pips(size, pal, filled=True)
 
-    # --- 공포 눈알 교체 ---
-    if lpath.startswith("Graphics/Oafs/") or _is_avatar_eye(lpath):
-        return _render_floral_eye_replacement(base_img, lpath, pal, ornaments["floral"])
+    if lpath in AVATAR_DISC_PATHS:
+        return eye_tint.tint_disc(base_img, eye_colors(theme))
 
     # --- 포럼 홈 & 게시글 뷰 ---
     if lpath.startswith("Graphics/Background/论坛主页") or lpath == "Graphics/Half/帖子界面.png":
@@ -1840,7 +1712,7 @@ def build_skin_overrides(
 
     - `theme == "original"`이면 `{}` 반환.
     - 캐시가 유효하면 재사용하고, `force=True`로 강제 재생성합니다.
-    - 눈 편한 판 · 밤 판은 `calm_skins.py` 가 그려요. 눈알은 바꾸지 않아서 `replace_eyes` 를 보지 않아요.
+    - 눈 편한 판 · 밤 판은 `calm_skins.py` 가, 눈알은 다섯 판 모두 `eye_tint.py` 가 그려요.
     - 반환: `{logical_path: cached_file_path}` (`repack_entries`에 바로 전달 가능, 공유 해시 충돌 0건).
     """
     if theme == "original":
@@ -1866,7 +1738,7 @@ def build_skin_overrides(
     calm = theme in calm_skins.CALM_THEMES
     if calm:
         orn_fp = calm_skins.cache_stamp(theme)
-        replace_eyes = False
+    orn_fp += "|" + json.dumps({k: v.tolist() for k, v in eye_colors(theme).items()}, sort_keys=True)
 
     # 캐시 재사용 검사
     if not force and cache_manifest_path.is_file():
@@ -1933,6 +1805,8 @@ def build_skin_overrides(
             rendered = calm_skins.soften_dots(base_img, theme)
             if rendered is None:
                 return "", group, from_ko
+        elif eye_tint.is_eye(rep):
+            rendered = eye_tint.tint_eye(base_img, rep, eye_colors(theme))
         elif calm:
             rendered = calm_skins.render_calm_asset(rep, base_img, theme)
         else:
@@ -2161,7 +2035,7 @@ def generate_qa_and_preview(
         ("forum", "3. 포럼 홈 + 한글 게시글 목록"),
         ("menu", "4. 메인 메뉴 + 저장/불러오기 버튼"),
         ("save", "5. 세이브 / 로드 (저장 기록)"),
-        ("eyes", "6. 공포 눈알 → 장미·반짝이"),
+        ("eyes", "6. 눈알 → 스킨 색"),
     ]
 
     # 각 셀 고화질 렌더 및 preview용 개별 썸네일 저장
@@ -2376,7 +2250,7 @@ def generate_qa_and_preview(
 <body>
   <header>
     <h1>두칠(頭七) 밝은 멀티 UI/UX 스킨 3종 전후 비교</h1>
-    <div class="meta">한글 식자 UI 100% 보존 · 원본 해상도 100% 일치 · 공포 눈알 → 장미·반짝이 교체 · {counts_summary}</div>
+    <div class="meta">한글 식자 UI 100% 보존 · 원본 해상도 100% 일치 · 눈알 → 스킨 색 · {counts_summary}</div>
     <div class="toolbar">
       <button class="active" data-mode="all">4종 전체 비교</button>
       <button data-mode="princess">원본 vs 로얄 공주풍</button>

@@ -18,7 +18,15 @@
     },
     { "key": "cautionHints", "label": "위험한 선택지 [신중]", "type": "bool", "default": false, "apply": "next" },
     { "key": "puzzleMoves", "label": "퍼즐 여유 (5회→9회)", "type": "bool", "default": false, "apply": "next" },
-    { "key": "replaceEyes", "label": "무서운 눈알 바꾸기", "type": "bool", "default": false, "apply": "now", "needs": "eyes_princess" },
+    {
+      "key": "replaceEyes",
+      "label": "눈알을 스킨 색으로",
+      "help": "눈알 모양과 깜빡임은 그대로 두고 색만 스킨에 맞춰요. 원작 스킨은 그대로예요",
+      "type": "bool",
+      "default": false,
+      "apply": "now",
+      "needs": "eyes_princess"
+    },
     {
       "key": "cuteAudio",
       "label": "무서운 소리",

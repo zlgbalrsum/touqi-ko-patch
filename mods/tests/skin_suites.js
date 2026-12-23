@@ -106,6 +106,29 @@ tests["떠 있는 눈알 그림도 스킨을 바꾸면 바로 새 그림으로 �
   noErrors(ctx);
 };
 
+tests["눈알은 고른 스킨의 색을 쓰고, 대화 창 머리 그림의 눈은 테두리와 같은 판을 따라가요"] = () => {
+  const FACE = "graphics/oafs/眼-90%/1.png", FRAME = "graphics/oafs/眼-90%/对话头像框.png", BIG = "graphics/oafs/番外眼/1.png";
+  const index = { ...INDEX, eyes: { [FACE]: "face.png", [BIG]: "big.png" }, skin: { [FRAME]: "frame.png" } };
+  const disk = ["princess", "eyeease", "night"].flatMap((t) => [`Asset/mod/eyes_${t}/face.png`, `Asset/mod/eyes_${t}/big.png`, `Asset/mod/skin_${t}/frame.png`]);
+  const look = (cfg) => {
+    const ctx = buildHarness(save(cfg), disk, index);
+    noErrors(ctx);
+    return [FACE, FRAME, BIG].map((p) => ctx.fileListFato(p));
+  };
+  const at = (t, f) => (f === "frame" ? `Asset/mod/skin_${t}/frame.png` : `Asset/mod/eyes_${t}/${f}.png`);
+  const orig = [FACE, FRAME, BIG].map((p) => "https://cdn.orig/" + p);
+  for (const t of ["princess", "eyeease", "night"]) {
+    assert.deepStrictEqual(look({ theme: t, replaceEyes: true }), [at(t, "face"), at(t, "frame"), at(t, "big")]);
+    assert.deepStrictEqual(look({ theme: t, replaceEyes: false }), [orig[0], at(t, "frame"), orig[2]]);
+  }
+  assert.deepStrictEqual(look({ theme: "original", replaceEyes: true }), orig);
+  assert.deepStrictEqual(look({ theme: "princess", partDialog: "night", replaceEyes: true }), [at("night", "face"), at("night", "frame"), at("princess", "big")]);
+  assert.deepStrictEqual(look({ theme: "princess", partDialog: "original", replaceEyes: true }), [orig[0], orig[1], at("princess", "big")]);
+  assert.deepStrictEqual(look({ theme: "original", partDialog: "night", replaceEyes: true }), [at("night", "face"), at("night", "frame"), orig[2]]);
+  // 그림이 아직 없는 스킨이면 원작 눈알이에요
+  assert.strictEqual(look({ theme: "pastel", replaceEyes: true })[0], orig[0]);
+};
+
 tests["처음 값이면 아무것도 덮거나 걸지 않고 그림도 글자색도 원작이에요"] = () => {
   const h = make({});
   h.pic("Graphics/Background/1/길.jpg");

@@ -1488,11 +1488,11 @@ def test_54_font_without_backup_is_saved_first_or_left_alone() -> None:
 
 def test_55_avatar_eye_lists_match() -> None:
     """그림을 만드는 쪽과 게임 안 모드가 아는 「눈 그림」 목록이 같아야 옵션이 먹어요."""
-    from skins import build_skins
+    from skins import eye_tint
 
-    assert {p.lower() for p in build_skins.AVATAR_EYE_PATHS} == set(pim.AVATAR_EYE_PATHS)
+    assert {p.lower() for p in eye_tint.AVATAR_EYE_PATHS} == set(pim.AVATAR_EYE_PATHS)
     assert "graphics/oafs/眼-90%/1.png" in pim.AVATAR_EYE_PATHS
-    assert all(pim._is_eye_logical_path(p) for p in build_skins.AVATAR_EYE_PATHS)
+    assert all(pim._is_eye_logical_path(p) for p in eye_tint.AVATAR_EYE_PATHS)
 
 
 def test_56_wide_narration_fits_the_black_band() -> None:

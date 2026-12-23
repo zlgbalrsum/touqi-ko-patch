@@ -31,12 +31,12 @@ DIR_NAME_RE = re.compile(r"^[a-z0-9-]+$")
 
 def _check_dir_names(work_dir: Path) -> None:
     bad: list[str] = []
-    # 저장소 속(.git)과 개인 작업 폴더(build 안의 release 밖 전부)는 배포와 무관해 보지 않아요
+    # 저장소 속(.git) · 내려받은 판(updates) · 개인 작업 폴더(build 안의 release 밖 전부)는 배포와 무관해 보지 않아요
     for root, dirs, _ in os.walk(work_dir):
         dirs[:] = [d for d in dirs if d != ".git" and (Path(root) != work_dir / "build" or d == "release")]
         # 모드팩과 모드 상태(backups/mods)는 게임 폴더 이름(Asset 등)을 그대로 써요
         if Path(root) in (work_dir, work_dir / "backups"):
-            dirs[:] = [d for d in dirs if d != "mods"]
+            dirs[:] = [d for d in dirs if d not in ("mods", "updates")]
         bad.extend(str((Path(root) / d).relative_to(work_dir)) for d in dirs if not DIR_NAME_RE.match(d))
     if bad:
         raise ValueError(f"허용되지 않은 하위 폴더 이름 발견: {bad}")

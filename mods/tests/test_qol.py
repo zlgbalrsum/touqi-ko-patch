@@ -359,7 +359,7 @@ def test_manager_dry_run_and_gui() -> None:
         assert res["ingame_menu"] is False
         assert res["qol_report"]["qte_changed"] == 195
         assert res["qol_report"]["puzzle_moves_replaced"] == 2
-        assert res["layer_counts"]["skins"] == 222
+        assert res["layer_counts"]["skins"] == 230
         assert set(res["layer_counts"]) >= {"skins"} and "ribbon" not in res["layer_counts"]
         assert "data04.bin" in res["repack"]["written_files"]
         assert "data05.bin" in res["repack"]["written_files"]
@@ -492,7 +492,7 @@ def test_ingame_menu_dry_run() -> None:
         # 3) 느슨한 에셋 & 인게임 런타임 & touqi_mod_cfg 포맷 검증
         la = res["loose_assets"]
         assert la is not None and la["dry_run"] is True
-        assert la["skin_count"] == 496, la
+        assert la["skin_count"] == 503, la
         assert la["eyes_count"] == 44, la
         assert set(la["skin_themes"]) == {"eyeease", "night", "princess", "daylight", "pastel"}, la
 

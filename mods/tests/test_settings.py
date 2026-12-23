@@ -155,22 +155,22 @@ def test_assets_deploy_carry_over_and_remove() -> None:
         (mod_root / "mod-index.json").write_text(json.dumps(idx | {"skin": {"graphics/ui/a.png": "a.png"}}), encoding="utf-8")
         res = pim.deploy_loose_assets(root, game, mods)
         assert res["compact_index"]["skin"] == {"graphics/ui/a.png": "a.png"} and "skin_princess" in res["compact_index"]["have"]
-        # 리본이 그려진 옛 그림이 남아 있는지는 목록에 스킨마다 적은 그림 판(skin_art)으로 알아봐요
+        # 옛 판의 그림이 남아 있는지는 목록에 스킨마다 적은 그림 판(skin_art)으로 알아봐요
         assert mods_link.has_old_skin_art(game)
         cache = mods / "skins" / "cache" / "princess"
         cache.mkdir(parents=True)
         (cache / "a.png").write_bytes(b"new")
         (cache / "cache_manifest.json").write_text(json.dumps(
-            {"schema_version": 7, "theme": "princess", "overrides": {"Graphics/ui/a.png": "a.png"}}), encoding="utf-8")
+            {"schema_version": 9, "theme": "princess", "overrides": {"Graphics/ui/a.png": "a.png"}}), encoding="utf-8")
         pim.deploy_loose_assets(root, game, mods)
         assert not mods_link.has_old_skin_art(game)
         (mod_root / "skin_pastel").mkdir()  # 하나라도 옛 그림이 섞이면 알려 줘요
         old = mods / "skins" / "cache" / "pastel"
         old.mkdir()
-        (old / "cache_manifest.json").write_text('{"schema_version": 6, "overrides": {}}', encoding="utf-8")
+        (old / "cache_manifest.json").write_text('{"schema_version": 8, "overrides": {}}', encoding="utf-8")
         pim.deploy_loose_assets(root, game, mods)
         assert mods_link.has_old_skin_art(game)
-        (old / "cache_manifest.json").write_text('{"schema_version": 7, "overrides": {}}', encoding="utf-8")
+        (old / "cache_manifest.json").write_text('{"schema_version": 9, "overrides": {}}', encoding="utf-8")
         pim.deploy_loose_assets(root, game, mods)
         assert not mods_link.has_old_skin_art(game)
         # 한 번에 하나씩만 깔아도 스킨마다 따로 기억해요
@@ -180,17 +180,17 @@ def test_assets_deploy_carry_over_and_remove() -> None:
         shutil.rmtree(cache)
         day = mods / "skins" / "cache" / "daylight"
         day.mkdir()
-        (day / "cache_manifest.json").write_text('{"schema_version": 7, "overrides": {}}', encoding="utf-8")
+        (day / "cache_manifest.json").write_text('{"schema_version": 9, "overrides": {}}', encoding="utf-8")
         pim.deploy_loose_assets(root, game, mods)
         assert not mods_link.has_old_skin_art(game)
-        (day / "cache_manifest.json").write_text('{"schema_version": 7, "overrides": {"Graphics/ui/b.png": "no-file.png"}}', encoding="utf-8")
+        (day / "cache_manifest.json").write_text('{"schema_version": 9, "overrides": {"Graphics/ui/b.png": "no-file.png"}}', encoding="utf-8")
         pim.deploy_loose_assets(root, game, mods)
         assert mods_link.has_old_skin_art(game)  # 새 판이라고 적혀 있어도 그림이 빠졌으면 옛 그림이 남은 것으로 봐요
-        (day / "cache_manifest.json").write_text('{"schema_version": 7, "overrides": {}}', encoding="utf-8")
+        (day / "cache_manifest.json").write_text('{"schema_version": 9, "overrides": {}}', encoding="utf-8")
         pim.deploy_loose_assets(root, game, mods)
         index = mod_root / "mod-index.json"
         good = index.read_text(encoding="utf-8")
-        for broken in ("일곱", 7, None, [7], {"princess": "7", "daylight": 7, "pastel": 7}):  # 망가진 목록은 옛 그림으로 보고, 멈추지 않아요
+        for broken in ("아홉", 9, None, [9], {"princess": "9", "daylight": 9, "pastel": 9}):  # 망가진 목록은 옛 그림으로 보고, 멈추지 않아요
             index.write_text(json.dumps(json.loads(good) | {"skin_art": broken}), encoding="utf-8")
             assert mods_link.has_old_skin_art(game), broken
             pim.deploy_loose_assets(root, game, mods)
@@ -217,6 +217,41 @@ def test_assets_deploy_carry_over_and_remove() -> None:
         assert [p.name for p in saves.iterdir()] == ["save-user"] and (outside / "keep.txt").is_file()
         if (mod_root / "cute").exists():
             os.rmdir(mod_root / "cute")
+
+
+def test_old_rose_eyes_are_swept_and_new_eyes_stay() -> None:
+    """v1.2.5 까지의 눈알 폴더에는 장미 그림이 들어 있어요. 새 판은 그것만 지우고 새로 깐 눈알은 둬요."""
+    eye = "Graphics/Oafs/眼-90%/1.png"
+    name = "6556146e0623_0123abcd.png"
+    with tempfile.TemporaryDirectory(prefix="touqi_eyes_") as tmp:
+        root = Path(tmp)
+        mods, game = _make_mods(root), root / "game"
+        mod_root = game / "Asset" / "mod"
+        for theme, art in (("princess", 8), ("pastel", None)):
+            (mod_root / f"eyes_{theme}").mkdir(parents=True)
+            (mod_root / f"eyes_{theme}" / name).write_bytes(b"rose")
+            (mod_root / f"skin_{theme}").mkdir()
+        (mod_root / "eyes_pastel" / "내 눈.png").write_bytes(b"mine")
+        (mod_root / "mod-index.json").write_text(json.dumps({"eyes": {eye.lower(): name}, "skin_art": {"princess": 8}}), encoding="utf-8")
+        # 한패만 새로 깔 때: 고를 수 없는 것으로 보이고(적용을 눌러야 켜져요), 장미 그림은 지워져요
+        res = pim.deploy_loose_assets(root, game, mods)
+        assert not [d for d in res["compact_index"]["have"] if d.startswith("eyes_")]
+        assert mods_link.remove_retired(game) == 2
+        assert _files(mod_root) >= {"eyes_pastel/내 눈.png"} and not (mod_root / "eyes_princess").exists()
+        # 옛 판이 만들어 둔 캐시가 남아 있어도 장미 그림을 다시 깔지 않아요
+        cache = mods / "skins" / "cache" / "princess"
+        cache.mkdir(parents=True)
+        (cache / name).write_bytes(b"rose")
+        manifest = {"schema_version": 8, "overrides": {eye: name}}
+        (cache / "cache_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        pim.deploy_loose_assets(root, game, mods)
+        assert not (mod_root / "eyes_princess").exists() and mods_link.has_old_skin_art(game)
+        # 새 그림을 깔면 그대로 남아요
+        (cache / name).write_bytes(b"tinted")
+        (cache / "cache_manifest.json").write_text(json.dumps(manifest | {"schema_version": mods_link.SKIN_ART_NOW}), encoding="utf-8")
+        res = pim.deploy_loose_assets(root, game, mods)
+        assert "eyes_princess" in res["compact_index"]["have"]
+        assert mods_link.remove_retired(game) == 0 and (mod_root / "eyes_princess" / name).read_bytes() == b"tinted"
 
 
 def test_asset_guards() -> None:

@@ -16,7 +16,7 @@ from PIL import Image
 
 PALETTES_JSON = Path(__file__).resolve().parent.parent / "ingame" / "palettes.json"
 CALM_THEMES = ("eyeease", "night")
-CALM_SCHEMA_VERSION = 2
+CALM_SCHEMA_VERSION = 3
 
 # 배경 그림의 잔 격자무늬를 누그러뜨리는 세기: (흐림 px, 흰 점 밝기 배율). 창의 「부드럽게 · 더 부드럽게」 와 같은 두 벌이에요
 DOT_LEVELS: dict[str, tuple[float, float]] = {"eyeease": (0.7, 0.78), "night": (1.0, 0.62)}
@@ -68,6 +68,9 @@ WIDE_AREA = 960 * 540 // 4
 # 바탕 전체가 밝은 네모인 단추(글자가 가장자리에 닿아 모양만으로는 못 가려요)
 FULL_BOX = {"Graphics/Button/菜单返回.png"}
 
+# 메뉴 · 포럼 홈의 꽃 캐릭터(A 는 평소, B 는 글자가 함께 나오는 마우스를 올린 그림)
+FLOWERS = {f"Graphics/Button/{n}小花{s}.png" for n in ("菜单", "首页") for s in "AB"}
+
 # 눈 · 입 그림이 놓인 자리(x0, y0, x1, y1). 원작의 붉은 그림을 그대로 남겨요
 ART_RECTS = {
     "Graphics/Half/我的界面.png": (260, 170, 690, 360),
@@ -78,11 +81,17 @@ ART_RECTS = {
 }
 
 
-def calm_colors(theme: str) -> dict[str, np.ndarray]:
+def calm_colors(theme: str, group: str = "colors") -> dict[str, np.ndarray]:
     for p in json.loads(PALETTES_JSON.read_text(encoding="utf-8"))["palettes"]:
         if p["id"] == theme:
-            return {k: np.array([int(v[i : i + 2], 16) for i in (1, 3, 5)], dtype=np.float32) for k, v in p["colors"].items()}
+            return {k: np.array([int(v[i : i + 2], 16) for i in (1, 3, 5)], dtype=np.float32) for k, v in p[group].items()}
     raise ValueError(f"palettes.json 에 없는 판이에요: {theme}")
+
+
+def eye_colors(theme: str) -> dict[str, np.ndarray]:
+    """눈알에 쓸 색(`eye_tint.py`). 넓은 면이라 선 색 대신 강조 단추의 가라앉은 색을 써요."""
+    c = calm_colors(theme)
+    return {"accent": calm_colors(theme, "modal")["primaryBg"], "ink": c["inkBg"], "ground": c["inkBg"], "mark": c["accentText"]}
 
 
 def _smooth(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
@@ -279,6 +288,19 @@ def recolor_panel(img: Image.Image, col: dict[str, np.ndarray], *, button: bool 
     return Image.fromarray(np.dstack([np.clip(out, 0, 255), a]).round().astype(np.uint8), mode="RGBA")
 
 
+def recolor_flower(img: Image.Image, col: dict[str, np.ndarray], accent: np.ndarray) -> Image.Image:
+    """꽃 캐릭터: 얼굴과 잎의 붉은색만 스킨 색으로. 옆 · 위의 글자는 다른 단추와 같게 칠해요."""
+    out = np.array(recolor_panel(img, col, button=True), dtype=np.float32)
+    rgba = np.array(img.convert("RGBA"), dtype=np.float32)
+    p = _Parts(rgba)
+    ys, xs = np.nonzero(p.art)
+    if len(ys):
+        here = (slice(ys.min(), None), slice(xs.min(), None))  # 꽃잎부터 오른쪽 아래 끝까지. 글자는 이 바깥이에요
+        flower = _mix(rgba[:, :, :3] * col["dim"], accent, p.red_w)
+        out[here][:, :, :3] = flower[here]
+    return Image.fromarray(np.clip(out, 0, 255).round().astype(np.uint8), mode="RGBA")
+
+
 def _forum_base(col: dict[str, np.ndarray]):
     cap = float(col["cap"])
 
@@ -362,6 +384,8 @@ def render_calm_asset(lpath: str, img: Image.Image, theme: str) -> Image.Image:
         return Image.fromarray(rgba, mode="RGBA")
     if lpath.startswith("Graphics/Other/帖子/"):
         return recolor_post(img, col)
+    if lpath in FLOWERS:
+        return recolor_flower(img, col, eye_colors(theme)["accent"])
     is_button = lpath.startswith("Graphics/Button/") or lpath in ("Graphics/UI/已购.png", "Graphics/UI/未上.png")
     return recolor_panel(img, col, button=is_button, invert_black=lpath in BLACK_ON_PANEL,
                          find_fill=lpath not in NO_FILL, full_box=lpath in FULL_BOX,

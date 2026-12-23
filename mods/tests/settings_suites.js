@@ -28,7 +28,7 @@ tests["적용하면 저장되고 떠 있는 그림까지 바로 바뀌어요"] =
   ctx.tv.canvas.GamePictrue.push(pic);
   const cm = new ctx.CMessage();
   ctx.tv.canvas.message.push(cm);
-  const ui = openTab(ctx, "스킨").press("공주풍").press("편의").pick("무서운 눈알 바꾸기", "켜짐").pick("제한 시간", "3배").press("적용");
+  const ui = openTab(ctx, "스킨").press("공주풍").press("편의").pick("눈알을 스킨 색으로", "켜짐").pick("제한 시간", "3배").press("적용");
   assert.strictEqual(stored(ctx).theme, "princess");
   assert.strictEqual(stored(ctx).qteMult, 3);
   assert.strictEqual(stored(ctx).v, 2);

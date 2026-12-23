@@ -1,7 +1,7 @@
 """《두칠(頭七)》 모드 매니저 로컬 웹 UI (Python 표준 라이브러리 전용).
 
 `http://127.0.0.1:<빈 포트>`에서 실행되며 브라우저를 자동으로 엽니다.
-테마 6가지 미리보기 카드, 공포 눈알→장미 그림, 공포 완화, QoL 4종,
+테마 6가지 미리보기 카드, 눈알을 스킨 색으로, 공포 완화, QoL 4종,
 폰트 3종, 인물 이름 표기, 실시간 진행 로그, 스킨 미리보기 바로가기,
 순정 한패 복구 및 중국어 원작 복구를 지원합니다.
 """
@@ -742,8 +742,8 @@ __CALM_CARD_CSS__
 
       <div class="option-row">
         <div>
-          <div class="opt-label">👁️ 무서운 눈알 바꾸기</div>
-          <div class="opt-hint">눈알 그림을 장미 그림으로 바꿔요.</div>
+          <div class="opt-label">👁️ 눈알을 스킨 색으로</div>
+          <div class="opt-hint">모양과 깜빡임은 원작 그대로 두고 색만 스킨에 맞춰요. 원작 스킨은 원작 눈알 그대로예요.</div>
         </div>
         <label class="switch">
           <input type="checkbox" id="opt-replace-eyes" />

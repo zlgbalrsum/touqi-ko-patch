@@ -471,28 +471,49 @@ def _our_mod_root(game_dir: Path) -> Path | None:
     return mod_root if (mod_root / "mod-index.json").is_file() and not _is_link(mod_root) else None
 
 
-SKIN_ART_NO_RIBBON = 7  # 리본을 뺀 스킨 그림의 판(`build_skins.CACHE_SCHEMA_VERSION`)
+# 눈알이 장미 대신 스킨 색 눈알이 된 스킨 그림의 판(`build_skins.CACHE_SCHEMA_VERSION`). 이보다 옛 판이면 다시 적용하라고 알려요
+SKIN_ART_NOW = 9
+_EYE_FILE = re.compile(r"[0-9a-f]{12}_[0-9a-f]{8}\.png")
 
 
-RIBBON_THEMES = ("princess", "daylight", "pastel")  # 예전 그림에 리본이 있던 스킨
-
-
-def skin_art(index: dict) -> dict[str, int]:
-    """깔린 목록(mod-index.json)에 적힌 스킨마다의 그림 판. 없거나 숫자가 아니면 0(옛 그림)으로 봐요."""
+def skin_art(index: dict, theme: str) -> int:
+    """깔린 목록(mod-index.json)에 적힌 그 스킨의 그림 판. 없거나 숫자가 아니면 0(옛 그림)으로 봐요."""
     art = index.get("skin_art")
-    art = art if isinstance(art, dict) else {}
-    return {name: art[name] if type(art.get(name)) is int else 0 for name in RIBBON_THEMES}
+    ver = art.get(theme) if isinstance(art, dict) else None
+    return ver if type(ver) is int else 0
 
 
 def has_old_skin_art(game_dir: Path) -> bool:
-    """리본이 그려진 옛 스킨 그림이 깔려 있는지. 새 판이 깐 목록에는 `skin_art` 가 스킨마다 적혀 있어요."""
+    """옛 판의 스킨 그림이 깔려 있는지. 새 판이 깐 목록에는 `skin_art` 가 스킨마다 적혀 있어요."""
     root = _our_mod_root(game_dir)
-    return root is not None and any(ver < SKIN_ART_NO_RIBBON and (root / f"skin_{name}").is_dir()
-                                    for name, ver in skin_art(_load(root / "mod-index.json")).items())
+    if root is None:
+        return False
+    index = _load(root / "mod-index.json")
+    return any(d.is_dir() and skin_art(index, d.name[len("skin_"):]) < SKIN_ART_NOW for d in root.glob("skin_*"))
+
+
+def is_old_eye_dir(name: str, index: dict) -> bool:
+    """`Asset/mod/<name>` 이 옛 판의 장미 그림이 든 눈알 폴더인지."""
+    return name.startswith("eyes_") and skin_art(index, name[len("eyes_"):]) < SKIN_ART_NOW
+
+
+def _retired_files(mod_root: Path) -> Iterator[tuple[Path, list[Path]]]:
+    """없앤 것이 든 폴더와 그 안의 지울 파일. 직접 넣은 파일은 이름이 안 맞아서 빠져요."""
+    index = _load(mod_root / "mod-index.json")
+    for folder in [mod_root / name for name in (*RETIRED_DIRS, "audio")] + sorted(mod_root.glob("eyes_*")):
+        if not folder.is_dir() or _is_link(folder):
+            continue
+        if folder.name.startswith("eyes_"):
+            if not is_asset_dir(folder.name) or not is_old_eye_dir(folder.name, index):
+                continue
+            old = [fp for fp in folder.iterdir() if _EYE_FILE.fullmatch(_TMP_NAME.sub(r"\1", fp.name))]
+        else:
+            old = [fp for fp in folder.iterdir() if is_retired_file(folder.name, fp.name)]
+        yield folder, old
 
 
 def remove_retired(game_dir: Path, *, strict: bool = False) -> int:
-    """옛 판이 깔아 둔 꾸미기 그림 · 소리를 지워요. 지운 개수를 돌려줘요.
+    """옛 판이 깔아 둔 꾸미기 그림 · 소리와 장미 눈알을 지워요. 지운 개수를 돌려줘요.
 
     못 지운 파일(다른 프로그램이 쥐고 있음)은 그대로 둬요. 새 판은 그 파일을 쓰지 않고, 다음 설치나 원복 때 다시 지워요.
     `strict`(원복)면 못 지웠을 때 OSError 를 내요. 표시를 지우고 나면 남은 것을 다시 알아볼 수 없어요.
@@ -500,12 +521,9 @@ def remove_retired(game_dir: Path, *, strict: bool = False) -> int:
     quiet = () if strict else (OSError,)
     mod_root = _our_mod_root(game_dir)
     removed = 0
-    for name in (*RETIRED_DIRS, "audio") if mod_root else ():
-        folder = mod_root / name
-        if not folder.is_dir() or _is_link(folder):
-            continue
-        for fp in list(folder.iterdir()):
-            if is_retired_file(name, fp.name) and fp.is_file() and not fp.is_symlink():
+    for folder, old in _retired_files(mod_root) if mod_root else ():
+        for fp in old:
+            if fp.is_file() and not fp.is_symlink():
                 with contextlib.suppress(*quiet):
                     fp.chmod(0o666)
                     fp.unlink()

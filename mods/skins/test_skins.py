@@ -40,6 +40,7 @@ from skins.build_skins import (
     _wcag_contrast,
     _wcag_luminance,
     build_skin_overrides,
+    eye_colors,
     extract_all_ornaments,
 )
 from skins.patch_shaders import (
@@ -176,7 +177,7 @@ def test_skins_all_themes() -> None:
         for kp in required_ko_paths:
             assert kp in overrides, f"{theme}: 필수 한글 UI 경로 누락: {kp}"
 
-        # 공포 눈알 4그룹 전부 교체 확인
+        # 눈알 4그룹이 모두 들어 있는지 확인
         for eg in eye_groups:
             matched = [lp for lp in overrides if f"Graphics/Oafs/{eg}" in lp]
             assert len(matched) >= 4, f"{theme}: 공포 눈알 그룹 누락: {eg} ({matched})"
@@ -212,14 +213,15 @@ def test_skins_all_themes() -> None:
             )
             size_checked += 1
 
-        # 공포 눈알 실제 픽셀이 시뻘건 눈에서 장미·반짝이로 교체됐는지 확인
-        eye_sample = Image.open(overrides["Graphics/Oafs/对话框眼睛/3.png"]).convert("RGBA")
-        earr = np.array(eye_sample, dtype=np.int16)
-        vis = earr[earr[:, :, 3] > 40]
-        assert len(vis) > 5000, f"{theme}: 교체된 눈알 프레임에 유효 픽셀 부족"
-        # 원본 对话框眼睛/3.png의 순적색 (R>170, G<15, B<15)가 없어야 함
-        pure_blood = (vis[:, 0] > 170) & (vis[:, 1] < 15) & (vis[:, 2] < 15)
-        assert pure_blood.mean() < 0.01, f"{theme}: 눈알 교체본에 시뻘건 원색 잔존!"
+        # 눈알은 원작 모양(투명도) 그대로이고 색만 스킨 색인지 확인
+        col = eye_colors(theme)
+        for lp in ("Graphics/Oafs/对话框眼睛/3.png", "Graphics/Oafs/番外眼/1.png", "Graphics/Oafs/背景眼/图鉴眼1.png"):
+            raw = _read_entry_bytes_multi(pack, by_url[pack.shareres_url(me_by_path[lp].hash_str)], search_dirs)
+            src = np.array(Image.open(io.BytesIO(raw)).convert("RGBA"))
+            got = np.array(Image.open(overrides[lp]).convert("RGBA"))
+            assert (src[:, :, 3] == got[:, :, 3]).all(), f"{theme}: 눈알 모양이 달라졌어요: {lp}"
+            gap = np.abs(got[got[:, :, 3] > 0][:, :3].astype(int) - col["accent"].astype(int)).max()
+            assert gap <= 1, f"{theme}: 눈알이 강조 색이 아니에요: {lp} ({gap})"
 
         # 주력 대화창이 시뻘건 색(meanRGB=(118,5,0))을 완전히 벗어났는지 확인
         dlg_arr = np.array(Image.open(overrides["Graphics/Half/对话框1.png"]).convert("RGBA"))
@@ -229,13 +231,13 @@ def test_skins_all_themes() -> None:
 
         print(
             f"[PASS] 테마 '{theme}': {size_checked}개 파일 크기·포맷 100% 일치, "
-            f"공유 해시 충돌 0건, 눈알 4그룹 교체 확인 (캐시 {elapsed2*1000:.1f}ms)"
+            f"공유 해시 충돌 0건, 눈알은 모양 그대로 스킨 색 (캐시 {elapsed2*1000:.1f}ms)"
         )
 
     # replace_eyes=False 시 Oafs 눈알 제외 확인 (임시 캐시 사용)
     with tempfile.TemporaryDirectory() as tmp:
         no_eyes = build_skin_overrides("princess", TOUQI_DIR, STEAM_DIR, Path(tmp), replace_eyes=False, force=True)
-        oafs_left = [lp for lp in no_eyes if lp.startswith("Graphics/Oafs/") and not lp.endswith("/对话头像框.png")]
+        oafs_left = [lp for lp in no_eyes if lp.startswith("Graphics/Oafs/") and not lp.endswith(("/对话头像框.png", "/我的头像遮挡.png"))]
         assert not oafs_left, f"replace_eyes=False인데 Oafs 항목이 포함됨: {oafs_left}"
     print("[PASS] replace_eyes=False 옵션 분기 정상 동작 확인")
 

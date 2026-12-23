@@ -13,7 +13,7 @@ const { buildHarness, FULL_DISK } = require("./engine_harness.js");
   assert.strictEqual(ctx.fileListFato("Graphics/Oafs/对话框眼睛/1.png"), "Asset/mod/eyes_princess/34b180a1337d_e451eb37.png");
 
   ctx.__TOUQI_MODS__.setCfg({ theme: "original", replaceEyes: true });
-  assert.strictEqual(ctx.fileListFato("Graphics/Oafs/对话框眼睛/1.png"), "Asset/mod/eyes_princess/34b180a1337d_e451eb37.png");
+  assert.strictEqual(ctx.fileListFato("Graphics/Oafs/对话框眼睛/1.png"), "https://cdn.orig/graphics/oafs/对话框眼睛/1.png"); // 원작 스킨은 원작 눈알
   assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "https://cdn.orig/graphics/ui/设置.png");
 
   ctx.__TOUQI_MODS__.setCfg({ theme: "pastel", replaceEyes: true });

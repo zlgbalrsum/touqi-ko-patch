@@ -58,7 +58,7 @@ INDEX_PLACEHOLDER = "/*__TOUQI_MOD_INDEX__*/null"
 # 스킨 그림을 만들 수 있는 판(원작 빼고). 목록 원본은 palettes.json 이에요
 SKIN_THEMES: tuple[str, ...] = tuple(p["id"] for p in settings.palettes()["palettes"] if p["id"] != "original")
 EYE_GROUPS: tuple[str, ...] = ("对话框眼睛", "背景眼", "直播眼", "番外眼")
-# 주인공 머리 그림의 눈. 목록 원본은 skins/build_skins.py 의 AVATAR_EYE_PATHS 와 같아야 해요(시험이 대조해요).
+# 주인공 머리 그림의 눈. 목록 원본은 skins/eye_tint.py 의 AVATAR_EYE_PATHS 와 같아야 해요(시험이 대조해요).
 AVATAR_EYE_PATHS: frozenset[str] = frozenset(
     p.lower()
     for p in (
@@ -333,11 +333,12 @@ def _mods_link() -> Any | None:
     return mods_link if hasattr(mods_link, "remove_retired") else None
 
 
-def _dirs_on_disk(mod_root: Path) -> list[str]:
-    """깔려 있는 재료 폴더 이름(`audio` · `skin_night` · `fonts/jua`). 없앤 항목의 폴더는 빼요."""
+def _dirs_on_disk(mod_root: Path, skin_art: dict[str, Any]) -> list[str]:
+    """깔려 있는 재료 폴더 이름(`audio` · `skin_night` · `fonts/jua`). 없앤 항목의 폴더와 곧 지울 옛 눈알 폴더는 빼요."""
     link = _mods_link()
     dirs = [d for d in mod_root.iterdir() if d.is_dir() and d.name != "fonts"] if mod_root.is_dir() else []
     dirs = [d for d in dirs if link is None or link.is_asset_dir(d.name) and d.name not in link.RETIRED_DIRS]
+    dirs = [d for d in dirs if link is None or not link.is_old_eye_dir(d.name, {"skin_art": skin_art})]
     dirs += [d for d in (mod_root / "fonts").iterdir() if d.is_dir()] if (mod_root / "fonts").is_dir() else []
     return [d.relative_to(mod_root).as_posix() for d in dirs if any(d.iterdir())]
 
@@ -376,7 +377,7 @@ def deploy_loose_assets(
             seen_dst.add(dst_key)
             copy_plan.append((src, dst))
 
-    # 1) 테마 스킨 + 공포 눈알 캐시 수집 (`skins/cache/{princess,daylight,pastel}`)
+    # 1) 테마 스킨 + 스킨 색 눈알 캐시 수집 (`skins/cache/<판>`)
     skins_cache_root = mods_path / "skins" / "cache"
     skin_themes_found: list[str] = []
     # 깔린 스킨 그림의 판을 스킨마다 적어요. 설치기가 옛 그림이 남았는지 볼 때 써요(이번에 안 깐 스킨은 전에 적은 값 그대로)
@@ -390,6 +391,8 @@ def deploy_loose_assets(
         skin_themes_found.append(theme)
         mf = json.loads(mf_path.read_text(encoding="utf-8"))
         skin_art[theme] = mf.get("schema_version")
+        link = _mods_link()
+        old_eyes = link is not None and link.is_old_eye_dir(f"eyes_{theme}", {"skin_art": skin_art})  # 옛 캐시의 장미 그림
         overrides = mf.get("overrides") or {}
         for logical_path, cache_fname in sorted(overrides.items()):
             src = tdir / cache_fname
@@ -401,6 +404,8 @@ def deploy_loose_assets(
             ascii_name = cache_fname if _is_ascii(cache_fname) else hashlib.sha1(norm.encode("utf-8")).hexdigest()[:16] + ext
 
             if _is_eye_logical_path(logical_path):
+                if old_eyes:
+                    continue
                 eyes_map[norm] = ascii_name
                 enqueue_copy(src, mod_root / f"eyes_{theme}" / ascii_name)
             else:
@@ -427,7 +432,7 @@ def deploy_loose_assets(
     skin_map = skin_map or old_index.get("skin") or {}
 
     # 설정 창이 「재료가 있는 것」 을 가리는 목록. 항목의 needs 와 같은 이름이에요
-    have: set[str] = set(_dirs_on_disk(mod_root)) if old_index else set()
+    have: set[str] = set(_dirs_on_disk(mod_root, skin_art)) if old_index else set()
     for _src, dst in copy_plan:
         parts = dst.relative_to(mod_root).parts
         have.add("/".join(parts[:2]) if parts[0] == "fonts" else parts[0])
