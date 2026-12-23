@@ -111,9 +111,10 @@
       var idx = getModIndex();
 
       // 1순위: 스킨 색으로 칠한 눈알. 대화 창 머리 그림의 눈은 그 테두리와 같은 판을 따라가요. 원작 판은 원작 눈알 그대로예요
-      var eyeSet = /\/眼-90%/.test(norm) ? partPaletteId(cfg, "dialog") : cfg.theme;
-      if (cfg.replaceEyes && eyeSet !== "original" && idx.eyes && idx.eyes[norm]) {
-        var eHit = probeModFile("eyes_" + eyeSet + "/" + idx.eyes[norm]);
+      if (cfg.replaceEyes && idx.eyes && idx.eyes[norm]) {
+        var eyeSet = /\/眼-90%/.test(norm) ? partPaletteId(cfg, "dialog") : cfg.theme;
+        // 목록에 없는 폴더는 못 지우고 남은 옛 장미 그림일 수 있어서 안 써요
+        var eHit = eyeSet !== "original" && hasAsset("eyes_" + eyeSet) ? probeModFile("eyes_" + eyeSet + "/" + idx.eyes[norm]) : "";
         if (eHit) return eHit;
       }
 

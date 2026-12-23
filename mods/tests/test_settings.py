@@ -246,12 +246,24 @@ def test_old_rose_eyes_are_swept_and_new_eyes_stay() -> None:
         (cache / "cache_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
         pim.deploy_loose_assets(root, game, mods)
         assert not (mod_root / "eyes_princess").exists() and mods_link.has_old_skin_art(game)
+        # 스킨 그림이 한 장 빠진 새 캐시도 설치기가 지울 폴더를 있다고 적지 않아요
+        now = {"schema_version": mods_link.SKIN_ART_NOW, "overrides": {eye: name, "Graphics/UI/x.png": "0123456789ab_89abcdef.png"}}
+        (cache / "cache_manifest.json").write_text(json.dumps(now), encoding="utf-8")
+        res = pim.deploy_loose_assets(root, game, mods)
+        assert "eyes_princess" not in res["compact_index"]["have"] and not (mod_root / "eyes_princess").exists()
         # 새 그림을 깔면 그대로 남아요
         (cache / name).write_bytes(b"tinted")
         (cache / "cache_manifest.json").write_text(json.dumps(manifest | {"schema_version": mods_link.SKIN_ART_NOW}), encoding="utf-8")
         res = pim.deploy_loose_assets(root, game, mods)
         assert "eyes_princess" in res["compact_index"]["have"]
-        assert mods_link.remove_retired(game) == 0 and (mod_root / "eyes_princess" / name).read_bytes() == b"tinted"
+        odd = mod_root / "eyes_pastel" / "6556146e0623_.0123abcd.png.tmp.1.2"  # 우리 임시 이름 꼴이 아니에요
+        odd.write_bytes(b"mine")
+        assert mods_link.remove_retired(game) == 0 and (mod_root / "eyes_princess" / name).read_bytes() == b"tinted" and odd.is_file()
+        for name_ in ("skin_pastel", "eyes_pastel"):
+            shutil.rmtree(mod_root / name_)
+        (mod_root / "skin_princess").mkdir(exist_ok=True)
+        (mod_root / "skin_내것 backup").mkdir()
+        assert not mods_link.has_old_skin_art(game)
 
 
 def test_asset_guards() -> None:

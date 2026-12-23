@@ -391,8 +391,6 @@ def deploy_loose_assets(
         skin_themes_found.append(theme)
         mf = json.loads(mf_path.read_text(encoding="utf-8"))
         skin_art[theme] = mf.get("schema_version")
-        link = _mods_link()
-        old_eyes = link is not None and link.is_old_eye_dir(f"eyes_{theme}", {"skin_art": skin_art})  # 옛 캐시의 장미 그림
         overrides = mf.get("overrides") or {}
         for logical_path, cache_fname in sorted(overrides.items()):
             src = tdir / cache_fname
@@ -404,8 +402,6 @@ def deploy_loose_assets(
             ascii_name = cache_fname if _is_ascii(cache_fname) else hashlib.sha1(norm.encode("utf-8")).hexdigest()[:16] + ext
 
             if _is_eye_logical_path(logical_path):
-                if old_eyes:
-                    continue
                 eyes_map[norm] = ascii_name
                 enqueue_copy(src, mod_root / f"eyes_{theme}" / ascii_name)
             else:
@@ -425,6 +421,11 @@ def deploy_loose_assets(
     preview_dir = mods_path / "assets" / "preview"
     for fp in sorted(preview_dir.glob("*.png")) if preview_dir.is_dir() else []:
         enqueue_copy(fp, mod_root / "preview" / fp.name)
+
+    # 그림이 빠진 캐시의 눈알 폴더는 설치기가 옛 것으로 보고 지워요. 깔지도, 있다고 적지도 않아요
+    link = _mods_link()
+    if link is not None:
+        copy_plan = [(s, d) for s, d in copy_plan if not link.is_old_eye_dir(d.relative_to(mod_root).parts[0], {"skin_art": skin_art})]
 
     # 이 PC 에 재료가 없어도(한패만 새 판으로 오른 경우) 전에 깔아 둔 그림이 게임 폴더에 있으면 이어 써요
     old_index = _read_old_index(mod_root)

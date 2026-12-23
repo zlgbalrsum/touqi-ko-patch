@@ -600,9 +600,9 @@ def _render_cameo_frame(
     r2 = r1 - 6.5 * S
     d.ellipse([cx - r2, cy - r2, cx + r2, cy + r2], fill=(*pal["outer_bot"], 248), outline=(*pal["metal_hi"], 240), width=2 * S)
 
-    # 내부 벨벳 카메오 원판
+    # 내부 원판. 위에 얹는 귀 · 눈 · 코 · 입이 검은 선이라 어두운 바탕이면 안 보여요
     r3 = r2 - 4.0 * S
-    grad = _vgrad_rgba(int(r3 * 2 + 4), int(r3 * 2 + 4), pal["pad_top"], pal["pad_bot"])
+    grad = _vgrad_rgba(int(r3 * 2 + 4), int(r3 * 2 + 4), (*pal["accent_mid"], 255), (*pal["accent_mid"], 255))
     mask = Image.new("L", grad.size, 0)
     ImageDraw.Draw(mask).ellipse([1, 1, grad.width - 2, grad.height - 2], fill=255)
     grad.putalpha(ImageChops.multiply(grad.getchannel("A"), mask))
@@ -1360,7 +1360,9 @@ def _recolor_cinema_frame(img: Image.Image, pal: dict[str, Any]) -> Image.Image:
 # ---------------------------------------------------------------------------
 
 # 머리 그림 애니메이션 묶음마다 따로 들어 있는 테두리(대화창 테두리와 같은 그림)
-AVATAR_FRAME_PATHS = tuple(f"Graphics/Oafs/{g}-90%/对话头像框.png" for g in ("耳", "鼻", "嘴", "眼"))
+AVATAR_FRAME_PATHS = ("Graphics/Half/对话头像框.png", "Graphics/Other/对话头像框.png") + tuple(
+    f"Graphics/Oafs/{g}-90%/对话头像框.png" for g in ("耳", "鼻", "嘴", "眼")
+)
 # 「내 정보」 의 머리 그림 뒤에 깔린 붉은 동그라미. 여섯 자리가 한 그림이에요
 AVATAR_DISC_PATHS = (
     "Graphics/Half/我的头像遮挡.png",
@@ -1408,8 +1410,6 @@ def _collect_target_paths(map_paths: set[str], ko_manifest: dict[str, str], repl
         "Graphics/Half/直播对话框2.png",
         "Graphics/UI/对话框.png",
         "Graphics/UI/姓名框.png",
-        "Graphics/Half/对话头像框.png",
-        "Graphics/Other/对话头像框.png",
         *AVATAR_FRAME_PATHS,
         *AVATAR_DISC_PATHS,
         "Graphics/UI/气泡.png",
@@ -1511,7 +1511,7 @@ def _render_single_asset(
         return _render_dialog_box(size, (125, 2, 836, 143), pal, ornaments, compact_top=True)
     if lpath == "Graphics/UI/姓名框.png":
         return _render_namebox(size, pal)
-    if lpath in ("Graphics/Half/对话头像框.png", "Graphics/Other/对话头像框.png") or lpath in AVATAR_FRAME_PATHS:
+    if lpath in AVATAR_FRAME_PATHS:
         return _render_cameo_frame(size, pal, ornaments)
     if lpath == "Graphics/Half/鬼王立绘/对话框.png":
         return _render_ghostking_dialog(size, pal)
@@ -1544,8 +1544,6 @@ def _render_single_asset(
     if lpath == "Graphics/Other/限时条B.png":
         return _render_timer_pips(size, pal, filled=True)
 
-    if lpath in AVATAR_DISC_PATHS:
-        return eye_tint.tint_disc(base_img, eye_colors(theme))
 
     # --- 포럼 홈 & 게시글 뷰 ---
     if lpath.startswith("Graphics/Background/论坛主页") or lpath == "Graphics/Half/帖子界面.png":
@@ -1807,8 +1805,12 @@ def build_skin_overrides(
                 return "", group, from_ko
         elif eye_tint.is_eye(rep):
             rendered = eye_tint.tint_eye(base_img, rep, eye_colors(theme))
+        elif rep in AVATAR_DISC_PATHS:  # 위에 얹는 귀 · 코 · 입이 검은 선이라 어두운 판에서도 강조 색이어야 보여요
+            rendered = eye_tint.tint_disc(base_img, eye_colors(theme))
         elif calm:
             rendered = calm_skins.render_calm_asset(rep, base_img, theme)
+            if rep in AVATAR_FRAME_PATHS:
+                rendered = eye_tint.tint_frame(rendered, base_img, eye_colors(theme))
         else:
             rendered = _render_single_asset(rep, base_img, theme, ornaments)
 

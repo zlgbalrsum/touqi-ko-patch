@@ -310,6 +310,9 @@ def main() -> int:
     expect("[바] 새 판을 깔면 옛 꾸미기 파일이 0개예요", not decor(game) and "옛 꾸미기" in out, decor(game)[:3])
     expect("[바] 옛 꾸미기 폴더도 안 남아요", not [d for d in mods_link.RETIRED_DIRS if (game / "Asset/mod" / d).exists()])
     now = engine_text(new_root, game)
+    eyes = lambda: {k: v for k, v in snapshot(game).items() if k.startswith("Asset/mod/eyes_")}  # noqa: E731
+    expect("[바] 옛 장미 눈알은 사라지고 「눈알 바꾸기」는 켜진 채 이어져요", any(k.startswith("Asset/mod/eyes_") for k in on)
+           and not eyes() and now[2]["replaceEyes"] is True, len(eyes()))
     expect("[바] 스탠딩은 원작 경로로 돌아가고 스킨 · 다른 설정은 그대로예요", "standing" not in now[1] and not retired & now[2].keys()
            and now[2]["theme"] == "princess" and now[2]["qteMult"] == 2 and now[2]["cuteAudio"] == "mute_horror"
            and all(on[k] == v for k, v in snapshot(game).items() if k.startswith("Asset/mod/skin_princess/") and k in on), now[2])
@@ -317,6 +320,9 @@ def main() -> int:
     copy_caches(box / "fresh" / f"touqi-ko-patch-v{version}" / "mods", new_root / "mods")
     py(new_root / "mods/mod_manager.py", "apply", "--game-dir", game, *MOD_ARGS)
     cfg = saved_cfg(new_root, game)
+    want = {k: v for k, v in modded.items() if k.startswith("Asset/mod/eyes_")}
+    expect("[바] 다시 적용하면 스킨 색 눈알이 다섯 스킨 모두 깔려요", eyes() == want and len({k.split("/")[2] for k in want}) == 5
+           and not set(want.values()) & {v for k, v in on.items() if k.startswith("Asset/mod/eyes_")} and cfg["replaceEyes"] is True, len(want))
     expect("[바] 저장된 설정 파일에서도 없앤 항목이 빠져요", not retired & cfg.keys() and cfg["theme"] == "princess", sorted(cfg))
     print(f"       Asset/mod: {before_size:,}B → {size():,}B")
     py(new_root / "mods/mod_manager.py", "restore", "--target", "ko", "--game-dir", game)

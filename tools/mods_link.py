@@ -48,10 +48,15 @@ _RETIRED_SYMBOLS = frozenset((
 _TMP_NAME = re.compile(r"\.(.+)\.tmp\.[0-9]+\.[0-9]+")  # 복사하다 끊긴 우리 임시 파일
 
 
+def _final_name(name: str) -> str:
+    """복사하다 끊긴 임시 파일이면 원래 되려던 이름."""
+    tmp = _TMP_NAME.fullmatch(name)
+    return tmp[1] if tmp else name
+
+
 def is_retired_file(folder: str, name: str) -> bool:
     """`Asset/mod/<folder>/<name>` 이 없앤 꾸미기가 깔았던 파일인지."""
-    tmp = _TMP_NAME.fullmatch(name)
-    name = tmp[1] if tmp else name
+    name = _final_name(name)
     if folder == "symbols":
         return hashlib.sha1(name.encode("utf-8", "surrogatepass")).hexdigest()[:10] in _RETIRED_SYMBOLS
     rule = _RETIRED_FILES.get(folder)
@@ -489,7 +494,7 @@ def has_old_skin_art(game_dir: Path) -> bool:
     if root is None:
         return False
     index = _load(root / "mod-index.json")
-    return any(d.is_dir() and skin_art(index, d.name[len("skin_"):]) < SKIN_ART_NOW for d in root.glob("skin_*"))
+    return any(d.is_dir() and is_asset_dir(d.name) and skin_art(index, d.name[len("skin_"):]) < SKIN_ART_NOW for d in root.glob("skin_*"))
 
 
 def is_old_eye_dir(name: str, index: dict) -> bool:
@@ -506,7 +511,7 @@ def _retired_files(mod_root: Path) -> Iterator[tuple[Path, list[Path]]]:
         if folder.name.startswith("eyes_"):
             if not is_asset_dir(folder.name) or not is_old_eye_dir(folder.name, index):
                 continue
-            old = [fp for fp in folder.iterdir() if _EYE_FILE.fullmatch(_TMP_NAME.sub(r"\1", fp.name))]
+            old = [fp for fp in folder.iterdir() if _EYE_FILE.fullmatch(_final_name(fp.name))]
         else:
             old = [fp for fp in folder.iterdir() if is_retired_file(folder.name, fp.name)]
         yield folder, old

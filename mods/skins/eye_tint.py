@@ -70,3 +70,10 @@ def tint_disc(img: Image.Image, col: dict[str, np.ndarray]) -> Image.Image:
     """`我的头像遮挡`: 「내 정보」 의 머리 그림 뒤에 깔린 붉은 동그라미."""
     src = np.array(img.convert("RGBA"))
     return _pack(np.broadcast_to(col["accent"], src[:, :, :3].shape), src[:, :, 3].astype(np.float32))
+
+
+def tint_frame(drawn: Image.Image, original: Image.Image, col: dict[str, np.ndarray]) -> Image.Image:
+    """`对话头像框`: 이미 칠한 테두리(`drawn`)에서 원작이 붉던 가운데만 강조 색으로 바꿔요."""
+    out = np.array(drawn.convert("RGBA")).astype(np.float32)
+    red = _redness(np.array(original.convert("RGBA")))[:, :, None]
+    return _pack(out[:, :, :3] * (1.0 - red) + col["accent"] * red, out[:, :, 3])

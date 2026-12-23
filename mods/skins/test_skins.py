@@ -29,6 +29,7 @@ if str(MODS_ROOT) not in sys.path:
 
 from skins.build_skins import (
     CUTE_THEMES,
+    THEMES,
     DM_FRAME_PATH,
     PAGE_ARROW_PATHS,
     SAVE_SLOT_PATH,
@@ -40,6 +41,7 @@ from skins.build_skins import (
     _wcag_contrast,
     _wcag_luminance,
     build_skin_overrides,
+    AVATAR_FRAME_PATHS,
     eye_colors,
     extract_all_ornaments,
 )
@@ -137,6 +139,19 @@ def test_no_ribbon_on_dialogs() -> None:
             gap = _end_gap(img, box or (4, 3, img.shape[1] - 4, img.shape[0] - 3))
             assert gap < 14.0, f"{theme} {lp}: 선택지 끝에 장식이 얹혀 있어요(다른 정도 {gap:.1f})"
     print(f"[PASS] 창 {len(spots)}종 위 가운데 · 고른 선택지 {len(choices)}종 양 끝에 리본 없음(스킨 3종)")
+
+
+def test_avatar_discs() -> None:
+    """머리 그림의 귀 · 눈 · 코 · 입은 검은 선이라, 뒤의 원판이 어두우면 안 보여요. 다섯 판 모두 강조 색이어야 해요."""
+    for theme in THEMES:
+        folder = CACHE_DIR / theme
+        overrides = json.loads((folder / "cache_manifest.json").read_text(encoding="utf-8"))["overrides"]
+        accent = eye_colors(theme)["accent"].astype(int)
+        for lp in ("Graphics/Half/我的头像遮挡.png", *AVATAR_FRAME_PATHS):
+            px = np.array(Image.open(folder / overrides[lp]).convert("RGBA")).astype(int)
+            mid = px[63:103:10, 43:123:10].reshape(-1, 4)
+            assert np.abs(mid[:, :3] - accent).max() <= 1 and (mid[:, 3] == 255).all(), f"{theme}: 머리 그림 원판이 강조 색이 아니에요: {lp}"
+    print("[PASS] 머리 그림 원판: 다섯 판 모두 강조 색(검은 선이 보여요)")
 
 
 def test_skins_all_themes() -> None:
@@ -504,6 +519,7 @@ def main() -> int:
             pass
     test_cutouts()
     test_skins_all_themes()
+    test_avatar_discs()
     test_no_ribbon_on_dialogs()
     test_contrast_and_dm_stretch()
     test_cache_follows_ko_patch_images()
