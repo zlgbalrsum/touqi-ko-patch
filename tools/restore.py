@@ -317,6 +317,9 @@ def _restore_single(src: Path, backup_root: Path, game_dir: Path, rel: str, appl
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     work = default_work_dir()
     parser = argparse.ArgumentParser(description="頭七 원본 파일 검증 및 복구")
     parser.add_argument(

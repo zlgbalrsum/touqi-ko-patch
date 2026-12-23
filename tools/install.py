@@ -2427,6 +2427,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         print("  쓰던 모드는 빠졌어요. 「모드-설정.bat」을 열어 「적용」을 누르면 새 판 위에 다시 얹어요(골라 둔 옵션은 그대로예요).")
     if mods_link.has_old_skin_art(game_dir):
         print("  공주풍 · 햇살 · 파스텔 스킨은 옛 그림이 남아 있어요. 「모드-설정.bat」 에서 「적용」을 한 번 누르면 리본을 뺀 새 그림으로 바뀌어요.")
+    print("  폰으로 하려면: 폰으로-하기.bat (그림 안내)")
     print("  원본으로 되돌리기: restore.bat  /  이름 표기 바꾸기: install.bat 다시 실행")
     print(f"  backup 폴더는 지우지 마세요(원본 복구와 다음 업데이트에 써요): {args.backup_dir}")
     return 0
