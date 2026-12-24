@@ -1,27 +1,47 @@
-"""눈 편한 판 · 밤 판. 원작 그림의 모양은 두고 색만 바꿔요.
+"""눈 편한 판 · 밤 판 · 주사 · 지전 금빛 · 이끼 초록. 원작 그림의 모양은 두고 색만 바꿔요.
 
 꽃무늬 판(`build_skins.py` 의 셋)은 창을 새로 그리지만, 여기는 원작 그림을 읽어
 **넓은 붉은 면만** 어둡게 하고 선 · 아이콘 · 눈 그림의 붉음은 남겨요. 붉은 면 위 검정 글자는 밝은 글자로 뒤집어요.
-색은 `ingame/palettes.json` 의 `colors` 한 곳에서만 읽어요.
+색은 `ingame/settings.py` 의 `palettes()` 한 곳에서만 받아요(`ingame/palettes.json` · 주사 · 지전 · 이끼는 거기서 다시 `look/look.json`).
 """
 
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
 from PIL import Image
 
-PALETTES_JSON = Path(__file__).resolve().parent.parent / "ingame" / "palettes.json"
-CALM_THEMES = ("eyeease", "night")
+_MODS_ROOT = str(Path(__file__).resolve().parent.parent)
+if _MODS_ROOT not in sys.path:
+    sys.path.insert(0, _MODS_ROOT)
+
+from ingame import settings  # noqa: E402
+
+CALM_THEMES = settings.calm_themes()
 CALM_SCHEMA_VERSION = 4
+LOOK_SCHEMA_VERSION = 1  # `look.json` 색을 받는 판만의 만드는 법. 바꿔도 눈 편한 판 · 밤 판은 다시 안 만들어요
 
 # 배경 그림의 잔 격자무늬를 누그러뜨리는 세기: (흐림 px, 흰 점 밝기 배율). 창의 「부드럽게 · 더 부드럽게」 와 같은 두 벌이에요
 DOT_LEVELS: dict[str, tuple[float, float]] = {"eyeease": (0.7, 0.78), "night": (1.0, 0.62)}
 DOT_PREFIXES = ("Graphics/Background/1/", "Graphics/Background/2/")
 DOT_MIN_NOISE = 0.03  # 이웃 화소 밝기가 크게 다른 자리가 이보다 적으면 건드리지 않아요
+
+# 원작 그림의 색을 누르는 정도: (꽃 · 머리 그림의 밝기, 포럼 바탕의 밝기 위 끝)
+ART_LEVELS: dict[str, tuple[float, float]] = {"eyeease": (0.86, 48.0)}
+ART_LEVEL_NIGHT = (0.55, 34.0)
+ART_LEVEL_LOOK = (0.82, 40.0)  # 주사 · 지전 금빛 · 이끼 초록
+
+# 안쪽에 가는 줄을 한 번 더 긋는 칸(팔레트의 `rule`). 족보의 쌍줄이에요
+RULE_PATHS = {
+    *(f"Graphics/Half/{n}{i}.png" for n, count in (("对话框", 4), ("直播对话框", 3)) for i in range(count)),
+    "Graphics/UI/对话框.png", "Graphics/UI/姓名框.png",
+    *(f"Graphics/Button/{n}{s}.png" for n in ("选项框", "选项框2", "短选项框", "直播选择框") for s in "AB"),
+}
 
 # 화면 위아래 검은 띠는 게임의 검은 바탕과 이어져야 해서 원작 그대로 둬요. 눈 초상과 흰 단추도 그대로예요
 KEEP_ORIGINAL = {
@@ -69,6 +89,7 @@ WIDE_AREA = 960 * 540 // 4
 FULL_BOX = {"Graphics/Button/菜单返回.png"}
 
 # 메뉴 · 포럼 홈의 꽃 캐릭터(A 는 평소, B 는 글자가 함께 나오는 마우스를 올린 그림)
+LOOK_FLOWERS = {f"Graphics/Button/档案返回{s}.png" for s in "AB"}  # `look.json` 색을 받는 판만 이것도 꽃으로 칠해요
 FLOWERS = {f"Graphics/Button/{n}小花{s}.png" for n in ("菜单", "首页") for s in "AB"}
 
 # 눈 · 입 그림이 놓인 자리(x0, y0, x1, y1). 원작의 붉은 그림을 그대로 남겨요
@@ -80,21 +101,32 @@ ART_RECTS = {
     "Graphics/UI/商品B.png": (0, 0, 171, 92),
 }
 
+# `look.json` 색을 받는 판에서만 더 짚어 주는 자리. 붉은 자리까지 스킨 색으로 바꾸다 보니 잘못 나뉜 데가 눈에 띄어요
+LOOK_RECTS: dict[str, dict[str, Any]] = {
+    "Graphics/Other/登录.png": {"art_rect": (400, 295, 556, 360)},
+    "Graphics/UI/回顾.png": {"art_rect": (165, 180, 239, 440), "no_art": (239, 0, 253, 540)},  # 틀에 가린 왼쪽 꽃의 얼굴 · 틀
+    "Graphics/Half/直播边框.png": {"boxes": ((799, 4, 840, 34), (845, 4, 886, 34), (892, 4, 933, 34)), "no_art": (795, 0, 960, 37)},  # 창 단추 셋
+}
+
 # 붉은 글자가 붉은 테두리에 닿아 있는 제목 칸(x0, y0, x1, y1). 이 안은 전부 글자, 바깥은 전부 선이에요
 TITLE_RECTS = {"Graphics/UI/档案.png": (749, 39, 917, 81)}
 
 
-def calm_colors(theme: str, group: str = "colors") -> dict[str, np.ndarray]:
-    for p in json.loads(PALETTES_JSON.read_text(encoding="utf-8"))["palettes"]:
+def _palette(theme: str) -> dict[str, Any]:
+    for p in settings.palettes()["palettes"]:
         if p["id"] == theme:
-            return {k: np.array([int(v[i : i + 2], 16) for i in (1, 3, 5)], dtype=np.float32) for k, v in p[group].items()}
+            return p
     raise ValueError(f"palettes.json 에 없는 판이에요: {theme}")
 
 
+def calm_colors(theme: str, group: str = "colors") -> dict[str, np.ndarray]:
+    return {k: np.array([int(v[i : i + 2], 16) for i in (1, 3, 5)], dtype=np.float32) for k, v in _palette(theme)[group].items()}
+
+
 def eye_colors(theme: str) -> dict[str, np.ndarray]:
-    """눈알에 쓸 색(`eye_tint.py`). 넓은 면이라 선 색 대신 강조 단추의 가라앉은 색을 써요."""
+    """눈알에 쓸 색(`eye_tint.py`). 넓은 면이라 강조 단추의 가라앉은 색을 써요. 단추가 밝은 판(지전 · 이끼)은 `eye` 를 따로 적어요."""
     c = calm_colors(theme)
-    return {"accent": calm_colors(theme, "modal")["primaryBg"], "ink": c["inkBg"], "ground": c["inkBg"], "mark": c["accentText"]}
+    return {"accent": c["eye"] if "eye" in c else calm_colors(theme, "modal")["primaryBg"], "ink": c["inkBg"], "ground": c["inkBg"], "mark": c["accentText"]}
 
 
 def _smooth(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
@@ -144,7 +176,8 @@ class _Parts:
 
     def __init__(self, rgba: np.ndarray, max_hole: int = 1500, find_box: bool = True, find_fill: bool = True,
                  full_box: bool = False, art_rect: tuple[int, int, int, int] | None = None,
-                 title_rect: tuple[int, int, int, int] | None = None) -> None:
+                 title_rect: tuple[int, int, int, int] | None = None, no_art: tuple[int, int, int, int] | None = None,
+                 boxes: tuple[tuple[int, int, int, int], ...] = ()) -> None:
         r, g, b, a = (rgba[:, :, i] for i in range(4))
         self.luma = 0.299 * r + 0.587 * g + 0.114 * b
         vis = a > 60
@@ -180,6 +213,11 @@ class _Parts:
                 self.quiet[y + int(h * 0.75) : y + int(h * (1.5 if find_box else 1.4)), max(0, x - w // 6) : x + int(w * 1.25)] = True
         if full_box:
             self.box[:] = vis
+        for x0, y0, x1, y1 in boxes:
+            self.box[y0:y1, x0:x1] = True
+        if no_art:
+            x0, y0, x1, y1 = no_art
+            self.art[y0:y1, x0:x1] = False
         self.art &= ~self.box
 
         self.drawing = drawing = np.zeros(shape, bool)
@@ -233,6 +271,10 @@ class _Parts:
             self.line[y0:y1, x0:x1] = False
 
 
+def _tinted(art: np.ndarray, red_w: np.ndarray, col: dict[str, np.ndarray]) -> np.ndarray:
+    return _mix(art, col["tint"], red_w) if "tint" in col else art
+
+
 def recolor_panel(img: Image.Image, col: dict[str, np.ndarray], *, button: bool = False, invert_black: bool = False,
                   find_fill: bool = True, base_fn=None, **parts) -> Image.Image:
     rgba = np.array(img.convert("RGBA"), dtype=np.float32)
@@ -245,6 +287,8 @@ def recolor_panel(img: Image.Image, col: dict[str, np.ndarray], *, button: bool 
         out = base_fn(rgba, p)
     else:
         out = rgba[:, :, :3].copy()
+        if "tint" in col:  # 어두운 자리에 남는 원작의 붉은 기를 먼저 빼요. 안 빼면 초록 판 바탕이 갈색이 돼요
+            out = np.where(((p.luma < 70.0) & ~p.art)[:, :, None], p.luma[:, :, None], out)
         black = _open((p.luma < 26.0) & (a > 200) & (p.red_w < 0.3), 15)
         # 글자 사이의 좁은 틈까지 같이 올려야 글자 둘레에 네모 얼룩이 안 생겨요
         near = _bridge(cv2.dilate(black.astype(np.uint8), np.ones((61, 61), np.uint8)) > 0, p)
@@ -297,10 +341,10 @@ def recolor_panel(img: Image.Image, col: dict[str, np.ndarray], *, button: bool 
         t = np.clip((box_l - p.luma) / max(1.0, box_l * 0.55), 0.0, 1.0)
         body = _mix(np.broadcast_to(col["pickBg"], out.shape), col["pickText"], t)
         out = _mix(out, body, np.where(p.box, 1.0, 0.0))
-    # 꽃은 원작 색 그대로 밝기만 낮춰요
+    # 꽃은 원작 색 그대로 밝기만 낮춰요. `tint` 가 있는 판은 붉은 자리도 그 색으로 바꿔요
     keep = p.art | (p.leaf & ~p.region)
     if keep.any():
-        out = _mix(out, rgba[:, :, :3] * col["dim"], _soft(keep, 0.8) * keep)
+        out = _mix(out, _tinted(rgba[:, :, :3] * col["dim"], p.red_w, col), _soft(keep, 0.8) * keep)
 
     return Image.fromarray(np.dstack([np.clip(out, 0, 255), a]).round().astype(np.uint8), mode="RGBA")
 
@@ -343,7 +387,7 @@ def recolor_post(img: Image.Image, col: dict[str, np.ndarray]) -> Image.Image:
     out = _mix(out, col["accentText"], red_w)
     badge = np.zeros(r.shape, np.float32)
     badge[:, :100] = 1.0
-    out = _mix(out, rgba[:, :, :3] * col["dim"], badge)
+    out = _mix(out, _tinted(rgba[:, :, :3] * col["dim"], red_w, col), badge)
     # 「생방송」 표처럼 글자가 든 붉은 상자는 단추처럼 다뤄요
     p = _Parts(rgba)
     tag = p.region & (badge < 0.5)
@@ -373,14 +417,23 @@ def soften_dots(img: Image.Image, theme: str) -> Image.Image | None:
     return Image.fromarray(np.clip(out, 0, 255).round().astype(np.uint8), mode="RGB")
 
 
-def dot_paths(map_paths: set[str]) -> list[str]:
+def dot_paths(map_paths: set[str], theme: str) -> list[str]:
+    """배경 사본을 만드는 판은 창의 「부드럽게 · 더 부드럽게」 가 쓰는 둘뿐이에요. 나머지 판의 배경은 원작 그대로예요."""
+    if theme not in DOT_LEVELS:
+        return []
     return sorted(p for p in map_paths if p.startswith(DOT_PREFIXES) and p.lower().endswith(".jpg"))
 
 
 def cache_stamp(theme: str) -> str:
     """색이나 만드는 법이 바뀌면 달라지는 값. 캐시를 다시 만들지 정해요."""
     colors = {k: v.tolist() for k, v in sorted(calm_colors(theme).items())}
-    return f"{CALM_SCHEMA_VERSION}|{DOT_LEVELS[theme]}|{json.dumps(colors)}"
+    stamp = f"{CALM_SCHEMA_VERSION}|{DOT_LEVELS.get(theme)}|{json.dumps(colors)}"
+    p = _palette(theme)
+    if "look" not in p and not p.get("rule"):
+        return stamp
+    # 자리 표와 세기를 고쳐도 그림을 다시 만들어요
+    made = (ART_LEVEL_LOOK, LOOK_RECTS, sorted(LOOK_FLOWERS), sorted(RULE_PATHS), eye_colors(theme)["accent"].tolist())
+    return f"{stamp}|{LOOK_SCHEMA_VERSION}|{bool(p.get('rule'))}|{made}"
 
 
 def target_paths(base_targets: list[str], map_paths: set[str]) -> list[str]:
@@ -388,10 +441,46 @@ def target_paths(base_targets: list[str], map_paths: set[str]) -> list[str]:
     return sorted(names)
 
 
+def draw_rule(img: Image.Image, original: Image.Image, color: np.ndarray) -> Image.Image:
+    """대화 창 · 이름표 · 선택지의 붉던 면마다 테두리 안쪽에 가는 줄을 한 번 더 그어요(족보의 쌍줄). 면을 따라가서 붓으로 그은 모양에도 맞아요."""
+    out = np.array(img.convert("RGBA"), dtype=np.float32)
+    for comp in _Parts(np.array(original.convert("RGBA"), dtype=np.float32)).regions:
+        ys, xs = np.nonzero(comp)
+        if not len(ys):  # 옆 덩어리에 다 먹힌 조각
+            continue
+        w, h = int(np.ptp(xs)) + 1, int(np.ptp(ys)) + 1
+        if w < h * 2 or h < 24:  # 머리 그림 뒤 원판과 자투리에는 안 그어요
+            continue
+        face = cv2.medianBlur(_fill_small_holes(comp, 400).astype(np.uint8), 5)
+        # 화면 아래로 이어지는 대화 창은 아래에 테두리가 없어요. 줄도 아래로 그냥 흘려보내요
+        runs_off = ys.max() == comp.shape[0] - 1 and ys.min() > 0
+        if runs_off:
+            # 창에 붙은 이름표 · 머리 그림 자리는 메워요. 그 밑으로 휘어 내려온 줄은 세 줄 대사의 첫 줄에 닿아요
+            tops = np.where(comp.any(axis=0), comp.argmax(axis=0), comp.shape[0])
+            edge = int(np.median(tops[tops < comp.shape[0]]))
+            covered = (tops > edge + 12) & (tops < comp.shape[0])
+            covered = np.convolve(covered, np.ones(37), "same") > 0  # 이름표의 검은 테까지
+            face[edge:, covered & (np.arange(len(covered)) >= xs.min()) & (np.arange(len(covered)) <= xs.max())] = 1
+        pad = cv2.copyMakeBorder(face, 1, 0, 1, 1, cv2.BORDER_CONSTANT, value=0)
+        pad = cv2.copyMakeBorder(pad, 0, 12, 0, 0, cv2.BORDER_REPLICATE if runs_off else cv2.BORDER_CONSTANT, value=0)
+        inside = cv2.distanceTransform(pad, cv2.DIST_L2, 5)[1 : 1 + comp.shape[0], 1:-1]
+        depth = 7.0 if h > 70 else 5.5
+        out[:, :, :3] = _mix(out[:, :, :3], color, np.clip(1.3 - np.abs(inside - depth), 0.0, 1.0) * comp * 0.6)
+    return Image.fromarray(np.clip(out, 0, 255).round().astype(np.uint8), mode="RGBA")
+
+
 def render_calm_asset(lpath: str, img: Image.Image, theme: str) -> Image.Image:
+    out = _render(lpath, img, theme)
+    return draw_rule(out, img, calm_colors(theme)["pair"]) if lpath in RULE_PATHS and _palette(theme).get("rule") else out
+
+
+def _render(lpath: str, img: Image.Image, theme: str) -> Image.Image:
     col = calm_colors(theme)
-    col["dim"] = np.float32(0.86 if theme == "eyeease" else 0.55)
-    col["cap"] = np.float32(48.0 if theme == "eyeease" else 34.0)
+    from_look = "look" in _palette(theme)
+    levels = ART_LEVEL_LOOK if from_look else ART_LEVELS.get(theme, ART_LEVEL_NIGHT)
+    col["dim"], col["cap"] = (np.float32(v) for v in levels)
+    if from_look:
+        col["tint"] = eye_colors(theme)["accent"]
     if lpath.startswith("Graphics/Background/论坛主页") or lpath == "Graphics/Half/帖子界面.png":
         return recolor_panel(img, col, button=True, base_fn=_forum_base(col))
     if lpath == "Graphics/UI/气泡.png":
@@ -401,9 +490,9 @@ def render_calm_asset(lpath: str, img: Image.Image, theme: str) -> Image.Image:
         return Image.fromarray(rgba, mode="RGBA")
     if lpath.startswith("Graphics/Other/帖子/"):
         return recolor_post(img, col)
-    if lpath in FLOWERS:
+    if lpath in FLOWERS or (from_look and lpath in LOOK_FLOWERS):
         return recolor_flower(img, col, eye_colors(theme)["accent"])
     is_button = lpath.startswith("Graphics/Button/") or lpath in ("Graphics/UI/已购.png", "Graphics/UI/未上.png")
+    rects = {"art_rect": ART_RECTS.get(lpath), "title_rect": TITLE_RECTS.get(lpath), **(LOOK_RECTS.get(lpath, {}) if from_look else {})}
     return recolor_panel(img, col, button=is_button, invert_black=lpath in BLACK_ON_PANEL,
-                         find_fill=lpath not in NO_FILL, full_box=lpath in FULL_BOX,
-                         art_rect=ART_RECTS.get(lpath), title_rect=TITLE_RECTS.get(lpath))
+                         find_fill=lpath not in NO_FILL, full_box=lpath in FULL_BOX, **rects)

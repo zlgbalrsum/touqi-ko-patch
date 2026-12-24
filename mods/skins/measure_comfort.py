@@ -61,7 +61,7 @@ class Assets:
         self.by_path = {m.path: m for m in me}
         self.ko_dir = bs._resolve_ko_img_dir(touqi)
         self.ko = json.loads((self.ko_dir / "manifest.json").read_text(encoding="utf-8"))
-        self.skin = {t: bs.build_skin_overrides(t, touqi, steam, cache) for t in calm_skins.CALM_THEMES}
+        self.skin = {t: bs.build_skin_overrides(t, touqi, steam, cache) for t in calm_skins.DOT_LEVELS}
 
     def get(self, name: str, theme: str) -> Image.Image:
         path = f"Graphics/{name}"
@@ -179,7 +179,7 @@ def main() -> int:
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     assets = Assets(args.touqi_dir or ko_patch.discover_touqi_dir(), args.steam_dir, Path(__file__).resolve().parent / "cache")
-    looks = ("original", *calm_skins.CALM_THEMES)
+    looks = ("original", *calm_skins.DOT_LEVELS)
     rows: dict[str, dict] = {}
     sheet = Image.new("RGB", (480 * 4, 270 * len(SCREENS)))
     for r, screen in enumerate(SCREENS):
@@ -196,7 +196,7 @@ def main() -> int:
     for t in (*looks, "filter"):
         v = [r[t]["밝기"] for r in rows.values()]
         print(f"화면 사이 밝기 차(가장 밝은 것 - 어두운 것) {t}: {max(v) - min(v):.1f}%p")
-    body = {t: contrast(calm_skins.calm_colors(t)["dialogText"], calm_skins.calm_colors(t)["dialogBg"]) for t in calm_skins.CALM_THEMES}
+    body = {t: contrast(calm_skins.calm_colors(t)["dialogText"], calm_skins.calm_colors(t)["dialogBg"]) for t in calm_skins.DOT_LEVELS}
     print("대화 본문 대비: 원작 " + f"{contrast((192, 192, 192), (117, 0, 0)):.1f} · " + " · ".join(f"{t} {v:.1f}" for t, v in body.items()))
     for key in ("밝기", "붉음", "쨍한 붉음", "잔무늬"):
         print(f"\n| {key} % | 원작 | 눈 편한 판 | 밤 판 | 원작 + 필터 |\n|---|---:|---:|---:|---:|")

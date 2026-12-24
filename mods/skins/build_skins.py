@@ -1710,7 +1710,7 @@ def build_skin_overrides(
 
     - `theme == "original"`이면 `{}` 반환.
     - 캐시가 유효하면 재사용하고, `force=True`로 강제 재생성합니다.
-    - 눈 편한 판 · 밤 판은 `calm_skins.py` 가, 눈알은 다섯 판 모두 `eye_tint.py` 가 그려요.
+    - 색만 바꾸는 판(눈 편한 판 · 밤 판 · 주사 · 지전 금빛 · 이끼 초록)은 `calm_skins.py` 가, 눈알은 모든 판을 `eye_tint.py` 가 그려요.
     - 반환: `{logical_path: cached_file_path}` (`repack_entries`에 바로 전달 가능, 공유 해시 충돌 0건).
     """
     if theme == "original":
@@ -1773,7 +1773,7 @@ def build_skin_overrides(
     dots: set[str] = set()
     if calm:
         target_paths = calm_skins.target_paths(target_paths, map_paths)
-        dots = set(calm_skins.dot_paths(map_paths)) - set(target_paths)
+        dots = set(calm_skins.dot_paths(map_paths, theme)) - set(target_paths)
         target_paths += sorted(dots)
 
     # 공유 해시 그룹화: 같은 hash_str을 쓰는 논리 경로들은 대표 1회만 렌더링해 동일 파일에 매핑

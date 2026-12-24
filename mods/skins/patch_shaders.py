@@ -27,10 +27,11 @@ _MODS_ROOT = str(Path(__file__).resolve().parent.parent)
 if _MODS_ROOT not in sys.path:
     sys.path.insert(0, _MODS_ROOT)
 
+from ingame import settings  # noqa: E402
 from safe_io import atomic_write_bytes as _atomic_write_bytes  # noqa: E402
 
-# 눈 편한 판 · 밤 판은 그림 자체를 바꿔 두므로 그림 셰이더는 원작 그대로 써요
-CALM_THEMES = ("eyeease", "night")
+# 원작 그림의 색만 바꾸는 판(눈 편한 판 · 밤 판 · 주사 …)은 그림 자체를 바꿔 두므로 그림 셰이더는 원작 그대로 써요
+CALM_THEMES = settings.calm_themes()
 THEMES = ("original", "princess", "daylight", "pastel") + CALM_THEMES
 HORROR_CALM_LEVELS = ("off", "soft", "zero")
 TEXT_OUTLINE_MODES = ("off", "standard", "strong")

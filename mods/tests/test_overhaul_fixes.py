@@ -1002,7 +1002,7 @@ def test_32_existing_skin_caches_are_checked_every_time() -> None:
     mm.MODS_DIR = root  # type: ignore[assignment]
     try:
         mm._ensure_ingame_loose_caches(touqi_dir=root, resolved_game=root, skins_cache_dir=skins, log=lambda _m: None)
-        assert skin_calls == [(t, True) for t in ("eyeease", "night", "princess", "daylight", "pastel")], skin_calls
+        assert skin_calls == [(t, True) for t in ("jusa", "jijeon", "ikki", "eyeease", "night", "princess", "daylight", "pastel")], skin_calls
     finally:
         mm._optional_import, mm.MODS_DIR = saved  # type: ignore[assignment]
 

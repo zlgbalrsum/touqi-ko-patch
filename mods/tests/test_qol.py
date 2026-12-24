@@ -494,7 +494,7 @@ def test_ingame_menu_dry_run() -> None:
         assert la is not None and la["dry_run"] is True
         assert la["skin_count"] == 503, la
         assert la["eyes_count"] == 44, la
-        assert set(la["skin_themes"]) == {"eyeease", "night", "princess", "daylight", "pastel"}, la
+        assert set(la["skin_themes"]) == {"jusa", "jijeon", "ikki", "eyeease", "night", "princess", "daylight", "pastel"}, la
 
         rt = res["ingame_runtime"]
         assert rt is not None and rt["dry_run"] is True
