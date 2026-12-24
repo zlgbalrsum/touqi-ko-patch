@@ -152,6 +152,10 @@ class TestIngameMenuRuntime(unittest.TestCase):
             self.assertEqual((fake_steam / "Asset" / "script" / "engine.cg").read_bytes(), v112_engine_bytes)
             self.assertFalse((fake_steam / "Asset" / "mod" / "mod-index.json").exists())
 
+            # 모드-설정 창에서 고른 색은 적용할 때 게임 안 창에도 적혀요
+            fake_backup.mkdir(exist_ok=True)
+            (fake_backup / "look.json").write_text('{"hue": "ikki", "tone": "day"}', encoding="utf-8")
+
             # 2) 실제 설치 (임시 Steam 폴더)
             res1 = install_ingame_runtime(
                 TOUQI_DIR,
@@ -188,6 +192,7 @@ class TestIngameMenuRuntime(unittest.TestCase):
             installed_js_1, _ = decrypt_engine_cg(installed_bytes_1)
             self.assertIn("작품을 불러오고 있어요", installed_js_1)
             self.assertEqual(installed_js_1.count(MARKER_BEGIN), 1)
+            self.assertIn('var WINDOW_HUE = "ikki";', installed_js_1)
             verify_engine_js_syntax(installed_js_1)
 
             # 3) 2회 연속 설치 idempotent (엔진 바이트 동일, 에셋 중복 복사 0건!)

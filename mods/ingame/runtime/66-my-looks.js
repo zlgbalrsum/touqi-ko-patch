@@ -1,10 +1,10 @@
   // =========================================================================
   // 66. 내 판 셋 — 지금 꾸민 모습을 통째로 담아 두고 불러와요
   //   저장본의 looks = { "1": { 항목: 값 } }. 부분별 스킨은 mine1~3(parts 꼴)에도 같이 적어요.
-  //   편의 기능(제한 시간 · 힌트 · 퍼즐)과 「잠깐 끄기」 는 모습이 아니라서 안 담아요
+  //   편의 기능(제한 시간 · 힌트 · 퍼즐)과 「잠깐 끄기」, 설정 창의 색 · 낮밤은 게임 모습이 아니라서 안 담아요
   // =========================================================================
   var LOOK_SLOTS = ["1", "2", "3"];
-  var LOOK_SKIP = { paused: true, qteMult: true, cautionHints: true, puzzleMoves: true };
+  var LOOK_SKIP = { paused: true, modalHue: true, modalTone: true, qteMult: true, cautionHints: true, puzzleMoves: true };
   var PART_KEYS = { dialog: "partDialog", name: "partName", menu: "partMenu", choice: "partChoice" };
 
   function lookOptions() {

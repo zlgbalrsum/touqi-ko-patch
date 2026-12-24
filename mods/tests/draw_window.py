@@ -1,8 +1,9 @@
 """`[모드 설정]` 창을 게임 없이 그림으로 그려 봐요. 자리 · 겹침 · 색을 볼 때 써요(글자 모양은 게임과 달라요).
 
-  python -B mods/tests/draw_window.py --out 폴더 [--cfg '{"theme":"night"}'] [--no-assets] [--all] [--keys down,down]
+  python -B mods/tests/draw_window.py --out 폴더 [--cfg '{"theme":"night"}'] [--no-assets] [--all] [--keys down,down] [--skins 9]
 
 --all 은 아직 못 고르는 항목(ready:false)까지 다 켜서 그려요. --keys 는 탭마다 그 키를 누른 뒤의 모습이에요.
+--skins 는 스킨이 그만큼일 때의 줄 배치를 봐요(모자라는 만큼 밤 판을 이름만 바꿔 더해요).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from ingame import settings  # noqa: E402
 from tests.node_suite import run_node_suite  # noqa: E402
 
 PREVIEWS = Path(__file__).resolve().parent.parent / "assets" / "preview"
@@ -47,7 +49,7 @@ const flat = (list, dx, dy) => list.filter((c) => c.visible !== false).flatMap((
   }
   if (c.childList) return flat(c.childList, dx + c.x, dy + c.y);
   if (c.text !== undefined) return [{ text: c.text, x: c.x + dx, y: c.y + dy, size: c.size, color: c.element.color }];
-  return c.imageUrl ? [{ image: c.imageUrl, x: c.x + dx, y: c.y + dy }] : [];
+  return c.imageUrl ? [{ image: c.imageUrl, x: c.x + dx, y: c.y + dy, scale: c.scale_x }] : [];
 });
 const out = {};
 for (const t of ctx.__TOUQI_MODS__.schema.tabs) {
@@ -67,6 +69,17 @@ console.log("{}");
 """
 
 
+def pretend_skins(count: int) -> None:
+    raw = settings.palettes()
+    ready = [p for p in raw["palettes"] if p["status"] == "ready"]
+    night = next(p for p in ready if p["id"] == "night")
+    for i in range(count - len(ready)):
+        raw["palettes"].insert(1 + i, {**night, "id": "test" + "abcdefghi"[i], "label": ["주사", "지전 금빛", "이끼 초록"][i % 3]})
+    text = json.dumps(raw, ensure_ascii=False)
+    settings._palettes_json = lambda: text
+    settings._schema_json.cache_clear()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="설정 창 그려 보기")
     ap.add_argument("--out", type=Path, required=True)
@@ -74,7 +87,10 @@ def main() -> int:
     ap.add_argument("--no-assets", action="store_true", help="그림 재료가 하나도 없는 PC 처럼")
     ap.add_argument("--all", action="store_true", help="아직 준비 중인 항목까지 다 켜서")
     ap.add_argument("--keys", default="", help="탭마다 누를 키(up,down,left,right,ok)")
+    ap.add_argument("--skins", type=int, default=0, help="스킨이 이만큼 있는 것처럼")
     a = ap.parse_args()
+    if a.skins:
+        pretend_skins(a.skins)
     a.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="touqi_draw_") as tmp:
         js, dump = Path(tmp) / "dump.js", Path(tmp) / "dump.json"
@@ -99,6 +115,8 @@ def main() -> int:
                 ImageDraw.Draw(img).text((n["x"], n["y"]), n["text"], fill=(c["r"], c["g"], c["b"]), font=ImageFont.truetype("malgun.ttf", n["size"]))
             elif (pic := PREVIEWS / Path(n["image"]).name).is_file():
                 src = Image.open(pic).convert("RGBA")
+                if n["scale"] != 1:
+                    src = src.resize((round(src.width * n["scale"]), round(src.height * n["scale"])), Image.Resampling.BOX)
                 img.paste(src, (round(n["x"]), round(n["y"])), src)
         img.save(a.out / f"{name}.png")
     print(f"{len(pages)}장을 그렸어요: {a.out}")
