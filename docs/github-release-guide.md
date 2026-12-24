@@ -59,23 +59,60 @@ python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --sandbox 또-다른
 
 1. [새 릴리스](https://github.com/zlgbalrsum/touqi-ko-patch/releases/new)를 열어요.
 2. `Choose a tag`에 `vX.Y.Z`를 적고 `Create new tag`를 눌러요. 제목도 `vX.Y.Z`로 적어요.
-3. 설명 칸에 아래 글을 붙이고 바뀐 점을 채워요.
+3. 설명 칸에 아래 글을 붙이고 `X.Y.Z` · 한 줄 요약 · 바뀐 점 · 확인한 것 · SHA-256을 채워요. 말투는 「~합니다 · ~해 주십시오」로 맞춰요. 그림은 새 태그의 `docs/readme/`를 보니, 게시하기 전 미리 보기에서는 안 떠요.
 4. **`touqi-ko-patch-vX.Y.Z.zip`과 `latest.json` 두 파일을 함께** 끌어다 놓아요. 하나라도 빠지면 자동 업데이트가 안 돼요.
 5. `Set as the latest release`가 켜져 있는지 보고 `Publish release`를 눌러요.
 
 ```markdown
-## 《두칠(頭七)》 비공식 한국어 패치 vX.Y.Z
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/banner-dark.png"><img src="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/banner-light.png" alt="서봉잡지사 · 두칠 포럼 — 《두칠(頭七)》 비공식 한국어 패치" width="720"></picture>
+</p>
 
-Steam 정품 《頭七》(기준 빌드 `26153083`)용이에요. 원작 파일과 전체 대사 원문은 들어 있지 않아요.
+<h2 align="center">《두칠(頭七)》 비공식 한국어 패치 vX.Y.Z</h2>
+
+<p align="center">이번 판을 한 줄로 적습니다.</p>
+
+<p align="center">
+<a href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/download/vX.Y.Z/touqi-ko-patch-vX.Y.Z.zip"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/button-zip-dark.png"><img src="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/button-zip-light.png" alt="touqi-ko-patch-vX.Y.Z.zip 받기" width="156"></picture></a>
+</p>
+
+`Assets`에서 <b>`touqi-ko-patch-vX.Y.Z.zip`</b> 하나만 받아 주십시오. 한국어 패치와 모드팩이 같이 들어 있습니다. (`latest.json`은 자동 업데이트용이므로 받지 않으셔도 됩니다.)
+
+> **꼭 해야 할 일이 있으면 여기에 적습니다.** 없으면 이 줄을 지웁니다.
 
 ### 바뀐 점
+
 - 
 
-### 설치
-1. 게임을 끄고 `touqi-ko-patch-vX.Y.Z.zip`의 압축을 풀어요. (`latest.json`은 받지 않아도 돼요.)
-2. `install.bat`을 더블클릭해요. Python 3.10 이상이 필요해요.
+<details>
+<summary><b>처음 설치하기</b></summary>
+<br>
 
-이미 쓰고 있다면 기존 폴더의 `install.bat`이나 `play.bat`을 실행하면 업데이트돼요. 원본으로 돌아가려면 `restore.bat`을 실행해요.
+1. 게임을 끄고 ZIP의 압축을 풀어 주십시오. Python 3.10 이상이 필요합니다.
+2. `install.bat`을 더블클릭해 주십시오.
+3. 모드도 쓰시려면 `모드-설정.bat`을 열어 주십시오. 처음 한 번은 부품(약 70MB)을 받을지 물어봅니다.
+
+</details>
+
+<details>
+<summary><b>이미 쓰고 있다면</b></summary>
+<br>
+
+- 쓰던 폴더의 `play.bat`이나 `install.bat`을 실행하시면 업데이트됩니다.
+- 원본으로 돌아가시려면 `restore.bat`을 실행해 주십시오. 모드도 같이 빠집니다.
+
+</details>
+
+### 확인한 것과 못 한 것
+
+- 확인한 것: 
+- 못 한 것: 
+
+| 항목 | 값 |
+|---|---|
+| Steam | `AppID 3686930` |
+| 기준 빌드 | `26153083` |
+| SHA-256 | `ZIP의 SHA-256` |
 ```
 
 ## 4. 올린 뒤 확인하기
