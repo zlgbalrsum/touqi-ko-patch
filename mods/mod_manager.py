@@ -1360,6 +1360,15 @@ def _installed_version(backup_root: Path) -> str | None:
     return version if version not in ("", "0.0.0") else None
 
 
+def new_skins(game_dir: Path | None) -> list[str]:
+    """스킨 그림을 깔아 쓰는 게임에 아직 없는 스킨의 이름들. 스킨을 하나도 안 깔았으면(모드를 안 켬 · 굽는 방식) 빈 목록이에요."""
+    root = Path(game_dir) / "Asset" / "mod" if game_dir else None
+    if root is None or not any(d.is_dir() for d in root.glob("skin_*")):
+        return []
+    return [p["label"] for p in settings.palettes()["palettes"]
+            if p["status"] == "ready" and p["id"] != "original" and not (root / f"skin_{p['id']}").is_dir()]
+
+
 def get_status(
     game_dir: Path | str | None = None,
     touqi_dir: Path = TOUQI_DIR,
@@ -1431,6 +1440,8 @@ def get_status(
         "leftovers": bool(resolved_game and hasattr(link, "has_leftovers") and link.is_restored(backup_root) and link.has_leftovers(resolved_game)),
         # 깔려 있는 스킨 그림이 옛 판 것인지. 바꾼 것이 없어도 [적용]을 누를 수 있게 해요
         "old_skin_art": bool(resolved_game and hasattr(link, "has_old_skin_art") and link.has_old_skin_art(resolved_game)),
+        # 새 판에서 생겨서 아직 그림을 안 깐 스킨. 있으면 바꾼 것이 없어도 [적용]을 누를 수 있게 해요
+        "new_skins": new_skins(resolved_game),
         "installed_version": _installed_version(backup_root),
         "game_update": news if news and news["buildid"] == game_build else None,
         "game_update_line": link.news_line(game_build, seen) if build_ok is False and hasattr(link, "news_line") else "",

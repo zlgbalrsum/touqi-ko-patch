@@ -84,6 +84,7 @@ function syncUI() {
 /** 바꾼 것이 없어도 [적용]을 누를 까닭. 없으면 null */
 function staleNote() {
   if (status?.old_skin_art) return ["스킨 그림이 옛 판 것이에요", "[적용]을 누르면 새 그림으로 바뀌어요"];
+  if (status?.new_skins?.length) return ["새 스킨이 생겼어요", "[적용]을 누르면 게임 안에서도 고를 수 있어요"];
   if (status?.active_mods?.dropped_font) return ["전에 고른 글꼴은 빠졌어요", "[적용]을 누르면 지금 고른 글꼴로 정해요"];
   return null;
 }

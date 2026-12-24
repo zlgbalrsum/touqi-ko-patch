@@ -173,6 +173,13 @@ def test_picks_are_never_lost_in_the_window() -> None:
             page.goto(url)
             now = wait("() => document.querySelector('#chg-n').textContent.includes('옛 판')")
             assert now["apply"], now
+            status["old_skin_art"] = False
+            for new in (["주사"], []):  # 새 판에서 스킨이 늘었으면 그대로 [적용]을 눌러 그림만 더 깔 수 있어요
+                status["new_skins"] = new
+                page.goto("about:blank")
+                page.goto(url)
+                now = wait("() => document.querySelector('#chg-n').textContent.includes('%s')" % ("새 스킨" if new else "바꾼 것이 없어요"))
+                assert now["apply"] == bool(new) and now["theme"] == OPTIONS["theme"], now
             browser.close()
     finally:
         ready.set()
@@ -180,6 +187,21 @@ def test_picks_are_never_lost_in_the_window() -> None:
         server.shutdown()
         server.server_close()
         mod_gui.mod_manager.get_status, mod_gui.mod_manager.apply_mods, mod_gui.STATUS_CACHE_SEC = keep
+
+
+def test_new_skins_are_noticed() -> None:
+    import mod_manager
+
+    ready = [t for t in mod_manager.VALID_THEMES if t != "original"]
+    with tempfile.TemporaryDirectory(prefix="touqi_new_skin_") as tmp:
+        root = Path(tmp) / "Asset" / "mod"
+        root.mkdir(parents=True)
+        assert mod_manager.new_skins(None) == mod_manager.new_skins(Path(tmp)) == [], "스킨을 안 깔았으면 알리지 않아요"
+        for t in ready[1:]:
+            (root / f"skin_{t}").mkdir()
+        assert len(mod_manager.new_skins(Path(tmp))) == 1
+        (root / f"skin_{ready[0]}").mkdir()
+        assert mod_manager.new_skins(Path(tmp)) == []
 
 
 def main() -> int:

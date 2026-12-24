@@ -402,10 +402,14 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     looks_of = lambda: {k: v for k, v in snapshot(game).items() if k.startswith("Asset/mod/preview/look-")}  # noqa: E731
     pictures = looks_of()
     expect("[사] 게임 안 창의 도장 · 아이콘 그림이 깔려요", len(pictures) == 27, len(pictures))
+    code = "import json, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import mod_manager as mm; print(json.dumps(mm.new_skins(Path(sys.argv[2]))))"
+    new_skins = lambda: json.loads(run(sys.executable, "-B", "-W", "ignore", "-X", "utf8", "-c", code, here / "mods", game).strip().splitlines()[-1])  # noqa: E731
+    print(f"       이 판에서 생긴 스킨: {new_skins()}")
     copy_caches(box / "fresh" / f"touqi-ko-patch-v{version}" / "mods", here / "mods")
     py(here / "mods/mod_manager.py", "apply", "--game-dir", game, *MOD_ARGS)
     text, _, cfg2 = engine_text(here, game)
     expect("[사] 새 판에서 다시 적용해도 고른 스킨 · 창 색 · 도장 그림이 그대로예요", kept(cfg2) and 'var WINDOW_HUE = "ikki";' in text and looks_of() == pictures)
+    expect("[사] 다시 적용하면 「새 스킨이 생겼어요」 알림이 없어져요", not new_skins(), new_skins())
     print(f"       스킨 · 눈알 그림: {len(art0):,}개 → {len(art()):,}개 · Asset/mod {size():,}B")
     py(here / "mods/mod_manager.py", "apply", "--game-dir", game, "--theme", "jusa", "--replace-eyes")
     expect("[사] 새 스킨 「주사」를 고르면 그 그림이 깔려요", engine_text(here, game)[2]["theme"] == "jusa"
