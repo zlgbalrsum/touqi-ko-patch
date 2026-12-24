@@ -338,7 +338,9 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     py(new_root / "mods/mod_manager.py", "apply", "--game-dir", game, *MOD_ARGS)
     cfg = saved_cfg(new_root, game)
     want = {k: v for k, v in modded.items() if k.startswith("Asset/mod/eyes_")}
-    expect("[바] 다시 적용하면 스킨 색 눈알이 다섯 스킨 모두 깔려요", eyes() == want and len({k.split("/")[2] for k in want}) == 5
+    looks = json.loads((new_root / "mods/ingame/palettes.json").read_text(encoding="utf-8"))["palettes"]
+    looks = {f"eyes_{p['id']}" for p in looks if p["status"] == "ready" and p["id"] != "original"}
+    expect("[바] 다시 적용하면 스킨 색 눈알이 모든 스킨에 깔려요", eyes() == want and {k.split("/")[2] for k in want} == looks
            and not set(want.values()) & {v for k, v in on.items() if k.startswith("Asset/mod/eyes_")} and cfg["replaceEyes"] is True, len(want))
     expect("[바] 저장된 설정 파일에서도 없앤 항목이 빠져요", not retired & cfg.keys() and cfg["theme"] == "princess", sorted(cfg))
     print(f"       Asset/mod: {before_size:,}B → {size():,}B")

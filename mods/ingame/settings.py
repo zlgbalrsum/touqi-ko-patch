@@ -55,7 +55,9 @@ def _fill_from_look(raw: dict[str, Any]) -> None:
         written = {"label", "colors", "modal", "flash"} & p.keys()
         if written:
             raise ValueError(f"palettes.json: {p['id']} 의 색과 이름은 look.json 에서 받아요. {sorted(written)} 을 지워 주세요.")
-        if pairs is None or p["look"] not in names:
+        if pairs is None:
+            raise ValueError(f"palettes.json: 색 이름을 잇는 look 표가 없어서 {p['id']} 의 색을 못 채워요.")
+        if p["look"] not in names:
             raise ValueError(f"palettes.json: {p['id']} 이 가리키는 색이 look.json 에 없어요: {p['look']}")
         src = look.colors(p["look"], pairs["tone"])
 

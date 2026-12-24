@@ -429,7 +429,11 @@ def cache_stamp(theme: str) -> str:
     colors = {k: v.tolist() for k, v in sorted(calm_colors(theme).items())}
     stamp = f"{CALM_SCHEMA_VERSION}|{DOT_LEVELS.get(theme)}|{json.dumps(colors)}"
     p = _palette(theme)
-    return f"{stamp}|{LOOK_SCHEMA_VERSION}|{bool(p.get('rule'))}" if "look" in p else stamp
+    if "look" not in p and not p.get("rule"):
+        return stamp
+    # 자리 표와 세기를 고쳐도 그림을 다시 만들어요
+    made = (ART_LEVEL_LOOK, LOOK_RECTS, sorted(LOOK_FLOWERS), sorted(RULE_PATHS), eye_colors(theme)["accent"].tolist())
+    return f"{stamp}|{LOOK_SCHEMA_VERSION}|{bool(p.get('rule'))}|{made}"
 
 
 def target_paths(base_targets: list[str], map_paths: set[str]) -> list[str]:
@@ -442,6 +446,8 @@ def draw_rule(img: Image.Image, original: Image.Image, color: np.ndarray) -> Ima
     out = np.array(img.convert("RGBA"), dtype=np.float32)
     for comp in _Parts(np.array(original.convert("RGBA"), dtype=np.float32)).regions:
         ys, xs = np.nonzero(comp)
+        if not len(ys):  # 옆 덩어리에 다 먹힌 조각
+            continue
         w, h = int(np.ptp(xs)) + 1, int(np.ptp(ys)) + 1
         if w < h * 2 or h < 24:  # 머리 그림 뒤 원판과 자투리에는 안 그어요
             continue
@@ -451,7 +457,7 @@ def draw_rule(img: Image.Image, original: Image.Image, color: np.ndarray) -> Ima
         if runs_off:
             # 창에 붙은 이름표 · 머리 그림 자리는 메워요. 그 밑으로 휘어 내려온 줄은 세 줄 대사의 첫 줄에 닿아요
             tops = np.where(comp.any(axis=0), comp.argmax(axis=0), comp.shape[0])
-            edge = int(np.median(tops[xs.min() : xs.max() + 1]))
+            edge = int(np.median(tops[tops < comp.shape[0]]))
             covered = (tops > edge + 12) & (tops < comp.shape[0])
             covered = np.convolve(covered, np.ones(37), "same") > 0  # 이름표의 검은 테까지
             face[edge:, covered & (np.arange(len(covered)) >= xs.min()) & (np.arange(len(covered)) <= xs.max())] = 1

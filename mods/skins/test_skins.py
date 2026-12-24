@@ -556,6 +556,13 @@ def test_look_skins_on_real_art() -> None:
             box = np.zeros(o.shape[:2], bool)
             box[y + 3 : y + h - 3, x + 3 : x + w - 3] = True
             got[f"포럼 {name}"] = ratio(n, box & (o[..., 0] > 190), box & (o[..., 0] > 85) & (o[..., 0] < 125))
+        # 꽃 얼굴 · 눈은 한 그림 안에서 한 색이에요(반쪽만 단추 색으로 칠해지던 자리)
+        accent = calm_skins.eye_colors(theme)["accent"]
+        for lp, (x0, y0, x1, y1) in {"Graphics/UI/回顾.png": (180, 240, 236, 380), "Graphics/Other/登录.png": (402, 297, 552, 358)}.items():
+            o, n = orig(lp)[y0:y1, x0:x1], new(lp)[y0:y1, x0:x1]
+            face = (o[..., 0] > 100) & (o[..., 1] < 20) & (o[..., 3] > 200)
+            off = np.abs(n[face][:, :3] - accent).max(axis=1) > 40
+            assert face.sum() > 200 and off.mean() < 0.05, f"{theme}: {lp} 의 그림 색이 갈라졌어요: {off.mean():.0%}"
         low = min(got, key=got.get)
         assert got[low] >= 4.5, f"{theme}: 글자가 덜 읽혀요: {low} {got[low]:.2f}:1"
         # 이름표 · 대사 자리에 가는 줄이 안 지나가요. 이름은 칸 위에서 20px 부터 26px, 세 줄 대사의 첫 줄은 63px 부터예요

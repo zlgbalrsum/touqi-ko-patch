@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import sys
 import tempfile
@@ -85,6 +86,19 @@ def test_bad_rows_are_caught() -> None:
             assert word in str(exc), exc
         else:
             raise AssertionError(f"잘못 적은 줄을 못 잡았어요: {change}")
+
+
+def test_older_skins_are_not_remade() -> None:
+    """새 스킨을 더해도 눈 편한 판 · 밤 판의 그림을 다시 만들지 않아요. 두 판의 색이나 만드는 법을 일부러 고쳤을 때만 값을 바꿔요."""
+    known = {"eyeease": "64c868daa23a09d7", "night": "785709ea16f9e877"}
+    assert {t: hashlib.sha256(calm_skins.cache_stamp(t).encode()).hexdigest()[:16] for t in calm_skins.DOT_LEVELS} == known
+    before = {t: calm_skins.cache_stamp(t) for t in calm_skins.CALM_THEMES}
+    keep = calm_skins.ART_LEVEL_LOOK
+    calm_skins.ART_LEVEL_LOOK = (0.5, 10)
+    try:
+        assert {t for t in before if calm_skins.cache_stamp(t) != before[t]} == set(LOOKS), "세기를 고치면 새 스킨만 다시 만들어야 해요"
+    finally:
+        calm_skins.ART_LEVEL_LOOK = keep
 
 
 def test_nobody_is_switched_to_a_new_skin() -> None:
