@@ -161,7 +161,8 @@
             fileName: origObj && origObj.fileName ? origObj.fileName : normLogicalPath(t),
             fileSize: origObj && origObj.fileSize ? origObj.fileSize : 0,
             md5: origObj && origObj.md5 ? origObj.md5 : "",
-            obj: origObj && origObj.obj ? origObj.obj : { w: -1, h: -1 },
+            // 꼴 스킨의 그림은 크기가 원작과 달라서 원작 크기로 늘리지 않게 해요
+            obj: origObj && origObj.obj && !SHAPE_URL.test(modPath) ? origObj.obj : { w: -1, h: -1 },
             url: function () {
               return modPath;
             },

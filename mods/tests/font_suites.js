@@ -192,10 +192,10 @@ tests["도트와 큰 글자는 2 까지, 보통 크기 글꼴은 4 까지 좁아
   }
 };
 
-tests["줄 간격은 두 줄까지만 넓히고, 창이 옮겨져도 맞아요"] = () => {
+tests["줄 간격은 세 줄에도 먹고, 창이 옮겨져도 맞아요"] = () => {
   assert.deepStrictEqual(pos(say({ lineHeight: 44 }, "가\\n나").glyphs), [[120, 410], [120, 454]]);
   assert.deepStrictEqual(pos(say({ lineHeight: 44 }, "가\\n나", { y: 57 }).glyphs), [[120, 87], [120, 131]]);
-  assert.deepStrictEqual(pos(say({ lineHeight: 44 }, "가\\n나\\n다").glyphs), [[120, 410], [120, 449], [120, 488]]);
+  assert.deepStrictEqual(pos(say({ lineHeight: 44 }, "가\\n나\\n다").glyphs), [[120, 410], [120, 454], [120, 498]]);
 };
 
 tests["글자 색은 대사 기본색에만 먹고 따로 칠한 색은 그대로예요"] = () => {

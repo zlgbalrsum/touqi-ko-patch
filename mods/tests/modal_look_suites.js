@@ -116,7 +116,7 @@ tests["도장 · 아이콘은 고른 색의 그림을 절반 크기로 놓고, �
   assert.ok(names.every((n) => n.startsWith("look-jijeon-") && CASE.pictures.includes(n)), names.join());
   for (const n of ["seal", "close", "tab-brush", "tab-book", "tab-blind", "tab-lantern", "tab-incense"]) assert.strictEqual(names.filter((x) => x === `look-jijeon-${n}.png`).length, 1, n);
   // 스킨 수에 따라 「창 낮밤」 이 다음 쪽으로 넘어가서, 이 쪽에 보이는 줄만 세요
-  const rows = ui.texts().filter((t) => ["모드", "스킨", "창 색", "창 낮밤"].includes(t)).length;
+  const rows = ui.texts().filter((t) => ["모드", "색 스킨", "창 색", "창 낮밤"].includes(t)).length;
   assert.ok(rows >= 2);
   assert.strictEqual(names.filter((n) => n === "look-jijeon-stamp-day.png").length, rows);
   assert.ok(flat(kids(ui)).filter((n) => String(n.imageUrl || "").includes("/look-")).every((n) => n.scale_x === 0.5 && n.scale_y === 0.5));

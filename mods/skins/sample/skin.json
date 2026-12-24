@@ -1,0 +1,68 @@
+{
+  "name": "빈 스킨",
+  "about": "틀을 시험하는 본보기예요. 설정 창에는 안 나와요. 새 스킨은 이 폴더를 베껴서 시작해요",
+  "status": "sample",
+  "order": 90,
+  "density": 2,
+
+  "text": { "face": "notosans", "size": 26, "spacing": 0, "line": 38, "color": "text", "shadow": null, "reflow": true },
+  "dialog": { "shift": [0, 4], "right": 846, "top": 408, "bottom": 526 },
+  "name_tag": { "size": 22, "spacing": 1, "color": "text", "vertical": false, "left": [96, 366, 190, 34], "right": [674, 366, 190, 34] },
+  "choice": { "size": 23, "spacing": 1, "color": "text", "x": null, "top": 40, "bottom": 392, "gap": 8, "align": "center", "pad": 28, "prefix": "", "timebar": null },
+  "log": { "size": 22, "spacing": 0, "line": 32, "color": "" },
+  "motion": { "choice": { "ms": 140, "step": 40, "from": [0, 8] } },
+  "screens": {},
+
+  "art": {
+    "window": {
+      "size": [960, 180],
+      "layers": [
+        { "draw": "box", "role": "paper", "alpha": 0.94, "rect": [64, 30, 832, 142], "round": 4 },
+        { "draw": "frame", "role": "line", "rect": [64, 30, 832, 142], "round": 4, "width": 1.5 }
+      ]
+    },
+    "window-left": {
+      "size": [960, 180],
+      "layers": [
+        { "draw": "box", "role": "paper", "alpha": 0.94, "rect": [64, 30, 832, 142], "round": 4 },
+        { "draw": "frame", "role": "line", "rect": [64, 30, 832, 142], "round": 4, "width": 1.5 },
+        { "draw": "box", "role": "soft", "rect": [96, 6, 190, 34], "round": 4 },
+        { "draw": "frame", "role": "line", "rect": [96, 6, 190, 34], "round": 4, "width": 1.5 }
+      ]
+    },
+    "window-right": {
+      "size": [960, 180],
+      "layers": [
+        { "draw": "box", "role": "paper", "alpha": 0.94, "rect": [64, 30, 832, 142], "round": 4 },
+        { "draw": "frame", "role": "line", "rect": [64, 30, 832, 142], "round": 4, "width": 1.5 },
+        { "draw": "box", "role": "soft", "rect": [674, 6, 190, 34], "round": 4 },
+        { "draw": "frame", "role": "line", "rect": [674, 6, 190, 34], "round": 4, "width": 1.5 }
+      ]
+    },
+    "choice": {
+      "size": [450, 52],
+      "layers": [
+        { "draw": "box", "role": "paper", "alpha": 0.96, "rect": [0, 0, 450, 52], "round": 4 },
+        { "draw": "frame", "role": "line", "rect": [0, 0, 450, 52], "round": 4, "width": 1.5 }
+      ]
+    },
+    "menu-save": {
+      "size": [222, 76],
+      "layers": [
+        { "draw": "box", "role": "paper", "rect": [8, 12, 206, 52], "round": 4 },
+        { "draw": "frame", "role": "line", "rect": [8, 12, 206, 52], "round": 4, "width": 1.5 },
+        { "draw": "text", "role": "text", "text": "저장", "font": "notosans", "weight": 600, "size": 22, "center": [111, 38] }
+      ]
+    }
+  },
+
+  "images": {
+    "Graphics/Half/对话框0.png": { "art": "window", "part": "dialog", "window": true },
+    "Graphics/Half/对话框1.png": { "art": "window-left", "part": "dialog", "window": true },
+    "Graphics/Half/对话框2.png": { "art": "window-right", "part": "dialog", "window": true },
+    "Graphics/Button/选项框A.png": { "art": "choice", "part": "choice" },
+    "Graphics/Button/选项框B.png": { "art": "choice", "part": "choice", "roles": { "paper": "soft", "line": "pair" } },
+    "Graphics/Button/菜单存档A.png": { "art": "menu-save", "part": "menu", "at": [0, 0] },
+    "Graphics/Button/菜单存档B.png": { "art": "menu-save", "part": "menu", "at": [0, 0], "roles": { "paper": "accent", "text": "onAccent", "line": "pair" } }
+  }
+}

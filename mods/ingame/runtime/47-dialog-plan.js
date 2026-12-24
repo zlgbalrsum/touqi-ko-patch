@@ -1,0 +1,197 @@
+  // =========================================================================
+  // 47. 대사 자리 셈 — 자간 · 줄 간격 · 글자 폭이 바뀌어도 창을 안 넘게 줄을 다시 나눠요
+  //   엔진은 글자를 하나 찍을 때마다 「지금까지 폭」 만큼 옆에 놓아요. 여기서는 대사가 시작될 때 모든 글자의 자리를 미리 정해 두고,
+  //   46-dialog-text.js 가 글자를 놓는 순간 그 자리로 바꿔요. 글자가 예상과 다르면 그 대사는 엔진 자리를 그대로 써요.
+  //   원문의 줄바꿈은 지켜요. 넘칠 때만 띄어쓰기에서 나누고, 그래도 넘치면 줄 간격 → 자간 순서로 저절로 줄여요
+  // =========================================================================
+  var PLAN_RIGHT = 806; // 원작 창 안쪽 오른쪽 끝(tools/apply_translations.py 의 _OP100_BOX_RIGHT 와 같아요)
+  var PLAN_TOP = 405; // 창 안의 첫 줄이 이보다 위로 가면 이름표에 닿아요
+  var PLAN_BOTTOM = 534;
+  var PORTRAIT_FALLBACK = 330; // 표에 없는 인물 그림의 왼쪽 끝
+
+  function sha1Hex(text) {
+    var bytes = unescape(encodeURIComponent(text)).split("").map(function (c) { return c.charCodeAt(0); });
+    var bits = bytes.length * 8;
+    bytes.push(128);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    [0, 0, 0, 0, bits >>> 24, bits >>> 16, bits >>> 8, bits].forEach(function (b) { bytes.push(b & 255); });
+    var h = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];
+    function rol(v, n) { return (v << n) | (v >>> (32 - n)); }
+    for (var at = 0; at < bytes.length; at += 64) {
+      var w = [];
+      var s = h.slice();
+      for (var i = 0; i < 80; i++) {
+        var p = at + i * 4;
+        w[i] = i < 16 ? (bytes[p] << 24) | (bytes[p + 1] << 16) | (bytes[p + 2] << 8) | bytes[p + 3] : rol(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+        var f = i < 20 ? (s[1] & s[2]) | (~s[1] & s[3]) : i < 40 || i >= 60 ? s[1] ^ s[2] ^ s[3] : (s[1] & s[2]) | (s[1] & s[3]) | (s[2] & s[3]);
+        var t = (rol(s[0], 5) + f + s[4] + [0x5a827999, 0x6ed9eba1, 0x8f1bbcdc, 0xca62c1d6][Math.floor(i / 20)] + w[i]) | 0;
+        s = [t, s[0], rol(s[1], 30), s[2], s[3]];
+      }
+      h = h.map(function (v, k) { return (v + s[k]) | 0; });
+    }
+    return h.map(function (v) { return ("0000000" + (v >>> 0).toString(16)).slice(-8); }).join("");
+  }
+
+  var portraitLefts = {};
+  function portraitLeft(path) {
+    var name = path.split("/").pop();
+    if (!hasOwn(portraitLefts, name)) {
+      var key = sha1Hex(name).slice(0, 8);
+      portraitLefts[name] = hasOwn(SHAPE_SRC.edges, key) ? SHAPE_SRC.edges[key] : PORTRAIT_FALLBACK;
+    }
+    return portraitLefts[name];
+  }
+
+  function shownPictures() {
+    var pics = (root.tv && root.tv.canvas && root.tv.canvas.GamePictrue) || [];
+    var out = [];
+    for (var k in pics) {
+      var pic = hasOwn(pics, k) ? pics[k] : null;
+      if (!pic || pic.visible === false || pic.alpha === 0) continue;
+      var path = normLogicalPath(pic._touqiLogicalUrl || pic.url);
+      if (path) out.push({ pic: pic, path: path });
+    }
+    return out;
+  }
+
+  // 오른쪽에 선 인물이나 머리 그림 틀의 왼쪽 끝. 없으면 화면 끝
+  function portraitLimit() {
+    var limit = 960;
+    shownPictures().forEach(function (p) {
+      var x = Number(p.pic.x) || 0;
+      if (p.path.indexOf("对话头像框") !== -1) {
+        if (x >= 500) limit = Math.min(limit, x);
+      } else if (x > 0 && p.path.indexOf("立绘") !== -1) {
+        limit = Math.min(limit, x + portraitLeft(p.path) * (Number(p.pic.scale_x) || 1));
+      }
+    });
+    return limit;
+  }
+
+  // 엔진이 읽는 순서 그대로 글자를 펼쳐요. 빈칸도 한 자로 세요(bitMapFontArr 와 같은 번호). 모르는 표시가 있으면 null
+  function readDialog(text) {
+    var utils = root.utils;
+    var left = utils.TextAnalysis(text);
+    var lines = [[]];
+    var index = 0;
+    for (var guard = 0; left.length && guard < 4000; guard++) {
+      var ch = left.charAt(0);
+      var code = ch.charCodeAt(0);
+      left = left.slice(1);
+      if (code === 200) {
+        lines.push([]);
+      } else if (code >= 201 && code <= 211) {
+        if (code === 211 || code === 206) return null;
+        if (code >= 204 && code <= 207) continue;
+        var m = /^\[([0-9, ]+)\]/.exec(left);
+        if (!m) return null;
+        left = left.slice(m[0].length);
+        var n = parseInt(m[1], 10) - 1;
+        if (code === 208) left = root.tv.system.vars.getVar(n) + left;
+        else if (code === 209) left = root.tv.system.varsEx.getVar(n) + left;
+        else if (code === 210) left = utils.madeString(root.tv.system.string.getVar(n), 0, 210) + left;
+      } else {
+        lines[lines.length - 1].push({ ch: ch, i: index++ });
+      }
+    }
+    return index ? lines : null;
+  }
+
+  function lineWidth(line, look) {
+    var end = line.length;
+    while (end && line[end - 1].ch === " ") end--;
+    var sum = 0;
+    for (var i = 0; i < end; i++) sum += glyphAdvance(line[i].ch, look);
+    return end ? sum - (look.spacing > 0 ? look.spacing * look.size / GAME_CELL : 0) : 0; // 마지막 글자 뒤의 자간은 안 보여요
+  }
+
+  // 한 줄을 room 에 맞게 띄어쓰기에서 나눠요. 낱말 하나가 room 보다 길면 글자에서 나눠요
+  function wrapLine(line, look, room) {
+    if (lineWidth(line, look) <= room) return [line];
+    var out = [];
+    var now = [];
+    line.forEach(function (g) {
+      now.push(g);
+      while (lineWidth(now, look) > room && now.length > 1) {
+        var cut = -1;
+        for (var i = now.length - 2; i > 0; i--) if (now[i].ch === " ") { cut = i; break; }
+        var tail = cut > 0 ? now.slice(cut + 1) : now.slice(-1);
+        out.push(cut > 0 ? now.slice(0, cut + 1) : now.slice(0, -1));
+        now = tail;
+      }
+    });
+    if (now.length) out.push(now);
+    return out;
+  }
+
+  // 26칸 글자에 맞춰 나눴던 줄을 이어 붙여요. 다음 낱말이 안 들어가서 넘긴 줄만 잇고, 문장이 끝난 줄은 그대로 둬요
+  function joinSoftLines(lines) {
+    var plain = { face: null, size: GAME_CELL, spacing: 0 };
+    var widest = Math.max.apply(null, lines.map(function (l) { return lineWidth(l, plain); }));
+    var out = [];
+    lines.forEach(function (line, k) {
+      var prev = out[out.length - 1];
+      var before = prev ? lines[k - 1] : null;
+      var tail = before ? before.map(function (g) { return g.ch; }).join("").replace(/ +$/, "") : "";
+      var word = [];
+      for (var i = 0; i < line.length && line[i].ch !== " "; i++) word.push(line[i]);
+      var soft = tail && word.length && before[before.length - 1].ch === " " && !/[.!?…”」』:]$/.test(tail) && !/^[-*·•※「『“"]/.test(line[0].ch) &&
+        lineWidth(before, plain) + 9 + lineWidth(word, plain) > widest;
+      if (soft) out[out.length - 1] = prev.concat(line);
+      else out.push(line);
+    });
+    return out;
+  }
+
+  // o = { x, y: 첫 글자 자리, look: { face, size, spacing }, step: 바라는 줄 간격, right, top, bottom, limit: 인물 앞, reflow }
+  // 돌려주는 값 = { at: [[x, y], …], chars, spacing, step, lines }
+  function planDialog(text, o) {
+    var lines = readDialog(text);
+    if (!lines) return null;
+    while (lines.length > 1 && !lines[lines.length - 1].length) lines.pop();
+    var plain = { face: null, size: GAME_CELL, spacing: 0 };
+    var wasWide = Math.max.apply(null, lines.map(function (l) { return lineWidth(l, plain); }));
+    var wasBottom = o.y0 + (lines.length - 1) * FONT_LINE_STEP + GAME_CELL;
+    // 원작이 쓰던 자리까지는 늘 써도 돼요. 그보다 넓힐 때만 창 끝과 인물 앞에서 멈춰요
+    var room = Math.max(o.x0 + wasWide, Math.min(o.right, o.limit)) - o.x;
+    var bottom = Math.max(o.bottom, Math.min(540, wasBottom));
+    var base = o.reflow && lines.length > 1 ? joinSoftLines(lines) : lines;
+    var least = Math.min(o.step, Math.max(o.look.size + 3, 30));
+
+    function attempt(spacing) {
+      var look = { face: o.look.face, size: o.look.size, spacing: spacing };
+      var rows = [];
+      base.forEach(function (l) { rows = rows.concat(l.length ? wrapLine(l, look, room) : [l]); });
+      var n = rows.length - 1;
+      var wide = Math.max.apply(null, rows.map(function (l) { return lineWidth(l, look); }));
+      for (var step = o.step; step >= least; step--) {
+        var up = Math.max(0, o.y + n * step + o.look.size - bottom);
+        if (up === 0 || (o.y > o.top && o.y - up >= o.top)) return { rows: rows, look: look, step: step, y: o.y - up, fits: wide <= room + 0.5 };
+      }
+      return null;
+    }
+
+    var got = null;
+    var want = o.look.spacing;
+    for (var sp = want; !got; sp--) {
+      got = attempt(sp);
+      if (got && !got.fits && sp > -4) got = null;
+      if (!got && sp <= Math.min(-2, want)) break;
+    }
+    if (!got) {
+      // 그래도 안 되면 원문 줄 그대로, 원작 간격으로 놓아요
+      got = { rows: lines, look: { face: o.look.face, size: o.look.size, spacing: 0 }, step: Math.min(o.step, FONT_LINE_STEP), y: o.y };
+      got.y = Math.min(got.y, Math.max(o.y0, bottom - (lines.length - 1) * got.step - o.look.size));
+    }
+    var plan = { at: [], chars: [], spacing: got.look.spacing, step: got.step, lines: got.rows.length, look: got.look, dead: false };
+    var snap = o.look.face ? 2 : 1; // 반 칸까지 써요(52칸 글자의 한 점)
+    got.rows.forEach(function (row, n) {
+      var x = o.x;
+      row.forEach(function (g) {
+        plan.at[g.i] = [Math.round(x * snap) / snap, Math.round(got.y + n * got.step)];
+        plan.chars[g.i] = g.ch;
+        x += glyphAdvance(g.ch, got.look);
+      });
+    });
+    return plan;
+  }

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from look import look
+from skins import shapes
 
 HERE = Path(__file__).resolve().parent
 OPTIONS_DIR = HERE / "options"
@@ -168,6 +169,10 @@ def _schema_json() -> str:
             if opt.get("values") == "@hues":  # 창 색 이름은 게임 밖 창과 같은 원본(look.json)에서 받아요
                 from . import modal_look
                 opt["values"] = modal_look.hue_values()
+            if opt.get("values") == "@shapes":  # 꼴은 mods/skins/<이름표>/skin.json 한 폴더가 하나예요. 고를 꼴이 없으면 줄을 안 보여요
+                opt["values"] = shapes.option_values()
+                if len(opt["values"]) == 1:
+                    opt["ready"] = False
             if opt["type"] == "choice":
                 opt["values"] += opt.pop("more", [])
             opt["tab"] = tab
@@ -297,6 +302,7 @@ def load_runtime_js() -> str:
     body = body.replace("/*__TOUQI_MOD_SCHEMA__*/null", _compact(schema()), 1)
     body = body.replace("/*__TOUQI_MOD_PALETTES__*/null", _compact(palettes()), 1)
     body = body.replace("/*__TOUQI_MOD_LOOK__*/null", _compact(modal_look.window_source()), 1)
+    body = body.replace("/*__TOUQI_MOD_SHAPES__*/null", _compact(shapes.runtime_source()), 1)
     return (
         "(function (root) {\n"
         '  "use strict";\n'

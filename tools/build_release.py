@@ -58,7 +58,7 @@ MODS_REQUIRED = (
     "look/look.py", "look/look.json", "look/icons.json", "look/base.css", "look/look.js", "look/font-400.woff2", "look/font-700.woff2",
     "gui/index.html", "gui/gui.js", "gui/gui.css", "gui/skins.json",
     "assets/find-python.cmd", "assets/fonts/fonts.json", "assets/preview/font-pixel.png", "assets/audio/silence.mp3",
-    "qol/patch_qol.py", "qol/font_preset.py", "skins/build_skins.py", "skins/calm_skins.py",
+    "qol/patch_qol.py", "qol/font_preset.py", "skins/build_skins.py", "skins/calm_skins.py", "skins/shapes.py",
 )
 
 FORBIDDEN_BASENAMES = {

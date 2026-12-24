@@ -95,7 +95,9 @@
               : null;
             var ink = meta && meta.a >= 253 ? makeSALColor(meta.r, meta.g, meta.b, getTextOutlineAlphaByte())
               : fallbackCol ? encodeOpaqueTextColor(fallbackCol) : null;
-            if (ink) paintDialogGlyph(el, ink);
+            if (!ink) continue;
+            if (cm._touqiStyle && cm._touqiStyle.ground) paintingFramed(paintDialogGlyph.bind(null, el, ink));
+            else paintDialogGlyph(el, ink);
           }
         }
       }

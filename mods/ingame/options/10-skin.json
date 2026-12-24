@@ -12,8 +12,18 @@
       "apply": "now"
     },
     {
+      "key": "shape",
+      "label": "꼴",
+      "help": "대화 창 · 선택지 · 메뉴의 모양과 자리를 통째로 바꿔요. 색은 아래 색 스킨에서 골라요",
+      "type": "choice",
+      "values": "@shapes",
+      "default": "original",
+      "apply": "now",
+      "withNext": true
+    },
+    {
       "key": "theme",
-      "label": "스킨",
+      "label": "색 스킨",
       "type": "choice",
       "values": "@palettes",
       "more": [

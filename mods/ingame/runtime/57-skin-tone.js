@@ -14,7 +14,7 @@
     var path = normLogicalPath(node._touqiLogicalUrl || node.url);
     if (c.desat > 0 && SKIN_TONE_BG.test(path)) return { gray: c.desat / 100, down: 0, alpha: 1 };
     // 다른 판을 고르면 창이 이미 다른 색이라 원작 창에만 걸어요
-    if (c.redCalm > 0 && SKIN_TONE_RED.test(path) && String(node.imageUrl || "").indexOf("/skin_") === -1) {
+    if (c.redCalm > 0 && SKIN_TONE_RED.test(path) && !/\/(skin|shape)_/.test(String(node.imageUrl || ""))) {
       return { gray: 0, down: c.redCalm / 100, alpha: fadeKeep(node, c) };
     }
     return null;

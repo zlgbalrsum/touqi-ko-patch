@@ -90,10 +90,10 @@
     {
       "key": "letterSpacing",
       "label": "자간",
-      "help": "도트와 큰 글자는 -2 까지만 좁아져요",
+      "help": "대사 · 이름 · 선택지 · 대사 기록에 먹어요. 창을 넘으면 줄을 바꾸거나 저절로 줄여요",
       "type": "range",
       "min": -4,
-      "max": 0,
+      "max": 10,
       "step": 1,
       "default": 0,
       "apply": "next"
@@ -101,10 +101,10 @@
     {
       "key": "lineHeight",
       "label": "줄 간격",
-      "help": "세 줄이 넘는 대사는 원래 간격으로 나와요",
+      "help": "39 가 원작이에요. 대사와 대사 기록에 먹고, 화면 아래로 넘치면 저절로 줄여요",
       "type": "range",
-      "min": 39,
-      "max": 44,
+      "min": 32,
+      "max": 60,
       "step": 1,
       "default": 39,
       "apply": "next"

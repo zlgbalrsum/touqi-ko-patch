@@ -39,6 +39,10 @@
     resolveModPath: resolveModPath,
     getTextOutlineAlphaByte: getTextOutlineAlphaByte,
     refreshLiveScene: refreshLiveScene,
+    applyCfg: function (next) { return commitCfg(normalizeCfg(next)); }, // 설정 창의 「적용」 과 같아요
+    planDialog: planDialog,
+    glyphAdvance: glyphAdvance,
+    readyFace: function () { return readyFace(cfg); },
     openModModal: openModModal,
     resetDetectedPrefix: function () {
       detectedPrefix = null;

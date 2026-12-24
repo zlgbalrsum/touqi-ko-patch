@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from ingame import settings  # noqa: E402
+from skins import shapes  # noqa: E402
 from tests.node_suite import run_node_suite  # noqa: E402
 
 PREVIEWS = Path(__file__).resolve().parent.parent / "assets" / "preview"
@@ -94,8 +95,10 @@ def main() -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="touqi_draw_") as tmp:
         js, dump = Path(tmp) / "dump.js", Path(tmp) / "dump.json"
+        made = shapes.build(Path(tmp) / "cache")  # TOUQI_SHAPE_SAMPLES=1 이면 견본 꼴까지
+        art = {n: Image.open(p).convert("RGBA") for m in made.values() for n, p in m.items()}
         js.write_text(DUMP, encoding="utf-8")
-        os.environ["WINDOW_DISK"] = json.dumps([f"Asset/mod/preview/{p.name}" for p in PREVIEWS.glob("*.png")])
+        os.environ["WINDOW_DISK"] = json.dumps([f"Asset/mod/preview/{p.name}" for p in PREVIEWS.glob("*.png")] + sorted({f"Asset/mod/{n}" for m in made.values() for n in m}))
         os.environ.update(HARNESS=str(Path(__file__).with_name("engine_harness.js")), WINDOW_CFG=a.cfg, WINDOW_OUT=str(dump),
                           NO_ASSETS="1" if a.no_assets else "", SHOW_ALL="1" if a.all else "", WINDOW_KEYS=a.keys)
         run_node_suite(js)
@@ -113,6 +116,11 @@ def main() -> int:
             elif "text" in n:
                 c = n["color"] or {"r": 255, "g": 0, "b": 255}
                 ImageDraw.Draw(img).text((n["x"], n["y"]), n["text"], fill=(c["r"], c["g"], c["b"]), font=ImageFont.truetype("malgun.ttf", n["size"]))
+            elif (key := n["image"].split("Asset/mod/")[-1]) in art:
+                src = art[key]
+                k = n["scale"] / shapes.load()[key.split("/")[0][6:]]["density"]  # 게임에서는 22-density.js 가 나눠요
+                src = src.resize((round(src.width * k), round(src.height * k)), Image.Resampling.LANCZOS)
+                img.paste(src, (round(n["x"]), round(n["y"])), src)
             elif (pic := PREVIEWS / Path(n["image"]).name).is_file():
                 src = Image.open(pic).convert("RGBA")
                 if n["scale"] != 1:

@@ -23,7 +23,7 @@ from pack import check_pack_contiguity, parse_filemap, sha256_file
 # 폴더를 새로 만들려면 여기에 먼저 더해요. 뺄 때도 이름은 남겨 둬요(옛 판이 깐 것을 지워야 해요)
 RETIRED_DIRS = ("ribbon", "blush", "ribbon_blush", "cute", "symbols")  # v1.2.4 까지 깔던 꾸미기. 이제는 지우기만 해요
 ASSET_DIRS = (*RETIRED_DIRS, "audio", "fonts", "preview")
-ASSET_PREFIXES = ("skin_", "eyes_")  # 뒤에 판 이름표(영문 소문자)가 붙어요
+ASSET_PREFIXES = ("skin_", "eyes_", "shape_")  # 뒤에 판 · 꼴 이름표(영문 소문자)가 붙어요
 SETTING_FILES = ("touqi_mod_cfg", "touqi_mod_boot")  # Asset/save 안. 세이브는 건드리지 않아요
 
 

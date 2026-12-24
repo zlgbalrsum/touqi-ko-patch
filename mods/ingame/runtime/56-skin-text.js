@@ -11,6 +11,7 @@
 
   // 대사는 대화 창의 판을, 나머지 글자는 스킨을 따라요. 창과 글자가 서로 다른 판이 되지 않게요
   function skinTextPalette(c) {
+    if (framedInk || (drawing && drawing.style.ground)) return null; // 꼴 스킨 창 위의 글자는 이미 그 창에 맞는 색이에요
     var id = dialogInk ? partPaletteId(c, "dialog") : c.theme;
     return skinIsCalm(id) ? paletteOf(id) : null;
   }

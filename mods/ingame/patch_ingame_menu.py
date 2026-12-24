@@ -40,6 +40,8 @@ import ko_patch  # noqa: E402
 from safe_io import atomic_copy2 as _atomic_copy2  # noqa: E402
 from safe_io import atomic_write_bytes as _atomic_write_bytes  # noqa: E402
 
+from skins import shapes  # noqa: E402
+
 from . import horror_sounds, modal_look, settings  # noqa: E402
 from .xor_codec import (
     NodeUnavailableError,
@@ -233,16 +235,20 @@ void main()
 
     ivec2 atlasSize = textureSize(tex, 0);
     float luma = dot(baseColor.rgb, vec3(0.299, 0.587, 0.114));
-    if (enableOutline && atlasSize.x == 1014 && atlasSize.y >= 26 && (atlasSize.y % 26) == 0 && luma >= 0.74 && ink < 1.0)
+    // 글자 칸은 26(원래 글꼴) 이나 52(꼴 스킨의 또렷한 글꼴). 외곽선 굵기는 화면에서 같아요
+    int cellPx = atlasSize.x == 1014 ? 26 : atlasSize.x == 2028 ? 52 : 0;
+    if (enableOutline && cellPx > 0 && atlasSize.y >= cellPx && (atlasSize.y % cellPx) == 0 && luma >= 0.74 && ink < 1.0)
     {
+        float size = float(cellPx);
+        float unit = size / 26.0;
         vec2 pixel = clamp(uv * vec2(atlasSize), vec2(0.0), vec2(atlasSize) - 0.001);
-        vec2 cell = floor(pixel / 26.0) * 26.0;
+        vec2 cell = floor(pixel / size) * size;
         float edge = 0.0;
         for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x)
         {
             if (x == 0 && y == 0) continue;
-            vec2 tap = clamp(pixel + vec2(x, y), cell + 0.5, cell + 25.5);
+            vec2 tap = clamp(pixel + vec2(x, y) * unit, cell + 0.5, cell + size - 0.5);
             edge = max(edge, textureLod(tex, tap / vec2(atlasSize), 0.0).a);
         }
         float strength = 0.88;
@@ -252,7 +258,7 @@ void main()
             vec2 card[4] = vec2[4](vec2(-2.0, 0.0), vec2(2.0, 0.0), vec2(0.0, -2.0), vec2(0.0, 2.0));
             for (int i = 0; i < 4; ++i)
             {
-                vec2 tap2 = clamp(pixel + card[i], cell + 0.5, cell + 25.5);
+                vec2 tap2 = clamp(pixel + card[i] * unit, cell + 0.5, cell + size - 0.5);
                 edge2 = max(edge2, textureLod(tex, tap2 / vec2(atlasSize), 0.0).a);
             }
             edge = max(edge, edge2 * 0.45);
@@ -413,6 +419,11 @@ def deploy_loose_assets(
                 skin_map[norm] = ascii_name
                 enqueue_copy(src, mod_root / f"skin_{theme}" / ascii_name)
 
+    # 꼴 스킨 그림(`skins/cache/shape_<꼴>/<색>`). 고를 수 있는 꼴만 깔아요
+    for shape_id in shapes.usable() if skins else ():
+        for fp in sorted((skins_cache_root / f"shape_{shape_id}").glob("*/*.png")):
+            enqueue_copy(fp, mod_root / f"shape_{shape_id}" / fp.parent.name / fp.name)
+
     # 2) 「공포음 무음」 이 쓰는 무음 파일
     silence = mods_path / "assets" / "audio" / "silence.mp3"
     audio_index = horror_sounds.INDEX if silence.is_file() else None
@@ -420,6 +431,8 @@ def deploy_loose_assets(
 
     # 3) 구운 글꼴 묶음과 설정 창 견본 그림 -> `Asset/mod/fonts/<이름표>/` · `Asset/mod/preview/`
     fonts = _load_fonts(mods_path / "assets" / "fonts")
+    faces = {f"{s['text']['face']}hd" for s in shapes.usable().values()} if skins else set()  # 2배 글꼴은 쓰는 꼴이 있을 때만 깔아요
+    fonts = {k: v for k, v in fonts.items() if not k.endswith("hd") or k in faces}
     for font_id, files in fonts.items():
         for fp in files:
             enqueue_copy(fp, mod_root / "fonts" / font_id / fp.relative_to(mods_path / "assets" / "fonts" / font_id))

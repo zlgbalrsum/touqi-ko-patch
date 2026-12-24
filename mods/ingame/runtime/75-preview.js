@@ -50,6 +50,7 @@
     var cells = [];
     var at = x;
     units.forEach(function (ch) {
+      if (spacing > 0 && at + size > box.x + box.w - 14) return; // 넓힌 자간이 견본 창을 넘으면 거기서 끊어 보여 줘요
       if (ch === " ") {
         at += Math.round(size * 0.3) + spacing;
         return;
@@ -133,12 +134,19 @@
     var dialog = dialogColors(partPal("dialog"));
     var namePal = partPal("name");
     var name = dialogColors(namePal);
+    var nameBg = namePal.colors.nameBg || name.bg;
+    var nameFg = namePal.colors.nameText || name.fg;
+    if (shapeOf(c)) { // 꼴 스킨의 창은 같은 색 스킨에서 뽑은 제 색을 써요
+      dialog = { bg: shapeColor(c, "dialog", "paper"), fg: shapeColor(c, "dialog", "text") };
+      nameBg = shapeColor(c, "name", "soft");
+      nameFg = shapeColor(c, "name", "text");
+    }
     var dy = sy + sh - 100;
     // 게임에서는 이름표가 대화 창 그림에 붙어 있어서 같이 옅어져요(59-dialog-fade.js)
     var keep = Math.round((Number(c.dialogOpacity) || 100) * 2.55);
     rect(sx + 4, dy, sw - 8, 96, dialog.bg, keep, 8);
-    rect(sx + 12, dy - 26, 84, 32, namePal.colors.nameBg || name.bg, keep, 6);
-    label("이름", 17, namePal.colors.nameText || name.fg, sx + 36, dy - 21);
+    rect(sx + 12, dy - 26, 84, 32, nameBg, keep, 6);
+    label("이름", 17, nameFg, sx + 36, dy - 21);
 
     typing = null;
     var fontPic = box.tab === "text" ? fontSamplePath(c) : "";
@@ -149,7 +157,7 @@
       drawSampleImage(box, fontPic, sx + 14, sy + 12, sw - 28, 26);
     }
     var rgb = dialogRgb(c) || dialog.fg;
-    var gap = Number(c.lineHeight) || 39;
+    var gap = Math.min(Number(c.lineHeight) || 39, 52);
     var cells = drawSampleLine(box, SAMPLE_LINES[0], sx + 14, dy + 12, rgb)
       .concat(drawSampleLine(box, SAMPLE_LINES[1], sx + 14, dy + 12 + gap, rgb));
     if (box.tab === "effect") typing = { cells: cells, speed: c.textSpeed, at: 0 };

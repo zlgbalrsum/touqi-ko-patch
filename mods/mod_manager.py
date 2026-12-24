@@ -1481,6 +1481,10 @@ def _ensure_ingame_loose_caches(
             skins_cache_dir,
             replace_eyes=True,
         )
+    shapes_mod = _optional_import("skins.shapes")
+    if shapes_mod is not None and shapes_mod.usable():
+        log("  -> 꼴 스킨 그림 확인 중")
+        shapes_mod.build(skins_cache_dir)
 
 
 def _read_ingame_save_cfg(game_dir: Path | None) -> dict[str, Any] | None:

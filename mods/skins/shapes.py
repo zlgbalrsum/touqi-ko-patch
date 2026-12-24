@@ -1,0 +1,401 @@
+"""꼴 스킨 — `mods/skins/<이름표>/skin.json` 한 폴더가 스킨 한 벌이에요.
+
+꼴(모양 · 자리 · 글자)과 색(`ingame/palettes.json` 의 색 스킨)은 두 겹이에요. 꼴의 그림에는 색을 박지 않고 색 이름(ROLES)만 적어요.
+그래서 색 스킨을 하나 더하면 모든 꼴에 저절로 쓸 수 있어요. 적는 법은 `mods/skins/README.md` 에 있어요.
+
+  python -B mods/skins/shapes.py            # 모든 꼴을 검사해요
+  python -B mods/skins/shapes.py --sheet 폴더  # 꼴 × 색 그림을 모두 그려 봐요(견본 포함)
+
+`TOUQI_SHAPE_SAMPLES=1` 이면 견본(sample)과 만드는 중(making)인 꼴도 고를 수 있어요. 시험과 만드는 사람만 써요.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+if __package__ in (None, ""):
+    sys.path.insert(0, str(HERE.parent))
+
+VERSION = 1  # 그리는 법이 바뀌면 올려요. 만들어 둔 그림을 다시 만들어요
+ROLES = ("paper", "soft", "desk", "line", "text", "muted", "accent", "onAccent", "pair", "accentText")
+PARTS = ("dialog", "name", "menu", "choice")
+STATUS = ("ready", "making", "sample")
+SCREENS = ("save", "log", "menu")  # 자리를 바꿔 읽을 수 있는 엔진 화면(runtime/48-shape-layout.js)
+SMOOTH = 4  # 모서리를 매끈하게 하려고 이만큼 크게 그려서 줄여요
+_ID = re.compile(r"[a-z]+")
+_ART = re.compile(r"[a-z0-9-]+")
+_FACE = ("", "notosans", "notoserif")
+# 묶음마다 적을 수 있는 칸. 오타가 조용히 묻히지 않게 여기 없는 칸은 멈춰요
+_KEYS = {
+    "": {"name", "about", "status", "order", "density", "art", "images", "text", "dialog", "name_tag", "choice", "log", "motion", "screens"},
+    "art": {"size", "layers"},
+    "images": {"art", "part", "at", "window", "roles"},
+    "text": {"face", "size", "spacing", "line", "color", "shadow", "reflow"},
+    "dialog": {"shift", "right", "top", "bottom"},
+    "name_tag": {"size", "spacing", "color", "vertical", "left", "right"},
+    "choice": {"size", "spacing", "color", "x", "top", "bottom", "gap", "align", "pad", "prefix", "timebar"},
+    "log": {"size", "spacing", "line", "color"},
+    "motion": {"choice"},
+}
+_DRAW = {
+    "box": {"rect", "round", "cut"},
+    "frame": {"rect", "round", "cut", "width"},
+    "gradient": {"rect", "to", "dir"},
+    "mask": {"rect", "file", "grid"},
+    "text": {"text", "font", "weight", "size", "center", "spacing"},
+}
+
+
+def _bad(where: str, msg: str) -> None:
+    raise ValueError(f"꼴 스킨 {where}: {msg}")
+
+
+def _numbers(value: Any, count: int) -> bool:
+    return isinstance(value, list) and len(value) == count and all(type(v) in (int, float) for v in value)
+
+
+def _check_layer(where: str, layer: dict[str, Any]) -> None:
+    kind = layer.get("draw")
+    if kind not in _DRAW:
+        _bad(where, f"모르는 그리기예요: {kind}")
+    extra = set(layer) - _DRAW[kind] - {"draw", "role", "alpha", "erase"}
+    if extra:
+        _bad(where, f"{kind} 에 없는 칸이에요: {sorted(extra)}")
+    if not layer.get("erase") and layer.get("role") not in ROLES:
+        _bad(where, f"role 은 색 이름이어야 해요(색을 박지 않아요): {layer.get('role')}")
+    if kind in ("box", "frame", "gradient") and not _numbers(layer.get("rect"), 4):
+        _bad(where, f"{kind} 의 rect 는 [x, y, 너비, 높이] 예요")
+    if kind == "mask" and not layer.get("file"):
+        _bad(where, "mask 에는 file 이 있어야 해요")
+    if kind == "mask" and "grid" in layer and not (_numbers(layer["grid"], 4) and _numbers(layer.get("rect"), 4)):
+        _bad(where, "grid 는 [왼쪽, 오른쪽, 위, 아래] 이고 rect 와 같이 적어요")
+    if kind == "text" and not (layer.get("text") and _numbers(layer.get("center"), 2) and layer.get("font") in _FACE[1:]):
+        _bad(where, "text 에는 text · center · font(notosans 나 notoserif)가 있어야 해요")
+
+
+def check(shape_id: str, raw: dict[str, Any]) -> dict[str, Any]:
+    """skin.json 한 장을 검사하고 빈칸을 처음 값으로 채워 돌려줘요."""
+    if not _ID.fullmatch(shape_id) or shape_id == "original":
+        _bad(shape_id, "폴더 이름은 영문 소문자만 돼요(original 은 원작 자리예요)")
+    out = {"about": "", "status": "making", "order": 99, "density": 2, "art": {}, "images": {}, "motion": {}, "screens": {}, **raw}
+    for group, keys in _KEYS.items():
+        rows = list(out[group].values()) if group in ("art", "images") else [out if not group else out.get(group) or {}]
+        for row in rows:
+            extra = set(row) - keys
+            if extra:
+                _bad(shape_id, f"{group or 'skin.json'} 에 없는 칸이에요: {sorted(extra)}")
+    if not out.get("name") or out["status"] not in STATUS:
+        _bad(shape_id, "name 과 status(ready · making · sample)를 적어 주세요")
+    if out["density"] not in (1, 2, 3):
+        _bad(shape_id, "density 는 1 · 2 · 3 이에요(4 는 가는 선이 끊겨요)")
+    text = out["text"] = {"face": "", "size": 26, "spacing": 0, "line": 39, "color": "text", "shadow": None, "reflow": False, **(out.get("text") or {})}
+    if text["face"] not in _FACE:
+        _bad(shape_id, f"text.face 는 {_FACE[1:]} 또는 빈칸이에요")
+    out["dialog"] = {"shift": [0, 0], "right": 806, "top": 405, "bottom": 534, **(out.get("dialog") or {})}
+    tag = out["name_tag"] = {"size": 0, "spacing": 0, "color": "text", "vertical": False, "left": None, "right": None, **(out.get("name_tag") or {})}
+    pick = out["choice"] = {"size": 0, "spacing": 0, "color": "text", "x": None, "top": 24, "bottom": 488, "gap": 10, "align": "center",
+                            "pad": 24, "prefix": "", "timebar": None, **(out.get("choice") or {})}
+    log = out["log"] = {"size": 0, "spacing": 0, "line": 0, "color": "", **(out.get("log") or {})}
+    for where, row in (("text", text), ("name_tag", tag), ("choice", pick), ("log", log)):
+        if row["color"] and row["color"] not in ROLES:
+            _bad(shape_id, f"{where}.color 는 색 이름이에요: {row['color']}")
+        if row["size"] and not 14 <= row["size"] <= 32:
+            _bad(shape_id, f"{where}.size 는 14~32 예요")
+    if text["shadow"] is not None and (set(text["shadow"]) != {"color", "alpha", "x", "y"} or text["shadow"]["color"] not in ROLES):
+        _bad(shape_id, "text.shadow 는 {color, alpha, x, y} 예요")
+    if pick["align"] not in ("left", "center") or (pick["timebar"] is not None and not _numbers(pick["timebar"], 2)):
+        _bad(shape_id, "choice.align 은 left · center, timebar 는 [x, y] 예요")
+    for side in ("left", "right"):
+        if tag[side] is not None and not _numbers(tag[side], 4):
+            _bad(shape_id, f"name_tag.{side} 는 [x, y, 너비, 높이] 예요")
+    if not _numbers(out["dialog"]["shift"], 2):
+        _bad(shape_id, "dialog.shift 는 [x, y] 예요")
+    motion = out["motion"].get("choice")
+    if motion is not None and set(motion) != {"ms", "step", "from"}:
+        _bad(shape_id, "motion.choice 는 {ms, step, from:[x, y]} 예요")
+    if set(out["screens"]) - set(SCREENS):
+        _bad(shape_id, f"screens 는 {SCREENS} 만 돼요")
+    for name, art in out["art"].items():
+        if not _ART.fullmatch(name) or not _numbers(art.get("size"), 2) or not isinstance(art.get("layers"), list):
+            _bad(shape_id, f"art.{name}: 이름은 영문 소문자 · 숫자 · - 이고, size 와 layers 가 있어야 해요")
+        if any(v != int(v) or not 1 <= v <= 1920 for v in art["size"]):
+            _bad(shape_id, f"art.{name}: size 는 1~1920 정수예요")
+        for layer in art["layers"]:
+            _check_layer(f"{shape_id} art.{name}", layer)
+    seen: set[str] = set()
+    for path, image in out["images"].items():
+        norm = path.replace("\\", "/").lower()
+        if norm in seen or not norm.startswith("graphics/") or not norm.endswith(".png"):
+            _bad(shape_id, f"images 의 이름은 겹치지 않는 Graphics/….png 예요: {path}")
+        seen.add(norm)
+        if image.get("art") not in out["art"] or image.get("part") not in PARTS:
+            _bad(shape_id, f"{path}: art 는 위에 적은 그림, part 는 {PARTS} 예요")
+        if not _numbers(image.get("at", [0, 0]), 2):
+            _bad(shape_id, f"{path}: at 은 [x, y] 예요")
+        roles = image.get("roles", {})
+        if not {*roles, *roles.values()} <= set(ROLES):
+            _bad(shape_id, f"{path}: roles 는 색 이름끼리 바꿔요")
+    return out
+
+
+def load(root: Path = HERE) -> dict[str, dict[str, Any]]:
+    """모든 꼴. 순서(order)대로예요."""
+    found = {fp.parent.name: check(fp.parent.name, json.loads(fp.read_text(encoding="utf-8"))) for fp in sorted(root.glob("*/skin.json"))}
+    return dict(sorted(found.items(), key=lambda kv: (kv[1]["order"], kv[0])))
+
+
+def usable(root: Path = HERE) -> dict[str, dict[str, Any]]:
+    """설정 창에 내놓는 꼴."""
+    every = bool(os.environ.get("TOUQI_SHAPE_SAMPLES"))
+    return {k: s for k, s in load(root).items() if every or s["status"] == "ready"}
+
+
+# ---- 색 -------------------------------------------------------------------
+
+def _rgb(color: str) -> tuple[int, int, int]:
+    return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
+
+
+def contrast(a: str, b: str) -> float:
+    def light(color: str) -> float:
+        ch = [v / 255 / 12.92 if v <= 10 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in _rgb(color)]
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+    hi, lo = sorted((light(a), light(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _readable(color: str, *grounds: str, least: float = 4.5) -> str:
+    """바탕 위에서 읽힐 때까지 흰색이나 검정 쪽으로 조금씩 옮겨요. 새 색 스킨이 와도 글자가 묻히지 않아요."""
+    worst = lambda c: min(contrast(c, g) for g in grounds)  # noqa: E731
+    if worst(color) >= least:
+        return color
+    end = max(((255,) * 3, (0,) * 3), key=lambda e: worst("#%02x%02x%02x" % e))
+    for k in range(1, 21):
+        moved = "#%02x%02x%02x" % tuple(round(v + (e - v) * k / 20) for v, e in zip(_rgb(color), end))
+        if worst(moved) >= least:
+            return moved
+    return "#%02x%02x%02x" % end
+
+
+def colors(palette: dict[str, Any]) -> dict[str, str]:
+    """색 스킨 하나에서 꼴이 쓰는 색 열 가지를 뽑아요. 색을 따로 정하고 싶은 판만 palettes.json 에 shape 를 적어요."""
+    c, m, own = palette["colors"], palette["modal"], palette.get("shape", {})
+    calm = "paperBg" in c
+    out = {
+        "paper": c["dialogBg"] if calm else m["panelBg"],
+        "soft": c["nameBg"] if calm else m["headerBg"],
+        "desk": c["inkBg"] if calm else m["pillBg"],
+        "line": m["border"], "text": c["dialogText"] if calm else m["text"], "muted": m["muted"],
+        "accent": m["primaryBg"], "onAccent": m["primaryText"], "pair": c.get("pair", m["primaryBorder"]),
+        "accentText": c.get("accentText", m["pillActiveBg"]),
+        **own,
+    }
+    if set(out) != set(ROLES):
+        raise ValueError(f"palettes.json: {palette['id']} 의 shape 에 모르는 색 이름이 있어요: {sorted(set(out) - set(ROLES))}")
+    for name, grounds in (("text", ("paper", "soft", "desk")), ("muted", ("paper",)), ("accentText", ("paper",)), ("onAccent", ("accent",))):
+        out[name] = _readable(out[name], *(out[g] for g in grounds))
+    return out
+
+
+# ---- 그리기 ---------------------------------------------------------------
+
+def text_file(layer: dict[str, Any], density: int) -> str:
+    """그림 속 글자(text)를 미리 구워 둔 가림판 이름. 글꼴 원본은 만드는 PC 에만 있어서 tools/bake_shapes.py 가 구워 둬요."""
+    key = json.dumps([layer.get(k) for k in ("text", "font", "weight", "size", "spacing")] + [density], ensure_ascii=False)
+    return f"text-{hashlib.sha1(key.encode('utf-8')).hexdigest()[:12]}.png"
+
+
+def _outline(draw: Any, rect: list[float], k: float, round_: float, cut: float, fill: int) -> None:
+    x0, y0, x1, y1 = rect[0] * k, rect[1] * k, (rect[0] + rect[2]) * k - 1, (rect[1] + rect[3]) * k - 1
+    if x1 < x0 or y1 < y0:
+        return
+    if cut:
+        c = cut * k
+        draw.polygon([(x0 + c, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1 - c), (x1 - c, y1), (x0 + c, y1), (x0, y1 - c), (x0, y0 + c)], fill=fill)
+    elif round_:
+        draw.rounded_rectangle((x0, y0, x1, y1), radius=round_ * k, fill=fill)
+    else:
+        draw.rectangle((x0, y0, x1, y1), fill=fill)
+
+
+def _nine(mask: Any, size: tuple[int, int], grid: list[int]) -> Any:
+    from PIL import Image
+
+    left, right, top, bottom = grid
+    w, h = mask.size
+    if left + right > min(w, size[0]) or top + bottom > min(h, size[1]):
+        raise ValueError(f"9조각 테두리 {grid} 가 그림({w}×{h})이나 놓을 크기 {size} 보다 커요.")
+    xs, ys = ((0, left), (left, w - right), (w - right, w)), ((0, top), (top, h - bottom), (h - bottom, h))
+    tx, ty = ((0, left), (left, size[0] - right), (size[0] - right, size[0])), ((0, top), (top, size[1] - bottom), (size[1] - bottom, size[1]))
+    out = Image.new("L", size, 0)
+    for (sy0, sy1), (dy0, dy1) in zip(ys, ty):
+        for (sx0, sx1), (dx0, dx1) in zip(xs, tx):
+            if sx1 > sx0 and sy1 > sy0 and dx1 > dx0 and dy1 > dy0:
+                piece = mask.crop((sx0, sy0, sx1, sy1))
+                if piece.size != (dx1 - dx0, dy1 - dy0):
+                    piece = piece.resize((dx1 - dx0, dy1 - dy0), Image.Resampling.BILINEAR)
+                out.paste(piece, (dx0, dy0))
+    return out
+
+
+def _layer_mask(folder: Path, layer: dict[str, Any], size: tuple[int, int], d: int) -> Any:
+    from PIL import Image, ImageDraw
+
+    kind, full = layer["draw"], (size[0] * d, size[1] * d)
+    if kind in ("box", "frame"):
+        big = Image.new("L", (full[0] * SMOOTH, full[1] * SMOOTH), 0)
+        draw, k = ImageDraw.Draw(big), d * SMOOTH
+        x, y, w, h = layer["rect"]
+        round_, cut = layer.get("round", 0), layer.get("cut", 0)
+        _outline(draw, [x, y, w, h], k, round_, cut, 255)
+        if kind == "frame":
+            b = layer.get("width", 1)
+            inner_cut = max(0.0, cut - b * 0.586)  # 비스듬한 변도 곧은 변과 굵기가 같게요(2 - √2)
+            _outline(draw, [x + b, y + b, w - b * 2, h - b * 2], k, max(0, round_ - b), inner_cut, 0)
+        return big.resize(full, Image.Resampling.BOX)
+    mask = Image.new("L", full, 0)
+    if kind == "gradient":
+        x, y, w, h = (round(v * d) for v in layer["rect"])
+        ramp = Image.linear_gradient("L")  # 위 0 → 아래 255
+        turn = {"down": 0, "up": 180, "right": 90, "left": 270}[layer.get("dir", "down")]
+        mask.paste(ramp.rotate(turn).resize((w, h), Image.Resampling.BILINEAR), (x, y))
+        return mask
+    name = layer["file"] if kind == "mask" else text_file(layer, d)
+    fp = folder / "art" / name
+    if not fp.is_file():
+        raise ValueError(f"그림이 없어요: {fp.name}" + (" — python tools/bake_shapes.py 를 돌려 주세요" if kind == "text" else ""))
+    with Image.open(fp) as im:
+        got = im.getchannel("A") if im.mode in ("RGBA", "LA") else im.convert("L")
+    if kind == "text":
+        cx, cy = layer["center"]
+        mask.paste(got, (round(cx * d - got.width / 2), round(cy * d - got.height / 2)))
+        return mask
+    x, y, w, h = (round(v * d) for v in layer.get("rect") or [0, 0, *size])
+    if "grid" in layer:
+        got = _nine(got, (w, h), [round(v * d) for v in layer["grid"]])
+    elif got.size != (w, h):
+        raise ValueError(f"{fp.name}: {got.width}×{got.height} 인데 {w}×{h} 여야 해요(놓을 크기 × density {d})")
+    mask.paste(got, (x, y))
+    return mask
+
+
+def render(folder: Path, shape: dict[str, Any], art_name: str, palette: dict[str, str], roles: dict[str, str] | None = None) -> Any:
+    """그림 한 장을 색을 입혀 그려요. 크기는 놓을 크기 × density 예요."""
+    import numpy as np
+    from PIL import Image
+
+    art, d = shape["art"][art_name], shape["density"]
+    size = (int(art["size"][0]), int(art["size"][1]))
+    rgb = np.zeros((size[1] * d, size[0] * d, 3), dtype=np.float64)
+    alpha = np.zeros(rgb.shape[:2], dtype=np.float64)
+    for layer in art["layers"]:
+        a = np.asarray(_layer_mask(folder, layer, size, d), dtype=np.float64) / 255
+        if layer["draw"] == "gradient":
+            lo, hi = layer.get("to", [0, 1])
+            x, y, w, h = (round(v * d) for v in layer["rect"])
+            part = a[y:y + h, x:x + w]
+            a = np.zeros_like(a)
+            a[y:y + h, x:x + w] = lo + (hi - lo) * part
+        a = a * layer.get("alpha", 1)
+        if layer.get("erase"):
+            alpha = alpha * (1 - a)
+            continue
+        role = layer["role"]
+        color = np.array(_rgb(palette[(roles or {}).get(role, role)]), dtype=np.float64)
+        total = a + alpha * (1 - a)
+        k = np.divide(a, total, out=np.zeros_like(a), where=total > 0)[..., None]
+        rgb = rgb * (1 - k) + color * k
+        alpha = total
+    out = np.dstack([rgb, alpha * 255])
+    return Image.fromarray(np.clip(np.rint(out), 0, 255).astype(np.uint8), "RGBA")
+
+
+def _file_of(image: dict[str, Any]) -> str:
+    own = [image.get("roles") or {}, image.get("at", [0, 0])]  # 게임은 파일 이름으로 옮길 만큼을 알아봐서, 자리가 다르면 이름도 달라야 해요
+    tail = "-" + hashlib.sha1(json.dumps(own, sort_keys=True).encode()).hexdigest()[:8] if own != [{}, [0, 0]] else ""
+    return f"{image['art']}{tail}.png"
+
+
+def _palettes() -> list[dict[str, Any]]:
+    from ingame import settings
+
+    return [p for p in settings.palettes()["palettes"] if p["status"] == "ready"]
+
+
+def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None) -> dict[str, dict[str, Path]]:
+    """고를 수 있는 꼴 × 색 그림을 만들어요. `{shape_<꼴>/<색>/<파일>: 만든 파일}` 이에요. 바뀐 것이 없으면 그대로 써요."""
+    made: dict[str, dict[str, Path]] = {}
+    for shape_id, shape in usable(root).items():
+        if only and shape_id not in only:
+            continue
+        folder = root / shape_id
+        files = {_file_of(i): i for i in shape["images"].values()}
+        src = hashlib.sha256(json.dumps([VERSION, shape["art"], shape["density"], files], sort_keys=True).encode())
+        for fp in sorted((folder / "art").glob("*.png")) if (folder / "art").is_dir() else []:
+            src.update(fp.name.encode() + fp.read_bytes())
+        made[shape_id] = {}
+        for pal in _palettes():
+            tone = colors(pal)
+            mark = hashlib.sha256((src.hexdigest() + json.dumps(tone, sort_keys=True)).encode()).hexdigest()
+            out = cache_dir / f"shape_{shape_id}" / pal["id"]
+            stamp = out / "made.txt"
+            fresh = stamp.is_file() and stamp.read_text(encoding="ascii") == mark and all((out / n).is_file() for n in files)
+            if not fresh:
+                out.mkdir(parents=True, exist_ok=True)
+                stamp.unlink(missing_ok=True)
+                for name, image in files.items():
+                    render(folder, shape, image["art"], tone, image.get("roles")).save(out / name, optimize=True)
+                stamp.write_text(mark, encoding="ascii")
+            made[shape_id].update({f"shape_{shape_id}/{pal['id']}/{n}": out / n for n in files})
+    return made
+
+
+# ---- 게임 안 코드에 넘기는 값 ------------------------------------------------
+
+def option_values() -> list[dict[str, Any]]:
+    return [{"value": "original", "text": "원작 그대로"},
+            *({"value": k, "text": s["name"], "needs": f"shape_{k}"} for k, s in usable().items())]
+
+
+def runtime_source() -> dict[str, Any]:
+    """`runtime/21-shape.js` 가 쓰는 한 덩어리. 꼴이 하나도 없으면 빈 표라 게임 안에서 아무 일도 안 해요."""
+    shapes: dict[str, Any] = {}
+    for shape_id, s in usable().items():
+        files = {}
+        for path, image in s["images"].items():
+            w, h = s["art"][image["art"]]["size"]
+            row = {"file": _file_of(image), "part": image["part"], "w": int(w), "h": int(h), "at": image.get("at", [0, 0])}
+            if image.get("window"):
+                row["window"] = True
+            files[path.replace("\\", "/").lower()] = row
+        shapes[shape_id] = {"density": s["density"], "files": files,
+                            **{k: s[k] for k in ("text", "dialog", "name_tag", "choice", "log", "motion", "screens")}}
+    if not shapes:
+        return {"shapes": {}, "colors": {}, "edges": {}}
+    edges_fp = HERE.parent.parent / "translations" / "portrait-edges.json"
+    edges = json.loads(edges_fp.read_text(encoding="utf-8"))["edges"] if edges_fp.is_file() else {}
+    return {"shapes": shapes, "colors": {p["id"]: colors(p) for p in _palettes()},
+            "edges": {k[2:10]: v[0] for k, v in edges.items()}}
+
+
+def main(argv: list[str]) -> int:
+    sys.stdout.reconfigure(errors="backslashreplace")
+    shapes = load()
+    for k, s in shapes.items():
+        print(f"  {k}: {s['name']} · {s['status']} · 그림 {len(s['images'])}장 · {s['density']}배")
+    if argv[:1] == ["--sheet"]:
+        os.environ["TOUQI_SHAPE_SAMPLES"] = "1"
+        made = build(Path(argv[1]))
+        print(f"  그림 {sum(map(len, made.values()))}장을 만들었어요")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,7 +1,7 @@
   // =========================================================================
   // 46. 대사의 글자 색 · 자간 · 줄 간격 · 그림자
-  //   엔진은 updateMessage 안에서 글자를 하나씩 만들어 놓고, 글자 너비만큼 옆으로 가요.
-  //   그래서 updateMessage 가 도는 동안만 「글자 자리」 와 「글자 너비」 를 바꿔 답해요.
+  //   엔진은 updateMessage 안에서 글자를 하나씩 만들어 놓아요. 그래서 updateMessage 가 도는 동안만 글자가 놓이는 자리를 바꿔요.
+  //   자리는 대사가 시작될 때 47-dialog-plan.js 가 한꺼번에 셈해 둬요(줄 수와 상관없이 먹고, 창을 넘지 않아요).
   //   처음 값이면 아무것도 안 바꿔요. 화면을 굴러가는 글(isRoll)은 색만 바꿔요
   // =========================================================================
   var TEXT_COLORS = {
@@ -27,8 +27,15 @@
     return rgb.map(function (v) { return Math.min(255, Math.ceil(v + (255 - v) * k)); });
   }
 
-  // 바꿀 대사 색. 원작 그대로면 null
-  function dialogRgb(c) {
+  // 바꿀 대사 색. 원작 그대로면 null. 꼴 스킨의 창 위라면 그 창 색에서 읽히는 색이에요
+  function dialogRgb(c, noWindow) {
+    var shape = noWindow ? null : shapeOf(c);
+    if (shape) {
+      var ground = shapeColor(c, "dialog", "paper");
+      if (hasOwn(TEXT_COLORS, c.textColor) && contrastOf(TEXT_COLORS[c.textColor], ground) >= 4.5) return TEXT_COLORS[c.textColor];
+      var tone = shapeColor(c, "dialog", shape.text.color);
+      return lumaOf(ground) < 0.4 ? brightEnough(tone) : tone;
+    }
     if (hasOwn(TEXT_COLORS, c.textColor)) return TEXT_COLORS[c.textColor];
     var id = partPaletteId(c, "dialog"); // 대화 창만 따로 고른 판도 따라가요
     if (id === "original") return null;
@@ -45,27 +52,58 @@
     return Math.max(1, w + Math.round(spacing * w / 26));
   }
 
-  function countLines(text) {
-    try {
-      return root.utils.TextAnalysis(root.utils.madeString(text, 0, 210)).split(String.fromCharCode(200)).length;
-    } catch (_e) {
-      return 3; // 모르면 원래 간격으로 둬요
-    }
+  // 사용자가 고른 자간. 지금 화면에 쓰는 글꼴에 맞춰 너무 좁아지지 않게 해요
+  function pickedSpacing(c) {
+    var loaded = fontPick && fontPick.files && !fontPick.unread["26"];
+    return readyFace(c) ? c.letterSpacing : spacingFor(c, loaded ? fontPick.font : "pixel", loaded ? fontPick.fontSize : "normal");
+  }
+
+  // 글 한 갈래(이름 · 선택지 · 대사 기록)를 만들 때 쓸 모습. 원래대로면 null
+  function inkFor(c, part) {
+    var shape = shapeOf(c);
+    var own = shape ? shape[part] : null;
+    var face = readyFace(c);
+    var spacing = pickedSpacing(c) + (face && own ? own.spacing : 0);
+    if (!face && !spacing) return null;
+    return { face: face, size: face ? own.size || shape.text.size : GAME_CELL, spacing: spacing };
   }
 
   // 대사 하나가 시작될 때 정해요. 찍히는 도중에 설정이 바뀌어도 한 대사 안에서는 안 섞여요
-  function styleForMessage(msg) {
-    var loaded = fontPick && fontPick.files && !fontPick.unread["26"];
+  function styleForMessage(msg, boxX, boxY) {
+    var shape = shapeOf(cfg);
+    var framed = shape ? shapeWindowShown(shape, msg) : false;
+    var face = msg.isRoll ? null : readyFace(cfg);
     var st = {
-      rgb: dialogRgb(cfg),
-      spacing: spacingFor(cfg, loaded ? fontPick.font : "pixel", loaded ? fontPick.fontSize : "normal"),
-      extraLine: 0,
-      shadow: SHADOW_ALPHA[cfg.textShadow] || 0
+      rgb: dialogRgb(cfg, !framed),
+      ground: framed ? shapeColor(cfg, "dialog", "paper") : null,
+      ink: face ? { face: face, size: shape.text.size, spacing: 0 } : null,
+      plan: null,
+      shadow: SHADOW_ALPHA[cfg.textShadow] ? { alpha: SHADOW_ALPHA[cfg.textShadow], x: SHADOW_SHIFT, y: SHADOW_SHIFT, rgb: [0, 0, 0] } : null
     };
-    if (cfg.lineHeight !== FONT_LINE_STEP && Math.floor(msg.lineHeight * 1.5) === FONT_LINE_STEP && countLines(msg._touqiTalkText) <= 2) {
-      st.extraLine = cfg.lineHeight - FONT_LINE_STEP;
+    if (framed && !st.shadow && shape.text.shadow) {
+      var own = shape.text.shadow;
+      st.shadow = { alpha: own.alpha, x: own.x, y: own.y, rgb: shapeColor(cfg, "dialog", own.color) };
     }
-    return st.rgb || st.spacing || st.extraLine || st.shadow ? st : null;
+    var spacing = pickedSpacing(cfg) + (face ? shape.text.spacing : 0);
+    // 줄 간격을 안 건드렸으면 꼴이 정한 값, 건드렸으면 고른 값이에요
+    var step = cfg.lineHeight !== FONT_LINE_STEP ? cfg.lineHeight : face || framed ? shape.text.line : FONT_LINE_STEP;
+    var usual = Math.floor(msg.lineHeight * 1.5) === FONT_LINE_STEP && !msg.isRoll && !msg._touqiHasFace;
+    if (usual && (face || framed || spacing || step !== FONT_LINE_STEP)) {
+      try {
+        var talk = root.tv.data.System.MessageBox.Talk;
+        var x0 = parseInt(Number(boxX) + Number(talk.textX), 10);
+        var y0 = parseInt(Number(boxY) + Number(talk.textY), 10);
+        var low = framed && y0 >= 340; // 아래 창에 놓인 글만 꼴의 자리로 옮겨요
+        st.plan = planDialog(msg._touqiTalkText, {
+          x0: x0, y0: y0,
+          x: x0 + (low ? shape.dialog.shift[0] : 0), y: y0 + (low ? shape.dialog.shift[1] : 0),
+          look: { face: face, size: face ? shape.text.size : GAME_CELL, spacing: spacing }, step: step,
+          right: low ? shape.dialog.right : PLAN_RIGHT, top: low ? shape.dialog.top : PLAN_TOP, bottom: low ? shape.dialog.bottom : PLAN_BOTTOM,
+          limit: portraitLimit() - (spacing > 0 || low ? 8 : 0), reflow: Boolean(face && shape.text.reflow)
+        });
+      } catch (_e) {} // 셈을 못 하면 엔진이 놓는 자리 그대로예요
+    }
+    return st.rgb || st.ink || st.plan || st.shadow || st.ground ? st : null;
   }
 
   var drawing = null; // 지금 updateMessage 가 돌고 있는 대사
@@ -90,34 +128,34 @@
   }
 
   function addShadow(d, x, y) {
-    if (!d.style.shadow || d.glyph !== d.found || typeof root.SALText !== "function") return;
+    var look = d.style.shadow;
+    if (!look || d.glyph !== d.found || typeof root.SALText !== "function") return;
     var el = root.SALText(d.ch, null, !root.systemFont);
     root.SAL_setTextFontSize(el, root.tv.data.System.FontSize);
-    root.SAL_setTextColor(el, makeSALColor(0, 0, 0, d.style.shadow));
+    root.SAL_setTextColor(el, makeSALColor(look.rgb[0], look.rgb[1], look.rgb[2], look.alpha));
     d.msg._touqiShadows.push(el);
     d.setChildIndex.call(d.msg.view, el, 41); // 글자는 42 라서 옆 글자를 덮지 않아요
-    origSetPosition(el, x + SHADOW_SHIFT, y + SHADOW_SHIFT);
+    origSetPosition(el, x + look.x, y + look.y);
   }
 
   var origSetPosition = root.SAL_setPosition;
-  var origGetTextSize = root.SAL_getTextSize;
-  if (typeof origSetPosition === "function" && typeof origGetTextSize === "function") {
+  if (typeof origSetPosition === "function") {
     root.SAL_setPosition = function (el, x, y) {
       var d = drawing;
       if (!d || !el || el !== d.glyph || d.msg.isRoll) return origSetPosition.apply(this, arguments);
-      if (d.style.extraLine) {
-        var line = Math.round((y - d.top) / FONT_LINE_STEP);
-        if (line === 1) y += d.style.extraLine;
+      var plan = d.style.plan;
+      if (plan && !plan.dead) {
+        var i = d.msg.bitMapFontArr.length; // 지금 놓는 글자의 번호(빈칸도 세요)
+        // 예상과 다른 글자가 나오면(변수가 그새 바뀐 경우 등) 그 뒤로는 엔진 자리를 써요
+        if (!plan.at[i] || (el === d.found && plan.chars[i] !== d.ch)) plan.dead = true;
+        else {
+          x = plan.at[i][0];
+          y = plan.at[i][1];
+        }
       }
       var ret = origSetPosition.call(this, el, x, y);
       try { addShadow(d, x, y); } catch (_e) {}
       return ret;
-    };
-    root.SAL_getTextSize = function (el) {
-      var size = origGetTextSize.apply(this, arguments);
-      var d = drawing;
-      if (!d || !el || el !== d.glyph || d.msg.isRoll || !d.style.spacing || !size) return size;
-      return [shrinkWidth(size[0], d.style.spacing), size[1]];
     };
   }
 
@@ -129,12 +167,15 @@
       var d = drawing;
       if (!d) return find.apply(this, arguments);
       var use = color;
-      if (d.style.rgb) {
+      if (d.style.rgb || d.style.ground) {
         // 대사 기본색만 바꿔요. 글 안에서 따로 칠한 색은 그대로예요
         var now = lookupColorMeta(color);
         var base = root.tv.data.System.FontTalkColor;
-        if (now && now.r === base.R && now.g === base.G && now.b === base.B) {
+        if (now && d.style.rgb && now.r === base.R && now.g === base.G && now.b === base.B) {
           use = makeSALColor(d.style.rgb[0], d.style.rgb[1], d.style.rgb[2], 255);
+        } else if (now && d.style.ground) {
+          var told = readableOn([now.r, now.g, now.b], d.style.ground, 4.5);
+          use = makeSALColor(told[0], told[1], told[2], now.a);
         }
       }
       d.ch = ch;
@@ -147,6 +188,7 @@
     if (typeof msg.updateMessage !== "function" || typeof msg.refresh !== "function" || !msg.view) return;
     msg._touqiShadows = [];
     var box = root.tv.data.System.MessageBox;
+    var boxX = box && box.Talk ? box.Talk.backX : 0;
     var boxY = box && box.Talk ? box.Talk.backY : 0;
 
     function around(name, before, after) {
@@ -160,9 +202,16 @@
       };
     }
 
-    around("setHightMessagePosition", function (_x, y) { boxY = y; });
-    around("Talk", function (t) { msg._touqiTalkText = t && t[2]; });
-    around("refresh", null, function () { msg._touqiStyle = styleForMessage(msg); });
+    around("setHightMessagePosition", function (x, y) {
+      boxX = x;
+      boxY = y;
+    });
+    around("Talk", function (t) {
+      msg._touqiTalkText = t && t[2];
+      msg._touqiHasFace = Boolean(t && t[3]); // 얼굴 그림이 붙는 대사는 엔진이 옆으로 더 밀어요
+      msg._touqiOwnWindow = Boolean(t && t[7] == "1");
+    });
+    around("refresh", null, function () { msg._touqiStyle = styleForMessage(msg, boxX, boxY); });
     around("clearTextBitmapFont", function () { clearShadows(msg); });
     around("dispose", function () { clearShadows(msg); });
     around("setFontVisible", null, function (on) {
@@ -173,7 +222,10 @@
     function origUpdate() {
       var self = this;
       var args = arguments;
-      return paintingDialog(function () { return plainUpdate.apply(self, args); });
+      var style = msg._touqiStyle;
+      return withInk(style ? style.ink : null, function () {
+        return paintingDialog(function () { return plainUpdate.apply(self, args); });
+      });
     }
     msg.updateMessage = function () {
       var style = msg._touqiStyle;
@@ -184,10 +236,7 @@
       var setChildIndex = view.setChildIndex;
       var ownIndex = hasOwn(view, "setChildIndex");
       var outer = drawing;
-      var d = { msg: msg, style: style, glyph: null, found: null, ch: "", setChildIndex: setChildIndex, top: 0 };
-      d.top = parseInt(Number(boxY) + Number(root.tv.data.System.MessageBox.Talk.textY), 10);
-      var blank = font.blankSpaceW;
-      if (blank && style.spacing && !msg.isRoll) font.blankSpaceW = shrinkWidth(blank, style.spacing);
+      var d = { msg: msg, style: style, glyph: null, found: null, ch: "", setChildIndex: setChildIndex };
       view.setChildIndex = function (el, z) {
         var ret = setChildIndex.apply(this, arguments);
         if (z === 42) d.glyph = el;
@@ -198,7 +247,6 @@
         return origUpdate.apply(this, arguments);
       } finally {
         drawing = outer;
-        font.blankSpaceW = blank;
         if (ownIndex) view.setChildIndex = setChildIndex;
         else delete view.setChildIndex;
       }
