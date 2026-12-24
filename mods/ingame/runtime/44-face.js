@@ -101,7 +101,7 @@
     var font = root.BitmapFont && root.BitmapFont.getInstance();
     var data = font && font.bitMapDataArr && font.bitMapDataArr[encodeURIComponent(ch)];
     var w = ch === " " ? (font && font.blankSpaceW) || 6 : data ? data[3] : ch.charCodeAt(0) < 128 ? 13 : GAME_CELL;
-    return look.spacing ? shrinkWidth(w, look.spacing) : w;
+    return (look.spacing ? shrinkWidth(w, look.spacing) : w) * look.size / GAME_CELL;
   }
 
   function textAdvance(text, look) {

@@ -6,7 +6,7 @@
   "density": 2,
 
   "text": { "face": "notosans", "size": 26, "spacing": 0, "line": 38, "color": "text", "shadow": null, "reflow": true },
-  "dialog": { "shift": [0, 4], "right": 846, "top": 408, "bottom": 526 },
+  "dialog": { "shift": [0, 4], "right": 836, "top": 408, "bottom": 526 },
   "name_tag": { "size": 22, "spacing": 1, "color": "text", "vertical": false, "left": [96, 366, 190, 34], "right": [674, 366, 190, 34] },
   "choice": { "size": 23, "spacing": 1, "color": "text", "x": null, "top": 40, "bottom": 392, "gap": 8, "align": "center", "pad": 28, "prefix": "", "timebar": null },
   "log": { "size": 22, "spacing": 0, "line": 32, "color": "" },

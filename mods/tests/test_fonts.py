@@ -28,8 +28,10 @@ import bake_fonts as bake  # noqa: E402
 import build_font as bf  # noqa: E402
 import ko_patch  # noqa: E402
 from ingame import settings  # noqa: E402
+from tests.materials import material, use_main_checkout  # noqa: E402
 from tests.node_suite import run_node_suite  # noqa: E402
 
+use_main_checkout()
 HANGUL = [chr(c) for c in bf.get_ksx1001_hangul()]
 MARKS = list(".,!?…·~-—:;'\"‘’“”()[]{}<>《》〈〉「」『』【】、。/%&*+=#@$^_|\\0123456789")
 LETTERS = [chr(c) for c in (*range(65, 91), *range(97, 123))]
@@ -55,7 +57,7 @@ def test_pixel_font_gate_catches_copied_glyphs() -> None:
     """도트 글꼴의 채움 글자가 하나라도 약속과 다르면(원작 글꼴 그림이 남은 옛 폴더) 배포가 멈춰야 해요."""
     import pixel_fill
 
-    font_dir = ROOT / "fonts" / "built-size24"
+    font_dir = material("fonts/built-size24")
     if not font_dir.is_dir():
         print("  (건너뜀) fonts/built-size24 가 없어요")
         return
@@ -73,7 +75,7 @@ def test_pixel_font_has_no_original_glyph() -> None:
     """원본 백업이 있는 PC 에서는 모든 글자를 원작 글꼴과 견줘요. 채운 글자가 아니어도 걸려야 해요."""
     import pixel_fill
 
-    font_dir, original = ROOT / "fonts" / "built-size24", ko_patch.discover_touqi_dir() / "backups" / "original"
+    font_dir, original = material("fonts/built-size24"), ko_patch.discover_touqi_dir() / "backups" / "original"
     if not font_dir.is_dir() or not (original / "filemap.bin").is_file():
         print("  (건너뜀) 글꼴 폴더나 원본 백업이 없어요")
         return
@@ -93,7 +95,7 @@ def test_filled_marks_match_the_dot_text() -> None:
     """26칸 기호는 본문처럼 번짐 없는 점이고, 이모티콘 꺾쇠는 본문 꺾쇠와 같은 크기예요."""
     import pixel_fill
 
-    font_dir = ROOT / "fonts" / "built-size24"
+    font_dir = material("fonts/built-size24")
     if not font_dir.is_dir():
         print("  (건너뜀) fonts/built-size24 가 없어요")
         return

@@ -285,6 +285,49 @@ tests["글꼴을 따로 고른 긴 대사는 줄을 붙이기 전에 원작 자�
   }
 };
 
+tests["글꼴을 따로 고른 네 줄 대사는 원작 자리에서 시작하고, 안 들어가면 글자를 조금 줄여요"] = () => {
+  const place = (x0, y0) => `0,0|1,${x0 - 260},${y0 - 55}|0,0,0|0,1,0|0,|1,550,365`;
+  const text = "(천천히 손을 들어 오른쪽 \\n눈을 가린다) 그런 것 같아요? \\n형의 모습이 이미 제 눈 속에 \\n들어와 사는 것 같아요.";
+  const { shapes } = JSON.parse(process.env.SHAPES);
+  for (const id of READY) {
+    const r = open({ shape: id, font: "notosans", textShadow: "soft" }, { have: [...HAVE, "shape_" + id] });
+    r.run(WINDOW);
+    const g = r.say("수위안", text, place(370, 395)).filter(Boolean);
+    const gaps = rows(g).sort((a, b) => a - b).map((y, i, all) => i ? y - all[i - 1] : 99);
+    const size = 26 * g[0].sx;
+    assert.strictEqual(Math.min(...g.map((e) => e.x)), 370 + shapes[id].dialog.shift[0], id);
+    assert.ok(size >= 24 && size <= 26 && g.every((e) => e.sx === g[0].sx && e.sy === g[0].sx) && Math.min(...gaps) >= size + 3 - 0.01, `${id} ${size} ${gaps}`);
+    const shadows = r.msg()._touqiShadows;
+    assert.ok(shadows.length && shadows.every((e) => e.sx === g[0].sx), `${id} 그림자`);
+    assert.strictEqual(r.say("수위안", "짧은 말", place(370, 395))[0].sx, 1, id);
+    errors(r);
+  }
+};
+
+tests["이름 줄에 맞춘 긴 대사가 물러날 때 왼쪽에 선 인물 안으로는 안 들어가요"] = () => {
+  const key = require("crypto").createHash("sha1").update("시험.png").digest("hex").slice(0, 8);
+  const text = "계단 선생, 남에게 속는 게 얼마나 괴로운지 알아요. 하지만 계속 과거의 고통 속에 살면 버섯 선생의 음모만 이루어질 뿐이에요. 그러니 이제 그만 내려놓고 함께 밖으로 나가요.";
+  const first = (id, font, person) => {
+    const r = open({ shape: id, font }, { have: [...HAVE, "shape_" + id], edit: (src) => { assert.ok(src.includes('"edges":{')); return src.replace('"edges":{', `"edges":{"${key}":[360,650],`); } });
+    r.run(WINDOW);
+    if (person) r.run('__pic(15,"立绘/시험.png",-370,0)'); // 오른쪽 끝이 280 이에요
+    const x = Math.min(...r.say("", text, "0,0|1,-160,405|0,0,0|0,1,0|0,|0,0,0").filter(Boolean).map((e) => e.x));
+    errors(r);
+    return x;
+  };
+  let held = 0;
+  for (const id of READY) for (const font of ["pixel", "notosans"]) {
+    const box = JSON.parse(process.env.SHAPES).shapes[id].dialog;
+    const back = Math.max(100 + box.shift[0], box.left);
+    const [free, stood] = [first(id, font, false), first(id, font, true)];
+    assert.ok(free >= back, `${id} ${font} ${free}`);
+    if (Math.max(back, box.start || 0) < 272) continue; // 원작 자리가 처음부터 인물 위면 옮기지 않아요
+    assert.ok(stood >= 272, `${id} ${font} ${stood}`);
+    if (free < 272) held++;
+  }
+  assert.ok(held > 0, "물러나는 대사가 없어서 가려내지 못했어요");
+};
+
 tests["설정 화면이 글꼴 높이를 바꿔 놓은 채로 꼴을 바꿔도 대사 줄 간격이 그대로예요"] = () => {
   const gaps = (r) => { const y = rows(Array.from(r.msg().bitMapFontArr)); return y.slice(1).map((v, i) => v - y[i]); };
   const three = "첫 줄이에요. \\n둘째 줄이에요. \\n셋째 줄이에요."; // 문장마다 끝나서 이어 붙지 않는 줄
@@ -398,7 +441,7 @@ tests["저장 칸 글자는 꼴의 바탕에서 읽히는 색이고, 원작이�
 // ---- 게임의 모든 대사 · 이름 · 선택지 ----
 function everyLine() {
   const all = JSON.parse(fs.readFileSync(process.env.ALL_LINES, "utf8"));
-  const out = { lines: all.lines.length, names: all.names.length, choices: all.choices.length, runs: 0, squeezed: 0, shapes: ["sample", ...READY] };
+  const out = { lines: all.lines.length, names: all.names.length, choices: all.choices.length, runs: 0, squeezed: 0, air: 3, tight: {}, over_person: 0, shapes: ["sample", ...READY] };
   const bad = [];
   const count = {};
   const note = (why, text) => { count[why[0]] = (count[why[0]] || 0) + 1; if (count[why[0]] <= 4) bad.push([...why, text]); };
@@ -420,10 +463,10 @@ function everyLine() {
     const spacing = wantSpacing === null ? source[id].text.spacing : wantSpacing;
     const step = wantStep === null ? source[id].text.line : wantStep;
     const where = `${id || "원작"}${plain ? " 26칸 글자" : ""} ${spacing} ${step}`;
-    for (const [text, x0, y0, right] of all.lines) {
+    for (const [text, x0, y0, right, left] of all.lines) {
       const boxed = Boolean(id) && m.inShapeWindow(box, x0, y0);
       const o = { x0, y0, x: x0, y: y0, look: { face: id && !plain ? m.readyFace() : null, size, spacing }, step, right: boxed ? box.right : 806, top: boxed ? box.top : 405, bottom: boxed ? box.bottom : 534, limit: right - (spacing > 0 || id ? 8 : 0), reflow: Boolean(id) && !plain && source[id].text.reflow, boxed };
-      if (boxed) Object.assign(o, m.dialogStart(box, x0, y0));
+      if (boxed) Object.assign(o, m.dialogStart(box, x0, y0, left));
       const p = m.planDialog(text, o);
       if (!p) { note(["셈을 못 해요", where], text); continue; }
       let low = 0;
@@ -442,7 +485,17 @@ function everyLine() {
       if (far > (boxed ? box.right : Math.max(was, Math.min(o.right, o.limit))) + 1.5) note(["오른쪽 넘침", where, far], text);
       if (low + p.look.size > (boxed ? (plain ? 531 : box.bottom + 1) : 540)) note(["아래 넘침", where, low + p.look.size], text);
       if (boxed ? p.at[0][1] < box.top || p.at[0][0] < box.left : y0 >= 420 && p.at[0][1] < 405) note(["위나 왼쪽 넘침", where, p.at[0]], text);
-      if (boxed && p.lines > 1 && p.step < p.look.size + (plain ? 0 : 2)) note(["줄이 겹쳐요", where, p.step], text);
+      if (boxed && p.lines > 1 && p.step < p.look.size + (p.look.face ? 2 : out.air)) note(["줄이 겹쳐요", where, p.step], text);
+      if (boxed) {
+        // 원작 자리(꼴의 창에 맞춰 옮긴 만큼은 빼고)보다 왼쪽으로 가거나 왼쪽 인물 안으로 물러나면 안 돼요. 8 은 원작도 겹치는 만큼이에요
+        const start = Math.min(...p.at.map((at, i) => p.chars[i] === " " ? Infinity : at[0]));
+        if (start < Math.max(x0 + box.shift[0], box.left) - 0.5) note(["원작 자리보다 왼쪽", where, start, x0], text);
+        if (left && start < left - 8.5) {
+          if (o.x >= left - 8) note(["왼쪽 인물 안으로 들어가요", where, start, left], text);
+          else if (id === READY[0] && plain && spacing === 0) out.over_person++;
+        }
+        if (plain && spacing === 0) out.tight[id] = (out.tight[id] || 0) + (p.lines > 1 && p.step <= p.look.size + out.air ? 1 : 0);
+      }
       if (p.spacing !== spacing || p.step !== step) out.squeezed++;
     }
   }

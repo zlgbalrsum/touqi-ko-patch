@@ -2,14 +2,16 @@
   // 47. 대사 자리 셈 — 자간 · 줄 간격 · 글자 폭이 바뀌어도 창을 안 넘게 줄을 다시 나눠요
   //   엔진은 글자를 하나 찍을 때마다 「지금까지 폭」 만큼 옆에 놓아요. 여기서는 대사가 시작될 때 모든 글자의 자리를 미리 정해 두고,
   //   46-dialog-text.js 가 글자를 놓는 순간 그 자리로 바꿔요. 글자가 예상과 다르면 그 대사는 엔진 자리를 그대로 써요.
-  //   원문의 줄바꿈은 지켜요. 넘칠 때만 띄어쓰기에서 나누고, 그래도 넘치면 줄 간격 → 자간 → (꼴의 글꼴이면) 글자 크기 순서로 저절로 줄여요
+  //   원문의 줄바꿈은 지켜요. 넘칠 때만 띄어쓰기에서 나누고, 그래도 넘치면 줄 간격 → 자간 → (꼴의 창 안이면) 글자 크기 순서로 저절로 줄여요
   // =========================================================================
   var PLAN_RIGHT = 806; // 원작 창 안쪽 오른쪽 끝(tools/apply_translations.py 의 _OP100_BOX_RIGHT 와 같아요)
   var PLAN_TOP = 405; // 창 안의 첫 줄이 이보다 위로 가면 이름표에 닿아요
   var PLAN_BOTTOM = 534;
   var BOX_BOTTOM = 530; // 꼴의 창 그림 안에서 글자가 내려갈 수 있는 끝
-  var PLAN_SMALLEST = 20; // 꼴의 글꼴은 이 크기까지만 저절로 작아져요
-  var PORTRAIT_FALLBACK = 330; // 표에 없는 인물 그림의 왼쪽 끝
+  var PLAN_SMALLEST = 20; // 꼴의 창 안에서는 글자가 이 크기까지만 저절로 작아져요
+  var LINE_AIR = 3; // 줄을 붙여도 글자 크기보다 이만큼은 벌려요
+  var PORTRAIT_FALLBACK = [330, 0]; // 표에 없는 인물 그림의 왼쪽 · 오른쪽 끝
+  var PORTRAIT_GAP = 8; // 원작도 왼쪽 인물의 옷자락 끝과 글 첫 자를 이만큼은 겹쳐 놓아요(tools/apply_translations.py 의 _OP100_PORTRAIT_GAP 와 같아요)
 
   function sha1Hex(text) {
     var bytes = unescape(encodeURIComponent(text)).split("").map(function (c) { return c.charCodeAt(0); });
@@ -34,14 +36,14 @@
     return h.map(function (v) { return ("0000000" + (v >>> 0).toString(16)).slice(-8); }).join("");
   }
 
-  var portraitLefts = {};
-  function portraitLeft(path) {
+  var portraitEdges = {};
+  function portraitEdge(path) {
     var name = path.split("/").pop();
-    if (!hasOwn(portraitLefts, name)) {
+    if (!hasOwn(portraitEdges, name)) {
       var key = sha1Hex(name).slice(0, 8);
-      portraitLefts[name] = hasOwn(SHAPE_SRC.edges, key) ? SHAPE_SRC.edges[key] : PORTRAIT_FALLBACK;
+      portraitEdges[name] = hasOwn(SHAPE_SRC.edges, key) ? SHAPE_SRC.edges[key] : PORTRAIT_FALLBACK;
     }
-    return portraitLefts[name];
+    return portraitEdges[name];
   }
 
   function shownPictures() {
@@ -56,18 +58,22 @@
     return out;
   }
 
-  // 오른쪽에 선 인물이나 머리 그림 틀의 왼쪽 끝. 없으면 화면 끝
-  function portraitLimit() {
-    var limit = 960;
+  // 왼쪽 인물의 오른쪽 끝(없으면 0)과, 오른쪽 인물이나 머리 그림 틀의 왼쪽 끝(없으면 화면 끝). tools/apply_translations.py 의 PortraitStage.free 와 같은 셈이에요
+  function portraitLimits() {
+    var left = 0;
+    var right = 960;
     shownPictures().forEach(function (p) {
       var x = Number(p.pic.x) || 0;
       if (p.path.indexOf("对话头像框") !== -1) {
-        if (x >= 500) limit = Math.min(limit, x);
-      } else if (x > 0 && p.path.indexOf("立绘") !== -1) {
-        limit = Math.min(limit, x + portraitLeft(p.path) * (Number(p.pic.scale_x) || 1));
+        if (x >= 500) right = Math.min(right, x);
+      } else if (x && p.path.indexOf("立绘") !== -1) {
+        var edge = portraitEdge(p.path);
+        var scale = Number(p.pic.scale_x) || 1;
+        if (x > 0) right = Math.min(right, x + edge[0] * scale);
+        else if (edge[1]) left = Math.max(left, x + edge[1] * scale);
       }
     });
-    return limit;
+    return { left: left, right: right };
   }
 
   // 엔진이 읽는 순서 그대로 글자를 펼쳐요. 빈칸도 한 자로 세요(bitMapFontArr 와 같은 번호). 모르는 표시가 있으면 null
@@ -127,7 +133,7 @@
   }
 
   // 26칸 글자에 맞춰 나눴던 줄을 이어 붙여요. 다음 낱말이 안 들어가서 넘긴 줄만 잇고, 문장이 끝난 줄은 그대로 둬요
-  function joinSoftLines(lines) {
+  function joinSoftLines(lines, all) {
     var plain = { face: null, size: GAME_CELL, spacing: 0 };
     var widest = Math.max.apply(null, lines.map(function (l) { return lineWidth(l, plain); }));
     var out = [];
@@ -138,8 +144,8 @@
       var tail = before ? before.map(function (g) { return g.ch; }).join("").replace(/ +$/, "") : "";
       var word = [];
       for (var i = 0; i < line.length && line[i].ch !== " "; i++) word.push(line[i]);
-      var soft = tail && word.length && before[before.length - 1].ch === " " && !/[.!?…”」』:]$/.test(tail) && !/^[-*·•※「『“"]/.test(line[0].ch) &&
-        (joined || lineWidth(before, plain) + 9 + lineWidth(word, plain) > widest); // 앞줄을 이미 이었으면 그 문장이 끝날 때까지 이어요. 안 그러면 낱말 하나만 남은 줄이 생겨요
+      var soft = tail && word.length && before[before.length - 1].ch === " " && !/^[-*·•※「『“"]/.test(line[0].ch) && (all || !/[.!?…”」』:]$/.test(tail)) &&
+        (all || joined || lineWidth(before, plain) + 9 + lineWidth(word, plain) > widest); // 앞줄을 이미 이었으면 그 문장이 끝날 때까지 이어요. 안 그러면 낱말 하나만 남은 줄이 생겨요
       joined = Boolean(soft);
       if (soft) out[out.length - 1] = prev.concat(line);
       else out.push(line);
@@ -147,7 +153,7 @@
     return out;
   }
 
-  // o = { x, y: 첫 글자 자리, look: { face, size, spacing }, step: 바라는 줄 간격, right, top, bottom, limit: 인물 앞, reflow, boxed: 꼴의 창 안인지, back · left: 꼴의 창 안에서 왼쪽으로 물러날 자리와 끝 }
+  // o = { x, y: 첫 글자 자리, look: { face, size, spacing }, step: 바라는 줄 간격, right, top, bottom, limit: 인물 앞, reflow, boxed: 꼴의 창 안인지, back: 꼴의 창 안에서 왼쪽으로 물러날 수 있는 끝(원작 자리) }
   // 돌려주는 값 = { at: [[x, y], …], chars, spacing, step, lines }
   function planDialog(text, o) {
     var lines = readDialog(text);
@@ -165,7 +171,7 @@
 
     function attempt(spacing, size, tight) {
       var look = { face: o.look.face, size: size, spacing: spacing };
-      var least = Math.min(o.step, look.face ? size + 3 : tight ? size : 30);
+      var least = Math.min(o.step, look.face ? size + LINE_AIR : tight ? size : 30);
       var rows = [];
       base.forEach(function (l) { rows = rows.concat(l.length ? wrapLine(l, look, room) : [l]); });
       var n = rows.length - 1;
@@ -179,7 +185,7 @@
 
     var want = o.look.spacing;
     // 첫 글자를 start 에 놓고 들어가는 모습을 찾아요. 자간 · 줄 간격 · 글자 크기 차례로 줄여 봐요
-    function solve(start) {
+    function solve(start, all, small) {
       x = start;
       room = Math.max(o.boxed ? Math.min(o.x0 + wasWide, o.right) : o.x0 + wasWide, Math.min(o.right, o.limit)) - x;
       bottom = o.boxed ? o.bottom : Math.max(o.bottom, Math.min(540, wasBottom));
@@ -195,37 +201,42 @@
         }
         return got;
       }
-      for (var sp = want; !got; sp--) {
-        got = attempt(sp, o.look.size);
-        if (got && !got.fits && sp > -4) got = null;
-        if (!got && sp <= Math.min(-2, want)) break;
-      }
-      // 꼴의 창에 네 줄이 안 들어가면 줄을 글자 높이까지 붙여요. 안 그러면 첫 줄이 이름표를 덮어요.
-      // 다음 낱말이 안 들어가서 넘긴 줄을 이었을 때 줄 사이가 더 벌어지면 그쪽을 써요
+      var cell = small || o.look.size;
+      got = narrow(cell);
+      // 꼴의 창에 네 줄이 안 들어가면, 다음 낱말이 안 들어가서 넘긴 줄을 이어요(all 이면 문장이 끝난 줄도).
+      // 그래도 안 되면 줄을 글자 높이까지 붙여요. 안 그러면 첫 줄이 이름표를 덮어요
       if (!got && o.boxed) {
         bottom = Math.max(bottom, BOX_BOTTOM);
-        got = squeeze();
         var given = base;
-        base = joinSoftLines(lines);
-        var joined = base.length < given.length ? squeeze() : null;
+        base = joinSoftLines(lines, all);
+        if (base.length < given.length) got = narrow(cell);
         base = given;
-        if (joined && joined.fits && (!got || joined.step > got.step)) got = joined;
-        if (got) got.tight = true;
+        if (!got || !got.fits) {
+          got = null;
+          for (var near = want; !got && near >= Math.min(want, -4); near--) got = attempt(near, cell, true);
+          if (got) got.tight = true;
+        }
       }
       return got;
     }
 
-    function squeeze() {
+    // 자간을 조금씩 좁혀 가며 줄을 붙이지 않고 들어가는 모습을 찾아요
+    function narrow(size) {
       var got = null;
-      for (var near = want; !got && near >= Math.min(want, -4); near--) got = attempt(near, o.look.size, true);
+      for (var sp = want; !got; sp--) {
+        got = attempt(sp, size);
+        if (got && !got.fits && sp > -4) got = null;
+        if (!got && sp <= Math.min(-2, want)) break;
+      }
       return got;
     }
 
     // 자리를 옮겨 다시 풀어요. 나아지지 않으면 시작 자리와 폭도 앞의 답에 맞게 되돌려요
-    function retry(start) {
+    function retry(start, all, small) {
       var was = [x, room, bottom];
-      var next = solve(start);
-      var wider = next && got && (next.step - got.step || next.look.spacing - got.look.spacing) > 0;
+      var next = solve(start, all, small);
+      var air = function (g) { return g.step - g.look.size; };
+      var wider = next && got && (air(next) - air(got) || next.look.spacing - got.look.spacing) > 0;
       if (next && (!got || !got.tight || !got.fits || (next.fits && wider))) got = next;
       else {
         x = was[0];
@@ -236,13 +247,18 @@
 
     var got = solve(o.x);
     if (o.boxed) {
-      // 이름 줄에 맞춰 들여 놓은 글이 그대로 안 들어가거나 줄을 붙여야 하면 원작 자리로, 그래도 안 되면 창의 왼쪽 끝까지 당겨요
+      // 이름 줄에 맞춰 들여 놓은 글이 그대로 안 들어가거나 줄을 붙여야 하면 원작 자리(back)까지만 물러나요.
+      // 그보다 왼쪽은 창 안이어도 인물이 서 있거나 이름표와 떨어져요. 그래도 줄을 붙여야 하면 문장이 끝난 줄까지 이어요
       var well = function () { return got && got.fits && !got.tight; };
-      if (o.back < o.x && !(well() && got.look.size === o.look.size && got.look.spacing === want)) retry(o.back);
-      [o.right - wasWide, o.left].forEach(function (start) {
-        if (!well() && start >= o.left && start < x) retry(start);
-      });
-      if (!got) x = Math.max(o.left, Math.min(x, o.right - wasWide));
+      var asked = function () { return well() && got.look.size === o.look.size && got.look.spacing === want; };
+      if (o.back < o.x && !asked()) retry(o.back);
+      if (!well() && !o.look.face) {
+        retry(o.x, true);
+        if (o.back < o.x && !asked()) retry(o.back, true);
+        // 원작 자리 안에 정말 안 들어가는 긴 글이에요. 글자를 조금씩 줄여서 줄 사이를 벌려요
+        for (var small = o.look.size - 1; got && got.step < got.look.size + LINE_AIR && small >= PLAN_SMALLEST; small--) retry(o.back, true, small);
+      }
+      if (!got) x = Math.max(o.back, Math.min(x, o.right - wasWide));
     }
     if (!got) {
       // 그래도 안 되면 원문 줄 그대로, 원작 간격으로 놓아요
@@ -253,7 +269,7 @@
     var fewer = lines.length - got.rows.length;
     if (o.boxed && fewer > 0) got.y = Math.max(got.y, Math.min(got.y + fewer * got.step / 2, bottom - (got.rows.length - 1) * got.step - got.look.size));
     var plan = { at: [], chars: [], spacing: got.look.spacing, step: got.step, lines: got.rows.length, look: got.look, dead: false };
-    var snap = o.look.face ? 2 : 1; // 반 칸까지 써요(52칸 글자의 한 점)
+    var snap = o.look.face || got.look.size !== GAME_CELL ? 2 : 1; // 반 칸까지 써요(52칸 글자의 한 점)
     got.rows.forEach(function (row, n) {
       var left = x;
       row.forEach(function (g) {

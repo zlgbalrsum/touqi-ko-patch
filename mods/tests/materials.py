@@ -16,3 +16,9 @@ def use_main_checkout() -> None:
     main = Path(git.read_text(encoding="utf-8").split("gitdir:", 1)[1].strip()).parents[2]
     if (main / "backups" / "manifest.json").is_file():
         os.environ["TOUQI_KO_DIR"] = str(main)
+
+
+def material(name: str) -> Path:
+    """저장소에 안 올린 재료 하나의 자리. 곁에 없으면 재료 폴더에서 찾아요."""
+    here = ROOT / name
+    return here if here.exists() else Path(os.environ.get("TOUQI_KO_DIR") or ROOT) / name

@@ -427,7 +427,7 @@ def runtime_source() -> dict[str, Any]:
     edges_fp = HERE.parent.parent / "translations" / "portrait-edges.json"
     edges = json.loads(edges_fp.read_text(encoding="utf-8"))["edges"] if edges_fp.is_file() else {}
     return {"shapes": shapes, "colors": {p["id"]: colors(p) for p in _palettes()},
-            "edges": {k[2:10]: v[0] for k, v in edges.items()}}
+            "edges": {k[2:10]: v for k, v in edges.items()}}
 
 
 def main(argv: list[str]) -> int:

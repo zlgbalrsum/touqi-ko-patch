@@ -3,7 +3,7 @@
 주입 idempotent · 백업 오염 방지 · 롤백 · 경로/인코딩 · 컴패니언 서버 경계 처리를 검증합니다.
 
 - 실제 Steam 게임 폴더와 세이브에는 단 1바이트도 쓰지 않습니다(전부 임시 폴더의 가짜 게임 폴더).
-- 한글패치 폴더(`../touqi` 등)는 읽기 전용으로만 쓰고, 없으면 해당 시험은 SKIP 처리합니다.
+- 한글패치 폴더(`../touqi` 등)는 읽기 전용으로만 쓰고, 없으면 해당 시험은 SKIP 처리합니다(git 작업 사본에서는 원래 폴더를 스스로 찾아요).
 - 임시 폴더 위치는 환경변수 `TOUQI_TEST_TMP`로 바꿀 수 있고, 지정하면 시험 뒤에도 지우지 않습니다.
 
 실행: `python -B tests/test_overhaul_fixes.py`
@@ -36,9 +36,13 @@ from typing import Callable
 
 MODS_DIR = Path(__file__).resolve().parent.parent
 COMPANION_DIR = MODS_DIR / "companion"
-for _p in (str(MODS_DIR), str(COMPANION_DIR)):
+for _p in (str(MODS_DIR), str(COMPANION_DIR), str(MODS_DIR / "tests")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+
+from materials import use_main_checkout  # noqa: E402
+
+use_main_checkout()
 
 import mod_manager as mm  # noqa: E402
 from ingame import patch_ingame_menu as pim  # noqa: E402

@@ -69,7 +69,7 @@ def _all_lines() -> dict:
         ko |= {i["id"]: i["ko"] for i in (data if isinstance(data, list) else data["items"]) if i.get("ko")}
     doc = OrgDat.from_bytes(extract_logical_file(GAME_BIN_PATH, ORIGINALS)[0])
     edges = at.load_portrait_edges(TR_DIR)
-    lines: set = set()
+    lines: dict = {}
     names: set = set()
     for story in doc.stories:
         stage = at.PortraitStage(edges)
@@ -78,11 +78,12 @@ def _all_lines() -> dict:
             stage.feed(ev.opcode, a)
             if ev.opcode != 100 or len(a) < 3 or at.dialogue_id(100, a[0], a[2]) not in ko:
                 continue
-            right = stage.free()[1]
-            body, out, *_ = at._layout_op100(a[0], ko[at.dialogue_id(100, a[0], a[2])], a[16] if len(a) > 16 else "", stage.free())
+            left, right = stage.free()
+            body, out, *_ = at._layout_op100(a[0], ko[at.dialogue_id(100, a[0], a[2])], a[16] if len(a) > 16 else "", (left, right))
             t = out.split("|")[1].split(",") if out else ["0"]
             x, y = (260 + int(t[1]), 55 + int(t[2])) if t[0] == "1" else (260, 450)
-            lines.add((body, x, y, 960 if right is None else right))
+            line = (body, x, y, 960 if right is None else right)
+            lines[line] = max(lines.get(line, 0), left or 0)  # 왼쪽에 선 인물의 오른쪽 끝. 없으면 0
             names.add(a[0].strip())
     # 이름은 한자 원문이 아니라 화면에 보이는 한글로 봐요. 이름표가 저장소에 없으면 번역 폴더 원본에서 읽어요
     table = next((p for p in (TR_DIR / "glossary.json", ORIGINALS.parent.parent / "translations" / "glossary.json") if p.is_file()), None)
@@ -90,11 +91,11 @@ def _all_lines() -> dict:
         shown = load_speaker_glossary(table)
         names = {shown.get(n, n) for n in names}
     choices = {v for v in at.load_all_done(TR_DIR / "done")[1].values() if v.strip()}
-    return {"lines": sorted(lines), "names": sorted(n for n in names if n), "choices": sorted(choices)}
+    return {"lines": sorted((*line, left) for line, left in lines.items()), "names": sorted(n for n in names if n), "choices": sorted(choices)}
 
 
 def test_every_line_of_the_game() -> None:
-    """모든 대사를 자간 · 줄 간격 · 글자 폭을 바꿔 가며 놓아 봐요. 창을 넘거나 빠지는 글자가 없어야 해요."""
+    """모든 대사를 자간 · 줄 간격 · 글자 폭을 바꿔 가며 놓아 봐요. 창을 넘거나 빠지는 글자가 없고, 원작 자리보다 왼쪽이나 왼쪽 인물 안으로 안 들어가야 해요."""
     if not (ORIGINALS / "filemap.bin").is_file():
         print("[SKIP] 원본 백업이 없어 전체 대사는 건너뛰었어요")
         return
@@ -104,6 +105,10 @@ def test_every_line_of_the_game() -> None:
         got = _run("shape_suites.js", {"ALL_LINES": str(path)})
     print(f"  서로 다른 대사 {got['lines']:,}줄 × {got['runs']}가지 · 이름 {got['names']}개 · 선택지 {got['choices']}개 · 저절로 줄인 것 {got['squeezed']:,}번")
     assert got["lines"] > 40000 and got["runs"] == 9 + 6 * len(got["shapes"])
+    print(f"  줄 사이가 글자보다 {got['air']} 넘게 안 벌어진 대사(글꼴을 따로 고름) {got['tight']} · 원작부터 왼쪽 인물 위에 놓인 해설 {got['over_person']}줄")
+    # 원작 이야기가 인물 위에 겹쳐 놓은 해설만 인물 안에서 시작해요. 줄이 붙는 대사는 여기 적은 수보다 늘지 않아야 해요
+    assert got["over_person"] == 11, got["over_person"]
+    assert all(got["tight"][k] <= most for k, most in {"realga": 47, "realna": 0, "realda": 28}.items()), got["tight"]
 
 
 def test_every_timed_choice_of_the_game() -> None:

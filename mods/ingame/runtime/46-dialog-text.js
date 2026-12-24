@@ -76,9 +76,12 @@
   }
 
   // 꼴의 창에서 대사 첫 글자가 놓일 자리(start 는 이름 줄에 맞춘 들여쓰기). 원작이 창보다 왼쪽이나 위에서 시작하는 대사도 창 안으로 들여요
-  function dialogStart(box, x0, y0) {
+  // back 은 글이 길 때 왼쪽으로 물러날 수 있는 끝이에요. 원작 자리까지이고, 왼쪽에 선 인물(left 는 그 오른쪽 끝) 안으로는 안 들어가요
+  function dialogStart(box, x0, y0, left) {
     var back = Math.max(x0 + box.shift[0], box.left);
-    return { x: Math.max(back, box.start || 0), back: back, left: box.left, y: Math.max(y0 + box.shift[1], box.top) };
+    var x = Math.max(back, box.start || 0);
+    if (left && x >= left - PORTRAIT_GAP) back = Math.max(back, left - PORTRAIT_GAP);
+    return { x: x, back: back, y: Math.max(y0 + box.shift[1], box.top) };
   }
 
   // 대사 하나가 시작될 때 정해요. 찍히는 도중에 설정이 바뀌어도 한 대사 안에서는 안 섞여요
@@ -107,13 +110,14 @@
         var x0 = parseInt(Number(boxX) + Number(talk.textX), 10);
         var y0 = parseInt(Number(boxY) + Number(talk.textY), 10);
         var low = framed && inShapeWindow(shape.dialog, x0, y0);
-        var place = low ? dialogStart(shape.dialog, x0, y0) : { x: x0, y: y0 };
+        var free = portraitLimits();
+        var place = low ? dialogStart(shape.dialog, x0, y0, free.left) : { x: x0, y: y0 };
         st.plan = planDialog(msg._touqiTalkText, {
           x0: x0, y0: y0,
-          x: place.x, y: place.y, back: place.back, left: place.left, boxed: low,
+          x: place.x, y: place.y, back: place.back, boxed: low,
           look: { face: face, size: face ? shape.text.size : GAME_CELL, spacing: spacing }, step: step,
           right: low ? shape.dialog.right : PLAN_RIGHT, top: low ? shape.dialog.top : PLAN_TOP, bottom: low ? shape.dialog.bottom : PLAN_BOTTOM,
-          limit: portraitLimit() - (spacing > 0 || low ? 8 : 0), reflow: Boolean(face && shape.text.reflow)
+          limit: free.right - (spacing > 0 || low ? 8 : 0), reflow: Boolean(face && shape.text.reflow)
         });
         // 줄이 많아 창에 안 들어가면 글자를 조금 줄여서 놓아요
         if (st.plan && st.ink) st.ink = { face: face, size: st.plan.look.size, spacing: 0 };
@@ -143,6 +147,12 @@
     });
   }
 
+  // 따로 고른 글꼴(26칸)로 놓는 긴 대사를 셈이 줄였으면 글자도 그만큼 줄여요. 꼴의 글꼴은 만들 때 이미 그 크기예요
+  function fitGlyph(d, el) {
+    var look = d.style.plan && !d.style.plan.dead && d.style.plan.look;
+    if (look && !look.face && look.size !== GAME_CELL) root.SAL_setElementScale(el, look.size / GAME_CELL, look.size / GAME_CELL);
+  }
+
   function addShadow(d, x, y) {
     var look = d.style.shadow;
     if (!look || d.glyph !== d.found || typeof root.SALText !== "function") return;
@@ -150,6 +160,7 @@
     root.SAL_setTextFontSize(el, root.tv.data.System.FontSize);
     root.SAL_setTextColor(el, makeSALColor(look.rgb[0], look.rgb[1], look.rgb[2], look.alpha));
     d.msg._touqiShadows.push(el);
+    fitGlyph(d, el);
     d.setChildIndex.call(d.msg.view, el, 41); // 글자는 42 라서 옆 글자를 덮지 않아요
     origSetPosition(el, x + look.x, y + look.y);
   }
@@ -167,6 +178,7 @@
         else {
           x = plan.at[i][0];
           y = plan.at[i][1];
+          fitGlyph(d, el);
         }
       }
       var ret = origSetPosition.call(this, el, x, y);

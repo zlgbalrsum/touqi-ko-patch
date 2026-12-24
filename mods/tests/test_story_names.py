@@ -13,13 +13,15 @@ from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / "mods" / "tests"), str(ROOT / "tools")]
 
 from apply_translations import apply_maps_to_orgdat, load_story_names, story_name_id  # noqa: E402
 from make_batches import CJK_RE  # noqa: E402
+from materials import use_main_checkout  # noqa: E402
 from orgdat import OrgDat  # noqa: E402
 from pack import GAME_BIN_PATH, extract_logical_file  # noqa: E402
 
+use_main_checkout()
 TRANSLATIONS = ROOT / "translations"
 MODES = ("pinyin", "hanja")
 SLOT_WIDTH = 11.0  # 저장 칸 하나에 들어가는 글자 수(전각 기준)

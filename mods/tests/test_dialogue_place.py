@@ -16,9 +16,12 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 MODS_DIR = Path(__file__).resolve().parent.parent
 TR_DIR = MODS_DIR.parent / "translations"
-sys.path[:0] = [str(MODS_DIR), str(MODS_DIR.parent / "tools")]
+sys.path[:0] = [str(MODS_DIR / "tests"), str(MODS_DIR), str(MODS_DIR.parent / "tools")]
 
 import apply_translations as at  # noqa: E402
+from materials import use_main_checkout  # noqa: E402
+
+use_main_checkout()
 
 PORTRAIT = "立绘/시험.png"
 RIGHT_TAG = "0,0|1,80,395|0,0,0|0,1,0|0,|1,550,365"  # 이름표는 오른쪽, 글은 왼쪽 인물 옆(x=340)에서 시작
