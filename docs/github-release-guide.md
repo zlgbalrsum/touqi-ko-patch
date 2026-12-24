@@ -111,7 +111,7 @@ python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --sandbox 또-다른
 | 항목 | 값 |
 |---|---|
 | Steam | `AppID 3686930` |
-| 기준 빌드 | `26153083` |
+| 기준&nbsp;빌드 | `26153083` |
 | SHA-256 | `ZIP의 SHA-256` |
 ```
 
