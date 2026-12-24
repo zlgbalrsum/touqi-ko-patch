@@ -618,7 +618,8 @@ def _render_readme(meta: dict) -> str:
         f"  · 후반부 및 DLC 구간 전수 실제 화면 확인\n"
         f"{engine_note}"
         f"{shader_note}"
-        f"- 패치 적용 후 문제가 발생하면 언제든 restore.bat(--restore) 또는 스팀 무결성 검사로 원복할 수 있습니다.\n"
+        f"- 패치 적용 후 문제가 발생하면 언제든 restore.bat 또는 스팀 무결성 검사로 원복할 수 있습니다.\n"
+        f"- 이상한 곳은 깡통 글(https://kkangtong.xyz/posts/179876) 댓글로 알려 주십시오.\n"
     )
 
 
