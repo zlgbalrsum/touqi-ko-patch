@@ -1502,7 +1502,7 @@ function renderAudioList() {
         el("button", {
           type: "button",
           class: "audio-play-btn",
-                    icon: isNow && !audioEl.paused ? "pause" : "play",
+          icon: isNow && !audioEl.paused ? "pause" : "play",
           "aria-label": `${t.title_ko} ${isNow && !audioEl.paused ? "멈추기" : "틀기"}`,
           onclick: () => {
             if (isNow) {
@@ -1520,6 +1520,12 @@ function renderAudioList() {
         )
       )
     );
+
+    if (isNow) {   // 목록을 새로 그려도 틀기 ↔ 멈춤이 바뀐 때에만 한 번 움직여요
+      const now = `${t.path} ${audioEl.paused}`;
+      if (state.cardShown !== now) Look.stir(Look.$("svg.ic", card), "lit");
+      state.cardShown = now;
+    }
 
     if (t.stories.length > 0) {
       const chips = el("div", { class: "chips" });
