@@ -15,7 +15,7 @@ const state = {
   nameMode: localStorage.getItem(STORAGE_KEYS.nameMode) || "hanja",
   spoilerShield: localStorage.getItem(STORAGE_KEYS.spoiler) !== "0",
   readSize: localStorage.getItem(STORAGE_KEYS.size) || "16",
-  notesOn: localStorage.getItem(STORAGE_KEYS.notes) === "1",   // 인물 설명 · 용어 풀이. 스포일러가 있어서 처음에는 꺼 둬요
+  notesOn: false,   // 인물 설명 · 용어 풀이. 스포일러가 있어서 처음에는 꺼 두고, 서버와 이어진 뒤에만 고른 값을 따라요
   counts: {},
   activeTab: "forum",
 
@@ -364,13 +364,14 @@ async function loadHealth() {
     document.getElementById("cnt-graph").textContent = String(c.graph_stories ?? 512);
     document.getElementById("cnt-codex").textContent = `${c.endings ?? 19}·${c.cgs ?? 125}`;
     state.counts = c;
-    if (!hasNotes()) state.notesOn = false;   // 설명이 없는 옛 한패예요
+    state.notesOn = hasNotes() && localStorage.getItem(STORAGE_KEYS.notes) === "1";   // 설명이 없는 옛 한패면 끈 채예요
     paintGlossaryBar();
+    if (state.activeTab === "glossary") rerenderActiveView();   // 기다리는 동안 인물 탭을 먼저 연 때예요
     document.getElementById("cnt-audio").textContent = String(c.bgm ?? 71);
     line.replaceChildren(lamp(""), h.steam_connected ? "게임과 이어졌어요" : "백업에서 읽고 있어요");
   } catch (err) {
     state.counts = {};
-    state.notesOn = false;   // 끌 스위치를 못 보여 주는 동안은 스포일러도 안 보여요. 고른 값은 남아서 다시 이어지면 돌아와요
+    state.notesOn = false;   // 스위치를 못 보여 주는 동안은 스포일러도 안 보여요. 고른 값은 남아서 다시 이어지면 돌아와요
     paintGlossaryBar();
     line.replaceChildren(lamp("warn"), "이어지지 않았어요 ", el("button", { type: "button", class: "chip", text: "다시 연결", onclick: () => location.reload() }));
   }
