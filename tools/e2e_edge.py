@@ -1,6 +1,6 @@
 """설치가 도중에 끊기거나, 두 창이 겹치거나, 게임이 업데이트된 때를 가짜 게임 폴더에서 돌려 보는 시험.
 
-진짜 Steam 폴더는 건드리지 않아요. 시험마다 `--sandbox` 안에 게임 폴더를 새로 만들고, 끝나면 그 시험 폴더만 지워요.
+진짜 Steam 폴더는 건드리지 않아요. 시험마다 `--sandbox` 안에 게임 폴더를 새로 만들고, 통과하면 바로 지워요(실패한 것은 가장 최근 하나만 남겨요).
 
   python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --sandbox 빈폴더 [시험 이름 …]
 """
@@ -20,7 +20,7 @@ import zipfile
 from pathlib import Path
 
 import mods_link
-from e2e_install import box_env, make_game, snapshot
+from e2e_install import box_env, in_box, make_game, snapshot
 from pack import default_work_dir, parse_filemap, repack_entries, sha256_file
 
 APPID, OLD_BUILD, NEW_BUILD = 3686930, "26153083", "99999999"
@@ -642,11 +642,17 @@ if __name__ == "__main__":
             continue
         print(f"== {test.__name__}", flush=True)
         box = root / test.__name__
-        try:
-            test(World(box))
-        except Exception as exc:  # 시험 하나가 멈춰도 나머지는 돌려요
-            expect(f"{test.__name__} 이 끝까지 돌아요", False, repr(exc))
-        finally:  # Ctrl+C 로 멈춰도 700MB 짜리 상자를 남기지 않아요
-            shutil.rmtree(box, ignore_errors=True)
+
+        def one() -> bool:
+            before = len(fails)
+            try:
+                test(World(box))
+            except Exception as exc:  # 시험 하나가 멈춰도 나머지는 돌려요
+                expect(f"{test.__name__} 이 끝까지 돌아요", False, repr(exc))
+            return len(fails) == before
+
+        in_box(box, one)
+    if root.is_dir() and not any(root.iterdir()):
+        root.rmdir()
     print("[ALL PASS]" if not fails else f"[FAIL] {len(fails)}건: {fails}")
     raise SystemExit(1 if fails else 0)

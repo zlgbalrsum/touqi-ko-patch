@@ -93,6 +93,142 @@
     root.ONButton = WrappedONButton;
   }
 
+  // 막대 그림(설정 화면의 음량 점 등)은 OBitmap 을 안 쓰고 엔진이 그림 조각을 바로 만들어요. 만들 때 조각을 적어 뒀다가 새 주소를 넣어요
+  function reloadScrollBarInstance(bar) {
+    var changed = false;
+    bar._touqiParts.forEach(function (part) {
+      var next = root.fileListFato(part.logical);
+      if (!next || next === part.url) return;
+      part.url = next;
+      root.SAL_resetElement(part.el, next);
+      changed = true;
+    });
+    if (changed && typeof bar.moveBar === "function") {
+      // 값이 그대로면 엔진이 자르기를 건너뛰어서, 한 번 다른 값으로 갔다 와요
+      var value = bar.value;
+      bar.value = value ? 0 : bar.max;
+      bar.moveBar();
+      bar.value = value;
+      bar.moveBar();
+    }
+    return changed;
+  }
+
+  if (typeof root.OScrollBar === "function" && typeof root.SAL_resetElement === "function") {
+    var OrigOScrollBar = root.OScrollBar;
+    var WrappedOScrollBar = function (o) {
+      var seen = [];
+      var reset = root.SAL_resetElement;
+      root.SAL_resetElement = function (el, url) {
+        seen.push({ el: el, url: url });
+        return reset.apply(this, arguments);
+      };
+      try {
+        OrigOScrollBar.apply(this, arguments);
+      } finally {
+        root.SAL_resetElement = reset;
+      }
+      if (!o || o.type !== 1) return;
+      var urls = [o.bg, o.cover].filter(function (u) { return /graphics\//i.test(u || ""); })
+        .map(function (u) { return { logical: u, url: root.fileListFato(u) }; });
+      this._touqiParts = seen.map(function (s) {
+        for (var i = 0; i < urls.length; i++) if (urls[i].url === s.url) return { el: s.el, url: s.url, logical: urls[i].logical };
+        return null;
+      }).filter(Boolean);
+      this._touqiReload = function () {
+        return reloadScrollBarInstance(this);
+      };
+    };
+    WrappedOScrollBar.prototype = OrigOScrollBar.prototype;
+    root.OScrollBar = WrappedOScrollBar;
+  }
+
+  // 쪽지 말풍선. 아홉 조각으로 늘린 그림이라 엔진 함수로 다시 입혀야 크기가 안 깨져요
+  var chatItems = [];
+
+  function refreshChatItems() {
+    chatItems = chatItems.filter(function (item) { return item.bubbleViewport; }); // 엔진이 버린 말풍선은 빠져요
+    chatItems.forEach(function (item) {
+      // 엔진의 setUrl 은 같은 주소면 아무것도 안 해요. 새 그림을 먼저 올리고 늘려요
+      try {
+        if (item.image && reloadBitmapInstance(item.image) && item.info && item.info.content) item.setContentBg();
+        if (item.text) item.text.setColor(item.getContentColor());
+      } catch (_e) {}
+    });
+  }
+
+  if (typeof root.CChatItem === "function") {
+    var OrigCChatItem = root.CChatItem;
+    var WrappedCChatItem = function () {
+      OrigCChatItem.apply(this, arguments);
+      chatItems = chatItems.filter(function (item) { return item.bubbleViewport; });
+      chatItems.push(this);
+    };
+    WrappedCChatItem.prototype = OrigCChatItem.prototype;
+    root.CChatItem = WrappedCChatItem;
+  }
+
+  // 화면에 늘 떠 있는 항목(쪽지의 쪽 번호 · 이름 등). 엔진이 자식 목록에 안 적어서 여기서 모아요
+  var floatInk = false; // 지금 칠하는 글자가 떠 있는 항목의 글인지. 56-skin-text.js 가 검은 글자를 살릴지 정해요
+
+  function paintingFloat(fn) {
+    var before = floatInk;
+    floatInk = true;
+    try {
+      return fn();
+    } finally {
+      floatInk = before;
+    }
+  }
+
+  function refreshFloatItems(box) {
+    (box && box._touqiItems ? box._touqiItems() : []).forEach(function (item) {
+      try { // 하나가 이미 버려진 것이어도 나머지는 칠해요
+        if (typeof item._touqiReload === "function") item._touqiReload();
+        else if (item.url) reloadBitmapInstance(item);
+        else if (item.tag && item.tag.color && typeof item.setColor === "function") paintingFloat(function () { item.setColor(item.tag.color); });
+      } catch (_e) {}
+    });
+  }
+
+  if (typeof root.SFloatButton === "function" && typeof root.SAL_setElementIndex === "function") {
+    var OrigSFloatButton = root.SFloatButton;
+    var WrappedSFloatButton = function () {
+      var self = this;
+      var args = arguments;
+      var items = [];
+      var setIndex = null;
+      function note(node) {
+        items = items.filter(function (n) { return n !== node && n.element && !n.element.disposed; });
+        if (node && node.element) items.push(node);
+      }
+      // 엔진은 생성자 안에서 항목까지 다 만들어요. 자식을 올리는 함수가 붙는 순간 감싸요
+      Object.defineProperty(self, "setChildIndex", {
+        configurable: true, enumerable: true,
+        get: function () { return setIndex; },
+        set: function (fn) {
+          setIndex = function (node) {
+            note(node);
+            return fn.apply(this, arguments);
+          };
+        }
+      });
+      paintingFloat(function () { OrigSFloatButton.apply(self, args); });
+      ["init", "updateControl", "loadData", "showButtonByIndex"].forEach(function (name) {
+        var orig = self[name];
+        if (typeof orig !== "function") return;
+        self[name] = function () {
+          var me = this;
+          var a = arguments;
+          return paintingFloat(function () { return orig.apply(me, a); });
+        };
+      });
+      self._touqiItems = function () { return items; };
+    };
+    WrappedSFloatButton.prototype = OrigSFloatButton.prototype;
+    root.SFloatButton = WrappedSFloatButton;
+  }
+
   // 움직이는 그림(눈알 등)은 만들 때 장면마다의 그림 주소를 굳혀요. 그중 모드가 바꾸는 것만 모아 지금 모습을 적어요
   function animationLook(data) {
     var idx = getModIndex();

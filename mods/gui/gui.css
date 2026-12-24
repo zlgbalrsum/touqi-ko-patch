@@ -3,6 +3,7 @@
 #job .acts{ display:flex; gap:var(--sk-md); justify-content:flex-end } #job .acts:not(:has(button:not([hidden]))){ display:none }
 #job.bad .bar i,#job.bad .bar i::after{ background:var(--bad); box-shadow:none }
 .notice .todo{ flex:1 1 100%; margin:0; padding:0 0 var(--sk-sm) 34px; list-style:decimal; color:var(--text) }
+.app :is(.pick-card,.chip,.switch)[disabled]{ opacity:var(--sk-off); cursor:default }
 .fold > summary{ list-style:none; cursor:pointer; } .fold > summary::-webkit-details-marker{ display:none }
 .app.app .fold:not([open]) > .win-head{ border-bottom:0 } .fold > summary:focus-visible{ outline:var(--sk-focus) solid var(--focus); outline-offset:2px; border-radius:var(--sk-r-window) }
 @media (max-width:560px){ .fold > summary > .hint{ display:none } .opt:has(.chips){ flex-wrap:wrap; gap:0 } .opt:has(.chips) .help{ flex:1 1 100% } .opt:has(.chips) .chips{ flex:1 1 100% } .opt .chips .chip{ flex:1 1 auto } }

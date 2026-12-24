@@ -147,6 +147,27 @@ def test_flower_character_takes_skin_colors() -> None:
         assert (got[..., 3] == px[..., 3]).all(), theme
 
 
+def test_save_title_is_one_color_without_black_patch() -> None:
+    """저장 화면 제목 칸: 붉은 테두리에 닿은 획과 떨어진 획이 같은 색이고, 글자 사이에 순흑 네모가 안 남아요."""
+    path = "Graphics/UI/档案.png"
+    px = np.zeros((540, 960, 4), np.uint8)
+    px[30:520, 20:935] = (0, 0, 0, 255)
+    px[30:39, 20:934] = px[82:90, 20:934] = px[39:82, 740:749] = px[39:82, 917:934] = (103, 0, 0, 240)  # 제목 칸을 두른 테두리
+    px[36:39, 20:934] = (0, 0, 0, 255)
+    red = (128, 7, 0, 255)
+    strokes = [(775 + i * 14, 40, 781 + i * 14, 82) for i in range(7)]  # 아래 테두리에 닿은 획
+    loose = (873, 50, 881, 72)  # 떨어진 획
+    for x0, y0, x1, y1 in [*strokes, loose]:
+        px[y0:y1, x0:x1] = red
+    for theme in calm_skins.CALM_THEMES:
+        got = np.asarray(calm_skins.render_calm_asset(path, Image.fromarray(px), theme)).astype(int)
+        want = got[60, 877, :3]
+        for x0, _, x1, _ in strokes:
+            assert np.abs(got[70, (x0 + x1) // 2, :3] - want).max() <= 3, (theme, got[70, (x0 + x1) // 2], want)
+        inside = (px[42:79, 790:880, :3].max(axis=2) == 0)
+        assert got[42:79, 790:880, :3].max(axis=2)[inside].min() > 8, theme
+
+
 def main() -> int:
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

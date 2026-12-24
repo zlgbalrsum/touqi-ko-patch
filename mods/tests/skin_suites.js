@@ -1,7 +1,9 @@
 "use strict";
 // 부분별 판 · 배경 잔무늬 · 덮는 색 · 색조 · 번쩍임 · 눈 편한 판 글자색. 부르는 쪽은 test_skin_look.py 예요
 const assert = require("assert");
-const { buildHarness, FULL_DISK } = require("./engine_harness.js");
+const vm = require("vm");
+const { buildHarness, FULL_DISK, openTab, plain } = require("./engine_harness.js");
+const NIGHT = require("../ingame/palettes.json").palettes.find((p) => p.id === "night");
 
 const CFG = "touqi_mod_cfg";
 const save = (o) => ({ [CFG]: JSON.stringify(o) });
@@ -365,6 +367,126 @@ tests["떠 있는 이름표 · 본문 글자색도 스킨을 바꾸거나 끄면
   assert.deepStrictEqual([now(cm.nameText.element), now(glyph)], [[240, 138, 128], [232, 221, 213]]);
   set({ theme: "eyeease", paused: true });
   assert.deepStrictEqual([now(cm.nameText.element), now(glyph)], [[160, 0, 0], [192, 192, 192]]);
+};
+
+// 엔진의 막대 그림 · 여러 줄 글 · 떠 있는 항목 가운데 여기서 쓰는 부분만 같은 순서로 옮겼어요
+function addControls(c) {
+  vm.runInContext(`
+    function OScrollBar(o) {
+      this.value = o.value; this.max = o.max; this.element = SALContainer();
+      var shown = -1, self = this;
+      this.clips = [];
+      this.moveBar = function () { if (shown === this.value) return; shown = this.value; this.clips.push(shown / this.max); };
+      [o.bg, o.cover].forEach(function (u) {
+        var el = SALSprite("");
+        SAL_addElement(self.element, el);
+        SAL_resetElement(el, fileListFato(u));
+      });
+      this.moveBar();
+    }
+    function OFlowText(t) {
+      OContainer.call(this);
+      this.text = t;
+      this.setText = function (s) {
+        this.text = s; this.childList = [];
+        for (const ch of s) { const a = new OText(ch, true); a.setColor(this.ink); this.addChild(a); }
+      };
+      this.setColor = function (col) { this.ink = col.getColor(); this.setText(this.text); };
+    }
+    function SFloatButton() {
+      OContainer.call(this);
+      this.setChildIndex = function (t, z) { SAL_setElementIndex(this.element, t.element, z); };
+      var self = this, list = [];
+      this.updateControl = function () {
+        list.forEach(function (n) { if (n.tag.text !== undefined && n.tag.text !== n.text) { n.setColor(n.tag.color); n.setText(n.tag.text); } });
+      };
+      this.items = list;
+      [{ text: "", color: new OColorVal(0, 0, 0) }, { text: "", color: new OColorVal(158, 34, 20) }, { url: "Graphics/UI/设置.png" }].forEach(function (d) {
+        var n = d.url ? new OBitmap(d.url) : new OFlowText("");
+        if (d.color) n.setColor(d.color);
+        n.tag = d;
+        list.push(n);
+        self.setChildIndex(n, list.length);
+      });
+    }`, c);
+}
+const rgbOf = (n) => { const c = n.element.color; return [c.r, c.g, c.b]; };
+
+tests["켠 채 스킨을 바꾸면 음량 점도 새 그림으로 바뀌고, 채워진 만큼은 그대로예요"] = () => {
+  const ctx = buildHarness(save({ theme: "princess" }), DISK, INDEX, { before: addControls });
+  const sys = new ctx.SSystem(false);
+  ctx.tv.scene = sys;
+  const bar = new ctx.OScrollBar({ type: 1, bg: "Graphics/UI/设置.png", cover: "Graphics/UI/对话框.png", value: 48, max: 100 });
+  sys.container.addChild(bar);
+  const urls = () => plain(bar.element.children.map((e) => e.url));
+  assert.deepStrictEqual(urls(), ["Asset/mod/skin_princess/skin_setting.png", "Asset/mod/skin_princess/skin_dialog.png"]);
+  ctx.__TOUQI_MODS__.setCfg({ theme: "night" });
+  ctx.__TOUQI_MODS__.refreshLiveScene();
+  assert.deepStrictEqual(urls(), ["Asset/mod/skin_night/skin_setting.png", "Asset/mod/skin_night/skin_dialog.png"]);
+  assert.strictEqual(bar.value, 48);
+  assert.strictEqual(bar.clips.at(-1), 0.48);
+  noErrors(ctx);
+};
+
+tests["밤 판에서 쪽지의 검은 쪽 번호가 보이고, 켠 채 스킨을 바꿔도 떠 있는 글과 그림이 따라 바뀌어요"] = () => {
+  for (const live of [false, true]) {
+    const ctx = buildHarness(save({ theme: live ? "princess" : "night" }), DISK, INDEX, { before: addControls });
+    const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+    const box = ctx.tv.canvas.sFloatButton = new ctx.SFloatButton();
+    const [page, name, pic] = box.items;
+    page.tag.text = "1 / 1"; name.tag.text = "이름";
+    box.updateControl();
+    const set = (theme) => { ctx.__TOUQI_MODS__.setCfg({ theme }); ctx.__TOUQI_MODS__.refreshLiveScene(); };
+    if (live) {
+      assert.deepStrictEqual([rgbOf(page.childList[0]), rgbOf(name.childList[0])], [[0, 0, 0], [158, 34, 20]]);
+      set("night");
+    }
+    assert.deepStrictEqual(rgbOf(page.childList[0]), hex(NIGHT.colors.dialogText));
+    assert.deepStrictEqual(rgbOf(name.childList[0]), hex(NIGHT.colors.accentText));
+    assert.strictEqual(pic.imageUrl, "Asset/mod/skin_night/skin_setting.png");
+    const other = new ctx.OFlowText("가"); // 밝은 종이에 적힌 검은 글(기록 화면)은 그대로여야 읽혀요
+    other.setColor(new ctx.OColorVal(0, 0, 0));
+    assert.deepStrictEqual(rgbOf(other.childList[0]), [0, 0, 0]);
+    set("princess");
+    assert.deepStrictEqual([rgbOf(page.childList[0]), rgbOf(name.childList[0])], [[0, 0, 0], [158, 34, 20]]);
+    noErrors(ctx);
+  }
+};
+
+tests["켠 채 스킨을 바꾸면 쪽지 말풍선도 새 그림으로 다시 늘려요"] = () => {
+  const ctx = buildHarness(save({ theme: "princess" }), DISK, INDEX, { before(c) {
+    vm.runInContext(`function CChatItem(){
+      this.bubbleViewport = {}; this.info = {content: {W: 90, H: 40}}; this.image = new OBitmap("");
+      var set = this.image.setUrl, last = ""; this.image.setUrl = function(u){ if (u !== last) set.call(this, last = u); }; // 진짜 엔진처럼 같은 주소면 안 올려요
+      this.getContentColor = function(){ return new OColorVal(0,0,0); };
+      this.image.setSizeGrid = function(g, w, h){ this.grid = [this.element.url, w, h]; };
+      this.setContentBg = function(){ this.image.setUrl("Graphics/UI/设置.png"); this.image.setSizeGrid([1,1,1,1], this.info.content.W, this.info.content.H); };
+      this.dispose = function(){ this.bubbleViewport = this.image = this.info = null; };
+    }`, c);
+  } });
+  const gone = new ctx.CChatItem(), item = new ctx.CChatItem();
+  gone.setContentBg(); item.setContentBg();
+  gone.dispose();
+  ctx.__TOUQI_MODS__.setCfg({ theme: "night" });
+  ctx.__TOUQI_MODS__.refreshLiveScene();
+  assert.deepStrictEqual(plain(item.image.grid), ["Asset/mod/skin_night/skin_setting.png", 90, 40]);
+  noErrors(ctx);
+};
+
+tests["글꼴 견본 그림은 밝은 글자라, 어느 스킨에서든 어두운 바탕 위에 놓여요"] = () => {
+  const disk = DISK.concat("Asset/mod/preview/font-pixel.png");
+  for (const theme of ["original", "princess", "daylight", "pastel", "eyeease", "night"]) {
+    const ctx = buildHarness(save({ theme }), disk, { ...INDEX, have: ["preview"] });
+    const { sys } = openTab(ctx, "글자");
+    const flat = (list) => list.flatMap((n) => [n, ...(n.childList ? flat(n.childList) : [])]);
+    const all = flat(sys._touqiModal.childList);
+    const at = all.findIndex((n) => String(n.imageUrl || "").includes("font-pixel"));
+    assert.ok(at > 0, theme);
+    const pic = all[at];
+    const under = all.slice(0, at).filter((n) => n._kind === "graphic" && n.rect[0] <= pic.x && n.rect[1] <= pic.y && n.rect[0] + n.rect[2] > pic.x + 20 && n.rect[1] + n.rect[3] >= pic.y + 26).at(-1);
+    const luma = (0.299 * under.color.r + 0.587 * under.color.g + 0.114 * under.color.b) / 255;
+    assert.ok(luma < 0.4, `${theme}: 바탕 밝기 ${luma}`);
+  }
 };
 
 let failed = 0;

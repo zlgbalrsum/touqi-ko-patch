@@ -16,7 +16,7 @@ from PIL import Image
 
 PALETTES_JSON = Path(__file__).resolve().parent.parent / "ingame" / "palettes.json"
 CALM_THEMES = ("eyeease", "night")
-CALM_SCHEMA_VERSION = 3
+CALM_SCHEMA_VERSION = 4
 
 # 배경 그림의 잔 격자무늬를 누그러뜨리는 세기: (흐림 px, 흰 점 밝기 배율). 창의 「부드럽게 · 더 부드럽게」 와 같은 두 벌이에요
 DOT_LEVELS: dict[str, tuple[float, float]] = {"eyeease": (0.7, 0.78), "night": (1.0, 0.62)}
@@ -80,6 +80,9 @@ ART_RECTS = {
     "Graphics/UI/商品B.png": (0, 0, 171, 92),
 }
 
+# 붉은 글자가 붉은 테두리에 닿아 있는 제목 칸(x0, y0, x1, y1). 이 안은 전부 글자, 바깥은 전부 선이에요
+TITLE_RECTS = {"Graphics/UI/档案.png": (749, 39, 917, 81)}
+
 
 def calm_colors(theme: str, group: str = "colors") -> dict[str, np.ndarray]:
     for p in json.loads(PALETTES_JSON.read_text(encoding="utf-8"))["palettes"]:
@@ -127,11 +130,21 @@ def _open(mask: np.ndarray, k: int) -> np.ndarray:
     return cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, np.ones((k, k), np.uint8)) > 0
 
 
+def _bridge(near: np.ndarray, p: "_Parts") -> np.ndarray:
+    """글자가 빽빽해 「넓은 순흑」을 못 찾은 사이도 양옆이 바탕이면 바탕이에요. 안 이으면 검은 네모가 남아요. 꽃 · 눈 그림은 빼요."""
+    k = 81
+    pad = cv2.copyMakeBorder(near.astype(np.uint8), 0, 0, k, k, cv2.BORDER_CONSTANT, value=0)
+    closed = cv2.morphologyEx(pad, cv2.MORPH_CLOSE, np.ones((1, k), np.uint8))[:, k:-k] > 0
+    art = cv2.dilate((p.art | p.drawing).astype(np.uint8), np.ones((31, 31), np.uint8)) > 0
+    return near | (closed & ~art)
+
+
 class _Parts:
     """그림 한 장을 붉은 면 · 붉은 선/글자 · 밝은 네모 · 꽃 그림으로 나눈 결과."""
 
     def __init__(self, rgba: np.ndarray, max_hole: int = 1500, find_box: bool = True, find_fill: bool = True,
-                 full_box: bool = False, art_rect: tuple[int, int, int, int] | None = None) -> None:
+                 full_box: bool = False, art_rect: tuple[int, int, int, int] | None = None,
+                 title_rect: tuple[int, int, int, int] | None = None) -> None:
         r, g, b, a = (rgba[:, :, i] for i in range(4))
         self.luma = 0.299 * r + 0.587 * g + 0.114 * b
         vis = a > 60
@@ -169,7 +182,7 @@ class _Parts:
             self.box[:] = vis
         self.art &= ~self.box
 
-        drawing = np.zeros(shape, bool)
+        self.drawing = drawing = np.zeros(shape, bool)
         if art_rect:
             x0, y0, x1, y1 = art_rect
             drawing[y0:y1, x0:x1] = True
@@ -214,6 +227,10 @@ class _Parts:
         for i in range(1, n):
             if max(st[i, cv2.CC_STAT_WIDTH], st[i, cv2.CC_STAT_HEIGHT]) >= 130:
                 self.line |= lab == i
+        if title_rect:
+            x0, y0, x1, y1 = title_rect
+            self.line = thin.copy()
+            self.line[y0:y1, x0:x1] = False
 
 
 def recolor_panel(img: Image.Image, col: dict[str, np.ndarray], *, button: bool = False, invert_black: bool = False,
@@ -230,7 +247,7 @@ def recolor_panel(img: Image.Image, col: dict[str, np.ndarray], *, button: bool 
         out = rgba[:, :, :3].copy()
         black = _open((p.luma < 26.0) & (a > 200) & (p.red_w < 0.3), 15)
         # 글자 사이의 좁은 틈까지 같이 올려야 글자 둘레에 네모 얼룩이 안 생겨요
-        near = cv2.dilate(black.astype(np.uint8), np.ones((61, 61), np.uint8)) > 0
+        near = _bridge(cv2.dilate(black.astype(np.uint8), np.ones((61, 61), np.uint8)) > 0, p)
         lifted = ink + out * (255.0 - ink) / 255.0
         out = np.where((near & (a > 200) & (p.luma < 70.0) & ~p.art & ~p.region)[:, :, None], lifted, out)
         white = _smooth(p.luma, 70.0, 135.0) * (1.0 - p.red_w) * ~(p.art | p.box)
@@ -389,4 +406,4 @@ def render_calm_asset(lpath: str, img: Image.Image, theme: str) -> Image.Image:
     is_button = lpath.startswith("Graphics/Button/") or lpath in ("Graphics/UI/已购.png", "Graphics/UI/未上.png")
     return recolor_panel(img, col, button=is_button, invert_black=lpath in BLACK_ON_PANEL,
                          find_fill=lpath not in NO_FILL, full_box=lpath in FULL_BOX,
-                         art_rect=ART_RECTS.get(lpath))
+                         art_rect=ART_RECTS.get(lpath), title_rect=TITLE_RECTS.get(lpath))

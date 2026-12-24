@@ -393,6 +393,11 @@ def _collect_required_extra_chars(touqi_dir: Path, bf: Any) -> list[int]:
                 if isinstance(val, str):
                     for ch in val:
                         add_cp(ord(ch))
+    names_path = tr_dir / "story-names.json"  # 저장 칸의 장소 이름
+    if names_path.is_file():
+        for row in json.loads(names_path.read_text(encoding="utf-8"))["names"]:
+            for ch in row["ko"] + row.get("ko_hanja", ""):
+                add_cp(ord(ch))
     return ordered
 
 

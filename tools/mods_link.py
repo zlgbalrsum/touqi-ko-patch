@@ -699,14 +699,40 @@ def menu_hashes(state_dir: Path) -> set[str]:
     return {str(state[k]) for k in ("engine_sha256", "bitmap_sha256") if state.get(k)}
 
 
-def mark_state(state_dir: Path, mode: str) -> None:
-    """한패가 모드를 걷어 냈다고 적어요. 고른 옵션은 남겨서 다시 켤 때 그대로 보이게 해요."""
+def mark_state(state_dir: Path, mode: str, *, gone: bool = False) -> None:
+    """한패가 모드를 걷어 냈다고 적어요. 고른 옵션은 남겨서 다시 켤 때 그대로 보이게 해요. `gone` 이면 정말 빠진 것이라 다음에 깔 때도 저절로 켜지지 않아요."""
     fp = state_dir / "active-mods.json"
     state = _load(fp)
     if not state:
         return
     state["mode"] = mode
+    if gone and isinstance(state.get("options"), dict):
+        state["last_options"] = state["options"]
     write_atomic(fp, (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+
+
+def mods_alive(state_dir: Path, game_dir: Path) -> bool:
+    """설치기가 새 엔진에 [모드 설정] 화면을 다시 얹으면 쓰던 모드가 이어지는지.
+
+    예전 설치기는 이어진 모드도 「뺐다」(ko_vanilla)고 적었어요. 진짜로 뺐을 때만 있는 기록이 없으면 이어진 것이에요.
+    """
+    state = _load(state_dir / "active-mods.json")
+    on = state.get("mode") == "modded" or (state.get("mode") == "ko_vanilla" and "last_options" not in state and "removed_mod_assets" not in state)
+    # Steam 이 게임을 새로 받아 풀어 둔 그림까지 없어졌으면 이어질 것이 없어요
+    return on and (game_dir / "Asset" / "mod").is_dir() and state.get("ingame_menu") is True and isinstance(state.get("options"), dict) and _entries(state_dir) is not None
+
+
+def keep_modded(state_dir: Path, name_mode: str) -> str:
+    """덮어 깐 뒤에도 모드가 켜져 있다고 적어요. 팩에 구운 글꼴만 빠져서, 빠진 글꼴 이름을 적어 두고 돌려줘요(없으면 빈 글)."""
+    fp = state_dir / "active-mods.json"
+    state = _load(fp)
+    options = state["options"]
+    font = str(options.get("font_preset") or "pixel")
+    dropped = font if font != "pixel" else str(state.get("dropped_font") or "")
+    options.update(font_preset="pixel", name_mode=name_mode)
+    state.update(mode="modded", dropped_font=dropped)
+    write_atomic(fp, (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    return dropped
 
 
 def launchers(mods_dir: Path, prefix: str) -> dict[str, bytes]:

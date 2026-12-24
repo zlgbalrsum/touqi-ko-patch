@@ -57,6 +57,8 @@
             trackActiveMessage(msgs[m]);
           }
         }
+        refreshFloatItems(tvObj.canvas.sFloatButton);
+        refreshChatItems();
         if (tvObj.canvas.TextChoice) {
           var tc = tvObj.canvas.TextChoice;
           if (tc.bg) reloadBitmapInstance(tc.bg);

@@ -12,6 +12,7 @@ import sys
 sys.dont_write_bytecode = True
 
 import argparse
+import hashlib
 import json
 import re
 import struct
@@ -328,9 +329,11 @@ _OP100_BASE_X = 260
 _OP100_CENTER_X = 480
 _OP100_NAR_MAX_W = 676
 _OP100_LSPK_MAX_W = 546
-_OP100_RSPK_MAX_W = 530
-_OP100_RSPK_RIGHT_LIMIT = 680  # 우측 초상화(对话头像框.png x=700..866) 직전 여백
-_OP100_RSPK_MIN_TX = -110  # x0 >= 150
+_OP100_BOX_RIGHT = 806  # 대사 창(x=124..835) 안쪽 오른쪽 끝
+_OP100_AVATAR_FRAME = "对话头像框"  # 동그란 초상화 틀. 오른쪽(x=700)에 있으면 글은 그 앞에서 끊어요
+_OP100_PORTRAIT_GAP = 8  # 원작도 옷자락 끝과 글 첫 자를 이만큼은 겹쳐 놓아요
+_OP100_PORTRAIT_FALLBACK = 330  # 표에 없는 그림의 왼쪽 끝(원작 그림은 320~400)
+_OP100_SQUEEZE = range(16, 97, 16)  # 네 줄은 이름표에 닿아요. 세 줄에 안 담길 때만 오른쪽으로 조금씩 더 써요
 _OP100_NAR_MIN_TX = -120  # x0 >= 140
 _OP100_NAR_MAX_TX = 220
 _OP100_BOTTOM_TY_MIN = 340
@@ -341,6 +344,106 @@ _OP100_TY_FLOOR = 350
 _OP100_BAND_TY_MIN = 395  # 원문이 검은 띠 안에 놓은 해설(y0 >= 450)
 _OP100_BAND_TWO_LINE_TY = 405
 _OP100_BAND_MAX_W = 900  # x0 = 30 ~ 930
+
+
+def story_name_id(name: str) -> str:
+    return "s_" + hashlib.sha1(("story\x1f" + name).encode("utf-8")).hexdigest()[:16]
+
+
+def load_story_names(tr_dir: Path, name_mode: str) -> dict[str, str]:
+    """저장 칸에 나오는 장소 이름(`story-names.json`). 파일이 없는 옛 자료면 빈 표예요."""
+    path = Path(tr_dir) / "story-names.json"
+    if not path.is_file():
+        return {}
+    rows = json.loads(path.read_text(encoding="utf-8"))["names"]
+    return {r["key"]: (r.get("ko_hanja") if name_mode == "hanja" else None) or r["ko"] for r in rows}
+
+
+def portrait_id(path: str) -> str:
+    """인물 그림 이름표. 게임이 인물 폴더를 변수로 고르기도 해서 파일 이름만 써요."""
+    return "p_" + hashlib.sha1(re.split(r"[\\/]", path)[-1].lower().encode("utf-8")).hexdigest()[:12]
+
+
+def load_portrait_edges(tr_dir: Path) -> dict[str, list[int]]:
+    """대사 줄 높이에서 잰 인물 그림의 왼쪽 · 오른쪽 끝(`tools/measure_portraits.py`). 없는 옛 자료면 빈 표예요."""
+    path = Path(tr_dir) / "portrait-edges.json"
+    return json.loads(path.read_text(encoding="utf-8"))["edges"] if path.is_file() else {}
+
+
+class PortraitStage:
+    """그림 명령(400 보이기 · 402 옮기기 · 401 지우기)을 따라가며, 지금 서 있는 인물이 비워 둔 글 자리를 알려 줘요.
+
+    조건(200 · 217 ~ 211 ~ 201)과 선택지(101 · 1010 · 1011 ~ 108 ~ 102) 갈래가 끝나면 어느 쪽을 지나왔는지 모르니
+    모든 쪽의 그림을 기억해요(주인공이 남자 · 여자인 갈래 등).
+    """
+
+    def __init__(self, edges: dict[str, list[int]]) -> None:
+        self.edges = edges
+        self.names: dict[str, frozenset] = {}  # 문자 변수 → 그림 경로들
+        self.pics: dict[str, frozenset] = {}  # 칸 → {(경로, x, 가로 배율, 투명도)}
+        self.forks: list[list] = []  # 열린 갈래마다 [들어갈 때 모습, 갈래마다 끝난 모습 …]
+
+    def feed(self, op: int, args: list[str]) -> None:
+        if op in (200, 217, 101, 1010, 1011):
+            self.forks.append([(dict(self.names), dict(self.pics))])
+        elif op in (211, 108) and self.forks:
+            if op == 211 or self.pics != self.forks[-1][0][1]:  # 선택지는 첫 갈래 앞이 비어 있어요
+                self.forks[-1].append((self.names, self.pics))
+            self.names, self.pics = map(dict, self.forks[-1][0])
+        elif op in (201, 102) and self.forks:
+            begin, *ends = self.forks.pop()
+            for end in ends or [begin]:  # 「아니면」 이 없는 조건은 안 들어갔을 수도 있어요
+                for mine, other in zip((self.names, self.pics), end):
+                    for k, v in other.items():
+                        mine[k] = mine.get(k, frozenset()) | v
+        elif op == 215 and len(args) > 1:
+            self.names[args[0]] = frozenset({args[1]})
+        elif op == 400 and len(args) > 12:
+            paths = {args[1]} if args[1] else self.names.get(args[12], {""})
+            self.pics[args[0]] = frozenset((p, *self._place(args)) for p in paths)
+        elif op == 402 and len(args) > 7 and args[0] in self.pics:
+            self.pics[args[0]] = frozenset((p, *self._place(args)) for p, *_ in self.pics[args[0]])
+        elif op == 401 and args:
+            self.pics.pop(args[0], None)
+
+    @staticmethod
+    def _place(args: list[str]) -> list[float]:
+        return [float(args[i] or 0) for i in (3, 5, 7)]
+
+    def free(self) -> tuple[int | None, int | None]:
+        """(왼쪽 인물의 오른쪽 끝, 오른쪽 인물 · 초상화 틀의 왼쪽 끝). 없으면 None."""
+        left: list[int] = []
+        right: list[int] = []
+        for path, x, scale, alpha in (v for variants in self.pics.values() for v in variants):
+            if not alpha or not x:
+                continue
+            if _OP100_AVATAR_FRAME in path:
+                if x >= 500:
+                    right.append(int(x))
+            elif "立绘" in path:
+                lo, hi = self.edges.get(portrait_id(path), (_OP100_PORTRAIT_FALLBACK, 0))
+                if x > 0:
+                    right.append(int(x + lo * scale / 100))
+                elif hi:
+                    left.append(int(x + hi * scale / 100))
+        return max(left, default=None), min(right, default=None)
+
+
+def _op100_keep_spaces(lines: list[str], source: str) -> str:
+    """줄을 `\\n` 으로 이어요. 대사 기록 화면은 `\\n` 을 그냥 지워서 앞뒤 말이 붙으니, 띄어 쓴 자리였으면 줄 끝에 빈칸을 남겨요."""
+    gaps: set[int] = set()
+    n = 0
+    for ch in source.replace("\\n", " "):
+        if ch == " ":
+            gaps.add(n)
+        else:
+            n += 1
+    out, n = [], 0
+    for i, line in enumerate(lines):
+        n += len(line.replace(" ", ""))
+        after = next((x for x in lines[i + 1 :] if x), "")
+        out.append(line + " " if line and after and n in gaps and not line.endswith(" ") and not after.startswith(" ") else line)
+    return "\\n".join(out)
 
 
 def _op100_char_width(ch: str) -> int:
@@ -538,8 +641,12 @@ def _op100_two_wide_lines(lines_in: list[str]) -> list[str] | None:
     return out
 
 
-def _layout_op100(orig_spk: str, ko_text: str, args16: str) -> tuple[str, str, bool, bool, bool, bool]:
+def _layout_op100(
+    orig_spk: str, ko_text: str, args16: str, free: tuple[int | None, int | None] = (None, None)
+) -> tuple[str, str, bool, bool, bool, bool]:
     """번역된 op=100 대사의 줄바꿈과 args[16](tx, ty)을 보정합니다.
+
+    free 는 `PortraitStage.free()` 예요. 말하는 대사는 원작이 정한 시작 자리에서 왼쪽으로 당기지 않고, 서 있는 인물 사이에만 놓아요.
 
     반환: (새 본문, 새 args16, wrapped, reflowed, tx_changed, ty_changed)
     """
@@ -567,26 +674,27 @@ def _layout_op100(orig_spk: str, ko_text: str, args16: str) -> tuple[str, str, b
     orig_x0 = (_OP100_BASE_X + tx) if te else _OP100_BASE_X
     is_bottom = (te == 0) or (_OP100_BOTTOM_TY_MIN <= ty <= _OP100_BOTTOM_TY_MAX)
     is_nar = not orig_spk
-    is_rspk = (not is_nar) and (te == 1) and (ne == 1) and (nx >= 500)
     is_special_right = (te == 1) and (orig_x0 >= 540)
     is_special_left = (te == 1) and (tx < -130)
+    # 인물이 말하는 창의 글 자리: 왼쪽 인물 옷자락 뒤 ~ 오른쪽 인물(초상화 틀) 앞
+    left, right = free
+    talk_x0 = max(orig_x0, left - _OP100_PORTRAIT_GAP) if left is not None else orig_x0
+    talk_w = min(_OP100_LSPK_MAX_W, min(_OP100_BOX_RIGHT, right if right is not None else _OP100_BOX_RIGHT) - talk_x0)
+    is_talk = not is_nar and not is_special_right and not is_special_left
 
-    if te == 0:
+    if is_talk:
+        max_w = talk_w
+    elif te == 0:
         max_w = _OP100_LSPK_MAX_W
     elif is_special_right:
         max_w = max(104, 940 - orig_x0)
     elif is_special_left:
         max_w = _OP100_LSPK_MAX_W if not is_nar else _OP100_NAR_MAX_W
     elif is_bottom:
-        if is_nar:
-            max_w = _OP100_NAR_MAX_W
-        elif is_rspk:
-            max_w = _OP100_RSPK_MAX_W
-        else:
-            max_w = _OP100_LSPK_MAX_W
+        max_w = _OP100_NAR_MAX_W
     else:
         # ty < 340 또는 ty > 460 (화면 중앙 안내·주석 등)
-        max_w = _OP100_NAR_MAX_W if is_nar else (_OP100_RSPK_MAX_W if is_rspk else _OP100_LSPK_MAX_W)
+        max_w = _OP100_NAR_MAX_W
 
     is_fullpage_doc = (te == 1) and is_nar and (tx <= -100) and (ty <= 0) and (orig_lines >= 6)
     if is_fullpage_doc:
@@ -598,6 +706,11 @@ def _layout_op100(orig_spk: str, ko_text: str, args16: str) -> tuple[str, str, b
         if is_bottom and not is_special_right and not is_special_left and _op100_can_reflow(lines_in):
             joined = " ".join(ln.strip(" ") for ln in lines_in if ln.strip(" ") != "")
             lines_out = _op100_wrap_balanced(joined, max_w)
+            for extra in _OP100_SQUEEZE:
+                if not is_talk or len(lines_out) <= 3 or (right is None and extra > 16):  # 창 밖으로는 안 나가요
+                    break
+                wide = _op100_wrap_balanced(joined, max_w + extra)
+                lines_out = wide if len(wide) <= 3 else lines_out
             reflowed = True
         elif is_fullpage_doc:
             lines_out = _op100_reflow_doc_lines(lines_in, max_w)
@@ -626,13 +739,19 @@ def _layout_op100(orig_spk: str, ko_text: str, args16: str) -> tuple[str, str, b
             reflowed = True
             band_two_lines = True
 
-    new_text = "\\n".join(lines_out) + trailing_nl
+    new_text = _op100_keep_spaces(lines_out, stripped_core) + trailing_nl
     wrapped = new_text != ko_text
     new_lines = len(lines_out)
     max_line_w = max((_op100_line_width(ln) for ln in lines_out), default=0)
 
     new_tx = tx
     new_ty = ty
+    if te == 0 and is_talk and (new_lines > 2 or talk_x0 != orig_x0):
+        # 자리를 안 적은 대사는 엔진 기본(x=260, y=450 · 이름표 230, 365)에 놓여 세 줄째가 화면 밖으로 나가요. 같은 자리를 적어 주고 옮겨요
+        te, ty = 1, 395
+        parts16 = parts16 if t_parts is not None else "0,0|0,0,0|0,0,0|0,1,0|0,|1,230,365".split("|")
+        t_parts = ["1", "0", "395"]
+        new_ty = 368 if new_lines > 2 else ty
     if te == 1 and t_parts is not None and parts16 is not None:
         if is_bottom:
             if is_special_right or is_special_left:
@@ -642,10 +761,8 @@ def _layout_op100(orig_spk: str, ko_text: str, args16: str) -> tuple[str, str, b
                     (_OP100_CENTER_X - _OP100_BAND_MAX_W // 2 - _OP100_BASE_X) if band_two_lines else _OP100_NAR_MIN_TX,
                     min(_OP100_NAR_MAX_TX, round(_OP100_CENTER_X - _OP100_BASE_X - max_line_w / 2)),
                 )
-            elif is_rspk:
-                target_tx = max(_OP100_RSPK_MIN_TX, _OP100_RSPK_RIGHT_LIMIT - _OP100_BASE_X - max_line_w)
-                new_tx = min(tx, target_tx)
-            # 좌측 화자는 기존 tx(음수/0) 유지
+            else:
+                new_tx = talk_x0 - _OP100_BASE_X
 
             if band_two_lines:
                 new_ty = min(ty, _OP100_BAND_TWO_LINE_TY)
@@ -656,16 +773,15 @@ def _layout_op100(orig_spk: str, ko_text: str, args16: str) -> tuple[str, str, b
                 elif new_lines == 3:
                     shifted = ty - min(28, (new_lines - orig_lines) * 14)
                     # ty=405/425에서 3줄로 늘어난 경우 하단(y=540) 잘림 방지 (원작 3줄 기준 ty=355)
-                    new_ty = max(_OP100_TY_FLOOR, min(shifted, 365))
+                    new_ty = max(_OP100_TY_FLOOR, min(shifted, 368 if is_talk else 365))  # 말하는 창은 이름표(y=422)와 안 닿게
                 elif new_lines == 2 and ty > 405:
                     # 원작 2줄 기준 ty=405에 맞춤 (ty=425/435 하단 쏠림 완화)
                     new_ty = max(_OP100_TY_FLOOR, 405)
         else:
             # 비하단(ty < 340 또는 ty > 460): 기존 좌표 우선, 우측 경계(816) 또는 하단 경계(520) 초과 시 보정
             if not is_special_right and not is_special_left:
-                if is_rspk:
-                    target_tx = max(_OP100_RSPK_MIN_TX, _OP100_RSPK_RIGHT_LIMIT - _OP100_BASE_X - max_line_w)
-                    new_tx = min(tx, target_tx)
+                if is_talk:
+                    new_tx = talk_x0 - _OP100_BASE_X
                 elif is_nar and (_OP100_BASE_X + tx + max_line_w > 816):
                     new_tx = max(_OP100_NAR_MIN_TX, min(tx, 816 - _OP100_BASE_X - max_line_w))
             if new_lines > orig_lines:
@@ -694,6 +810,8 @@ def apply_maps_to_orgdat(
     dyn_map: dict[str, str],
     story_title: str = HEADER_TITLE_KO,
     name_mode: str = "pinyin",
+    story_names: dict[str, str] | None = None,
+    portrait_edges: dict[str, list[int]] | None = None,
 ) -> dict:
     if len(HEADER_TITLE_KO.encode("utf-8")) != 6:
         raise ValueError("HEADER_TITLE_KO는 정확히 6바이트여야 합니다.")
@@ -723,8 +841,14 @@ def apply_maps_to_orgdat(
     # 2) StoryBlock
     protected_dyn_vars = collect_path_t_var_ids(doc)
     for st in doc.stories:
+        if CJK_RE.search(st.name):  # 저장 칸의 장소 이름. 엔진은 이야기를 번호로만 찾아서 이름은 바꿔도 돼요
+            ko_name = (story_names or {}).get(story_name_id(st.name))
+            stats["story_name_applied" if ko_name else "story_name_untranslated"] += 1
+            st.name = ko_name or st.name
+        stage = PortraitStage(portrait_edges or {})
         for ev in st.events:
             op, args = ev.opcode, ev.args
+            stage.feed(op, args)
             if op == 100 and len(args) > 2:
                 orig_spk = args[0]
                 body = args[2]
@@ -734,7 +858,7 @@ def apply_maps_to_orgdat(
                         ko_body = dlg_map[did]
                         orig_a16 = args[16] if len(args) > 16 else ""
                         new_body, new_a16, wrapped, reflowed, tx_chg, ty_chg = _layout_op100(
-                            orig_spk, ko_body, orig_a16
+                            orig_spk, ko_body, orig_a16, stage.free()
                         )
                         args[2] = new_body
                         if len(args) > 16 and new_a16 != orig_a16:
@@ -892,6 +1016,8 @@ def build_patched(
     extra_url_overrides: dict[str, bytes] | None = None,
     fallback_src_dir: Path | None = None,
     name_mode: str = "pinyin",
+    story_names: dict[str, str] | None = None,
+    portrait_edges: dict[str, list[int]] | None = None,
 ) -> dict:
     logical: dict[str, bytes] = {}
     urls: dict[str, bytes] = dict(extra_url_overrides or {})
@@ -911,7 +1037,9 @@ def build_patched(
         old_crc = doc.stored_crc32
 
         stats = apply_maps_to_orgdat(
-            doc, speaker_map, dlg_map, ch_map, dyn_map, story_title=story_title, name_mode=name_mode
+            doc, speaker_map, dlg_map, ch_map, dyn_map, story_title=story_title, name_mode=name_mode,
+            story_names=story_names,
+            portrait_edges=portrait_edges,
         )
         new_gb = doc.to_bytes()
         new_crc = doc.stored_crc32
@@ -1276,6 +1404,8 @@ def main() -> int:
         extra_logical_overrides=extra_logical,
         extra_url_overrides=img_url_ov,
         fallback_src_dir=fallback_src,
+        story_names=load_story_names(args.glossary.parent, "pinyin"),
+        portrait_edges=load_portrait_edges(args.glossary.parent),
     )
     if include_text:
         print(

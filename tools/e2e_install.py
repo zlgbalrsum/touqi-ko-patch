@@ -1,7 +1,8 @@
 """배포 ZIP 설치·재설치·실패·복구를 가짜 게임 폴더에서 끝까지 돌려 보는 시험.
 
 진짜 Steam 폴더는 건드리지 않아요. backups/ 의 원본으로 `--sandbox` 안에 게임 폴더를 흉내 내고,
-ZIP 안의 설치 스크립트를 그대로 실행해요. 시험 폴더는 지우지 않고 남겨 둬요.
+ZIP 안의 설치 스크립트를 그대로 실행해요.
+통과하면 시험 폴더를 스스로 지우고, 실패하면 가장 최근 것 하나만 남겨요.
 
   python tools/e2e_install.py --zip build/release/새.zip --sandbox build/e2e/1 [--old-zip 이전.zip]
 """
@@ -15,8 +16,10 @@ sys.dont_write_bytecode = True
 import argparse
 import os
 import shutil
+import stat
 import subprocess
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 from orgdat import OrgDat
@@ -34,6 +37,40 @@ def _apply_bitmap_shader(plan):
 if __name__ == "__main__":''')
 exec(compile(src, sys.argv[0], "exec"), {"__name__": "__main__", "__file__": sys.argv[0]})
 """
+
+
+FAILED_MARK = "이-시험은-실패했어요.txt"  # 이 표가 있는 폴더만 우리가 남긴 실패 상자예요
+
+
+def _drop(box: Path) -> None:
+    def unlock(func: Callable, path: str, _exc: object) -> None:  # 읽기 전용으로 바꿔 본 파일도 지워요
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+
+    try:
+        shutil.rmtree(box, onerror=unlock)
+    except OSError as exc:
+        print(f"[알림] 시험 폴더를 다 지우지 못했어요: {box} ({exc})")
+
+
+def in_box(box: Path, test: Callable[[], bool]) -> bool:
+    """상자 하나에 게임 사본이 수백 MB 예요. 통과하면 상자를 지우고, 실패하면 옆의 옛 실패 상자를 지우고 이번 것만 남겨요."""
+    ok = False
+    try:
+        ok = test()
+    except KeyboardInterrupt:
+        ok = True  # 손으로 멈춘 것은 볼 것이 없어요
+        raise
+    finally:
+        if ok:
+            _drop(box)
+        elif box.is_dir():
+            (box / FAILED_MARK).write_text("까닭을 보고 나면 이 폴더는 지워도 돼요.\n", encoding="utf-8")
+            for old in box.parent.iterdir():
+                if old != box and (old / FAILED_MARK).is_file():
+                    _drop(old)
+            print(f"[알림] 실패한 시험 폴더를 남겨 뒀어요: {box}")
+    return ok
 
 
 def box_env(box: Path) -> dict[str, str]:
@@ -82,6 +119,10 @@ def main() -> int:
     box = a.sandbox.resolve()
     if box.exists() and any(box.iterdir()):
         ap.error("시험 폴더가 비어 있지 않아요. 새 이름을 주세요.")
+    return 0 if in_box(box, lambda: check(a, box)) else 1
+
+
+def check(a: argparse.Namespace, box: Path) -> bool:
     game, new, old = box / "game", box / "new", box / "old"
     make_game(a.work_dir, game)
     with zipfile.ZipFile(a.zip) as z:
@@ -143,7 +184,7 @@ def main() -> int:
     d = diff(base, snapshot(game))
     expect("복구하면 원본과 한 바이트도 안 달라요", not d, str(d) if d else f"{len(base)}개 파일")
     print("[ALL PASS] 설치 시험을 모두 통과했어요." if not fails else f"[실패] {fails}")
-    return 1 if fails else 0
+    return not fails
 
 
 if __name__ == "__main__":

@@ -140,7 +140,8 @@
     var fontPic = box.tab === "text" ? fontSamplePath(c) : "";
     if (fontPic) {
       // 글꼴은 다시 켜야 바뀌어서, 미리 그려 둔 한 줄을 위에 따로 보여 줘요
-      rect(sx + 4, sy + 6, sw - 8, 38, dialog.bg, 255, 8);
+      // 견본 그림의 글자는 밝은색으로 구워져 있어요. 대화 창이 밝은 스킨(공주풍 등)에서는 어두운 바탕을 깔아야 보여요
+      rect(sx + 4, sy + 6, sw - 8, 38, lumaOf(dialog.bg) > 0.4 ? [38, 40, 48] : dialog.bg, 255, 8);
       drawSampleImage(box, fontPic, sx + 14, sy + 12, sw - 28, 26);
     }
     var rgb = dialogRgb(c) || dialog.fg;

@@ -650,6 +650,8 @@ def _audit_zip(zip_path: Path, expect_fonts: bool) -> dict:
             "LICENSE.txt",
             "patch-data/translations-hanja-delta.json",
             "patch-data/glossary-hanja.json",
+            "patch-data/story-names.json",
+            "patch-data/portrait-edges.json",
             "patch-data/images/manifest.json",
             "patch-data/images-hanja/manifest.json",
             "patch-data/engine-ui.json",
@@ -754,6 +756,8 @@ def build_release(
         add_bytes("patch-data/translations-hanja-delta.json", hd_raw)
         add_bytes("patch-data/glossary-hanja.json", hg_raw)
         hanja_delta_included = True
+    for name in ("story-names.json", "portrait-edges.json"):  # 저장 칸의 장소 이름 · 인물 그림 자리
+        add_bytes(f"patch-data/{name}", (tr_dir / name).read_bytes())
 
     # 2) 폰트 + 라이선스
     included_fonts: list[str] = []

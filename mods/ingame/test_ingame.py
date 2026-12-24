@@ -219,7 +219,7 @@ class TestIngameMenuRuntime(unittest.TestCase):
 
     def test_04_node_virtual_harness_runtime_hooks(self) -> None:
         payload = run_node_suite(MODS_DIR / "tests" / "ingame_suites.js")
-        self.assertEqual(payload, {"ok": True, "suites": 8})
+        self.assertEqual(payload, {"ok": True, "suites": 9})
 
     def test_05_dynamic_bitmap_shader_shaderc_compile(self) -> None:
         shader_bytes = generate_dynamic_bitmap_shader()
