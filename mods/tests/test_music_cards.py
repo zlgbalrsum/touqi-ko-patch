@@ -53,7 +53,7 @@ def test_song_cards_move_once_when_they_change() -> None:
             if browser is None:
                 print("[SKIP] Chrome · Edge 가 없어 음악 카드 시험은 건너뛰었어요")
                 return
-            page = browser.new_page()
+            page = browser.new_page(reduced_motion="no-preference")   # 이 PC 의 「움직임 줄이기」에 흔들리지 않게
             page.route("**/data/audio.json*", lambda r: r.fulfill(body=json.dumps(SONGS), content_type="application/json"))
             page.goto(f"http://127.0.0.1:{srv.server_address[1]}/", wait_until="networkidle")
             page.evaluate(STUB)
@@ -61,10 +61,15 @@ def test_song_cards_move_once_when_they_change() -> None:
             page.wait_for_selector(".audio-play-btn")
             first, second = page.locator(".audio-play-btn").nth(0), page.locator(".audio-play-btn").nth(1)
 
+            def cards() -> list[str]:
+                return page.eval_on_selector_all(".audio-card", "all => all.map(c => `${c.dataset.path.slice(0, 1)}:${c.querySelector('svg.ic').dataset.ic}:${c.classList.contains('is-playing') ? 'now' : ''}`)")
+
             def moved(act) -> list[str]:
                 page.evaluate(WATCH)
                 act()
-                page.wait_for_timeout(600)
+                page.wait_for_timeout(300)   # 가장 늦은 play · pause 알림까지 지나게
+                page.wait_for_function("() => !document.getAnimations().some(a => a.animationName === 'ic-lit')", timeout=5000)
+                page.wait_for_timeout(100)
                 begun, ended = page.evaluate("() => [started, ended]")
                 assert sorted(begun) == sorted(ended), f"움직임이 도중에 끊겼어요: 시작 {begun} · 끝 {ended}"
                 return sorted(ended)
@@ -75,14 +80,29 @@ def test_song_cards_move_once_when_they_change() -> None:
             assert moved(lambda: page.keyboard.press("Enter")) == ["1:play"], "글쇠로 멈출 수 있어야 해요"
             assert moved(lambda: page.keyboard.press("Enter")) == ["1:pause"], "글쇠 자리가 남아 이어서 누를 수 있어야 해요"
             assert "멈추기" in second.get_attribute("aria-label") and "틀기" in first.get_attribute("aria-label")
-            assert page.locator(".audio-card.is-playing").count() == 1
+            assert cards() == ["1:play:", "2:pause:now", "3:play:"], cards()
             assert moved(lambda: page.fill("#audio-search", "노래")) == [], "찾기만 했는데 움직이면 안 돼요"
+            page.fill("#audio-search", "노래 2")
+            assert cards() == ["2:pause:now"], cards()
             page.fill("#audio-search", "")
+            assert moved(first.click) == ["0:pause", "1:play"], "틀던 중에 다른 곡을 틀면 두 카드가 함께 바뀌어야 해요"
             tips = []
             for _ in range(2):
                 page.click("#player-mute")
                 tips.append(page.get_attribute("#player-mute", "title"))
             assert "꺼 뒀어요" in tips[0] and "나와요" in tips[1], tips
+            # 소리를 0 까지 내려 꺼진 뒤 다시 켜면 진짜로 들려야 해요
+            page.eval_on_selector("#player-vol", "v => { v.value = 0; v.dispatchEvent(new Event('input')); }")
+            page.click("#player-mute")
+            assert page.evaluate("() => !audioEl.muted && audioEl.volume > 0 && Number(document.querySelector('#player-vol').value) > 0"), "켰다고 적혔는데 소리가 0 이에요"
+            # 곡을 못 읽으면 「멈추기」로 굳지 않아요
+            page.reload(wait_until="networkidle")
+            page.evaluate("() => { window.assetUrl = () => '/없는-곡.mp3'; document.querySelector('.tab[data-tab=audio]').click(); }")
+            page.wait_for_selector(".audio-play-btn")
+            second.click()
+            page.wait_for_function("() => audioEl.error", timeout=5000)
+            page.wait_for_timeout(200)
+            assert cards() == ["1:play:", "2:play:now", "3:play:"], f"못 읽은 곡이 트는 중으로 남았어요: {cards()}"
             browser.close()
     finally:
         srv.shutdown()

@@ -1547,7 +1547,7 @@ function renderAudioList() {
 function markPlayingCard() {
   const path = state.playlist[state.playIndex]?.path;
   for (const card of document.querySelectorAll("#audio-list .audio-card")) {
-    const isNow = card.dataset.path === path;
+    const isNow = Boolean(path) && card.dataset.path === path;
     const playing = isNow && !audioEl.paused;
     const btn = card.querySelector(".audio-play-btn");
     card.classList.toggle("is-playing", isNow);
@@ -1871,6 +1871,10 @@ function bindEvents() {
   });
   muteBtn.addEventListener("click", () => {
     audioEl.muted = !audioEl.muted;
+    if (!audioEl.muted && audioEl.volume === 0) {   // 소리를 0 까지 내려 꺼진 때예요. 처음 크기로 되돌려야 들려요
+      vol.value = vol.defaultValue;
+      audioEl.volume = parseFloat(vol.value);
+    }
     showMuted();
   });
 
