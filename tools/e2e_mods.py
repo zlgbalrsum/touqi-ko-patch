@@ -27,7 +27,7 @@ import zipfile
 from pathlib import Path
 
 import mods_link
-from e2e_install import box_env, make_game, snapshot
+from e2e_install import box_env, in_box, make_game, snapshot
 from pack import check_pack_contiguity, default_work_dir, load_index_and_map, sha256_file
 
 APPID, BUILD = 3686930, "26153083"
@@ -85,6 +85,10 @@ def main() -> int:
     box = a.sandbox.resolve()
     if box.exists() and any(box.iterdir()):
         ap.error("시험 폴더가 비어 있지 않아요. 새 이름을 주세요.")
+    return 0 if in_box(box, lambda: check(a, box)) else 1
+
+
+def check(a: argparse.Namespace, box: Path) -> bool:
     with zipfile.ZipFile(a.zip) as z:
         version = json.loads(z.read("patch-data/meta.json"))["patch_version"]
     fails: list[str] = []
@@ -214,6 +218,9 @@ def main() -> int:
     same = [a == b for a, b in zip(eng, engine_text(root, game))]
     expect("[가] 한패를 다시 깔아도 쓰던 모드 · 고른 값 · 재료 목록이 이어져요",
            not d and all(same) and eng[2]["theme"] != "original" and "이어서 얹었어요" in out, (d, same))
+    act = json.loads((root / "backup/mods/active-mods.json").read_text(encoding="utf-8"))
+    expect("[가] 덮어 깐 뒤에도 모드가 켜져 있다고 적혀요", act["mode"] == "modded" and act["options"]["theme"] == "princess", act["mode"])
+    expect("[가] 글꼴을 안 바꿨으면 글꼴이 빠졌다고 하지 않아요", "글꼴은 빠졌으니" not in out)
     skins = sum(k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_")) for k in modded)
     expect("[가] 스킨 그림이 깔리고 없앤 꾸미기는 안 깔려요", skins > 800 and not decor(game), (skins, len(decor(game))))
     expect("[가] 상태는 한패 백업 안에 있어요", (root / "backup/mods/active-mods.json").is_file() and not (root / "mods/backups").exists())
@@ -272,7 +279,8 @@ def main() -> int:
     expect("[나] 옛 판 폴더는 치우고 원본 백업이 든 것은 남겨요", left == sorted(["v1.1.8", f"v{version}"]), left)
     expect("[나] 업데이트 뒤 팩이 맞고 새 한패 그대로예요", packs_ok(game) and all(snapshot(game)[k] == ko[k] for k in packs))
     state = json.loads((root / "backup/mods/active-mods.json").read_text(encoding="utf-8"))
-    expect("[나] 고른 옵션을 이어받았어요", state["options"] == active["options"] and state["mode"] == "ko_vanilla")
+    expect("[나] 고른 옵션을 이어받았어요", all(state["options"][k] == v for k, v in active["options"].items() if k != "name_mode")
+           and state["mode"] == ("modded" if active["ingame_menu"] else "ko_vanilla"), (state["mode"], state["options"]))
     expect("[나] 옛 모드팩 폴더는 그대로예요", not diff(old_state, snapshot(box / "update" / "touqi-mods" / "backups")))
     here = root / "updates" / f"v{version}"
     text = {p.name: p.read_text(encoding="utf-8") for p in root.glob("*.bat")}
@@ -374,7 +382,7 @@ def main() -> int:
     expect("[마] 복구 뒤 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
 
     print("[ALL PASS] 한패 + 모드팩 시험을 모두 통과했어요." if not fails else f"[실패] {fails}")
-    return 1 if fails else 0
+    return not fails
 
 
 if __name__ == "__main__":
