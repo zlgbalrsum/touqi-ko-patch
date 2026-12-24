@@ -1429,6 +1429,8 @@ def get_status(
         "restored": bool(hasattr(link, "is_restored") and link.is_restored(backup_root)),
         # 원작으로 되돌릴 때 막혀서 남은 모드 그림이 있는지. 화면이 「마저 지우기」를 보여 줘요
         "leftovers": bool(resolved_game and hasattr(link, "has_leftovers") and link.is_restored(backup_root) and link.has_leftovers(resolved_game)),
+        # 깔려 있는 스킨 그림이 옛 판 것인지. 바꾼 것이 없어도 [적용]을 누를 수 있게 해요
+        "old_skin_art": bool(resolved_game and hasattr(link, "has_old_skin_art") and link.has_old_skin_art(resolved_game)),
         "installed_version": _installed_version(backup_root),
         "game_update": news if news and news["buildid"] == game_build else None,
         "game_update_line": link.news_line(game_build, seen) if build_ok is False and hasattr(link, "news_line") else "",
@@ -1611,6 +1613,8 @@ def apply_mods(
         apply_maps_to_orgdat,
         build_mall_bin_overrides,
         collect_image_overrides,
+        load_portrait_edges,
+        load_story_names,
     )
     from orgdat import OrgDat  # type: ignore
     from pack import GAME_BIN_PATH, extract_logical_file, repack_entries  # type: ignore
@@ -1725,6 +1729,8 @@ def apply_mods(
         dyn_map,
         story_title=HEADER_TITLE_KO,
         name_mode=name_mode,
+        story_names=load_story_names(_touqi_translations_dir(touqi_dir), name_mode),
+        portrait_edges=load_portrait_edges(_touqi_translations_dir(touqi_dir)),
     )
     if ingame_menu:
         qol_report: dict[str, Any] = {

@@ -709,6 +709,29 @@ def mark_state(state_dir: Path, mode: str) -> None:
     write_atomic(fp, (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
 
 
+def mods_alive(state_dir: Path) -> bool:
+    """설치기가 새 엔진에 [모드 설정] 화면을 다시 얹으면 쓰던 모드가 이어지는지.
+
+    예전 설치기는 이어진 모드도 「뺐다」(ko_vanilla)고 적었어요. 진짜로 뺐을 때만 있는 기록이 없으면 이어진 것이에요.
+    """
+    state = _load(state_dir / "active-mods.json")
+    on = state.get("mode") == "modded" or (state.get("mode") == "ko_vanilla" and "last_options" not in state and "removed_mod_assets" not in state)
+    return on and state.get("ingame_menu") is True and isinstance(state.get("options"), dict) and _entries(state_dir) is not None
+
+
+def keep_modded(state_dir: Path, name_mode: str) -> str:
+    """덮어 깐 뒤에도 모드가 켜져 있다고 적어요. 팩에 구운 글꼴만 빠져서, 빠진 글꼴 이름을 적어 두고 돌려줘요(없으면 빈 글)."""
+    fp = state_dir / "active-mods.json"
+    state = _load(fp)
+    options = state["options"]
+    font = str(options.get("font_preset") or "pixel")
+    dropped = font if font != "pixel" else str(state.get("dropped_font") or "")
+    options.update(font_preset="pixel", name_mode=name_mode)
+    state.update(mode="modded", dropped_font=dropped)
+    write_atomic(fp, (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    return dropped
+
+
 def launchers(mods_dir: Path, prefix: str) -> dict[str, bytes]:
     """`mods/*.bat` 을 바깥 폴더에서 눌러도 되게 바꾼 것. `prefix` 는 바깥에서 본 mods 폴더예요."""
     out = {}

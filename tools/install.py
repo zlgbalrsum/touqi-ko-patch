@@ -41,6 +41,8 @@ from apply_translations import (
     build_patched,
     collect_font_overrides,
     collect_image_overrides,
+    load_portrait_edges,
+    load_story_names,
 )
 import mods_link
 from check_batches import load_speaker_glossary
@@ -2222,6 +2224,8 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
             extra_url_overrides=img_u,
             fallback_src_dir=fallback_dir,
             name_mode=name_mode,
+            story_names=load_story_names(pdata, name_mode),
+            portrait_edges=load_portrait_edges(pdata),
         )
         written = report["repack"]["written_files"]
         print(f"  -> 빌드·검증 완료: 변경 파일 {written}")
@@ -2324,6 +2328,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         txn.commit()
 
     mods_link.clear_interrupted(game_dir)
+    alive = mods_link.mods_alive(mod_state)
     if was_modded:
         mods_link.mark_state(mod_state, "ko_vanilla")
     want_menu = _wants_mod_menu(args)
@@ -2350,8 +2355,9 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
     print("[DONE] 패치 설치가 완료되었습니다! Steam에서 평소처럼 게임을 실행하세요.")
     if has_menu:
         print("  글꼴 · 스킨 · 효과는 게임 안 설정 → [모드 설정] 에서 골라요. 전에 게임 안에서 고른 값은 그대로예요.")
-    if was_modded and has_menu and mods_link.was_ingame(mod_state):
-        print("  쓰던 모드도 이어서 얹었어요. 「모드-설정.bat」 에서 고른 글꼴은 빠졌으니, 쓰려면 그 창에서 「적용」을 눌러 주세요.")
+    if alive and has_menu:
+        dropped = mods_link.keep_modded(mod_state, name_mode)
+        print("  쓰던 모드도 이어서 얹었어요." + (" 「모드-설정.bat」 에서 고른 글꼴은 빠졌으니, 쓰려면 그 창에서 「적용」을 눌러 주세요." if dropped else ""))
     elif was_modded:
         print("  쓰던 모드는 빠졌어요. 「모드-설정.bat」을 열어 「적용」을 누르면 새 판 위에 다시 얹어요(골라 둔 옵션은 그대로예요).")
     if mods_link.has_old_skin_art(game_dir):

@@ -248,4 +248,32 @@ const { buildHarness, FULL_DISK } = require("./engine_harness.js");
   assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.__TOUQI_MODS__.getStatus().errors)), []);
 }
 
-console.log(JSON.stringify({ ok: true, suites: 8 }));
+// =========================================================================
+// Suite 11: 저장 칸의 장소 이름 — 한국어 패치 전에 저장한 칸도 지금 이름으로 보이고, 직접 바꾼 이름은 그대로
+// =========================================================================
+{
+  const NAMES = { 5: "촌장 집", 9: "묘지" };
+  const ctx = buildHarness({}, FULL_DISK, null, {
+    before(c) {
+      c.saveFile = function () {
+        this.loadHeadCloudData = (t) => (t ? ["2026/12/24 01:02", t.Header.StoryName, "pic"] : null);
+      };
+      const at = Object.keys(NAMES).map(Number);
+      c.tv.data.storyRead = { cursor: 777, readString() { const s = NAMES[at[this.cursor / 100]]; this.cursor += 9; return s; } };
+      c.tv.data.storyMap = at.map((id, i) => ({ id, cursor: i * 100 }));
+    },
+  });
+  const file = new ctx.saveFile();
+  const name = (h) => file.loadHeadCloudData({ Header: h })[1];
+  assert.strictEqual(name({ StoryID: 5, StoryName: "旧名1" }), "촌장 집");
+  assert.strictEqual(name({ StoryID: "9", StoryName: "旧名2" }), "묘지");
+  assert.strictEqual(name({ StoryID: 5, StoryName: "旧名1" }), "촌장 집");
+  assert.strictEqual(name({ StoryID: 5, StoryName: "내 저장", isNameChanged: 1 }), "내 저장");
+  assert.strictEqual(name({ StoryID: 404, StoryName: "旧名1" }), "旧名1"); // 없어진 이야기는 적힌 대로
+  assert.strictEqual(name({ StoryName: "旧名1" }), "旧名1");
+  assert.strictEqual(file.loadHeadCloudData(null), null);
+  assert.strictEqual(ctx.tv.data.storyRead.cursor, 777); // 엔진이 읽던 자리는 그대로
+  assert.strictEqual(ctx.__TOUQI_MODS__.getStatus().errors.length, 0);
+}
+
+console.log(JSON.stringify({ ok: true, suites: 9 }));
