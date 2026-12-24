@@ -32,6 +32,7 @@ from make_batches import CTRL_RE, SYSTEM_SENTINELS
 import mods_link
 from pack import default_work_dir
 from build_companion_notes import NAME as NOTES_NAME, render as render_notes
+import sync_name
 from sync_version import load_release, sync, zip_name
 
 BUNDLE_SCRIPTS = (
@@ -140,6 +141,9 @@ def _check_ready(work_dir: Path, version: str) -> None:
     stale = sync(work_dir, check=True)
     if stale:
         raise RuntimeError(f"판 번호가 어긋난 파일이 있어요: {stale} — python tools/sync_version.py 를 먼저 돌려 주세요.")
+    wrong = sync_name.problems(work_dir)
+    if wrong:
+        raise RuntimeError(f"이름이 어긋난 자리가 있어요: {wrong[:5]} — python tools/sync_name.py 를 먼저 돌려 주세요.")
     for name in ("translations-hanja-delta.json", "glossary-hanja.json"):
         obj = json.loads((work_dir / "translations" / name).read_text(encoding="utf-8"))
         found = (obj.get("meta") or obj).get("patch_version")

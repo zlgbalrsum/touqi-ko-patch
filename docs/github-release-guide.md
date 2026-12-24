@@ -6,6 +6,8 @@
 
 먼저 `release.json`의 `version`과 `notes_ko`를 새 판에 맞게 고쳐요. 판 번호는 여기 한 곳에서만 정하고, README · 한자 독음 자료 · ZIP 이름 · `latest.json` · 모드팩 화면이 모두 이 값을 따라가요. 이미 나간 번호는 다시 쓸 수 없어요(빌드가 멈춰요).
 
+화면과 문서에 보이는 이름은 `config/brand.json` 한 곳에서 정해요. 고친 뒤 `python tools/sync_name.py`를 돌리면 모드 창 · 컴패니언 · 폰 안내 · README · 머리 그림이 함께 따라와요.
+
 그다음 저장소 폴더에서 차례로 실행해요. 하나라도 실패하면 멈추고 고쳐요.
 
 ```bat
@@ -14,6 +16,7 @@ set PYTHONDONTWRITEBYTECODE=1
 python tools/check_batches.py
 python tools/audit_consistency.py
 python tools/sync_version.py
+python tools/sync_name.py
 python tools/build_hanja_delta.py --verify
 python tools/build_companion_notes.py --check
 python tools/check_glyphs.py

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""두칠괴담(頭七) 로컬 웹 컴패니언 HTTP 서버.
+"""두칠(頭七) 로컬 웹 컴패니언 HTTP 서버.
 
 - 로컬 전용(127.0.0.1) 표준 ThreadingHTTPServer
 - 정적 UI(web/) 및 정적 인덱스(data/) 서빙
@@ -681,7 +681,7 @@ def ensure_companion_data(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="두칠괴담 로컬 웹 컴패니언 서버")
+    ap = argparse.ArgumentParser(description="두칠 로컬 웹 컴패니언 서버")
     ap.add_argument("--port", type=int, default=8765, help="바인드 포트 (0이면 자동 할당, 기본 8765)")
     ap.add_argument("--touqi-dir", type=Path, default=DEFAULT_TOUQI_DIR, help="touqi 한글패치 작업 폴더")
     ap.add_argument("--steam-dir", type=Path, default=None, help="스팀 頭七 폴더(미지정 시 자동 탐지)")
@@ -718,7 +718,7 @@ def main() -> int:
     url = f"http://127.0.0.1:{bound_port}/"
     health = srv.resolver.get_health_info()
     print("============================================================")
-    print("  두칠괴담 로컬 컴패니언 서버가 켜졌어요!")
+    print("  두칠 로컬 컴패니언 서버가 켜졌어요!")
     print(f"  주소 : {url}")
     if args.port not in (0, bound_port):
         print(f"  (포트 {args.port} 는 이미 쓰이고 있어서 {bound_port} 로 열었어요. 컴패니언 창이 이미 떠 있는지 확인해 주세요.)")

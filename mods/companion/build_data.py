@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""두칠괴담(頭七) 로컬 웹 컴패니언 정적 데이터 빌더.
+"""두칠(頭七) 로컬 웹 컴패니언 정적 데이터 빌더.
 
 원본 백업(touqi/backups/original)과 한글패치 번역(touqi/translations/)을 읽기 전용으로
 파싱하여 companion/data/ 아래 5종 JSON을 생성합니다:
@@ -2041,7 +2041,7 @@ def build_all(touqi_dir: Path, out_dir: Path, steam_dir: Path | None = None) -> 
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="두칠괴담 컴패니언 정적 JSON 데이터 빌드")
+    ap = argparse.ArgumentParser(description="두칠 컴패니언 정적 JSON 데이터 빌드")
     ap.add_argument("--touqi-dir", type=Path, default=DEFAULT_TOUQI_DIR, help="touqi 한글패치 작업 폴더(읽기 전용)")
     ap.add_argument("--steam-dir", type=Path, default=None, help="스팀 頭七 폴더(미지정 시 자동 탐지)")
     ap.add_argument("--out-dir", type=Path, default=COMPANION_DIR / "data", help="JSON 출력 폴더")
