@@ -376,16 +376,24 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     copy_caches(box / "fresh" / f"touqi-ko-patch-v{version}" / "mods", prev / "mods")
     py(prev / "mods/mod_manager.py", "apply", "--game-dir", game, *MOD_ARGS)
     (prev / "backup/mods/look.json").write_text('{"hue": "ikki", "tone": "night"}', encoding="utf-8")  # 바깥 창에서 고른 색
+    code = (  # 명령으로는 못 고르고 게임 안에서만 고르는 값. 다시 적용해도 남아야 해요
+        "import json, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from ingame import xor_codec as x\n"
+        "g = Path(sys.argv[2]); key = x.derive_key_from_paths(engine_path=g / 'Asset/script/engine.cg', config_path=g / 'Asset/config.bin')\n"
+        "fp = g / 'Asset/save/touqi_mod_cfg'; cfg = json.loads(x.pingpong_xor(fp.read_bytes(), key).decode('utf-8'))\n"
+        "cfg.update(textSpeed='fast', textColor='warm', dim=20); fp.write_bytes(x.pingpong_xor(json.dumps(cfg).encode('utf-8'), key))\n"
+    )
+    run(sys.executable, "-B", "-X", "utf8", "-c", code, prev / "mods", game)
     art = lambda: {k: v for k, v in snapshot(game).items() if k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_"))}  # noqa: E731
     active = lambda: json.loads((prev / "backup/mods/active-mods.json").read_text(encoding="utf-8"))  # noqa: E731
     art0, act0, cfg0 = art(), active(), engine_text(prev, game)[2]
-    expect("[사] 앞 판에 모드가 켜져 있어요", act0["mode"] == "modded" and cfg0["theme"] == "princess" and len(art0) > 800, len(art0))
+    expect("[사] 앞 판에 모드가 켜져 있어요", act0["mode"] == "modded" and cfg0["theme"] == "princess" and cfg0["textSpeed"] == "fast"
+           and cfg0["dim"] == 20 and len(art0) > 800, (len(art0), cfg0["textColor"]))
     run(sys.executable, "-B", "-c", OLD_UPDATE, prev, a.zip.resolve(), game, version)
     here = prev / "updates" / f"v{version}"
     text, _, cfg1 = engine_text(here, game)
     added = {k: v for k, v in cfg1.items() if k not in cfg0}
     code = "import json, sys; sys.path.insert(0, sys.argv[1]); from ingame import settings; print(json.dumps(settings.default_cfg()))"
-    first = json.loads(run(sys.executable, "-B", "-X", "utf8", "-c", code, here / "mods").strip().splitlines()[-1])
+    first = json.loads(run(sys.executable, "-B", "-W", "ignore", "-X", "utf8", "-c", code, here / "mods").strip().splitlines()[-1])
     kept = lambda cfg: cfg == {**{k: v for k, v in first.items() if k not in cfg0}, **cfg0}  # noqa: E731
     expect("[사] 업데이트해도 고른 값은 그대로이고, 새 항목은 처음 값이에요", kept(cfg1), added)
     act1 = active()
