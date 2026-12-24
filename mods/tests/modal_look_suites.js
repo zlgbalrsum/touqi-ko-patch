@@ -35,6 +35,13 @@ tests["창 색은 색 원본의 값 그대로이고, 스킨을 바꿔도 색은 
   }
 };
 
+tests["창 뒤의 막도 색 원본의 값이에요"] = () => {
+  for (const tone of ["day", "night"]) {
+    const c = kids(open({ modalHue: "jusa", modalTone: tone }).ui).find((n) => n._kind === "graphic").color;
+    assert.deepStrictEqual([hex(c), c.a], [CASE.hues.jusa[tone].veil, CASE.hues.jusa[tone].veilAlpha]);
+  }
+};
+
 tests["처음 값: 바깥 창에서 고른 색을 쓰고, 낮밤은 스킨 밝기를 따라요"] = () => {
   for (const [theme, tone] of [["original", "night"], ["eyeease", "night"], ["night", "night"], ["princess", "day"], ["daylight", "day"], ["pastel", "day"]]) {
     assert.deepStrictEqual(frame(open({ theme }).ui), wants(CASE.picked, tone), theme);
@@ -110,7 +117,7 @@ tests["도장 · 아이콘은 고른 색의 그림을 절반 크기로 놓고, �
   for (const n of ["seal", "close", "tab-brush", "tab-book", "tab-blind", "tab-lantern", "tab-incense"]) assert.strictEqual(names.filter((x) => x === `look-jijeon-${n}.png`).length, 1, n);
   // 스킨 수에 따라 「창 낮밤」 이 다음 쪽으로 넘어가서, 이 쪽에 보이는 줄만 세요
   const rows = ui.texts().filter((t) => ["모드", "스킨", "창 색", "창 낮밤"].includes(t)).length;
-  assert.ok(rows >= 3);
+  assert.ok(rows >= 2);
   assert.strictEqual(names.filter((n) => n === "look-jijeon-stamp-day.png").length, rows);
   assert.ok(flat(kids(ui)).filter((n) => String(n.imageUrl || "").includes("/look-")).every((n) => n.scale_x === 0.5 && n.scale_y === 0.5));
 };
@@ -169,6 +176,32 @@ tests["글자가 단추와 제 칸을 넘치지 않아요(색 · 그림 있을 �
     check(ui, "한 번 더 묻기");
     noErrors(ctx);
   }
+};
+
+tests["골라서 도장이 붙어도 글자가 안 줄어요(스킨 · 창 색 · 창 낮밤 · 글꼴)"] = () => {
+  const { ctx, ui } = open({ theme: "night" });
+  const small = [];
+  for (const o of ctx.__TOUQI_MODS__.schema.options.filter((x) => ["theme", "modalHue", "modalTone", "font"].includes(x.key))) {
+    ui.press(o.key === "font" ? "글자" : "스킨");
+    const values = o.values.filter((x) => x.ready !== false);
+    ui.pick(o.label, values[0].text);
+    for (const v of values) {
+      const row = kids(ui).find((c) => c.text === o.label);
+      ui.btns(v.text).find((b) => b.y >= row.y - 20)._touqiClick();
+      const again = kids(ui).find((c) => c.text === o.label);
+      const btn = ui.btns(v.text).find((b) => b.y >= again.y - 20);
+      assert.ok(btn.childList.some((c) => String(c.imageUrl || "").includes("-stamp-")), v.text);
+      const size = btn.childList.find((c) => c.text !== undefined).size;
+      if (size < (o.key === "font" ? 13 : 16)) small.push(`${o.label} ${v.text} ${size}`); // 글꼴 이름은 길어서 13 까지 봐줘요
+    }
+  }
+  assert.deepStrictEqual(small, []);
+};
+
+tests["창 색과 창 낮밤은 늘 같은 쪽에 있어요"] = () => {
+  const { ui } = open({ theme: "night" });
+  if (!ui.texts().includes("창 색")) ui.btns("▶").at(-1)._touqiClick();
+  assert.ok(ui.texts().includes("창 색") && ui.texts().includes("창 낮밤"));
 };
 
 tests["색표 자리가 비어도 스킨 색으로 창이 열려요"] = () => {

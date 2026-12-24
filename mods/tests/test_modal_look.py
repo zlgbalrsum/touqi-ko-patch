@@ -61,8 +61,9 @@ def test_contrast_in_all_six() -> None:
     texts = [("text", "paper"), ("muted", "paper"), ("title", "paper"), ("title", "sel"), ("onMain", "main"),
              ("stripText", "strip"), ("stripMuted", "strip"), ("stripText", "tabOn")]
     marks = [("stamp", "sel"), ("mainIcon", "paper"), ("mainIcon", "sel"), ("focus", "paper"), ("stripIcon", "strip"), ("stripIcon", "tabOn")]
-    for hue, tones in modal_look.window_source()["hues"].items():
-        for tone, c in tones.items():
+    for hue in modal_look.window_source()["hues"]:
+        for tone in modal_look.TONES:
+            c = modal_look.colors(hue, tone)
             assert all(re.fullmatch(r"#[0-9a-f]{6}", v) for v in c.values()), (hue, tone)
             for need, pairs in ((4.5, texts), (3, marks)):
                 for fg, bg in pairs:
@@ -76,11 +77,14 @@ def test_one_change_in_look_json_reaches_the_window() -> None:
         raw = json.loads(fp.read_text(encoding="utf-8"))
         raw["hues"][0]["night"]["paper"] = "#123"
         raw["hues"][0]["name"] = "새 이름"
+        raw["common"]["night"]["veil"] = "rgba(1,2,3,.5)"
+        raw["mix"]["tab-on"] = 100
         fp.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
         settings._schema_json.cache_clear()
         with mock.patch.object(look, "LOOK_DIR", Path(tmp)):
             js = settings.load_runtime_js()
-            assert '"paper":"#112233"' in js and '"text":"새 이름"' in js
+            assert '"paper":"#112233"' in js and '"text":"새 이름"' in js and '"veil":"#010203","veilAlpha":128' in js
+            assert modal_look.colors("jusa", "night")["tabOn"] == raw["hues"][0]["night"]["strip-icon"] and "--mix-tab-on:100%" in look.css()
             assert icons.fingerprint(icons.jobs()) == json.loads(icons.STATE.read_text(encoding="utf-8"))["source"], "종이 색은 그림과 상관없어요"
             raw["hues"][0]["night"]["stamp"] = "#abcdef"
             fp.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
@@ -94,6 +98,7 @@ def test_no_color_is_written_in_the_window_code() -> None:
     for name in ("70-widgets.js", "80-modal.js"):
         text = (settings.RUNTIME_DIR / name).read_text(encoding="utf-8")
         assert not re.search(r"#[0-9a-fA-F]{6}\b|\[\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\]", text), name
+        assert not re.search(r"makeSALColor\(\s*\d", text), name
     assert not re.search(r"#[0-9a-fA-F]{3,6}\b", (MODS / "ingame" / "modal_look.py").read_text(encoding="utf-8").replace("#rrggbb", "").replace("#rgb", ""))
 
 

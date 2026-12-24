@@ -34,10 +34,10 @@
     return lbl;
   }
 
-  // 글자를 만들기 전에 어림한 너비. 한글은 한 칸, 그 밖은 반 칸 남짓으로 봐요
+  // 글자를 만들기 전에 어림한 너비. 게임이 쓰는 맑은 고딕에서 한글은 한 칸, 띄어쓰기는 0.35칸, 그 밖은 반 칸 남짓이에요
   function guessTextWidth(text, fontSize) {
     var units = 0;
-    for (var i = 0; i < text.length; i++) units += text.charCodeAt(i) > 0x2000 ? 1 : 0.56;
+    for (var i = 0; i < text.length; i++) units += text.charCodeAt(i) > 0x2000 ? 1 : text.charAt(i) === " " ? 0.36 : 0.56;
     return units * fontSize;
   }
 
@@ -93,7 +93,7 @@
       }
     }
     var lead = o.icon ? o.icon.size + o.icon.gap : 0;
-    var size = fitFontSize(o.label, o.size, o.w - 12 - lead);
+    var size = fitFontSize(o.label, o.size, o.w - (lead ? 10 : 12) - lead);
     var lbl = makeUiText(o.label, size, o.ink);
     var room = chips.length ? h - 10 : h;
     var tw = Number(lbl.textWidth) || guessTextWidth(o.label, size);

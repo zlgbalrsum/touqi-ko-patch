@@ -170,7 +170,7 @@ function buildHarness(initialStorage, diskFiles, modIndex, options = {}) {
     },
     SAL_getTextSize(el) {
       const size = (el && el.size) || 20;
-      const units = [...String((el && el.text) || "")].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2000 ? 0.92 : 0.5), 0);
+      const units = [...String((el && el.text) || "")].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2000 ? 1 : ch === " " ? 0.35 : 0.55), 0);
       return [Math.round(units * size), Math.round(size * 1.3)];
     },
     fileListFato(t) {

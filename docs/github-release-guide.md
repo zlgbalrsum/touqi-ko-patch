@@ -55,7 +55,7 @@ python tools/build_release.py
 
 ```bat
 python tools/e2e_install.py --zip 새.zip --old-zip 이전.zip --sandbox 빈폴더
-python tools/e2e_mods.py --zip 새.zip --old-zip touqi-ko-patch-v1.2.4.zip --old-mods 예전-모드팩-폴더 --sandbox 다른-빈폴더
+python tools/e2e_mods.py --zip 새.zip --old-zip touqi-ko-patch-v1.2.4.zip --prev-zip 이전.zip --old-mods 예전-모드팩-폴더 --sandbox 다른-빈폴더
 python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --sandbox 또-다른-빈폴더
 ```
 

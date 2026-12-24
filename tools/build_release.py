@@ -53,7 +53,7 @@ MODS_SKIP_RE = re.compile(r"(^|/)(tests/|docs/|test_[^/]*\.py$|\.git[^/]*$)")
 MODS_REQUIRED = (
     "LICENSE", "requirements.txt", "ko_patch.py", "mod_manager.py", "mod_gui.py", "safe_io.py",
     "companion/server.py", "companion/build_data.py", "companion/web/index.html",
-    "ingame/patch_ingame_menu.py", "ingame/settings.py", "ingame/horror_sounds.py",
+    "ingame/patch_ingame_menu.py", "ingame/settings.py", "ingame/modal_look.py", "assets/preview/look-jusa-seal.png", "ingame/horror_sounds.py",
     "ingame/palettes.json", "ingame/options/10-skin.json", "ingame/runtime/00-base.js", "ingame/runtime/90-bridge.js",
     "look/look.py", "look/look.json", "look/icons.json", "look/base.css", "look/look.js", "look/font-400.woff2", "look/font-700.woff2",
     "gui/index.html", "gui/gui.js", "gui/gui.css", "gui/skins.json",

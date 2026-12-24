@@ -9,6 +9,12 @@
     "day": "낮",
     "night": "밤"
   },
+  "mix_설명": "두 색을 섞는 몫(%)이에요. tab-on 은 고른 탭의 채움, close-line 은 머리띠 위 단추의 테, inner-line 은 이중 테두리의 안쪽 줄이에요. 뒤의 둘은 게임 안 창만 써요",
+  "mix": {
+    "tab-on": 26,
+    "close-line": 34,
+    "inner-line": 55
+  },
   "common": {
     "day": {
       "bad": "#b3302e",

@@ -32,7 +32,8 @@
       "type": "choice",
       "values": "@hues",
       "default": "auto",
-      "apply": "now"
+      "apply": "now",
+      "withNext": true
     },
     {
       "key": "modalTone",

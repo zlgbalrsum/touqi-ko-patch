@@ -59,7 +59,7 @@
     return hasOwn(PALETTES, themeId) ? PALETTES[themeId] : PALETTES.original;
   }
 
-  // { id: 색 이름표(그림 파일 이름에도 써요), colors: { 이름: [R, G, B] } }. 모르는 색이면 바깥 창 색, 그것도 모르면 처음 색이에요.
+  // { id: 색 이름표(그림 파일 이름에도 써요), colors: { 이름: [R, G, B] }, veilAlpha: 창 뒤 막의 진하기(0~255) }. 모르는 색이면 바깥 창 색, 그것도 모르면 처음 색이에요.
   // 색표가 비어 있으면 스킨의 창 색(modal)으로 그려요
   function lookOf(hue, tone, modal) {
     var hues = (LOOK_SRC && LOOK_SRC.hues) || {};
@@ -67,10 +67,11 @@
     var set = id && hues[id][tone];
     var rgb = {};
     if (set) {
-      for (var k in set) if (hasOwn(set, k)) rgb[k] = hexToRgb(set[k]);
-      return { id: id, colors: rgb };
+      for (var k in set) if (hasOwn(set, k) && k !== "veilAlpha") rgb[k] = hexToRgb(set[k]);
+      return { id: id, colors: rgb, veilAlpha: set.veilAlpha };
     }
-    return { id: "", colors: {
+    return { id: "", veilAlpha: 160, colors: {
+      veil: modal.headerBg,
       drop: modal.headerBg, edge: modal.border, innerLine: modal.divider, paper: modal.panelBg,
       strip: modal.headerBg, stripText: modal.text, stripMuted: modal.muted, stripIcon: modal.border, closeLine: modal.btnBorder, tabOn: modal.headerBg,
       title: modal.text, text: modal.text, muted: modal.muted, line: modal.divider, line2: modal.pillBorder,

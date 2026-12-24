@@ -60,6 +60,7 @@ def css() -> str:
     src = source()
     out = [f"@font-face{{ font-family:'Touqi UI'; font-weight:{w}; font-display:swap; src:url('/look/{f}') format('woff2') }}"
            for f, w in FONTS.items()]
+    out.append(":root{ " + "; ".join(f"--mix-{k}:{v}%" for k, v in src["mix"].items()) + " }")
     for hue in src["hues"]:
         for tone in ("day", "night"):
             body = "; ".join(f"--{k}:{v}" for k, v in colors(hue["id"], tone).items())

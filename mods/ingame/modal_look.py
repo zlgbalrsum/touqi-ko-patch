@@ -22,11 +22,11 @@ PLAIN: dict[str, tuple[str, str]] = {
     "main": ("main", "paper"), "onMain": ("on-main", "main"), "mainIcon": ("main-icon", "paper"), "focus": ("main-text", "paper"),
     "sel": ("sel", "paper"), "stamp": ("stamp", "sel"),
 }
-# 두 색을 섞은 것: 이름 → (위, 바탕, 위 색의 몫)
-MIXED: dict[str, tuple[str, str, float]] = {
-    "innerLine": ("edge", "paper", .55),  # 이중 테두리의 안쪽 가는 줄
-    "closeLine": ("stripText", "strip", .34),
-    "tabOn": ("stripIcon", "strip", .26),
+# 두 색을 섞은 것: 이름 → (위, 바탕, 위 색의 몫 — look.json 의 mix 이름)
+MIXED: dict[str, tuple[str, str, str]] = {
+    "innerLine": ("edge", "paper", "inner-line"),  # 이중 테두리의 안쪽 가는 줄
+    "closeLine": ("stripText", "strip", "close-line"),
+    "tabOn": ("stripIcon", "strip", "tab-on"),
 }
 _RGBA = re.compile(r"rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)")
 
@@ -51,17 +51,25 @@ def solid(color: str, base: str) -> str:
     return _mix(tuple(int(m[i]) for i in (1, 2, 3)), _rgb(base), float(m[4]))
 
 
+def veil(tone: str) -> dict[str, Any]:
+    """창 뒤를 덮는 막. 뒤의 게임 화면이 비쳐야 해서 섞지 않고 색과 진하기(0~255)로 나눠 넘겨요."""
+    m = _RGBA.fullmatch(look.source()["common"][tone]["veil"])
+    if not m:
+        raise ValueError(f"look.json: {tone} 의 veil 은 rgba() 로 적어요.")
+    return {"veil": "#" + "".join(f"{int(m[i]):02x}" for i in (1, 2, 3)), "veilAlpha": int(float(m[4]) * 255 + .5)}
+
+
 def colors(hue: str, tone: str) -> dict[str, str]:
-    src = look.colors(hue, tone)
+    src, mix = look.colors(hue, tone), look.source()["mix"]
     out = {name: solid(src[key], src[base]) for name, (key, base) in PLAIN.items()}
-    out.update({name: _mix(_rgb(out[top]), _rgb(out[base]), share) for name, (top, base, share) in MIXED.items()})
+    out.update({name: _mix(_rgb(out[top]), _rgb(out[base]), mix[share] / 100) for name, (top, base, share) in MIXED.items()})
     return out
 
 
 def window_source() -> dict[str, Any]:
     """게임에 끼워 넣는 색 여섯 벌: `{default, hues: {색: {day, night}}}`."""
     src = look.source()
-    return {"default": src["default"]["hue"], "hues": {h["id"]: {t: colors(h["id"], t) for t in TONES} for h in src["hues"]}}
+    return {"default": src["default"]["hue"], "hues": {h["id"]: {t: {**colors(h["id"], t), **veil(t)} for t in TONES} for h in src["hues"]}}
 
 
 def hue_values() -> list[dict[str, str]]:

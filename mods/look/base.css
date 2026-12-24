@@ -82,8 +82,8 @@ html{ height:100% } body.app{ margin:0; min-height:100dvh; display:flex; flex-di
 .app.app .tq-top :is(.tq-state,.tq-brand .ver,.tab .n){ color:var(--strip-muted) }
 .app.app .tq-top :is(.tq-state,.tabs){ border-top-color:color-mix(in srgb,var(--strip-text) 16%,transparent) }
 .app.app .tq-top .ib{ color:var(--strip-text); --ic-p:var(--strip-icon) }
-.app.app .tq-top .ib[aria-pressed=true]{ background:color-mix(in srgb,var(--strip-icon) 26%,transparent); box-shadow:inset 0 0 0 1px var(--strip-icon) }
-.app.app .tq-top .tab[aria-selected=true]{ background:color-mix(in srgb,var(--strip-icon) 26%,var(--strip)); border-color:var(--strip-icon); color:var(--strip-text) }
+.app.app .tq-top .ib[aria-pressed=true]{ background:color-mix(in srgb,var(--strip-icon) var(--mix-tab-on),transparent); box-shadow:inset 0 0 0 1px var(--strip-icon) }
+.app.app .tq-top .tab[aria-selected=true]{ background:color-mix(in srgb,var(--strip-icon) var(--mix-tab-on),var(--strip)); border-color:var(--strip-icon); color:var(--strip-text) }
 .app.app .tq-top .tab[aria-selected=true] .n{ color:var(--strip-text) }
 @media (hover:hover){ .app.app .tq-top :is(.ib,.tab:not([aria-selected=true])):hover{ background:color-mix(in srgb,var(--strip-text) 14%,transparent) } }
 .tq-main{ flex:1; display:flex; flex-direction:column; gap:var(--sk-block); width:100%; max-width:920px; margin-inline:auto; padding:var(--sk-block) var(--sk-page) var(--sk-page) }

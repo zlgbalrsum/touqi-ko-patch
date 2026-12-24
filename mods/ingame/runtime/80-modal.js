@@ -9,7 +9,8 @@
   var NEED_FILES = "모드-설정.bat 을 한 번 열면 켜져요";
   var SAFE_NOTE = "켜지다 두 번 멈춰서 모드를 쉬게 했어요. 적용을 누르면 다시 켜져요";
   var TAB_ICONS = { skin: "brush", text: "book", screen: "blind", effect: "lantern", ease: "incense" };
-  var TILES = { theme: 4, font: 3 }; // 다 펼쳐 보일 항목과 한 줄에 놓을 수
+  var STAMP = { size: 18, gap: 4 };
+  var TILES = { theme: 3, font: 3 }; // 다 펼쳐 보일 항목과 한 줄에 놓을 수
   var LIST_COLS = 3;
   var LIST_ROWS = 4;
   var SWIPE_MIN = 120;
@@ -49,11 +50,24 @@
     return rows;
   }
 
+  // 한 줄에 놓을 단추들의 너비. 골라서 도장이 붙으면 글자가 줄어들 만큼 긴 이름이 있으면 이름 길이에 맞춰 나눠요
+  function widthsOf(values, cols) {
+    var room = MODAL.ctrlW - 6 * (cols - 1);
+    var even = values.map(function () { return Math.floor(room / cols); });
+    if (values.length > cols) return even; // 여러 줄이면 세로 줄을 맞춰요
+    var needs = values.map(function (v) { return Math.ceil(guessTextWidth(v.text, 16)) + STAMP.size + STAMP.gap + 10; });
+    if (needs.every(function (n) { return n <= even[0]; })) return even;
+    var sum = needs.reduce(function (a, b) { return a + b; }, 0);
+    return needs.map(function (n) { return sum > room ? Math.floor(n * room / sum) : n + Math.floor((room - sum) / cols); });
+  }
+
+  // withNext 인 항목은 다음 줄과 같은 쪽에 둬요(쪽이 갈리면 짝을 찾기 어려워서요)
   function pagesOfTab(tabId) {
     var pages = [[]];
     var used = 0;
-    rowsOfTab(tabId).forEach(function (row) {
-      if (used && used + row.span > MODAL.rows) {
+    rowsOfTab(tabId).forEach(function (row, i, rows) {
+      var need = row.span + (row.opt && row.opt.withNext && rows[i + 1] ? rows[i + 1].span : 0);
+      if (used && used + need > MODAL.rows) {
         pages.push([]);
         used = 0;
       }
@@ -302,7 +316,7 @@
             var o = kind === "main" ? { fill: pal.main, ink: pal.onMain, drop: pal.drop }
               : kind === "on" || kind === "ask" ? { fill: pal.sel, ink: pal.title, border: pal.mainIcon, borderW: 2 }
               : kind === "faded" ? { ink: pal.muted, border: pal.line } : {};
-            if (kind === "on" && stamp) o.icon = { path: stamp, size: 18, gap: 4 };
+            if (kind === "on" && stamp) o.icon = { path: stamp, size: STAMP.size, gap: STAMP.gap };
             o.chips = chips;
             o.chipEdge = pal.line2;
             o.inset = inset;
@@ -315,7 +329,7 @@
               function () { pick(opt, v); }, chipsOf(opt, v));
           }
 
-          if (graphic) put(root.SALGraphic(0, [0, 0, gw, gh], makeSALColor(0, 0, 0, 160)));
+          if (graphic) put(root.SALGraphic(0, [0, 0, gw, gh], rgbCol(pal.veil, look.veilAlpha)));
           // 창: 딱딱한 그림자 → 진한 테 → 종이 → 안쪽 가는 줄(이중 테두리) → 어두운 머리띠
           shape(4, 4, 5, MODAL.w, MODAL.h, 12, pal.drop);
           shape(4, 0, 0, MODAL.w, MODAL.h, 12, pal.edge);
@@ -423,9 +437,12 @@
 
             var cols = columnsOf(opt);
             if (cols) {
-              var w = Math.floor((MODAL.ctrlW - 6 * (cols - 1)) / cols);
+              var widths = widthsOf(values, cols);
+              var x = MODAL.ctrlX;
               values.forEach(function (v, i) {
-                valueButton(opt, v, MODAL.ctrlX + (i % cols) * (w + 6), y + Math.floor(i / cols) * MODAL.rowStep, w);
+                if (i % cols === 0) x = MODAL.ctrlX;
+                valueButton(opt, v, x, y + Math.floor(i / cols) * MODAL.rowStep, widths[i]);
+                x += widths[i] + 6;
               });
               return;
             }
