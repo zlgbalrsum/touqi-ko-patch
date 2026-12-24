@@ -2,26 +2,26 @@
 <title>두칠을 폰으로 하는 여섯 단계 요약</title>
 <rect width="720" height="910" fill="#F6F2F5"/>
 <text x="36" y="72" font-size="42" font-weight="700" fill="#2B2230" text-anchor="start">두칠을 폰으로 하는 순서</text>
-<text x="36" y="116" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">게임은 PC에서 돌고 폰은 화면과 손가락만 맡아요</text>
+<text x="36" y="116" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">게임은 PC에서 돌고 폰은 화면과 손가락만 맡습니다</text>
 <rect x="36" y="146" width="648" height="108" rx="14" fill="#FFFFFF" stroke="#CFC3CC" stroke-width="2"/>
 <circle cx="84" cy="200" r="26" fill="#A83F6F"/><text x="84" y="211" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
 <text x="134" y="194" font-size="32" font-weight="700" fill="#2B2230" text-anchor="start">폰에 Steam Link 앱 받기</text>
-<text x="134" y="234" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">만든 곳이 Valve인지 봐요</text>
+<text x="134" y="234" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">만든 곳이 Valve인지 봅니다</text>
 <g transform="translate(628 200)" fill="none" stroke="#2B2230" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="-17" y="-30" width="34" height="60" rx="7"/><path d="M0-14v24M-9 2l9 9 9-9"/></g>
 <rect x="36" y="270" width="648" height="108" rx="14" fill="#FFFFFF" stroke="#CFC3CC" stroke-width="2"/>
 <circle cx="84" cy="324" r="26" fill="#A83F6F"/><text x="84" y="335" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
 <text x="134" y="318" font-size="32" font-weight="700" fill="#2B2230" text-anchor="start">PC 켜고 Steam 로그인</text>
-<text x="134" y="358" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">설정에서 Remote Play를 켜요</text>
+<text x="134" y="358" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">설정에서 Remote Play를 켭니다</text>
 <g transform="translate(628 324)" fill="none" stroke="#2B2230" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="-32" y="-26" width="64" height="42" rx="5"/><path d="M-14 30h28M0 16v14"/></g>
 <rect x="36" y="394" width="648" height="108" rx="14" fill="#FFFFFF" stroke="#CFC3CC" stroke-width="2"/>
 <circle cx="84" cy="448" r="26" fill="#A83F6F"/><text x="84" y="459" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
 <text x="134" y="442" font-size="32" font-weight="700" fill="#2B2230" text-anchor="start">폰과 PC를 같은 공유기로</text>
-<text x="134" y="482" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">폰은 집 와이파이로 이어요</text>
+<text x="134" y="482" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">폰은 집 와이파이로 잇습니다</text>
 <g transform="translate(628 448)" fill="none" stroke="#2B2230" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M-32-8a46 46 0 0 1 64 0M-18 8a26 26 0 0 1 36 0"/><circle cx="0" cy="24" r="3"/></g>
 <rect x="36" y="518" width="648" height="108" rx="14" fill="#FFFFFF" stroke="#CFC3CC" stroke-width="2"/>
 <circle cx="84" cy="572" r="26" fill="#A83F6F"/><text x="84" y="583" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
 <text x="134" y="566" font-size="32" font-weight="700" fill="#2B2230" text-anchor="start">폰 앱에서 내 PC 고르기</text>
-<text x="134" y="606" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">나온 숫자 4개를 PC에 적어요</text>
+<text x="134" y="606" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">나온 숫자 4개를 PC에 적습니다</text>
 <g transform="translate(628 572)" fill="none" stroke="#2B2230" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="-34" y="-20" width="68" height="40" rx="7"/><path d="M-18 0h.1M-6 0h.1M6 0h.1M18 0h.1" stroke-width="9"/></g>
 <rect x="36" y="642" width="648" height="108" rx="14" fill="#FFFFFF" stroke="#CFC3CC" stroke-width="2"/>
 <circle cx="84" cy="696" r="26" fill="#A83F6F"/><text x="84" y="707" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">5</text>
@@ -31,6 +31,6 @@
 <rect x="36" y="766" width="648" height="108" rx="14" fill="#FFFFFF" stroke="#CFC3CC" stroke-width="2"/>
 <circle cx="84" cy="820" r="26" fill="#A83F6F"/><text x="84" y="831" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">6</text>
 <text x="134" y="814" font-size="32" font-weight="700" fill="#2B2230" text-anchor="start">라이브러리에서 頭七 켜기</text>
-<text x="134" y="854" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">게임이 나올 때까지 PC 앞에 있어요</text>
+<text x="134" y="854" font-size="28" font-weight="500" fill="#665A66" text-anchor="start">게임이 나올 때까지 PC 앞에 있습니다</text>
 <g transform="translate(628 820)" fill="none" stroke="#2B2230" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="-34" y="-20" width="68" height="40" rx="8"/><path d="M-7-10v20l16-10z"/></g>
 </svg>

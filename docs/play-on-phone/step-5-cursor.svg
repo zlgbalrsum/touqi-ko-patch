@@ -2,7 +2,7 @@
 <title>화면 왼쪽 위 점 세 개를 누르고 마우스 단추로 Direct Cursor를 고르는 그림</title>
 <rect width="720" height="560" fill="#F6F2F5"/>
 <rect x="30" y="36" width="660" height="400" rx="38" fill="#35303A"/><rect x="42" y="48" width="636" height="376" rx="27" fill="#FFFFFF"/>
-<rect x="56" y="62" width="608" height="348" rx="10" fill="#E9E1E7"/><circle cx="360.0" cy="173.36" r="38" fill="#CDBFC9"/><path d="M290 292q0-70 70-70t70 70z" fill="#CDBFC9"/><rect x="72" y="292" width="576" height="104" rx="8" fill="#FFFFFF"/><text x="92" y="337.68" font-size="28" font-weight="500" fill="#2B2230" text-anchor="start">PC 화면이 여기에 나와요</text>
+<rect x="56" y="62" width="608" height="348" rx="10" fill="#E9E1E7"/><circle cx="360.0" cy="173.36" r="38" fill="#CDBFC9"/><path d="M290 292q0-70 70-70t70 70z" fill="#CDBFC9"/><rect x="72" y="292" width="576" height="104" rx="8" fill="#FFFFFF"/><text x="92" y="337.68" font-size="28" font-weight="500" fill="#2B2230" text-anchor="start">PC 화면이 여기에 나옵니다</text>
 <rect x="70" y="76" width="92" height="62" rx="10" fill="#FFFFFF" stroke="#A83F6F" stroke-width="4"/>
 <text x="116" y="114" font-size="32" font-weight="700" fill="#A83F6F" text-anchor="middle">[...]</text>
 <circle cx="178" cy="82" r="26" fill="#A83F6F"/><text x="178" y="93" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
@@ -12,6 +12,6 @@
 <rect x="386" y="176" width="264" height="64" rx="10" fill="#A83F6F" stroke="#A83F6F" stroke-width="2"/>
 <text x="518" y="219" font-size="32" font-weight="700" fill="#FFFFFF" text-anchor="middle">Direct Cursor</text>
 <circle cx="350" cy="208" r="26" fill="#A83F6F"/><text x="350" y="219" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
-<text x="360" y="490" font-size="30" font-weight="600" fill="#2B2230" text-anchor="middle">누른 자리가 바로 눌리게 바꿔요</text>
-<text x="360" y="532" font-size="28" font-weight="500" fill="#665A66" text-anchor="middle">처음 한 번만 하면 돼요</text>
+<text x="360" y="490" font-size="30" font-weight="600" fill="#2B2230" text-anchor="middle">누른 자리가 바로 눌리게 바꿉니다</text>
+<text x="360" y="532" font-size="28" font-weight="500" fill="#665A66" text-anchor="middle">처음 한 번만 하면 됩니다</text>
 </svg>

@@ -22,6 +22,6 @@
 <circle cx="614" cy="160" r="26" fill="#A83F6F"/><text x="614" y="171" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
 <rect x="330" y="284" width="322" height="72" rx="10" fill="#FFFFFF" stroke="#CFC3CC" stroke-width="2"/>
 <text x="491" y="330" font-size="30" font-weight="600" fill="#2B2230" text-anchor="middle">Steam Link 페어링</text>
-<text x="491" y="398" font-size="28" font-weight="500" fill="#665A66" text-anchor="middle">숫자를 적을 때 눌러요</text>
+<text x="491" y="398" font-size="28" font-weight="500" fill="#665A66" text-anchor="middle">숫자를 적을 때 누릅니다</text>
 <circle cx="220" cy="87" r="26" fill="#A83F6F"/><text x="220" y="98" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
 </svg>

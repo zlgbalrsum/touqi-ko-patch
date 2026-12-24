@@ -12,12 +12,12 @@
 <rect x="94" y="410" width="170" height="14" rx="7.0" fill="#E6DEE4"/><rect x="94" y="440" width="120" height="14" rx="7.0" fill="#E6DEE4"/>
 <path d="M474.0 454h110M529.0 410v44" stroke="#35303A" stroke-width="14" stroke-linecap="round"/><rect x="366" y="120" width="326" height="290" rx="18" fill="#35303A"/><rect x="378" y="132" width="302" height="266" rx="8" fill="#FFFFFF"/>
 <text x="529" y="186" font-size="30" font-weight="700" fill="#2B2230" text-anchor="middle">기기 인증</text>
-<text x="529" y="228" font-size="28" font-weight="500" fill="#665A66" text-anchor="middle">숫자를 적어요</text>
+<text x="529" y="228" font-size="28" font-weight="500" fill="#665A66" text-anchor="middle">숫자를 적습니다</text>
 <rect x="410" y="250" width="48" height="60" rx="8" fill="#FFFFFF" stroke="#A83F6F" stroke-width="3"/><text x="434" y="292" font-size="34" font-weight="700" fill="#A83F6F" text-anchor="middle">1</text><rect x="468" y="250" width="48" height="60" rx="8" fill="#FFFFFF" stroke="#A83F6F" stroke-width="3"/><text x="492" y="292" font-size="34" font-weight="700" fill="#A83F6F" text-anchor="middle">2</text><rect x="526" y="250" width="48" height="60" rx="8" fill="#FFFFFF" stroke="#A83F6F" stroke-width="3"/><text x="550" y="292" font-size="34" font-weight="700" fill="#A83F6F" text-anchor="middle">3</text><rect x="584" y="250" width="48" height="60" rx="8" fill="#FFFFFF" stroke="#A83F6F" stroke-width="3"/><text x="608" y="292" font-size="34" font-weight="700" fill="#A83F6F" text-anchor="middle">4</text>
 <circle cx="676" cy="250" r="26" fill="#A83F6F"/><text x="676" y="261" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
 <rect x="452" y="330" width="154" height="54" rx="10" fill="#A83F6F" stroke="#A83F6F" stroke-width="2"/><text x="529.0" y="367.8" font-size="30" font-weight="600" fill="#FFFFFF" text-anchor="middle">확인</text>
 <path d="M308 330L362 300M355 316L362 300L344 298" fill="none" stroke="#A83F6F" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="179" y="570" font-size="32" font-weight="700" fill="#2B2230" text-anchor="middle">폰</text>
 <text x="529" y="520" font-size="32" font-weight="700" fill="#2B2230" text-anchor="middle">PC</text>
-<text x="529" y="566" font-size="28" font-weight="500" fill="#665A66" text-anchor="middle">예시 숫자예요</text>
+<text x="529" y="566" font-size="28" font-weight="500" fill="#665A66" text-anchor="middle">예시 숫자입니다</text>
 </svg>
