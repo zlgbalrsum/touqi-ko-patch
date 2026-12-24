@@ -41,7 +41,7 @@
 .ic [data-m=light]{ --an:ic-light } @keyframes ic-light{ 0%,100%{ scale:1; opacity:1 } 16%{ scale:calc(1 - .8*var(--k)); opacity:calc(1 - var(--k)) } 34%{ scale:calc(1 - .8*var(--k)); opacity:calc(1 - var(--k)) } 62%{ scale:calc(1 + .12*var(--k)) calc(1 + .3*var(--k)); opacity:1 } 80%{ scale:1 calc(1 - .08*var(--k)) } }
 .ic [data-m=move]{ --an:ic-move } @keyframes ic-move{ 0%,100%{ translate:0 0 } 32%{ translate:calc(var(--dx)*var(--k)*1.1) calc(var(--dy)*var(--k)*1.1) } 42%,60%{ translate:calc(var(--dx)*var(--k)) calc(var(--dy)*var(--k)) } 86%{ translate:calc(var(--dx)*var(--k)*-.1) calc(var(--dy)*var(--k)*-.1) } }
 .ic [data-m=page]{ --an:ic-page } @keyframes ic-page{ 0%{ scale:1 1; opacity:1 } 50%{ scale:.04 1.14; opacity:1 } 92%{ scale:-1 1; opacity:1 } 100%{ scale:-1 1; opacity:0 } }
-.ic [data-m=pop]{ --an:ic-pop } @keyframes ic-pop{ 0%,100%{ scale:1 } 28%{ scale:calc(1 - .55*var(--k)) } 62%{ scale:calc(1 + .4*var(--k)) } 82%{ scale:calc(1 - .06*var(--k)) } }
+.ic [data-m=pop]{ --an:ic-pop } @keyframes ic-pop{ 0%,100%{ scale:1 } 28%{ scale:calc(1 - .55*var(--k)) } 62%{ scale:calc(1 + .22*var(--k)) } 82%{ scale:calc(1 - .06*var(--k)) } }
 .ic [data-m=puff]{ --an:ic-puff } @keyframes ic-puff{ 0%{ scale:1; opacity:0 } 8%{ opacity:1 } 40%{ scale:.3 .15; opacity:0 } 100%{ scale:.3 .15; opacity:0 } }
 .ic [data-m=ring]{ --an:ic-ring } @keyframes ic-ring{ 0%{ scale:.7; opacity:0 } 35%{ opacity:.9 } 100%{ scale:1.3; opacity:0 } }
 .ic [data-m=rise]{ --an:ic-rise } @keyframes ic-rise{ 0%{ translate:0 0; opacity:0 } 30%{ opacity:1 } 100%{ translate:var(--dx,0) var(--dy); opacity:0 } }
@@ -52,7 +52,7 @@
 .ic [data-m=spark]{ --an:ic-spark } @keyframes ic-spark{ 0%{ scale:.3; opacity:0 } 45%{ scale:1.3; opacity:1 } 75%{ scale:1; opacity:1 } 100%{ scale:1; opacity:0 } }
 .ic [data-m=spin]{ --an:ic-spin } @keyframes ic-spin{ 0%{ rotate:0deg; scale:1 } 45%{ scale:.84 } 82%{ rotate:calc(var(--deg) + 6deg); scale:1 } 100%{ rotate:var(--deg); scale:1 } }
 .ic [data-m=squash]{ --an:ic-squash } @keyframes ic-squash{ 0%,100%{ scale:1 1 } 40%{ scale:calc(1 + .07*var(--k)) calc(1 - .12*var(--k)) } 70%{ scale:calc(1 - .03*var(--k)) calc(1 + .05*var(--k)) } }
-.ic [data-m=stamp]{ --an:ic-stamp } @keyframes ic-stamp{ 0%,100%{ scale:1; opacity:1 } 14%{ scale:1.7; opacity:0 } 44%{ scale:1.7; opacity:0 } 70%{ scale:.86; opacity:1 } 86%{ scale:1.05 } }
+.ic [data-m=stamp]{ --an:ic-stamp } @keyframes ic-stamp{ 0%,100%{ scale:1; opacity:1 } 10%{ scale:1.7; opacity:0 } 26%{ scale:1.7; opacity:0 } 54%{ scale:.86; opacity:1 } 76%{ scale:1.05 } }
 .ic [data-m=stretchx]{ --an:ic-stretchx } @keyframes ic-stretchx{ 0%,100%{ scale:1 1 } 32%{ scale:calc(1 + (var(--s) - 1)*var(--k)*1.08) 1 } 42%,60%{ scale:calc(1 + (var(--s) - 1)*var(--k)) 1 } 86%{ scale:calc(1 - (var(--s) - 1)*var(--k)*.1) 1 } }
 .ic [data-m=swap]{ --an:ic-swap } @keyframes ic-swap{ 0%,100%{ translate:0 0 } 40%,58%{ translate:0 calc(var(--dy)*var(--k)) } }
 .ic [data-m=sway]{ --an:ic-sway } @keyframes ic-sway{ 0%,100%{ rotate:0deg } 20%{ rotate:calc(var(--deg,12deg)*var(--k)*-1) } 45%{ rotate:calc(var(--deg,12deg)*var(--k)*.75) } 68%{ rotate:calc(var(--deg,12deg)*var(--k)*-.4) } 86%{ rotate:calc(var(--deg,12deg)*var(--k)*.15) } }
