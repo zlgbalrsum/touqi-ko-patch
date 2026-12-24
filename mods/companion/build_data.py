@@ -1962,6 +1962,12 @@ def build_all(touqi_dir: Path, out_dir: Path, steam_dir: Path | None = None) -> 
         candidates.extend(pref_hits)
         return candidates[:8]
 
+    notes = ko_patch.load_companion_notes(touqi_dir)
+
+    def note_text(text: str, names: dict[str, str]) -> str:
+        """설명 속 `{원문 이름}` 을 고른 이름 표기로 바꿔요."""
+        return re.sub(r"\{([^{}]+)\}", lambda m: names.get(m.group(1), m.group(1)), text)
+
     speakers_list: list[dict[str, Any]] = []
     matched_sprite_speakers = 0
     for zh, meta in glossary_raw["speakers"].items():
@@ -1969,15 +1975,15 @@ def build_all(touqi_dir: Path, out_dir: Path, steam_dir: Path | None = None) -> 
         if sprites:
             matched_sprite_speakers += 1
         av = speaker_chat_avatar[zh].most_common(1)[0][0] if zh in speaker_chat_avatar else ""
+        extra = notes["speakers"].get(zh) or {}
         speakers_list.append(
             {
                 "zh": zh,
                 "ko_hanja": spk_hanja_map[zh],
                 "ko_pinyin": spk_pinyin_map[zh],
-                "category": meta.get("category", "other"),
-                "count": int(meta.get("count", 0)),
-                "note": meta.get("note", ""),
-                "keep_as_is": bool(meta.get("keep_as_is", False)),
+                "category": extra.get("category", ""),
+                "note_hanja": note_text(extra.get("note", ""), spk_hanja_map),
+                "note_pinyin": note_text(extra.get("note", ""), spk_pinyin_map),
                 "sprite": sprites[0] if sprites else "",
                 "sprite_variants": sprites,
                 "avatar": av,
@@ -1985,7 +1991,7 @@ def build_all(touqi_dir: Path, out_dir: Path, steam_dir: Path | None = None) -> 
         )
 
     terms_list: list[dict[str, Any]] = []
-    for row in glossary_raw["terms"]:
+    for row in notes["terms"]:
         ko_pin = (row.get("ko") or row.get("zh") or "").strip()
         ko_han = (row.get("ko_hanja") or "").strip() or ko_pin
         terms_list.append(
@@ -1993,9 +1999,9 @@ def build_all(touqi_dir: Path, out_dir: Path, steam_dir: Path | None = None) -> 
                 "zh": row["zh"],
                 "ko_hanja": ko_han,
                 "ko_pinyin": ko_pin,
-                "category": row.get("category", "other"),
-                "count": int(row.get("count", 0)),
-                "note": row.get("note", ""),
+                "category": row.get("category", ""),
+                "note_hanja": note_text(row.get("note", ""), spk_hanja_map),
+                "note_pinyin": note_text(row.get("note", ""), spk_pinyin_map),
             }
         )
 
@@ -2005,6 +2011,8 @@ def build_all(touqi_dir: Path, out_dir: Path, steam_dir: Path | None = None) -> 
             "speaker_count": len(speakers_list),
             "speaker_with_sprite": matched_sprite_speakers,
             "term_count": len(terms_list),
+            "note_count": sum(bool(r["note_hanja"]) for r in speakers_list),
+            "source_sha256": ko_patch.companion_source_sha(touqi_dir),
         },
         "speakers": speakers_list,
         "terms": terms_list,

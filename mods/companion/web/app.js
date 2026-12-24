@@ -8,12 +8,15 @@ const STORAGE_KEYS = {
   nameMode: "touqi_companion_name_mode",
   spoiler: "touqi_companion_spoiler",
   size: "touqi_companion_read_size",
+  notes: "touqi_companion_notes",
 };
 
 const state = {
   nameMode: localStorage.getItem(STORAGE_KEYS.nameMode) || "hanja",
   spoilerShield: localStorage.getItem(STORAGE_KEYS.spoiler) !== "0",
   readSize: localStorage.getItem(STORAGE_KEYS.size) || "16",
+  notesOn: localStorage.getItem(STORAGE_KEYS.notes) === "1",   // 인물 설명 · 용어 풀이. 스포일러가 있어서 처음에는 꺼 둬요
+  counts: {},
   activeTab: "forum",
 
   // 캐시 데이터
@@ -207,7 +210,56 @@ function applySpoilerShield(on) {
   rerenderActiveView();
 }
 
-/** 보기 설정 창: 색 · 낮밤 · 이름 표기 · 가리기 · 글자 크기 */
+/** 인물 설명 · 용어 풀이를 켜고 꺼요. 꺼져 있으면 인물의 이름과 그림만 보여요 */
+function applyNotes(on) {
+  state.notesOn = Boolean(on);
+  localStorage.setItem(STORAGE_KEYS.notes, state.notesOn ? "1" : "0");
+  if (!state.notesOn) {
+    state.glossarySub = "speakers";
+    state.glossaryCat = "all";
+  }
+  paintGlossaryBar();
+  rerenderActiveView();
+}
+
+const hasNotes = () => Boolean(state.counts.terms || state.counts.notes);
+
+function paintGlossaryBar() {
+  const c = state.counts;
+  const terms = state.notesOn && c.terms > 0;
+  document.getElementById("cnt-glossary").textContent = terms ? `${c.speakers}·${c.terms}` : String(c.speakers ?? "");
+  document.querySelector("[data-tab=glossary]").childNodes[1].textContent = terms ? "인물 · 용어 " : "인물 ";
+  document.getElementById("tab-glossary").setAttribute("aria-label", terms ? "인물과 용어" : "인물");
+  const search = document.getElementById("glossary-search");
+  search.setAttribute("aria-label", terms ? "인물과 용어 찾기" : "인물 찾기");
+  search.placeholder = `한자 독음 · 중국어 발음 · 원문${state.notesOn ? " · 설명" : ""}에서 찾기`;
+  for (const b of document.querySelectorAll("[data-gloss-sub]")) {
+    if (b.dataset.glossSub === "terms") b.hidden = !terms;
+    b.lastChild.textContent = b.dataset.glossSub === "terms" ? `용어 ${c.terms ?? ""}` : `인물 ${c.speakers ?? ""}`;
+    mark(b, b.dataset.glossSub === state.glossarySub);
+  }
+  document.getElementById("glossary-notes-off").hidden = state.notesOn || !hasNotes();
+}
+
+/** 켤 때는 스포일러가 있다고 먼저 알려요 */
+async function askNotes() {
+  const yes = await Look.ask({
+    title: "스포일러가 있어요",
+    groups: [
+      ["켜면 보이는 것", [`인물 설명 ${state.counts.notes}명`, `용어 풀이 ${state.counts.terms}개`]],
+      ["미리 알게 될 수 있는 것", ["인물의 정체와 서로의 관계", "숨은 이름과 사건의 뒷이야기"]],
+    ],
+    note: "게임을 끝까지 본 뒤에 켜는 것이 좋아요. 언제든 다시 끌 수 있어요.",
+    no: "취소",
+    yes: "켜기",
+    danger: false,
+  });
+  if (yes) applyNotes(true);
+  openSettings();
+  document.getElementById("sw-notes")?.focus({ focusVisible: false });
+}
+
+/** 보기 설정 창: 색 · 낮밤 · 이름 표기 · 가리기 · 설명 · 글자 크기 */
 function openSettings() {
   const chips = (name, values, now, pick) => {
     const box = el("div", { class: "chips", role: "group", "aria-label": name });
@@ -228,7 +280,17 @@ function openSettings() {
     chips("인물 이름 표기", [["hanja", "한국 한자 독음"], ["pinyin", "중국어 발음"]], state.nameMode, applyNameMode),
     chips("읽는 글자 크기", [["16", "보통"], ["18", "크게"], ["20", "아주 크게"]], state.readSize, applyReadSize),
     el("div", { class: "opt" }, el("button", { type: "button", class: "help", "data-help": "아직 안 본 장의 글과 그림을 흐리게 해요. 끄면 끝까지 다 보여요." }, el("span", { text: "뒤쪽 이야기 가리기" })), sw),
-  ]);
+    hasNotes()
+      ? el("div", { class: "opt" },
+          el("button", { type: "button", class: "help", "data-help": "인물이 어떤 사람인지, 낯선 말이 무슨 뜻인지 보여요. 스포일러가 있어서 처음에는 꺼 뒀어요." }, el("span", { text: "인물 설명 · 용어 풀이" })),
+          el("button", { type: "button", id: "sw-notes", class: "switch", role: "switch", "aria-checked": String(state.notesOn), "aria-label": "인물 설명과 용어 풀이 보기(스포일러 있음)", onclick: (e) => {
+            if (state.notesOn) {
+              applyNotes(false);
+              e.currentTarget.setAttribute("aria-checked", "false");
+            } else askNotes();
+          } }))
+      : null,
+  ].filter(Boolean));
 }
 
 async function switchTab(tabName) {
@@ -301,11 +363,9 @@ async function loadHealth() {
     document.getElementById("cnt-forum").textContent = String(c.forum_stories ?? 150);
     document.getElementById("cnt-graph").textContent = String(c.graph_stories ?? 512);
     document.getElementById("cnt-codex").textContent = `${c.endings ?? 19}·${c.cgs ?? 125}`;
-    document.getElementById("cnt-glossary").textContent = c.terms === 0 ? String(c.speakers ?? "") : `${c.speakers ?? 404}·${c.terms ?? 148}`;
-    // 배포본에는 용어 풀이가 안 들어 있어요. 없는 것은 단추도 안 보여요
-    document.querySelector("[data-gloss-sub=terms]").hidden = c.terms === 0;
-    document.querySelector("[data-gloss-sub=speakers]").lastChild.textContent = `인물 ${c.speakers ?? 404}`;
-    if (c.terms === 0) document.querySelector("[data-tab=glossary]").childNodes[1].textContent = "인물 ";
+    state.counts = c;
+    if (!hasNotes()) state.notesOn = false;   // 설명이 없는 옛 한패예요
+    paintGlossaryBar();
     document.getElementById("cnt-audio").textContent = String(c.bgm ?? 71);
     line.replaceChildren(lamp(""), h.steam_connected ? "게임과 이어졌어요" : "백업에서 읽고 있어요");
   } catch (err) {
@@ -1240,19 +1300,23 @@ const CATEGORY_LABELS = {
   role: "역할",
   unknown: "정체불명",
   system: "시스템",
-  code: "제어코드",
   folklore: "민속·괴담",
   place: "지명",
   org: "기관·단체",
   forum: "포럼",
   item: "소품·작품",
   title: "호칭",
-  ui: "UI",
+  ui: "화면 글자",
 };
+
+/** 켜 둔 때만 설명을 돌려줘요. 꺼져 있으면 찾기에도 안 걸려요 */
+function noteOf(row) {
+  return state.notesOn ? pickMode(row, "note_hanja", "note_pinyin") : "";
+}
 
 function renderGlossary() {
   if (!state.glossaryData) return;
-  const isSpk = state.glossarySub === "speakers";
+  const isSpk = !state.notesOn || state.glossarySub === "speakers";
   const source = isSpk ? state.glossaryData.speakers : state.glossaryData.terms;
   document.getElementById("glossary-sprite-only").hidden = !isSpk;
 
@@ -1263,7 +1327,8 @@ function renderGlossary() {
     cats.set(row.category, (cats.get(row.category) || 0) + 1);
   }
   clear(catWrap);
-  catWrap.hidden = [...cats.keys()].every((c) => c === "all" || !CATEGORY_LABELS[c]);   // 갈래를 모르면 단추를 안 보여요
+  catWrap.hidden = !state.notesOn;
+  cats.delete("");   // 갈래를 모르는 것은 단추를 안 만들어요
   for (const [cat, cnt] of cats.entries()) {
     catWrap.appendChild(
       el("button", {
@@ -1288,11 +1353,11 @@ function renderGlossary() {
       row.ko_hanja.toLowerCase().includes(q) ||
       row.ko_pinyin.toLowerCase().includes(q) ||
       row.zh.toLowerCase().includes(q) ||
-      (row.note || "").toLowerCase().includes(q)
+      noteOf(row).toLowerCase().includes(q)
     );
   });
 
-  if (!source.some((r) => r.count)) filtered.sort((a, b) => Boolean(b.sprite) - Boolean(a.sprite));   // 나온 횟수를 모르면 그림 있는 인물부터
+  if (isSpk) filtered.sort((a, b) => Boolean(b.sprite) - Boolean(a.sprite));   // 그림 있는 인물부터
   document.getElementById("glossary-match-info").textContent = `표시 중 ${filtered.length} / 전체 ${source.length}건`;
   const grid = document.getElementById("glossary-grid");
   clear(grid);
@@ -1325,8 +1390,7 @@ function renderGlossary() {
       el(
         "div",
         { class: "list-item-top" },
-        el("h3", { class: "gloss-name", text: mainName }),
-        row.count ? el("span", { class: "tag-pill", text: `${row.count.toLocaleString()}회` }) : null
+        el("h3", { class: "gloss-name", text: mainName })
       ),
       el(
         "div",
@@ -1336,10 +1400,10 @@ function renderGlossary() {
       el(
         "div",
         { class: "tags" },
-        CATEGORY_LABELS[row.category] ? el("span", { class: "tag-pill gold", text: CATEGORY_LABELS[row.category] }) : null,
+        state.notesOn && CATEGORY_LABELS[row.category] ? el("span", { class: "tag-pill gold", text: CATEGORY_LABELS[row.category] }) : null,
         hasSp ? el("span", { class: "tag-pill", text: `그림 ${row.sprite_variants.length}장` }) : null
       ),
-      row.note ? el("p", { class: "gloss-note", text: row.note }) : null
+      noteOf(row) ? el("p", { class: "gloss-note", text: noteOf(row) }) : null
     );
     card.appendChild(info);
     frag.appendChild(card);
@@ -1363,7 +1427,7 @@ function renderSpriteModal() {
   const mainName = pickMode(sp, "ko_hanja", "ko_pinyin");
   document.getElementById("sprite-title").textContent = `${mainName} (${sp.zh})`;
   document.getElementById("sprite-sub").textContent = `그림 ${state.spriteVariantIdx + 1} / ${variants.length}`;
-  document.getElementById("sprite-note").textContent = sp.note || "";
+  document.getElementById("sprite-note").textContent = noteOf(sp);
 
   const stage = document.getElementById("sprite-stage");
   clear(stage);
@@ -1620,6 +1684,7 @@ function closeModals() {
 // ---------------------------------------------------------------------------
 function bindEvents() {
   document.getElementById("btn-settings").addEventListener("click", openSettings);
+  document.getElementById("btn-notes-settings").addEventListener("click", openSettings);
   document.getElementById("main-tabs").addEventListener("keydown", (e) => {
     if (!/^Arrow(Left|Right)$/.test(e.key)) return;
     const all = [...document.querySelectorAll(".tab-btn")];

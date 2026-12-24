@@ -1,0 +1,2655 @@
+{
+ "schema_version": 1,
+ "speakers": {
+  "你": {
+   "category": "person",
+   "note": "이야기의 주인공이에요. 남자와 여자 가운데 고를 수 있어요."
+  },
+  "子车": {
+   "category": "person",
+   "note": "서봉잡지사 동료예요. 능글맞고 가볍게 말해요. 본명: {子车甫昭}"
+  },
+  "莫医生": {
+   "category": "person",
+   "note": "심리 상담을 하는 의사예요. 차분하고 예의 바르게 말해요."
+  },
+  "朱耀星": {
+   "category": "person",
+   "note": "여유롭고 비꼬는 듯이 말해요."
+  },
+  "？？？": {
+   "category": "unknown",
+   "note": "정체를 알 수 없는 목소리예요."
+  },
+  "时兆缨": {
+   "category": "person",
+   "note": "어리고 직설적인 인물이에요. 들뜨거나 솔직하게 말해요."
+  },
+  "怀蕴清": {
+   "category": "person",
+   "note": "부드럽고 능청스럽게 말해요."
+  },
+  "狄姐": {
+   "category": "person",
+   "note": "서봉잡지사 선배예요. 본명: {狄红霞}"
+  },
+  "束宇桉": {
+   "category": "person",
+   "note": "남매 가운데 오빠예요. 동생과 이름의 소리가 같아요."
+  },
+  "束雨安": {
+   "category": "person",
+   "note": "남매 가운데 여동생이에요. 오빠와 이름의 소리가 같아요."
+  },
+  "佴和": {
+   "category": "person",
+   "note": "서봉잡지사 동료예요. 소탈하고 어리숙하게 말하는 여성이에요."
+  },
+  "刘箐橙": {
+   "category": "person",
+   "note": "청성문화미디어 대표예요. 냉정하고 까칠하게 말해요."
+  },
+  "村长": {
+   "category": "role",
+   "note": "봉언촌 촌장이에요. 투박하고 거칠게 말해요."
+  },
+  "提示": {
+   "category": "system",
+   "note": "채팅과 포럼에 뜨는 안내예요."
+  },
+  "白岭": {
+   "category": "person",
+   "note": "감독이에요. 말수가 적고 사무적으로 말해요."
+  },
+  "九生有幸": {
+   "category": "nickname",
+   "note": "포럼에서 자주 보이는 회원이에요. 쾌활하고 친근해요. 줄여 부르는 이름: {九九}"
+  },
+  "贝俸陵": {
+   "category": "person",
+   "note": "라디오 진행자예요. 가볍고 능청스럽게 말해요."
+  },
+  "蒋乘": {
+   "category": "person",
+   "note": "차분하고 음산하게 말해요. 이름이 비슷한 장(蒋) 씨가 여럿 나와요."
+  },
+  "疏南风": {
+   "category": "person",
+   "note": "서봉잡지사 편집장이에요. 온화하고 예의 바르지만 속을 알 수 없어요."
+  },
+  "男人": {
+   "category": "role",
+   "note": ""
+  },
+  "符顺": {
+   "category": "person",
+   "note": "겁이 많고 수다스러워요. 별명: {顺子}"
+  },
+  "莫承威": {
+   "category": "person",
+   "note": "여리고 기묘하게 말해요."
+  },
+  "方宿影": {
+   "category": "person",
+   "note": "병약하고 불안해하는 화가예요. 조용히 말해요. 애칭: {影儿}"
+  },
+  "老四": {
+   "category": "role",
+   "note": "서열 넷째예요. 거칠고 투박하게 말해요."
+  },
+  "魍魉": {
+   "category": "person",
+   "note": "강하고 냉소적으로 말하는 여성이에요."
+  },
+  "孟元彦": {
+   "category": "person",
+   "note": "소심하고 더듬거리며 말해요."
+  },
+  "红花女(狄)": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 본명: {狄红霞}"
+  },
+  "朱五明": {
+   "category": "person",
+   "note": ""
+  },
+  "跳棋先生": {
+   "category": "person",
+   "note": "기괴한 어린이 방송의 진행자예요. 음험하고 조롱하듯 말해요."
+  },
+  "九九": {
+   "category": "nickname",
+   "note": "포럼 회원을 줄여 부르는 이름이에요. 본래 닉네임: {九生有幸}"
+  },
+  "阿帛": {
+   "category": "person",
+   "note": "어린 인물을 부르는 애칭이에요."
+  },
+  "刘靖平": {
+   "category": "person",
+   "note": "순박하게 말해요."
+  },
+  "花堇": {
+   "category": "person",
+   "note": "밝고 덤벙대는 여성이에요."
+  },
+  "女人": {
+   "category": "role",
+   "note": ""
+  },
+  "陈香茹": {
+   "category": "person",
+   "note": "과거 회상에 나오는 여성이에요. 애절하거나 광기 어린 말투예요."
+  },
+  "老二": {
+   "category": "role",
+   "note": "서열 둘째예요. 험악하고 직설적으로 말해요."
+  },
+  "毋颂": {
+   "category": "person",
+   "note": "끊어지는 듯 느리고 서늘하게 말해요."
+  },
+  "江佑珠": {
+   "category": "person",
+   "note": "현실적이고 단호한 어머니예요. 딸: {岳芳茗}"
+  },
+  "连荞莺": {
+   "category": "person",
+   "note": "차분하고 세련된 여성이에요. 단정하게 말해요."
+  },
+  "江清鲤": {
+   "category": "person",
+   "note": "다정하고 아련하게 말해요."
+  },
+  "孟医生": {
+   "category": "person",
+   "note": "봉언촌 의사예요. 침착하고 차분해요."
+  },
+  "芳蘋儿": {
+   "category": "person",
+   "note": "극단 사람이에요. 날카롭고 냉소적으로 말해요."
+  },
+  "昊成木": {
+   "category": "person",
+   "note": "과거 회상에 나오는 남성이에요. 소탈하게 말해요."
+  },
+  "木镜理": {
+   "category": "person",
+   "note": "의사예요. 차분하면서도 집착이 묻어나게 말해요."
+  },
+  "飞燕归77": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 줄여 부르는 이름: {飞燕归}"
+  },
+  "宓成舟": {
+   "category": "person",
+   "note": "조용하고 절제된 말투예요."
+  },
+  "钟梦": {
+   "category": "person",
+   "note": "까칠하고 방어적으로 말해요."
+  },
+  "张明陵": {
+   "category": "person",
+   "note": "비굴하거나 들뜬 듯이 말하는 남성이에요."
+  },
+  "长袍男人": {
+   "category": "role",
+   "note": "긴 옷(창파오)을 입은 남자예요."
+  },
+  "刘衾之": {
+   "category": "person",
+   "note": "조용하고 냉담하게 말해요."
+  },
+  "告白12336": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "管珉": {
+   "category": "person",
+   "note": "낮고 단호하게 말해요."
+  },
+  "青城山下": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 본명: {刘青城}"
+  },
+  "岳芳茗": {
+   "category": "person",
+   "note": "10대 소녀예요. 불안하고 예민해요. 포럼 닉네임: {阿芳}"
+  },
+  "彩虹鱼": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "刘青城": {
+   "category": "person",
+   "note": "냉정하고 서늘하게 말해요. 이름이 비슷한 다른 인물이 있어요: {刘箐橙}"
+  },
+  "阿芳": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 본명: {岳芳茗}"
+  },
+  "砂砂": {
+   "category": "nickname",
+   "note": "포럼 관리자이자 서봉잡지사 동료예요. 발랄하고 장난기 있게 말해요."
+  },
+  "张路": {
+   "category": "person",
+   "note": ""
+  },
+  "蘑菇先生": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 공손한 말투에 이모티콘을 섞어 써요."
+  },
+  "狄红霞": {
+   "category": "person",
+   "note": "서봉잡지사 선배의 본명이에요. 회사에서 부르는 이름: {狄姐}"
+  },
+  "版主-砂砂": {
+   "category": "nickname",
+   "note": "포럼 관리자로 글을 쓸 때 나오는 이름이에요. 평소 이름: {砂砂}"
+  },
+  "七七": {
+   "category": "person",
+   "note": "호기심 많고 발랄해요."
+  },
+  "初夏蝉鸣": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "铃铃铃": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 31세 남성으로 나오고, 건조하고 짧게 말해요."
+  },
+  "逍遥仙": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "时兆缨？": {
+   "category": "person",
+   "note": "정체가 확실하지 않아요. 짐작되는 인물: {时兆缨}"
+  },
+  "蓝屏电视77851": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 뒤 숫자가 다른 비슷한 회원이 있어요: {蓝屏电视77815}"
+  },
+  "女生": {
+   "category": "role",
+   "note": ""
+  },
+  "梅先生": {
+   "category": "person",
+   "note": "기괴하게 웃거나 여유롭게 말해요."
+  },
+  "青城": {
+   "category": "person",
+   "note": "줄여 부르는 이름이에요. 본명: {刘青城}"
+  },
+  "杂役": {
+   "category": "role",
+   "note": "극단 같은 곳에서 잡일을 하는 사람이에요."
+  },
+  "樱桃小姐": {
+   "category": "person",
+   "note": "환상이나 연극 속 공간에 나오는 인물이에요. 우울하고 부드럽게 말해요."
+  },
+  "新梅": {
+   "category": "person",
+   "note": "과거 회상에 나오는 여성이에요. 잔잔하게 말해요."
+  },
+  "子车甫昭": {
+   "category": "person",
+   "note": "서봉잡지사 동료의 본명이에요. 평소 부르는 이름: {子车}"
+  },
+  "尖刺小丑": {
+   "category": "person",
+   "note": "기괴하고 장난스러운 광대예요."
+  },
+  "蒋诚": {
+   "category": "person",
+   "note": "이름이 비슷한 장(蒋) 씨가 여럿 나와요."
+  },
+  "瑶瑶嘉宝果": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "巫家慧": {
+   "category": "person",
+   "note": "서봉잡지사 동료예요. 디자인과 외근을 맡고, 시원시원하게 말해요."
+  },
+  "母亲": {
+   "category": "role",
+   "note": ""
+  },
+  "余平": {
+   "category": "person",
+   "note": ""
+  },
+  "上菜大姨": {
+   "category": "role",
+   "note": "음식을 나르는 아주머니예요."
+  },
+  "人参娃娃": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "春华569": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "女孩": {
+   "category": "role",
+   "note": ""
+  },
+  "蒋呈": {
+   "category": "person",
+   "note": "이름이 비슷한 장(蒋) 씨가 여럿 나와요."
+  },
+  "缨珠": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "老七": {
+   "category": "role",
+   "note": "서열 일곱째예요."
+  },
+  "蒋师兄": {
+   "category": "person",
+   "note": "극단 선배예요."
+  },
+  "田学然": {
+   "category": "person",
+   "note": ""
+  },
+  "疯子": {
+   "category": "role",
+   "note": ""
+  },
+  "赶尸人甲": {
+   "category": "role",
+   "note": "시신을 인도해 옮기는 사람이에요."
+  },
+  "淘淘不高兴": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "sister": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "乖乖女i": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 끝 기호가 다른 비슷한 회원이 있어요: {乖乖女‡}"
+  },
+  "马老太太": {
+   "category": "person",
+   "note": ""
+  },
+  "“高凡易”": {
+   "category": "person",
+   "note": "진짜인지 의심스러운 인물이라 따옴표가 붙어요. 이름의 주인: {高凡易}"
+  },
+  "米知远": {
+   "category": "person",
+   "note": ""
+  },
+  "走仙人": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 정체: {子车}"
+  },
+  "白岭？": {
+   "category": "person",
+   "note": "정체가 확실하지 않아요. 짐작되는 인물: {白岭}"
+  },
+  "老太太": {
+   "category": "role",
+   "note": ""
+  },
+  "村长媳妇": {
+   "category": "role",
+   "note": "촌장의 아내예요."
+  },
+  "欺欺": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 안면인식장애 이야기를 올렸어요."
+  },
+  "白苑": {
+   "category": "person",
+   "note": ""
+  },
+  "我的日记": {
+   "category": "nickname",
+   "note": "일기를 쓰는 포럼 회원이에요."
+  },
+  "阿布": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "刘屠户": {
+   "category": "person",
+   "note": "도살업을 하는 사람이에요."
+  },
+  "剪刀小姐": {
+   "category": "person",
+   "note": "기괴하고 수다스러운 인물이에요."
+  },
+  "老五": {
+   "category": "role",
+   "note": "서열 다섯째예요."
+  },
+  "三楼的云": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "我的肚子好胀": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "蒋阳阁": {
+   "category": "person",
+   "note": ""
+  },
+  "阿泰": {
+   "category": "person",
+   "note": "과거 회상에 나오는 젊은이예요. 활기차게 말해요."
+  },
+  "飞燕归": {
+   "category": "nickname",
+   "note": "포럼 회원을 줄여 부르는 이름이에요. 수다스럽고 사투리가 섞여요. 본래 닉네임: {飞燕归77}"
+  },
+  "九九？": {
+   "category": "nickname",
+   "note": "정체가 확실하지 않아요. 짐작되는 인물: {九九}"
+  },
+  "孪晶": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "访客163": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "社长": {
+   "category": "role",
+   "note": "기관이나 잡지사의 사장이에요."
+  },
+  "老张": {
+   "category": "person",
+   "note": "나이가 지긋한 장 씨 남성이에요."
+  },
+  "方小琴": {
+   "category": "person",
+   "note": "줄여 부르는 이름: {小琴}"
+  },
+  "邹白": {
+   "category": "person",
+   "note": ""
+  },
+  "阿鱼": {
+   "category": "person",
+   "note": "어린 시절 친구의 애칭이에요."
+  },
+  "西封主编-風": {
+   "category": "nickname",
+   "note": "서봉잡지사 편집장의 포럼 닉네임이에요. 본명: {疏南风}"
+  },
+  "四十四414": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 비슷한 닉네임의 회원이 있어요: {四十四十四}"
+  },
+  "孟父": {
+   "category": "role",
+   "note": "자녀: {孟元彦}"
+  },
+  "男主持人": {
+   "category": "role",
+   "note": ""
+  },
+  "主编": {
+   "category": "role",
+   "note": "서봉잡지사 편집장이에요. 이름: {疏南风}"
+  },
+  "玉阴": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "朱老板": {
+   "category": "person",
+   "note": ""
+  },
+  "张锋": {
+   "category": "person",
+   "note": ""
+  },
+  "木镜绾": {
+   "category": "person",
+   "note": "자매 사이인 인물: {木镜理}"
+  },
+  "秋水": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "女主持人": {
+   "category": "role",
+   "note": ""
+  },
+  "学徒甲": {
+   "category": "role",
+   "note": "극단 견습생이에요."
+  },
+  "老三": {
+   "category": "role",
+   "note": "서열 셋째예요."
+  },
+  "秋三娘": {
+   "category": "person",
+   "note": "극단의 여성 원로예요. 권위적이고 섬뜩하게 말해요."
+  },
+  "月亮比我先入睡": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "采蘑菇的小姑娘": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "亓海楼": {
+   "category": "person",
+   "note": "차갑고 냉담하게 말해요."
+  },
+  "眼镜男生": {
+   "category": "role",
+   "note": ""
+  },
+  "旧事": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "警官": {
+   "category": "role",
+   "note": ""
+  },
+  "吉祥物": {
+   "category": "role",
+   "note": "인형탈을 쓴 마스코트예요."
+  },
+  "小王": {
+   "category": "person",
+   "note": ""
+  },
+  "勿挂": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "林深见鹿": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "国王": {
+   "category": "role",
+   "note": "연극이나 환상 속에 나오는 왕이에요."
+  },
+  "小芝": {
+   "category": "person",
+   "note": "어린아이예요."
+  },
+  "“白素贞”": {
+   "category": "person",
+   "note": "전통 설화 《백사전》의 주인공에서 따온 이름이에요."
+  },
+  "耍猴人（猴）": {
+   "category": "role",
+   "note": ""
+  },
+  "八八四八": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "小狗面包": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "小琴": {
+   "category": "person",
+   "note": "줄여 부르는 이름이에요. 본명: {方小琴}"
+  },
+  "老头": {
+   "category": "role",
+   "note": ""
+  },
+  "小薛": {
+   "category": "person",
+   "note": ""
+  },
+  "老板": {
+   "category": "role",
+   "note": "가게 사장이에요."
+  },
+  "顺子": {
+   "category": "person",
+   "note": "별명이에요. 본명: {符顺}"
+  },
+  "隆隆": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "小孩": {
+   "category": "role",
+   "note": ""
+  },
+  "父亲": {
+   "category": "role",
+   "note": ""
+  },
+  "沵怎芣慬莪♡88": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 2000년대 인터넷에서 쓰던 글자 꾸밈으로 적은 닉네임이에요."
+  },
+  "五师兄": {
+   "category": "role",
+   "note": "극단의 다섯째 사형이에요."
+  },
+  "小花袄": {
+   "category": "role",
+   "note": "꽃무늬 솜저고리를 입은 인물이에요."
+  },
+  "村人": {
+   "category": "role",
+   "note": ""
+  },
+  "狄姐？": {
+   "category": "person",
+   "note": "정체가 확실하지 않아요. 짐작되는 인물: {狄姐}"
+  },
+  "肚兜青年": {
+   "category": "role",
+   "note": "전통 배가리개(두더우)를 한 청년이에요."
+  },
+  "预言的戴米": {
+   "category": "person",
+   "note": "환상이나 연극 속 공간에 나오는 인물이에요."
+  },
+  "高凡易": {
+   "category": "person",
+   "note": ""
+  },
+  "水中人": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "小男孩": {
+   "category": "role",
+   "note": ""
+  },
+  "小莫": {
+   "category": "person",
+   "note": "줄여 부르는 이름이에요."
+  },
+  "沈袖袖": {
+   "category": "person",
+   "note": ""
+  },
+  "糖人老板": {
+   "category": "role",
+   "note": "설탕으로 엿인형을 만들어 파는 상인이에요."
+  },
+  "赶尸人乙": {
+   "category": "role",
+   "note": "시신을 인도해 옮기는 사람이에요."
+  },
+  "血疫": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 25세 남성으로 나와요."
+  },
+  "小姨": {
+   "category": "role",
+   "note": ""
+  },
+  "张晓": {
+   "category": "person",
+   "note": ""
+  },
+  "房东": {
+   "category": "role",
+   "note": ""
+  },
+  "蒋承": {
+   "category": "person",
+   "note": "이름이 비슷한 장(蒋) 씨가 여럿 나와요."
+  },
+  "金逢缘": {
+   "category": "person",
+   "note": "서봉잡지사 동료예요. 재무를 맡고 차분하게 말해요."
+  },
+  "陈叔": {
+   "category": "person",
+   "note": "구수하고 투박하게 말해요."
+  },
+  "男生": {
+   "category": "role",
+   "note": ""
+  },
+  "寿千秽": {
+   "category": "person",
+   "note": "더듬거리며 어린아이처럼 말해요."
+  },
+  "赶尸人丁": {
+   "category": "role",
+   "note": "시신을 인도해 옮기는 사람이에요."
+  },
+  "蓝屏电视77815": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 뒤 숫자가 다른 비슷한 회원이 있어요: {蓝屏电视77851}"
+  },
+  "彩蝶": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "刘老二": {
+   "category": "person",
+   "note": ""
+  },
+  "婴孩": {
+   "category": "role",
+   "note": ""
+  },
+  "招阴童子": {
+   "category": "person",
+   "note": "음을 부르는 동자예요. 기괴하게 말해요."
+  },
+  "王.晨育": {
+   "category": "person",
+   "note": ""
+  },
+  "阿水": {
+   "category": "person",
+   "note": "과거 회상에 나오는 여성이에요. 다정하게 말해요."
+  },
+  "呜呜": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "星星": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "涅老师312": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "摇篮曲": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "兰兰": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "复制品": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "诗情画意": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "交警": {
+   "category": "role",
+   "note": ""
+  },
+  "学徒乙": {
+   "category": "role",
+   "note": "극단 견습생이에요."
+  },
+  "布偶": {
+   "category": "role",
+   "note": ""
+  },
+  "店主": {
+   "category": "role",
+   "note": ""
+  },
+  "村人甲": {
+   "category": "role",
+   "note": ""
+  },
+  "矮个": {
+   "category": "role",
+   "note": "키가 작은 인물이에요."
+  },
+  "耍猴人": {
+   "category": "role",
+   "note": "원숭이를 부리는 사람이에요."
+  },
+  "小桃": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "Sphenoid": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 뼈의 하나인 접형골(나비뼈)을 뜻하는 영어예요."
+  },
+  "咚咚": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "四十四十四": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 비슷한 닉네임의 회원이 있어요: {四十四414}"
+  },
+  "夹心巧克力": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "晕": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "曾经╭ァ記憶": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 2000년대 인터넷에서 쓰던 글자 꾸밈으로 적은 닉네임이에요."
+  },
+  "中年男人": {
+   "category": "role",
+   "note": ""
+  },
+  "保安": {
+   "category": "role",
+   "note": ""
+  },
+  "喽啰": {
+   "category": "role",
+   "note": ""
+  },
+  "怀蕴清（右）": {
+   "category": "person",
+   "note": "이름: {怀蕴清}"
+  },
+  "杂耍艺人1": {
+   "category": "role",
+   "note": ""
+  },
+  "束母": {
+   "category": "role",
+   "note": "남매의 어머니예요. 자녀: {束宇桉} · {束雨安}"
+  },
+  "涂油彩的人": {
+   "category": "role",
+   "note": "얼굴에 유채 분장을 한 인물이에요."
+  },
+  "含羞草": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "我愛你1": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 비슷한 닉네임의 회원이 있어요: {我爱你123♥}"
+  },
+  "我爱你123♥": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 비슷한 닉네임의 회원이 있어요: {我愛你1}"
+  },
+  "未完待续": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "睇睇": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "小女孩": {
+   "category": "role",
+   "note": ""
+  },
+  "服务员": {
+   "category": "role",
+   "note": "식당이나 가게의 종업원이에요."
+  },
+  "李姐": {
+   "category": "person",
+   "note": "회상에 나오는 여성이에요. 회상의 주인: {陈香茹}"
+  },
+  "江佑珠丈夫": {
+   "category": "role",
+   "note": ""
+  },
+  "老师": {
+   "category": "role",
+   "note": ""
+  },
+  "邻居阿姨": {
+   "category": "role",
+   "note": ""
+  },
+  "心心相印": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "白玉盘": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "不颠倒义": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "两只狐狸骗财快": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "伊莎贝拉": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "伞": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "兔子君§": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "半生浮夸": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "岛鱼": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "玖拾亿": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "苏苏": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "“方少爷”": {
+   "category": "person",
+   "note": ""
+  },
+  "三姐": {
+   "category": "role",
+   "note": "회상에 나오는 셋째 누나예요. 회상의 주인: {怀蕴清}"
+  },
+  "刘箐橙？": {
+   "category": "person",
+   "note": "정체가 확실하지 않아요. 짐작되는 인물: {刘箐橙}"
+  },
+  "学校保安": {
+   "category": "role",
+   "note": ""
+  },
+  "官差甲": {
+   "category": "role",
+   "note": "관아에서 일하는 나졸이에요."
+  },
+  "小孩1": {
+   "category": "role",
+   "note": ""
+  },
+  "小孩2": {
+   "category": "role",
+   "note": ""
+  },
+  "小戏子": {
+   "category": "role",
+   "note": "극단의 어린 배우예요."
+  },
+  "怀蕴清？": {
+   "category": "person",
+   "note": "정체가 확실하지 않아요. 짐작되는 인물: {怀蕴清}"
+  },
+  "杂耍艺人2": {
+   "category": "role",
+   "note": ""
+  },
+  "村人丙": {
+   "category": "role",
+   "note": ""
+  },
+  "村人乙": {
+   "category": "role",
+   "note": ""
+  },
+  "村干部": {
+   "category": "role",
+   "note": ""
+  },
+  "梅黎阳": {
+   "category": "person",
+   "note": ""
+  },
+  "母亲？": {
+   "category": "role",
+   "note": "정체가 확실하지 않아요. 어머니로 짐작돼요."
+  },
+  "身后的女人": {
+   "category": "role",
+   "note": "등 뒤에 있는 여자예요."
+  },
+  "高个": {
+   "category": "role",
+   "note": "키가 큰 인물이에요."
+  },
+  "喜笑颜开": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "糖儿": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "じ☆ve梦幻泡泡": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 2000년대 인터넷에서 쓰던 글자 꾸밈으로 적은 닉네임이에요."
+  },
+  "っ〆星空下的拥抱": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 2000년대 인터넷에서 쓰던 글자 꾸밈으로 적은 닉네임이에요."
+  },
+  "乖乖女‡": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 끝 기호가 다른 비슷한 회원이 있어요: {乖乖女i}"
+  },
+  "余温": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "佛偈": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "你的笑颜": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "墓里": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "安抚": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "小糖糖": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "弱晓者": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "念化": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "方": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "水母": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "热心市民": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "蓝色小精灵": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "赑屃": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 용의 아홉 아들 가운데 하나에서 따온 닉네임이에요."
+  },
+  "邦邦": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "铅笔头": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "锵锵予": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "鸳鸯桑桑": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "鹄字": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "黑色": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "刘井？": {
+   "category": "person",
+   "note": "정체가 확실하지 않아요. 짐작되는 인물: {刘井}"
+  },
+  "女人父亲": {
+   "category": "role",
+   "note": ""
+  },
+  "女老板": {
+   "category": "role",
+   "note": ""
+  },
+  "官差乙": {
+   "category": "role",
+   "note": "관아에서 일하는 나졸이에요."
+  },
+  "小鱼": {
+   "category": "person",
+   "note": "환상이나 연극 속 공간에 나오는 인물이에요."
+  },
+  "影儿": {
+   "category": "person",
+   "note": "애칭이에요. 본명: {方宿影}"
+  },
+  "手上的娃娃": {
+   "category": "role",
+   "note": "손에 들린 인형이에요."
+  },
+  "方老爷": {
+   "category": "person",
+   "note": "집안의 어르신이에요."
+  },
+  "杂技演员": {
+   "category": "role",
+   "note": ""
+  },
+  "杂耍艺人": {
+   "category": "role",
+   "note": ""
+  },
+  "疏南风？": {
+   "category": "person",
+   "note": "정체가 확실하지 않아요. 짐작되는 인물: {疏南风}"
+  },
+  "西装男人": {
+   "category": "role",
+   "note": ""
+  },
+  "身边的孩子": {
+   "category": "role",
+   "note": "곁에 있는 아이예요."
+  },
+  "枝枝猪猪": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "hitomi": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "≡顾影人自怜": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "一醉方休": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "七街酒": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "万盛福": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "三橙子": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "三生石": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "不会飞的小鸟": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "不爱季": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "与我与镜在": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "中了你的°": {
+   "category": "nickname",
+   "note": "포럼 회원이에요. 기호 °는 독(毒)을 뜻하는 말장난이에요."
+  },
+  "久鹦鹉": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "九十一": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "亭台楼阙": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "伤心点到为止": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "六十年": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "六安": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "凤珠": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "前壁": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "勿忘我": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "半个爱人": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "半晌贪欢": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "司言": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "吉祥": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "向阳花": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "听海的哭泣117": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "喵喵": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "囍生厭": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "坦言123": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "夜行": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "大树": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "大片叶": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "宁明": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "小二郎8": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "小猫咪♥": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "席梦思": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "忘忧草1238": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "念白": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "恭喜发财": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "惘": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "我的红嫁衣": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "数鸭子": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "方寸山33": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "旧时就": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "月亮也睡了": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "月秋": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "木龙": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "柠檬": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "桑啵": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "梦幻泡泡": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "横四君": {
+   "category": "nickname",
+   "note": "업무 단톡방에 있는 사람이에요."
+  },
+  "欧尚": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "滴滴答答": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "灵": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "点点": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "牛油果冻": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "狼": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "珠儿": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "生生不息": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "用户1507": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "睡钟": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "石头剪子布": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "秋风落叶": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "稻子熟了": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "笑口常开": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "笔尖云": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "粉本": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "糖糖": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "美人鱼": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "舅妈": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "花开富贵": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "花果": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "芳芳743": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "菠萝菠萝蜜": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "葫芦葫芦": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "蝴蝶小姐": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "金鱼": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "金鱼669": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "钉": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "零下45℃": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "飞吧★": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "饼干": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "高冷病": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "魔星漠星": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "鱼我所欲也": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "鱼父": {
+   "category": "nickname",
+   "note": "포럼 회원이에요."
+  },
+  "严礼": {
+   "category": "person",
+   "note": ""
+  },
+  "主持人": {
+   "category": "role",
+   "note": ""
+  },
+  "保镖": {
+   "category": "role",
+   "note": ""
+  },
+  "刘井": {
+   "category": "person",
+   "note": ""
+  },
+  "安保人员": {
+   "category": "role",
+   "note": ""
+  },
+  "小主持人": {
+   "category": "role",
+   "note": ""
+  },
+  "小孩3": {
+   "category": "role",
+   "note": ""
+  },
+  "帽子男人": {
+   "category": "role",
+   "note": ""
+  },
+  "年轻男人": {
+   "category": "role",
+   "note": ""
+  },
+  "打架男人": {
+   "category": "role",
+   "note": "다투고 있는 남자예요."
+  },
+  "护士": {
+   "category": "role",
+   "note": ""
+  },
+  "朱五明？": {
+   "category": "person",
+   "note": "정체가 확실하지 않아요. 짐작되는 인물: {朱五明}"
+  },
+  "杂技班成员": {
+   "category": "role",
+   "note": ""
+  },
+  "杂技艺人": {
+   "category": "role",
+   "note": ""
+  },
+  "杂耍艺人3": {
+   "category": "role",
+   "note": ""
+  },
+  "毋颂？": {
+   "category": "person",
+   "note": "정체가 확실하지 않아요. 짐작되는 인물: {毋颂}"
+  },
+  "班子成员": {
+   "category": "role",
+   "note": "극단이나 곡예단의 단원이에요."
+  },
+  "老板娘": {
+   "category": "role",
+   "note": "가게 안주인이에요."
+  },
+  "身边的女孩": {
+   "category": "role",
+   "note": "곁에 있는 여자아이예요."
+  },
+  "顾客": {
+   "category": "role",
+   "note": ""
+  },
+  "顾客2": {
+   "category": "role",
+   "note": ""
+  }
+ },
+ "terms": [
+  {
+   "zh": "西封",
+   "ko": "서봉",
+   "ko_hanja": "서봉",
+   "category": "org",
+   "note": "서봉잡지사를 줄여 부르는 말이에요."
+  },
+  {
+   "zh": "佚名",
+   "ko": "익명",
+   "ko_hanja": "일명",
+   "category": "org",
+   "note": "포럼에서 주인공에게 처음 붙는 닉네임이에요. 주인공과 얽힌 특별한 이름이기도 해요."
+  },
+  {
+   "zh": "杂技班",
+   "ko": "곡예단",
+   "ko_hanja": "잡기반",
+   "category": "org",
+   "note": "여기저기 다니며 공연하는 곡예단이에요."
+  },
+  {
+   "zh": "戏班",
+   "ko": "극단",
+   "ko_hanja": "희반",
+   "category": "org",
+   "note": "경극 같은 전통극을 하는 극단이에요."
+  },
+  {
+   "zh": "工作总群",
+   "ko": "업무 단톡방",
+   "ko_hanja": "공작총군",
+   "category": "org",
+   "note": "서봉잡지사 사람들이 모두 있는 채팅방이에요."
+  },
+  {
+   "zh": "拒绝动物表演",
+   "ko": "동물 공연 반대",
+   "ko_hanja": "동물 공연 반대",
+   "category": "org",
+   "note": "서봉잡지사 사람들의 작은 채팅방이에요."
+  },
+  {
+   "zh": "保护个人隐私",
+   "ko": "개인정보 보호",
+   "ko_hanja": "개인정보 보호",
+   "category": "org",
+   "note": "서봉잡지사 사람들의 작은 채팅방이에요."
+  },
+  {
+   "zh": "西封杂志社",
+   "ko": "서봉잡지사",
+   "ko_hanja": "서봉잡지사",
+   "category": "org",
+   "note": "주인공이 들어가는 잡지사예요."
+  },
+  {
+   "zh": "最烦装13的人",
+   "ko": "잘난 척 극혐",
+   "ko_hanja": "잘난 척 극혐",
+   "category": "org",
+   "note": "서봉잡지사 사람들의 작은 채팅방이에요."
+  },
+  {
+   "zh": "青城文化传媒",
+   "ko": "청성문화미디어",
+   "ko_hanja": "청성문화전매",
+   "category": "org",
+   "note": "미디어 회사예요. 대표: {刘箐橙}"
+  },
+  {
+   "zh": "頭七",
+   "ko": "두칠",
+   "ko_hanja": "두칠",
+   "category": "org",
+   "note": "작품 제목이자 작품 속 괴담 포럼의 이름이에요."
+  },
+  {
+   "zh": "彩门",
+   "ko": "채문",
+   "ko_hanja": "채문",
+   "category": "org",
+   "note": "강호 팔대문 가운데 환술과 마술을 하는 유파예요. 이 유파 출신: {子车}"
+  },
+  {
+   "zh": "天灵灵地灵灵三坑妹别显灵",
+   "ko": "천령령지령령 코스녀여 강림 마소서",
+   "ko_hanja": "천령령지령령 코스녀여 강림 마소서",
+   "category": "org",
+   "note": "서봉잡지사 사람들의 작은 채팅방이에요."
+  },
+  {
+   "zh": "芳华大剧院",
+   "ko": "방화 대극장",
+   "ko_hanja": "방화 대극원",
+   "category": "place",
+   "note": "탐사하러 가는 폐극장이에요."
+  },
+  {
+   "zh": "奉言村",
+   "ko": "봉언촌",
+   "ko_hanja": "봉언촌",
+   "category": "place",
+   "note": "큰 사건이 벌어지는 마을이에요."
+  },
+  {
+   "zh": "乐园",
+   "ko": "낙원",
+   "ko_hanja": "낙원",
+   "category": "place",
+   "note": "놀이공원을 가리켜요."
+  },
+  {
+   "zh": "福田百货",
+   "ko": "복전 백화점",
+   "ko_hanja": "복전 백화",
+   "category": "place",
+   "note": "학산에 있는 백화점이에요."
+  },
+  {
+   "zh": "洸磨村",
+   "ko": "광마촌",
+   "ko_hanja": "광마촌",
+   "category": "place",
+   "note": "큰 사건이 벌어지는 마을이에요."
+  },
+  {
+   "zh": "鹤山",
+   "ko": "학산",
+   "ko_hanja": "학산",
+   "category": "place",
+   "note": "복전 백화점이 있는 지역이에요."
+  },
+  {
+   "zh": "祠堂",
+   "ko": "사당",
+   "ko_hanja": "사당",
+   "category": "place",
+   "note": "조상을 모시는 가문이나 마을의 사당이에요."
+  },
+  {
+   "zh": "东城中学",
+   "ko": "동성중학교",
+   "ko_hanja": "동성중학",
+   "category": "place",
+   "note": "큰 사건이 벌어지는 학교예요."
+  },
+  {
+   "zh": "幕安",
+   "ko": "막안",
+   "ko_hanja": "막안",
+   "category": "place",
+   "note": "동요 《물고기 노래》가 전해 오는 곳이에요."
+  },
+  {
+   "zh": "丽安县",
+   "ko": "여안현",
+   "ko_hanja": "여안현",
+   "category": "place",
+   "note": "현 이름이에요."
+  },
+  {
+   "zh": "迷幻宫",
+   "ko": "미환궁",
+   "ko_hanja": "미환궁",
+   "category": "place",
+   "note": "놀이공원이나 환상 속에 있는 미로예요."
+  },
+  {
+   "zh": "关明山",
+   "ko": "관명산",
+   "ko_hanja": "관명산",
+   "category": "place",
+   "note": "사건과 얽힌 산이에요."
+  },
+  {
+   "zh": "山清市",
+   "ko": "산청시",
+   "ko_hanja": "산청시",
+   "category": "place",
+   "note": "청하수구가 있는 도시예요."
+  },
+  {
+   "zh": "青城山",
+   "ko": "청성산",
+   "ko_hanja": "청성산",
+   "category": "place",
+   "note": "산 이름이에요."
+  },
+  {
+   "zh": "青浦大学",
+   "ko": "청포대학교",
+   "ko_hanja": "청포대학",
+   "category": "place",
+   "note": "대학교 이름이에요."
+  },
+  {
+   "zh": "烽州",
+   "ko": "봉주",
+   "ko_hanja": "봉주",
+   "category": "place",
+   "note": "지역 이름이에요."
+  },
+  {
+   "zh": "暮坪市",
+   "ko": "모평시",
+   "ko_hanja": "모평시",
+   "category": "place",
+   "note": "병원이 있는 도시예요. 그 병원의 의사: {莫医生}"
+  },
+  {
+   "zh": "杨京市",
+   "ko": "양경시",
+   "ko_hanja": "양경시",
+   "category": "place",
+   "note": "도시 이름이에요."
+  },
+  {
+   "zh": "石阳县",
+   "ko": "석양현",
+   "ko_hanja": "석양현",
+   "category": "place",
+   "note": "아이 얼굴에 흰 분장을 하는 풍습이 있는 지역이에요."
+  },
+  {
+   "zh": "春江湖",
+   "ko": "춘강호",
+   "ko_hanja": "춘강호",
+   "category": "place",
+   "note": "호수 이름이에요."
+  },
+  {
+   "zh": "青河水区",
+   "ko": "청하수구",
+   "ko_hanja": "청하수구",
+   "category": "place",
+   "note": "산청시 안에 있는 구역이에요."
+  },
+  {
+   "zh": "乘风剧院",
+   "ko": "승풍 극장",
+   "ko_hanja": "승풍 극원",
+   "category": "place",
+   "note": "옛 도시 회안에 있던 극장이에요."
+  },
+  {
+   "zh": "人民乐园",
+   "ko": "인민 낙원",
+   "ko_hanja": "인민 낙원",
+   "category": "place",
+   "note": "어린 시절의 놀이공원이에요."
+  },
+  {
+   "zh": "废弃电视台",
+   "ko": "폐방송국",
+   "ko_hanja": "폐방송국",
+   "category": "place",
+   "note": "탐사하러 가는, 문 닫은 방송국이에요."
+  },
+  {
+   "zh": "徊安",
+   "ko": "회안",
+   "ko_hanja": "회안",
+   "category": "place",
+   "note": "승풍 극장이 있던 옛 도시예요."
+  },
+  {
+   "zh": "方安",
+   "ko": "방안",
+   "ko_hanja": "방안",
+   "category": "place",
+   "note": "오령선 전설이 얽힌 지역이에요."
+  },
+  {
+   "zh": "松禹",
+   "ko": "송우",
+   "ko_hanja": "송우",
+   "category": "place",
+   "note": "예전에 산불이 났던 지역이에요."
+  },
+  {
+   "zh": "富阳路",
+   "ko": "부양로",
+   "ko_hanja": "부양로",
+   "category": "place",
+   "note": "길 이름이에요."
+  },
+  {
+   "zh": "童靈神",
+   "ko": "동령신",
+   "ko_hanja": "동령신",
+   "category": "folklore",
+   "note": "이야기의 중심에 있는 민속 신앙의 신이에요."
+  },
+  {
+   "zh": "祂",
+   "ko": "그분",
+   "ko_hanja": "그분",
+   "category": "folklore",
+   "note": "신이나 사람을 넘어선 존재를 높여 가리키는 말이에요."
+  },
+  {
+   "zh": "因果",
+   "ko": "인과",
+   "ko_hanja": "인과",
+   "category": "folklore",
+   "note": "서봉잡지사가 뒤쫓는, 원인과 결과의 얽힘이에요."
+  },
+  {
+   "zh": "招阴童子",
+   "ko": "초음동자",
+   "ko_hanja": "초음동자",
+   "category": "folklore",
+   "note": "음을 부르는 동자예요."
+  },
+  {
+   "zh": "八字",
+   "ko": "사주팔자",
+   "ko_hanja": "팔자",
+   "category": "folklore",
+   "note": "태어난 해 · 달 · 날 · 시로 보는 운명이에요. 짧게 「팔자」라고도 해요."
+  },
+  {
+   "zh": "眼仙",
+   "ko": "안선",
+   "ko_hanja": "안선",
+   "category": "folklore",
+   "note": "눈과 관련된 민간의 신령이에요."
+  },
+  {
+   "zh": "神龛",
+   "ko": "신감",
+   "ko_hanja": "신감",
+   "category": "folklore",
+   "note": "신주나 신상을 모시는 작은 집 모양의 단이에요."
+  },
+  {
+   "zh": "鬼王",
+   "ko": "귀왕",
+   "ko_hanja": "귀왕",
+   "category": "folklore",
+   "note": "귀신들의 왕이에요."
+  },
+  {
+   "zh": "赶尸人",
+   "ko": "강시몰이꾼",
+   "ko_hanja": "간시인",
+   "category": "folklore",
+   "note": "시신을 인도해 옮기는 사람이에요."
+  },
+  {
+   "zh": "邪祟",
+   "ko": "사악한 것",
+   "ko_hanja": "사수",
+   "category": "folklore",
+   "note": "원귀처럼 해를 끼치는 요사스러운 기운이나 존재예요."
+  },
+  {
+   "zh": "许愿精灵",
+   "ko": "소원 요정",
+   "ko_hanja": "소원 요정",
+   "category": "folklore",
+   "note": "소원을 들어주는 존재예요."
+  },
+  {
+   "zh": "五呤仙",
+   "ko": "오령선",
+   "ko_hanja": "오령선",
+   "category": "folklore",
+   "note": "장기를 묻어 봉했다는 민간의 사악한 신이에요."
+  },
+  {
+   "zh": "饿死鬼",
+   "ko": "아귀",
+   "ko_hanja": "아사귀",
+   "category": "folklore",
+   "note": "굶주려 죽은 귀신이에요."
+  },
+  {
+   "zh": "邪神",
+   "ko": "사신",
+   "ko_hanja": "사신",
+   "category": "folklore",
+   "note": "사악한 신이에요."
+  },
+  {
+   "zh": "鬼官",
+   "ko": "귀관",
+   "ko_hanja": "귀관",
+   "category": "folklore",
+   "note": "어린아이의 혼을 데려간다는 저승 관리예요."
+  },
+  {
+   "zh": "器官仙",
+   "ko": "기관선",
+   "ko_hanja": "기관선",
+   "category": "folklore",
+   "note": "몸속 장기와 관련된 사술, 또는 그 신령이에요."
+  },
+  {
+   "zh": "三醜神",
+   "ko": "삼추신",
+   "ko_hanja": "삼추신",
+   "category": "folklore",
+   "note": "추한 모습의 세 신이에요."
+  },
+  {
+   "zh": "娃娃神",
+   "ko": "인형신",
+   "ko_hanja": "인형신",
+   "category": "folklore",
+   "note": "인형 모습의 신령이에요."
+  },
+  {
+   "zh": "气运",
+   "ko": "기운",
+   "ko_hanja": "기운",
+   "category": "folklore",
+   "note": "타고난 운세와 복이에요."
+  },
+  {
+   "zh": "小儿神",
+   "ko": "소아신",
+   "ko_hanja": "소아신",
+   "category": "folklore",
+   "note": "어린아이 모습의 신령이에요."
+  },
+  {
+   "zh": "纸人",
+   "ko": "종이 인형",
+   "ko_hanja": "지인",
+   "category": "folklore",
+   "note": "장례나 주술에 쓰는 종이 인형이에요."
+  },
+  {
+   "zh": "上参娘娘",
+   "ko": "상삼 낭랑",
+   "ko_hanja": "상삼 낭랑",
+   "category": "folklore",
+   "note": "사람들이 모시는 여신이에요."
+  },
+  {
+   "zh": "碟秋神",
+   "ko": "접추신",
+   "ko_hanja": "접추신",
+   "category": "folklore",
+   "note": "한 지방에서 모시는 사악한 신이에요."
+  },
+  {
+   "zh": "因果线",
+   "ko": "인과의 실",
+   "ko_hanja": "인과선",
+   "category": "folklore",
+   "note": "인물과 사건을 잇는 인과의 선이에요."
+  },
+  {
+   "zh": "失魂",
+   "ko": "실혼",
+   "ko_hanja": "실혼",
+   "category": "folklore",
+   "note": "혼이 빠져나간 상태예요."
+  },
+  {
+   "zh": "邪术",
+   "ko": "사술",
+   "ko_hanja": "사술",
+   "category": "folklore",
+   "note": "사악한 주술이에요."
+  },
+  {
+   "zh": "黑井绳",
+   "ko": "검은 우물 밧줄",
+   "ko_hanja": "흑정승",
+   "category": "folklore",
+   "note": "꿈과 관련된 괴담에 나와요."
+  },
+  {
+   "zh": "命数",
+   "ko": "명수",
+   "ko_hanja": "명수",
+   "category": "folklore",
+   "note": "정해진 수명과 운명이에요."
+  },
+  {
+   "zh": "借运",
+   "ko": "운 훔치기",
+   "ko_hanja": "차운",
+   "category": "folklore",
+   "note": "남의 운을 빌리거나 빼앗는 술법이에요."
+  },
+  {
+   "zh": "楼梯先生",
+   "ko": "계단 선생",
+   "ko_hanja": "계단 선생",
+   "category": "folklore",
+   "note": "괴담에 나오는 존재예요."
+  },
+  {
+   "zh": "红鹂",
+   "ko": "홍리",
+   "ko_hanja": "홍리",
+   "category": "folklore",
+   "note": "과거 사건에서 나오는 이름이에요."
+  },
+  {
+   "zh": "夺舍",
+   "ko": "탈사",
+   "ko_hanja": "탈사",
+   "category": "folklore",
+   "note": "남의 몸을 빼앗아 들어가는 일이에요."
+  },
+  {
+   "zh": "开眼",
+   "ko": "개안",
+   "ko_hanja": "개안",
+   "category": "folklore",
+   "note": "보이지 않던 것을 보는 눈이 뜨이는 일이에요."
+  },
+  {
+   "zh": "邪物",
+   "ko": "요물",
+   "ko_hanja": "사물",
+   "category": "folklore",
+   "note": "요사스러운 물건이나 존재예요."
+  },
+  {
+   "zh": "喜神",
+   "ko": "희신",
+   "ko_hanja": "희신",
+   "category": "folklore",
+   "note": "기쁨의 신이에요."
+  },
+  {
+   "zh": "请神",
+   "ko": "청신",
+   "ko_hanja": "청신",
+   "category": "folklore",
+   "note": "신을 불러들이는 의식이에요."
+  },
+  {
+   "zh": "阴桃花",
+   "ko": "음도화",
+   "ko_hanja": "음도화",
+   "category": "folklore",
+   "note": "귀신과 맺어지는 불길한 인연이에요."
+  },
+  {
+   "zh": "中邪",
+   "ko": "홀리다",
+   "ko_hanja": "중사",
+   "category": "folklore",
+   "note": "나쁜 기운이나 귀신에 씌는 일이에요."
+  },
+  {
+   "zh": "伥鬼",
+   "ko": "창귀",
+   "ko_hanja": "창귀",
+   "category": "folklore",
+   "note": "악령에게 부림당하는 귀신이에요."
+  },
+  {
+   "zh": "改命",
+   "ko": "개명",
+   "ko_hanja": "개명",
+   "category": "folklore",
+   "note": "운명을 바꾸는 일이에요. 이름을 바꾸는 개명과는 다른 말이에요."
+  },
+  {
+   "zh": "点睛",
+   "ko": "점정",
+   "ko_hanja": "점정",
+   "category": "folklore",
+   "note": "눈동자를 그려 넣어 생명을 불어넣는 의식이에요."
+  },
+  {
+   "zh": "哭观游神",
+   "ko": "곡관유신",
+   "ko_hanja": "곡관유신",
+   "category": "folklore",
+   "note": "민간에서 모시는 사악한 신, 또는 그 의식이에요."
+  },
+  {
+   "zh": "并蒂莲",
+   "ko": "병체련",
+   "ko_hanja": "병체련",
+   "category": "folklore",
+   "note": "한 줄기에 두 송이가 핀 연꽃이에요."
+  },
+  {
+   "zh": "三仙归洞",
+   "ko": "삼선귀동",
+   "ko_hanja": "삼선귀동",
+   "category": "folklore",
+   "note": "컵과 공으로 하는 채문의 전통 환술이에요."
+  },
+  {
+   "zh": "帖子",
+   "ko": "게시글",
+   "ko_hanja": "첩자",
+   "category": "forum",
+   "note": "포럼에 올라온 글이에요."
+  },
+  {
+   "zh": "版主",
+   "ko": "관리자",
+   "ko_hanja": "판주",
+   "category": "forum",
+   "note": "게시판을 맡아 돌보는 사람이에요."
+  },
+  {
+   "zh": "楼楼",
+   "ko": "글쓴이님",
+   "ko_hanja": "누누",
+   "category": "forum",
+   "note": "글쓴이를 친근하게 부르는 말이에요."
+  },
+  {
+   "zh": "楼主",
+   "ko": "글쓴이",
+   "ko_hanja": "누주",
+   "category": "forum",
+   "note": "그 글을 처음 올린 사람이에요."
+  },
+  {
+   "zh": "私信",
+   "ko": "쪽지",
+   "ko_hanja": "사신",
+   "category": "forum",
+   "note": "한 사람과 주고받는 메시지예요."
+  },
+  {
+   "zh": "论坛",
+   "ko": "포럼",
+   "ko_hanja": "논단",
+   "category": "forum",
+   "note": "괴담을 올리는 게시판이에요."
+  },
+  {
+   "zh": "暂无更多消息",
+   "ko": "더 이상 메시지가 없습니다",
+   "ko_hanja": "더 이상 메시지가 없습니다",
+   "category": "forum",
+   "note": "채팅이 끝나면 나오는 안내예요."
+  },
+  {
+   "zh": "鬼友",
+   "ko": "괴담 친구",
+   "ko_hanja": "귀우",
+   "category": "forum",
+   "note": "두칠 포럼 회원끼리 서로를 부르는 말이에요."
+  },
+  {
+   "zh": "探灵",
+   "ko": "심령 탐사",
+   "ko_hanja": "탐령",
+   "category": "forum",
+   "note": "폐가처럼 괴담이 있는 곳을 찾아가 살피는 일이에요."
+  },
+  {
+   "zh": "私聊",
+   "ko": "개인 메시지",
+   "ko_hanja": "사료",
+   "category": "forum",
+   "note": "둘이서만 나누는 대화예요."
+  },
+  {
+   "zh": "停更",
+   "ko": "연재 중단",
+   "ko_hanja": "정갱",
+   "category": "forum",
+   "note": "글을 더 올리지 않고 멈추는 일이에요."
+  },
+  {
+   "zh": "发帖",
+   "ko": "글 올리기",
+   "ko_hanja": "발첩",
+   "category": "forum",
+   "note": "게시글을 쓰는 일이에요."
+  },
+  {
+   "zh": "怪谈",
+   "ko": "괴담",
+   "ko_hanja": "괴담",
+   "category": "forum",
+   "note": "기이한 이야기예요."
+  },
+  {
+   "zh": "冰雪侠",
+   "ko": "빙설협",
+   "ko_hanja": "빙설협",
+   "category": "item",
+   "note": "이야기 속에 나오는 작품의 제목이에요."
+  },
+  {
+   "zh": "陶哨",
+   "ko": "흙피리",
+   "ko_hanja": "도초",
+   "category": "item",
+   "note": "흙으로 만든 피리나 호루라기예요."
+  },
+  {
+   "zh": "我们的星球",
+   "ko": "우리의 별",
+   "ko_hanja": "우리의 별",
+   "category": "item",
+   "note": "이야기 속에 나오는 어린이 방송의 제목이에요."
+  },
+  {
+   "zh": "护身符",
+   "ko": "부적",
+   "ko_hanja": "호신부",
+   "category": "item",
+   "note": "몸을 지켜 주는 부적이에요."
+  },
+  {
+   "zh": "鱼儿谣",
+   "ko": "물고기 노래",
+   "ko_hanja": "어아요",
+   "category": "item",
+   "note": "막안 지역에 전해 오는 동요예요."
+  },
+  {
+   "zh": "铜钱",
+   "ko": "엽전",
+   "ko_hanja": "동전",
+   "category": "item",
+   "note": "구리로 만든 옛 동전이에요."
+  },
+  {
+   "zh": "糖人",
+   "ko": "엿인형",
+   "ko_hanja": "당인",
+   "category": "item",
+   "note": "설탕을 녹여 만든 인형이에요."
+  },
+  {
+   "zh": "瓷偶",
+   "ko": "도자기 인형",
+   "ko_hanja": "자우",
+   "category": "item",
+   "note": "도자기로 만든 인형이에요."
+  },
+  {
+   "zh": "吉屋出租",
+   "ko": "길옥임대",
+   "ko_hanja": "길옥출조",
+   "category": "item",
+   "note": "이야기 속에 나오는 영화 제목이에요."
+  },
+  {
+   "zh": "符咒",
+   "ko": "부적",
+   "ko_hanja": "부주",
+   "category": "item",
+   "note": "주술에 쓰는 부적과 주문이에요."
+  },
+  {
+   "zh": "秋娥赋",
+   "ko": "추아부",
+   "ko_hanja": "추아부",
+   "category": "item",
+   "note": "이야기 속에 나오는 전통극의 제목이에요."
+  },
+  {
+   "zh": "宝塔糖",
+   "ko": "보탑당",
+   "ko_hanja": "보탑당",
+   "category": "item",
+   "note": "옛 중국에서 먹던 원뿔 모양의 구충제 사탕이에요."
+  },
+  {
+   "zh": "连心瓷",
+   "ko": "연심자",
+   "ko_hanja": "연심자",
+   "category": "item",
+   "note": "특별한 도자기예요. 얽힌 인물: {木镜理}"
+  },
+  {
+   "zh": "白蛇传",
+   "ko": "백사전",
+   "ko_hanja": "백사전",
+   "category": "item",
+   "note": "중국의 전통 설화이자 전통극이에요."
+  },
+  {
+   "zh": "红绳",
+   "ko": "붉은 실",
+   "ko_hanja": "홍승",
+   "category": "item",
+   "note": "나쁜 기운을 막거나 인연을 잇는다는 붉은 끈이에요."
+  },
+  {
+   "zh": "符纸",
+   "ko": "부적 종이",
+   "ko_hanja": "부지",
+   "category": "item",
+   "note": "부적을 쓴 종이예요."
+  },
+  {
+   "zh": "身份牌",
+   "ko": "신분패",
+   "ko_hanja": "신분패",
+   "category": "item",
+   "note": "서봉잡지사 사원의 신분증이에요."
+  },
+  {
+   "zh": "身份卡",
+   "ko": "신분 카드",
+   "ko_hanja": "신분카드",
+   "category": "item",
+   "note": "신분을 확인하는 카드예요."
+  },
+  {
+   "zh": "长命锁",
+   "ko": "장명쇄",
+   "ko_hanja": "장명쇄",
+   "category": "item",
+   "note": "오래 살기를 비는 자물쇠 모양 목걸이예요."
+  },
+  {
+   "zh": "蒋先生",
+   "ko": "장 선생",
+   "ko_hanja": "장 선생",
+   "category": "title",
+   "note": "장(蒋) 씨 남성을 높여 부르는 말이에요."
+  },
+  {
+   "zh": "朱先生",
+   "ko": "주 씨",
+   "ko_hanja": "주 선생",
+   "category": "title",
+   "note": "주(朱) 씨 남성을 높여 부르는 말이에요."
+  },
+  {
+   "zh": "木医生",
+   "ko": "무 의사",
+   "ko_hanja": "목 의사",
+   "category": "title",
+   "note": "의사를 부르는 말이에요. 이름: {木镜理}"
+  },
+  {
+   "zh": "狄小姐",
+   "ko": "디 씨",
+   "ko_hanja": "적 소저",
+   "category": "title",
+   "note": "서봉잡지사 선배를 처음에 격식 있게 부르던 말이에요. 이름: {狄红霞}"
+  },
+  {
+   "zh": "白导演",
+   "ko": "바이 감독",
+   "ko_hanja": "백 도연",
+   "category": "title",
+   "note": "감독을 부르는 말이에요. 이름: {白岭}"
+  },
+  {
+   "zh": "实习生",
+   "ko": "수습 사원",
+   "ko_hanja": "실습생",
+   "category": "title",
+   "note": "정식 사원이 되기 전의 신분이에요."
+  },
+  {
+   "zh": "小朱",
+   "ko": "샤오주",
+   "ko_hanja": "소주",
+   "category": "title",
+   "note": "줄여 부르는 이름이에요. 본명: {朱耀星}"
+  },
+  {
+   "zh": "大师哥",
+   "ko": "대사형",
+   "ko_hanja": "대사형",
+   "category": "title",
+   "note": "극단의 첫째 사형이에요."
+  },
+  {
+   "zh": "吉天照",
+   "ko": "지톈자오",
+   "ko_hanja": "길천조",
+   "category": "title",
+   "note": "영화 《길옥임대》의 남자 주인공이에요."
+  },
+  {
+   "zh": "陈婆",
+   "ko": "천 할멈",
+   "ko_hanja": "진파",
+   "category": "title",
+   "note": "한 나이 든 여성을 부르는 말이에요."
+  },
+  {
+   "zh": "严先生",
+   "ko": "옌 선생",
+   "ko_hanja": "엄 선생",
+   "category": "title",
+   "note": "높여 부르는 말이에요. 이름: {严礼}"
+  },
+  {
+   "zh": "朱漠星",
+   "ko": "주모싱",
+   "ko_hanja": "주막성",
+   "category": "title",
+   "note": "이야기 속에서 이름으로만 나오는 인물이에요."
+  },
+  {
+   "zh": "梁颜梅",
+   "ko": "량옌메이",
+   "ko_hanja": "양안매",
+   "category": "title",
+   "note": "이야기 속에서 이름으로만 나오는 인물이에요."
+  },
+  {
+   "zh": "汤先生",
+   "ko": "탕 선생",
+   "ko_hanja": "탕 선생",
+   "category": "title",
+   "note": "탕(汤) 씨 남성을 높여 부르는 말이에요."
+  },
+  {
+   "zh": "陈.云",
+   "ko": "천윈",
+   "ko_hanja": "진운",
+   "category": "title",
+   "note": "이야기 속에서 이름으로만 나오는 인물이에요."
+  },
+  {
+   "zh": "褚先生",
+   "ko": "추 선생",
+   "ko_hanja": "저 선생",
+   "category": "title",
+   "note": "한 남성을 높여 부르는 말이에요."
+  },
+  {
+   "zh": "离宇亭",
+   "ko": "리위팅",
+   "ko_hanja": "이우정",
+   "category": "title",
+   "note": "남자 주인공의 처음 이름이에요."
+  },
+  {
+   "zh": "离雨婷",
+   "ko": "리위팅",
+   "ko_hanja": "이우정",
+   "category": "title",
+   "note": "여자 주인공의 처음 이름이에요."
+  },
+  {
+   "zh": "记录员",
+   "ko": "기록원",
+   "ko_hanja": "기록원",
+   "category": "title",
+   "note": "서봉잡지사에서 주인공이 맡은 일이에요."
+  },
+  {
+   "zh": "阿宇",
+   "ko": "아위",
+   "ko_hanja": "아우",
+   "category": "title",
+   "note": "남자 주인공을 줄여 부르는 처음 이름이에요."
+  },
+  {
+   "zh": "阿雨",
+   "ko": "아위",
+   "ko_hanja": "아우",
+   "category": "title",
+   "note": "여자 주인공을 줄여 부르는 처음 이름이에요."
+  },
+  {
+   "zh": "重温",
+   "ko": "다시 보기",
+   "ko_hanja": "다시 보기",
+   "category": "ui",
+   "note": "본 이야기를 다시 볼 때 누르는 단추예요."
+  },
+  {
+   "zh": "从头回顾",
+   "ko": "처음부터 다시 보기",
+   "ko_hanja": "처음부터 다시 보기",
+   "category": "ui",
+   "note": "처음부터 다시 볼 때 누르는 단추예요."
+  },
+  {
+   "zh": "片段回顾",
+   "ko": "구간별 다시 보기",
+   "ko_hanja": "구간별 다시 보기",
+   "category": "ui",
+   "note": "한 구간씩 다시 볼 때 누르는 단추예요."
+  },
+  {
+   "zh": "探索进度",
+   "ko": "탐색 진행도",
+   "ko_hanja": "탐색 진행도",
+   "category": "ui",
+   "note": "얼마나 살펴봤는지 보여 주는 표시예요."
+  },
+  {
+   "zh": "只看最新内容",
+   "ko": "최신 내용만 보기",
+   "ko_hanja": "최신 내용만 보기",
+   "category": "ui",
+   "note": "새로 나온 내용만 볼 때 누르는 단추예요."
+  },
+  {
+   "zh": "点击次数",
+   "ko": "클릭 횟수",
+   "ko_hanja": "클릭 횟수",
+   "category": "ui",
+   "note": "몇 번 눌렀는지 보여 주는 표시예요."
+  },
+  {
+   "zh": "洗劫进度",
+   "ko": "수색 진행도",
+   "ko_hanja": "수색 진행도",
+   "category": "ui",
+   "note": "얼마나 뒤졌는지 보여 주는 표시예요."
+  },
+  {
+   "zh": "全部使用默认名",
+   "ko": "모두 기본 이름 사용",
+   "ko_hanja": "모두 기본 이름 사용",
+   "category": "ui",
+   "note": "이름을 모두 처음 값으로 쓰는 단추예요."
+  },
+  {
+   "zh": "记忆备份",
+   "ko": "기억 백업",
+   "ko_hanja": "기억 백업",
+   "category": "ui",
+   "note": "회차의 기록을 알려 주는 화면에 나와요."
+  },
+  {
+   "zh": "输入法键入",
+   "ko": "직접 입력",
+   "ko_hanja": "직접 입력",
+   "category": "ui",
+   "note": "이름을 직접 적을 때 누르는 단추예요."
+  }
+ ]
+}

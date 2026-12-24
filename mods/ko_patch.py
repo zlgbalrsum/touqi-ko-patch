@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -65,6 +66,22 @@ def load_glossary(touqi_dir: Path) -> dict:
     raw = json.loads((translations_dir(touqi_dir) / "glossary.json").read_text(encoding="utf-8"))
     speakers = {zh: ({"ko": v} if isinstance(v, str) else v) for zh, v in (raw.get("speakers") or {}).items()}
     return {**raw, "speakers": speakers, "terms": raw.get("terms") or []}
+
+
+def load_companion_notes(touqi_dir: Path) -> dict:
+    """컴패니언의 인물 설명 · 용어 풀이. 없는 옛 한패면 빈 것을 돌려줘요."""
+    fp = translations_dir(touqi_dir) / "companion-notes.json"
+    obj = json.loads(fp.read_text(encoding="utf-8")) if fp.is_file() else {}
+    return {"speakers": obj.get("speakers") or {}, "terms": obj.get("terms") or []}
+
+
+def companion_source_sha(touqi_dir: Path) -> str:
+    """컴패니언 자료를 만드는 한패 파일의 지문. 달라지면 자료를 새로 만들어요."""
+    h = hashlib.sha256()
+    for name in ("companion-notes.json", "glossary.json", "glossary-hanja.json", "translations-hanja-delta.json", "translations.json"):
+        fp = translations_dir(touqi_dir) / name
+        h.update(name.encode() + (fp.read_bytes() if fp.is_file() else b"-"))
+    return h.hexdigest()
 
 
 def install_root(touqi_dir: Path) -> Path:

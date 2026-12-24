@@ -126,7 +126,7 @@ const Look = (() => {
     return { box, close };
   }
   /** 위험한 일 앞의 물음. 누르면 true */
-  function ask({ title, groups = [], note = "", yes, danger = true }) {
+  function ask({ title, groups = [], note = "", yes, no: stop = "그만두기", danger = true }) {
     return new Promise(done => {
       let answer = false;
       const body = groups.map(([name, items]) => {
@@ -136,7 +136,7 @@ const Look = (() => {
         return g;
       });
       if (note) body.push(make("p", "hint", note));
-      const acts = make("div", "acts"), no = make("button", "btn", "그만두기"), ok = make("button", danger ? "btn danger" : "btn pri");
+      const acts = make("div", "acts"), no = make("button", "btn", stop), ok = make("button", danger ? "btn danger" : "btn pri");
       no.type = ok.type = "button";
       danger ? label(ok, "danger", yes) : (ok.textContent = yes);
       acts.append(no, ok);

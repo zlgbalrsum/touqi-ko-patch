@@ -15,11 +15,14 @@ python tools/check_batches.py
 python tools/audit_consistency.py
 python tools/sync_version.py
 python tools/build_hanja_delta.py --verify
+python tools/build_companion_notes.py --check
 python tools/check_glyphs.py
 python tools/bake_fonts.py --check
 python tools/pixel_fill.py --check
 python tools/verify.py
 ```
+
+컴패니언의 인물 설명과 용어 풀이는 `tools/companion_notes.json`에 적어요. 번역하면서 적은 메모(`glossary.json`의 `note`)는 배포하지 않아요. 인물이나 용어를 더하거나 글을 고쳤으면 `python tools/build_companion_notes.py`를 돌려요.
 
 `pixel_fill.py --check`는 `backups/original`이 있으면 모든 글자를 원작 글꼴과 견줘요. 없으면 채운 기호만 보니, 원본 백업이 있는 작업 폴더에서 돌려요.
 
@@ -73,7 +76,7 @@ Steam 정품 《頭七》(기준 빌드 `26153083`)용이에요. 원작 파일�
 
 ### 설치
 1. 게임을 끄고 `touqi-ko-patch-vX.Y.Z.zip`의 압축을 풀어요. (`latest.json`은 받지 않아도 돼요.)
-2. `install.bat`을 더블클릭해요. Python 3.10 이상이 필요해요.
+2. `install.bat`을 더블클릭해요. 파이썬은 따로 깔지 않아도 돼요.
 
 이미 쓰고 있다면 기존 폴더의 `install.bat`이나 `play.bat`을 실행하면 업데이트돼요. 원본으로 돌아가려면 `restore.bat`을 실행해요.
 ```

@@ -310,7 +310,8 @@ class _Companion:
                     mod.ensure_companion_data(touqi_dir=mod_manager.TOUQI_DIR, steam_dir=game_dir)
                 except FileNotFoundError as exc:
                     raise ValueError("컴패니언이 읽을 게임 파일을 못 찾았어요. 한국어 패치를 먼저 깔아 주세요.") from exc
-                server = mod.create_server(port=0, touqi_dir=mod_manager.TOUQI_DIR, steam_dir=game_dir)
+                # 늘 같은 주소로 열어야 브라우저에 적어 둔 보기 설정이 다음에도 남아요(쓰는 중이면 옆 번호)
+                server = mod.create_server(touqi_dir=mod_manager.TOUQI_DIR, steam_dir=game_dir)
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 self._server = server
             return f"http://127.0.0.1:{int(self._server.server_address[1])}/"

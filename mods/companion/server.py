@@ -308,6 +308,7 @@ class AssetResolver:
             counts["speakers"] = gl_meta.get("speaker_count", 0)
             counts["speakers_with_sprite"] = gl_meta.get("speaker_with_sprite", 0)
             counts["terms"] = gl_meta.get("term_count", 0)
+            counts["notes"] = gl_meta.get("note_count", 0)
         except Exception:
             counts["speakers"] = 0
             counts["terms"] = 0
@@ -652,20 +653,28 @@ def create_server(
         raise last_err
 
 
+def _data_current(touqi_dir: Path, ddir: Path) -> bool:
+    try:
+        meta = json.loads((ddir / "glossary.json").read_text(encoding="utf-8"))["meta"]
+        return meta["source_sha256"] == ko_patch.companion_source_sha(touqi_dir)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def ensure_companion_data(
     touqi_dir: Path,
     data_dir: Path | None = None,
     steam_dir: Path | None = None,
 ) -> bool:
-    """`companion/data/forum.json` 등 정적 데이터가 없으면 로컬에서 자동 빌드합니다."""
+    """`companion/data/forum.json` 등 정적 데이터가 없거나 한패가 바뀌었으면 로컬에서 자동 빌드합니다."""
     ddir = data_dir or (COMPANION_DIR / "data")
-    if all((ddir / fn).is_file() for fn in ALLOWED_DATA_FILES):
+    if all((ddir / fn).is_file() for fn in ALLOWED_DATA_FILES) and _data_current(touqi_dir, ddir):
         return False
     if str(COMPANION_DIR) not in sys.path:
         sys.path.insert(0, str(COMPANION_DIR))
     import build_data  # type: ignore
 
-    print("[준비] 컴패니언 데이터가 없어 Steam 《頭七》 및 한패 데이터에서 자동 생성하고 있어요...", flush=True)
+    print("[준비] 컴패니언 데이터가 없거나 옛것이라 Steam 《頭七》 및 한패 데이터에서 자동 생성하고 있어요...", flush=True)
     build_data.build_all(touqi_dir, ddir, steam_dir=steam_dir)
     print("[준비] 컴패니언 데이터 생성을 마쳤어요!", flush=True)
     return True

@@ -130,9 +130,20 @@ def verify_data_integrity() -> None:
         assert sp["ko_hanja"] and sp["ko_pinyin"], f"화자 양 모드 누락: {sp}"
     for tm in terms:
         assert tm["ko_hanja"] and tm["ko_pinyin"], f"용어 양 모드 누락: {tm}"
+    for row in speakers + terms:
+        assert "note" not in row and "count" not in row, f"번역 메모가 그대로 실렸어요: {row}"
+        assert row["note_hanja"].count("{") == row["note_pinyin"].count("{") == 0, f"설명에 이름 자리가 남았어요: {row}"
+    assert all(tm["note_hanja"] and tm["note_pinyin"] for tm in terms), "용어 풀이가 비었어요"
+    noted = sum(bool(sp["note_hanja"]) for sp in speakers)
+    assert noted == gl["meta"]["note_count"] >= 300, f"인물 설명 수가 달라요: {noted}"
+    di = next(sp for sp in speakers if sp["zh"] == "狄姐")
+    assert "적홍하" in di["note_hanja"] and "디훙샤" in di["note_pinyin"], f"설명 속 이름이 고른 표기를 안 따라요: {di}"
+    # 처음에는 꺼져 있고, 화면은 noteOf 하나로만 설명을 꺼내요
+    app = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'localStorage.getItem(STORAGE_KEYS.notes) === "1"' in app and app.count("note_hanja") == 1, "설명이 처음부터 보일 수 있어요"
     with_sp = sum(1 for sp in speakers if sp["sprite"])
     assert with_sp >= 80, f"스탠딩 매칭 화자 수 부족: {with_sp}"
-    print(f"[PASS] 4. glossary.json 무결성 통과 (화자 404명 중 스탠딩 {with_sp}명 매칭, 용어 148개, 누락 0건)")
+    print(f"[PASS] 4. glossary.json 무결성 통과 (화자 404명 중 스탠딩 {with_sp}명 매칭, 용어 148개, 설명 있는 인물 {noted}명, 누락 0건)")
 
     # 5) audio.json
     au = json.loads((DATA_DIR / "audio.json").read_text(encoding="utf-8"))
@@ -159,7 +170,7 @@ def verify_http_server() -> None:
             txt = body.decode("utf-8")
             assert not CDN_URL_RE.search(txt), f"{route}에 외부 URL/CDN 참조 발견!"
         html = http_get(base + "/")[2].decode("utf-8")
-        for marker in ("두칠 컴패니언", "보기 설정", "뒤쪽 이야기 가리기", "글 목록", "인물 · 용어"):
+        for marker in ("두칠 컴패니언", "보기 설정", "뒤쪽 이야기 가리기", "글 목록", "스포일러가 있어서 꺼 뒀어요"):
             assert marker in html, f"index.html 필수 컨트롤 누락: {marker}"
         print(f"[PASS] 6. HTTP 정적 UI 서빙 통과 ({base}, 외부 CDN 0건)")
 
@@ -242,8 +253,14 @@ def main() -> int:
             pass
     print("=== 두칠괴담 컴패니언 통합 검증 시작 ===")
     # 데이터 최신화 확인 (없으면 자동 빌드)
-    if not (DATA_DIR / "forum.json").is_file():
-        build_data.build_all(build_data.DEFAULT_TOUQI_DIR, DATA_DIR)
+    server.ensure_companion_data(build_data.DEFAULT_TOUQI_DIR)
+    glossary = DATA_DIR / "glossary.json"
+    fresh = glossary.read_text(encoding="utf-8")
+    old = json.loads(fresh)
+    old["meta"].pop("source_sha256")
+    glossary.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+    assert server.ensure_companion_data(build_data.DEFAULT_TOUQI_DIR), "옛 한패로 만든 자료를 새로 만들지 않아요"
+    assert not server.ensure_companion_data(build_data.DEFAULT_TOUQI_DIR), "이미 새 자료인데 또 만들어요"
     verify_no_copied_game_media()
     verify_data_integrity()
     verify_http_server()

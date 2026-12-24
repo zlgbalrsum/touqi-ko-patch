@@ -18,7 +18,7 @@
       <button type="button" class="tab tab-btn" role="tab" aria-selected="true" data-tab="forum"><i data-ic="chat"></i>포럼 <span id="cnt-forum" class="n num">150</span></button>
       <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="graph"><i data-ic="branch"></i>분기 <span id="cnt-graph" class="n num">512</span></button>
       <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="codex"><i data-ic="scroll"></i>엔딩 · 그림 <span id="cnt-codex" class="n num">19·125</span></button>
-      <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="glossary"><i data-ic="tablet"></i>인물 · 용어 <span id="cnt-glossary" class="n num">404·148</span></button>
+      <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="glossary"><i data-ic="tablet"></i>인물 <span id="cnt-glossary" class="n num">404</span></button>
       <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="audio"><i data-ic="note"></i>음악 <span id="cnt-audio" class="n num">71</span></button>
     </nav>
   </header>
@@ -91,15 +91,16 @@
       <div id="codex-cgs-grid" class="card-grid" hidden></div>
     </section>
 
-    <section id="tab-glossary" class="tab-panel" role="tabpanel" aria-label="인물과 용어" hidden>
+    <section id="tab-glossary" class="tab-panel" role="tabpanel" aria-label="인물" hidden>
       <div class="win panel-bar">
         <div class="chips" role="group" aria-label="볼 것">
           <button type="button" class="chip" aria-pressed="true" data-gloss-sub="speakers"><i data-ic="tablet" class="s"></i>인물 404</button>
-          <button type="button" class="chip" aria-pressed="false" data-gloss-sub="terms"><i data-ic="book" class="s"></i>용어 148</button>
+          <button type="button" class="chip" aria-pressed="false" data-gloss-sub="terms" hidden><i data-ic="book" class="s"></i>용어 148</button>
           <button type="button" id="glossary-sprite-only" class="chip" aria-pressed="false">그림 있는 인물만</button>
         </div>
-        <div class="toolbar-inline"><input type="search" id="glossary-search" class="in" aria-label="인물과 용어 찾기" placeholder="한자 독음 · 중국어 발음 · 원문 · 설명에서 찾기"></div>
-        <div id="glossary-cat-pills" class="chips" role="group" aria-label="갈래"></div>
+        <div class="toolbar-inline"><input type="search" id="glossary-search" class="in" aria-label="인물 찾기" placeholder="한자 독음 · 중국어 발음 · 원문에서 찾기"></div>
+        <div id="glossary-cat-pills" class="chips" role="group" aria-label="갈래" hidden></div>
+        <div id="glossary-notes-off" class="hint notes-off" hidden><span>인물 설명과 용어 풀이는 스포일러가 있어서 꺼 뒀어요.</span><button type="button" id="btn-notes-settings" class="chip"><i data-ic="brush" class="s"></i>보기 설정</button></div>
         <div id="glossary-match-info" class="hint"></div>
       </div>
       <div id="glossary-grid" class="card-grid wide"></div>

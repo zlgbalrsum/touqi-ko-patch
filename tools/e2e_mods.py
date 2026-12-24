@@ -259,6 +259,8 @@ def main() -> int:
     expect("[가] 모드팩의 원작 복구 뒤 원본과 다른 파일 0개", not d, d)
     out = py(root / "mods/companion/build_data.py", "--steam-dir", game, "--out-dir", box / "fresh/companion-data")
     expect("[가] 컴패니언 자료가 만들어져요", len(list((box / "fresh/companion-data").glob("*.json"))) == 5)
+    gl = json.loads((box / "fresh/companion-data/glossary.json").read_text(encoding="utf-8"))
+    expect("[가] 용어 풀이 148개와 인물 설명이 들어 있어요", len(gl["terms"]) == 148 and all(t["note_hanja"] for t in gl["terms"]) and gl["meta"]["note_count"] >= 300, gl["meta"])
 
     # ---- 나. 기존 사용자 + 자동 업데이트
     game, base, root = old_setup("update")
@@ -271,6 +273,7 @@ def main() -> int:
     left = sorted(p.name for p in (root / "updates").iterdir() if p.name != "_tmp")
     expect("[나] 옛 판 폴더는 치우고 원본 백업이 든 것은 남겨요", left == sorted(["v1.1.8", f"v{version}"]), left)
     expect("[나] 업데이트 뒤 팩이 맞고 새 한패 그대로예요", packs_ok(game) and all(snapshot(game)[k] == ko[k] for k in packs))
+    expect("[나] 업데이트한 판에도 용어 풀이가 있어요", (root / f"updates/v{version}/patch-data/companion-notes.json").is_file())
     state = json.loads((root / "backup/mods/active-mods.json").read_text(encoding="utf-8"))
     expect("[나] 고른 옵션을 이어받았어요", state["options"] == active["options"] and state["mode"] == "ko_vanilla")
     expect("[나] 옛 모드팩 폴더는 그대로예요", not diff(old_state, snapshot(box / "update" / "touqi-mods" / "backups")))

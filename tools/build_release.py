@@ -31,6 +31,7 @@ from check_batches import load_done_items, load_speaker_glossary
 from make_batches import CTRL_RE, SYSTEM_SENTINELS
 import mods_link
 from pack import default_work_dir
+from build_companion_notes import NAME as NOTES_NAME, render as render_notes
 from sync_version import load_release, sync, zip_name
 
 BUNDLE_SCRIPTS = (
@@ -333,7 +334,7 @@ def _merge_translations(
 
 
 def _build_minimal_glossary(glossary_path: Path) -> tuple[dict, int]:
-    """화자 ko 치환에 필요한 최소 맵만 추출합니다(note/스포일러 주석/terms 제외)."""
+    """화자 ko 치환에 필요한 최소 맵만 추출합니다(번역 메모 note · terms 제외 — 설명은 companion-notes.json 이 따로 맡아요)."""
     full_map = load_speaker_glossary(glossary_path)
     minimal: dict[str, str] = {}
     for zh, ko in sorted(full_map.items()):
@@ -633,6 +634,7 @@ def _audit_zip(zip_path: Path, expect_fonts: bool) -> dict:
             "patch-data/meta.json",
             "patch-data/translations.json",
             "patch-data/glossary.json",
+            f"patch-data/{NOTES_NAME}",
             *(f"scripts/{fn}" for fn in ("install.py", "restore.py", "pack.py", "mods_link.py", "patch_bitmap_shader.py")),
             *(f"{fn}.bat" for fn in ("모드-설정", "원복", "컴패니언-열기", "폰으로-하기")),
             "mods/assets/phone/guide.html",
@@ -732,6 +734,10 @@ def build_release(
     # 1) 번역 · 최소 용어집 · 선택 한자 독음 델타
     add_json("patch-data/translations.json", tr_payload, compact=True)
     add_json("patch-data/glossary.json", glossary_payload, compact=False)
+    notes_raw = render_notes(work_dir)   # 작업용 말이 섞였으면 여기서 멈춰요
+    if (tr_dir / NOTES_NAME).read_bytes().replace(b"\r\n", b"\n") != notes_raw:
+        raise RuntimeError(f"{NOTES_NAME} 이 낡았어요 — python tools/build_companion_notes.py 를 먼저 돌려 주세요.")
+    add_bytes(f"patch-data/{NOTES_NAME}", notes_raw)
     hanja_delta_path = tr_dir / "translations-hanja-delta.json"
     hanja_glossary_path = tr_dir / "glossary-hanja.json"
     hanja_delta_included = False
