@@ -29,7 +29,7 @@ const Look = (() => {
   // ── 아이콘 움직임 ── 누르면 그 단추가 하는 일을 한 번(go), 마우스를 올리면 살짝(peek). 꼴과 길이는 icons.css 에 있어요
   const resting = new WeakMap();
   function stir(svg, how = "go") {
-    if (calm.matches || look.motion === "none" || (how === "peek" && svg.matches(".go,.lit"))) return;
+    if (!svg || calm.matches || look.motion === "none" || (how === "peek" && svg.matches(".go,.lit"))) return;
     svg.classList.remove("go", "peek", "lit");
     svg.getBoundingClientRect();   // 도는 중에 또 눌러도 처음부터 다시 돌아요
     svg.classList.add(how);
@@ -38,13 +38,13 @@ const Look = (() => {
   }
   function stirIn(target, how) {
     const b = target.closest?.("button,a[href],summary");
-    if (!b || b.disabled) return;
+    if (!b || b.disabled || b.dataset.lookMotion) return;   // 세기 고르기는 고른 뒤에 그 세기로 보여 줘요
     let all = $$("svg.ic", b);
     if (!all.length) all = $$(":scope > svg.ic", b.closest(".row,.notice") || b);   // 글자만 있는 단추는 그 줄의 아이콘이 움직여요
     for (const svg of all.slice(0, 4)) stir(svg, how);
   }
   document.addEventListener("pointerdown", e => { if (!e.button) stirIn(e.target); });
-  document.addEventListener("keydown", e => { if (!e.repeat && (e.key === "Enter" || e.key === " ")) stirIn(e.target); });
+  document.addEventListener("keydown", e => { if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === "Enter" || (e.key === " " && !e.target.closest?.("a[href]")))) stirIn(e.target); });
   document.addEventListener("pointerover", e => {
     if (e.pointerType !== "mouse" || e.buttons) return;
     const b = e.target.closest?.("button,a[href],summary");
@@ -59,7 +59,7 @@ const Look = (() => {
   }
 
   // ── 색 · 낮밤 ──
-  let look = { hue: root.dataset.hue, tone: root.dataset.toneSet || "auto", motion: root.dataset.motion };
+  let look = { hue: root.dataset.hue, tone: root.dataset.toneSet || "auto", motion: root.dataset.motion || "rich" };
   function paint() {
     root.dataset.hue = look.hue;
     root.dataset.toneSet = look.tone;
@@ -87,7 +87,7 @@ const Look = (() => {
     const at = picks;
     await sending;
     try {
-      const now = await (await fetch("/api/look")).json();
+      const now = { motion: look.motion, ...await (await fetch("/api/look")).json() };
       if (at === picks && now.hue && (now.hue !== look.hue || now.tone !== look.tone || now.motion !== look.motion)) { look = now; paint(); }
     } catch (e) { /* 서버가 꺼졌으면 지금 색 그대로 */ }
   });

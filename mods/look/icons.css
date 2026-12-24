@@ -11,7 +11,7 @@
 .app .tq-top svg.ic{ --icon-depth:var(--strip-ember); --icon-light:var(--strip-ember-gold) }
 .app .btn:is(.pri,.danger) svg.ic{ --icon-depth:currentColor; --icon-light:currentColor }
 .app .btn.risk svg.ic{ --icon-depth:var(--bad) }
-.app .notice svg.ic{ color:var(--bad); --icon-depth:currentColor; --icon-light:currentColor } .app .notice.warn svg.ic{ color:var(--warn) } .app .notice.info svg.ic{ color:var(--icon); --icon-depth:var(--ember) }
+.app .notice > svg.ic{ color:var(--bad); --icon-depth:currentColor; --icon-light:currentColor } .app .notice.warn > svg.ic{ color:var(--warn) } .app .notice.info > svg.ic{ color:var(--icon); --icon-depth:var(--ember); --icon-light:var(--ember-gold) }
 @media (forced-colors:active){ .app svg.ic.ic.ic{ --icon-depth:currentColor; --icon-light:currentColor } }
 
 /* 세기: 많음 760ms + 늦춤 140 = 900ms 안 · 적음 340ms + 140 = 480ms 안 · 마우스를 올리면(.peek) 누를 때의 40% 만 */

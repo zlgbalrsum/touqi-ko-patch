@@ -45,7 +45,10 @@ def _paths(svg: str) -> list[dict[str, str]]:
 
 def tab_icons() -> list[str]:
     found = re.search(r"TAB_ICONS = \{([^}]*)\}", MODAL_JS.read_text(encoding="utf-8"))
-    return re.findall(r':\s*"(\w+)"', found[1]) if found else []
+    names = re.findall(r':\s*"([\w-]+)"', found[1]) if found else []
+    if not names:
+        raise ValueError("80-modal.js 에서 TAB_ICONS 를 못 찾았어요")
+    return names
 
 
 def still(svg: str) -> list[tuple[str, str]]:
@@ -81,8 +84,10 @@ def jobs() -> dict[str, dict[str, Any]]:
         ink, dot = c["stripText"], c["stripIcon"]
         # 七 도장: 획은 뚫어 두면 뒤의 머리띠가 비쳐서 낮밤에 한 장으로 돼요
         out[f"look-{hue['id']}-seal.png"] = {"size": 30, "box": 24, "turn": -3, "layers": [["fill", seal["b"], dot, 0], ["cut", seal["c"], dot, SEAL_STROKE]]}
-        raw = look.colors(hue["id"], "day")
-        ember, gold = (modal_look.solid(raw[k], raw["strip"]) for k in ("strip-ember", "strip-ember-gold"))
+        baked = {tuple(modal_look.solid(raw[k], raw["strip"]) for k in ("strip-ember", "strip-ember-gold")) for raw in (look.colors(hue["id"], tone) for tone in ("day", "night"))}
+        if len(baked) != 1:
+            raise ValueError(f"look.json: {hue['id']} 머리띠의 불씨색 · 금빛은 낮밤이 같아야 해요(머리띠 그림을 한 장으로 써요)")
+        ember, gold = baked.pop()
         kinds = {"l": ("round", ink), "f": ("fill", ink), "d": ("fill", ember), "dl": ("round", ember), "g": ("fill", gold), "gl": ("round", gold)}  # icons.json 의 class
         for name in ("close", *tab_icons()):
             layers = [[kinds[c][0], d, kinds[c][1], ICON_STROKE if kinds[c][0] == "round" else 0] for c, d in still(icons[name])]
