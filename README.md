@@ -312,6 +312,7 @@ install.bat --game-dir "C:\Program Files (x86)\Steam\steamapps\common\頭七"
 | `tools/build_hanja_delta.py` | 한자 독음판 차이 파일을 만듭니다 |
 | `tools/render_images.py` | `translations/image-text.json`의 문구로 이미지 글자를 다시 그립니다 |
 | `tools/build_release.py` | 배포 ZIP과 `latest.json`을 만듭니다 |
+| `tools/sync_name.py` | `config/brand.json`의 이름을 화면과 문서에 맞춰 넣습니다 |
 | `tools/sync_version.py` | `release.json`의 판 번호를 README와 안내 글에 맞춰 넣습니다 |
 | `tools/e2e_install.py` · `tools/e2e_mods.py` · `tools/e2e_edge.py` | 가짜 게임 폴더에서 설치·모드·업데이트·복구와 끊김·겹침을 시험합니다 |
 | `tools/verify.py` | 저장소에 원본 파일이나 빠진 것이 없는지 확인합니다 |

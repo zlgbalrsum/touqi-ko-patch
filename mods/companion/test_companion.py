@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""두칠괴담 로컬 웹 컴패니언 데이터 무결성 + HTTP 서버 통합 검증 스위트."""
+"""두칠 로컬 웹 컴패니언 데이터 무결성 + HTTP 서버 통합 검증 스위트."""
 
 from __future__ import annotations
 
@@ -251,7 +251,7 @@ def main() -> int:
             _stream.reconfigure(errors="backslashreplace")
         except Exception:
             pass
-    print("=== 두칠괴담 컴패니언 통합 검증 시작 ===")
+    print("=== 두칠 컴패니언 통합 검증 시작 ===")
     # 데이터 최신화 확인 (없으면 자동 빌드)
     server.ensure_companion_data(build_data.DEFAULT_TOUQI_DIR)
     glossary = DATA_DIR / "glossary.json"

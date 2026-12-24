@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""두칠괴담(頭七) 비트맵 폰트(.xfi + RGBA PNG 아틀라스) 빌더.
+"""두칠(頭七) 비트맵 폰트(.xfi + RGBA PNG 아틀라스) 빌더.
 
 원작 `Asset/data/filemap.bin` + `Map.bin` + `dataXX.bin`에서 기존
 `Fusion Pixel monospaced$18/$26` 비트맵 폰트의 글자 목록과 폭만 읽기 전용으로 참조하고,
