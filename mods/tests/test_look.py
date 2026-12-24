@@ -55,6 +55,17 @@ def serve(server) -> int:
     return int(server.server_address[1])
 
 
+def test_tab_icon_is_the_seal() -> None:
+    """탭 아이콘은 화면의 도장과 같은 그림이고, 고른 색을 따라가요."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for hue in look.source()["hues"]:
+            state = Path(tmp) / hue["id"]
+            look.save(state, {"hue": hue["id"]})
+            page = look.render("<head><!--look--></head>", state)
+            assert page.count('rel="icon"') == 1 and look.tab_icon(hue["id"]) in page
+            assert "%23" + look.colors(hue["id"], "day")["strip-icon"].lstrip("#") in page
+
+
 def test_colors_have_one_source() -> None:
     src = look.source()
     assert src["default"]["hue"] == "jusa" and [h["name"] for h in src["hues"]] == ["주사", "지전 금빛", "이끼 초록"]

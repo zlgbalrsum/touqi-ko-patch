@@ -13,6 +13,7 @@ import json
 import os
 import re
 import threading
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,15 @@ def colors(hue: str, tone: str) -> dict[str, str]:
     """색 한 벌(낮 · 밤이 함께 쓰는 뜻 색 + 고른 색)."""
     src = source()
     return {**src["common"][tone], **next(h for h in src["hues"] if h["id"] == hue)[tone]}
+
+
+def tab_icon(hue: str) -> str:
+    """브라우저 탭 아이콘 — 화면 왼쪽 위와 같은 도장이에요. 탭 띠가 밝든 어둡든 보이게 도장만 두고 바탕은 비워요."""
+    c = colors(hue, "day")
+    seal = (SEAL.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1).replace('viewBox="0 0 24 24"', 'viewBox="1 1 22 22"', 1)
+            .replace('class="b"', f'fill="{c["strip-icon"]}"', 1)
+            .replace('class="c"', f'fill="none" stroke="{c["strip"]}" stroke-width="2.6"', 1))
+    return '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,' + urllib.parse.quote(seal, safe="") + '">'
 
 
 def css() -> str:
@@ -111,7 +121,7 @@ def render(page: str, state_dir: Path) -> str:
     """`<!--look-->` 와 `<i data-ic="이름"></i>` 자리를 채워요. 고른 색이 처음부터 보여서 화면이 번쩍이지 않아요."""
     picked = read(state_dir)
     tone = "night" if picked["tone"] == "night" else "day"
-    head = ('<link rel="stylesheet" href="/look.css">\n<script>'
+    head = (tab_icon(picked["hue"]) + '\n<link rel="stylesheet" href="/look.css">\n<script>'
             + ("matchMedia('(prefers-color-scheme: dark)').matches&&(document.documentElement.dataset.tone='night');" if picked["tone"] == "auto" else "")
             + "</script>\n<script src=\"/look.js\"></script>")
     page = page.replace("<html lang=\"ko\"", f"<html lang=\"ko\" data-hue=\"{picked['hue']}\" data-tone=\"{tone}\" data-tone-set=\"{picked['tone']}\"", 1)
