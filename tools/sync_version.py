@@ -36,12 +36,13 @@ def zip_name(version: str) -> str:
 
 def sync(work_dir: Path, *, check: bool = False, zip_path: Path | None = None) -> list[str]:
     """고친(또는 고쳐야 할) 파일 이름들을 돌려줘요."""
-    name = zip_name(load_release(work_dir)["version"])
+    version = load_release(work_dir)["version"]
+    name = zip_name(version)
     touched = []
     for fp in [work_dir / "README.md", *sorted((work_dir / "docs").glob("*.html"))]:
         old = fp.read_bytes().decode("utf-8")
         new = ZIP_NAME_RE.sub(name, old)
-        new = re.sub(r"(최신 패치 받기 \(v)\d+\.\d+\.\d+", rf"\g<1>{load_release(work_dir)['version']}", new)
+        new = re.sub(r'(최신 패치 받기 \(v|class="tq-ver"[^>]*>v)\d+\.\d+\.\d+', rf"\g<1>{version}", new)  # 받기 단추 · 머리의 판 표시
         if zip_path is not None:
             new = re.sub(r"SHA-256: [0-9a-f]{64}", f"SHA-256: {sha256_file(zip_path)}", new)
             new = re.sub(r"\d+\.\d\d MB", f"{zip_path.stat().st_size / 1048576:.2f} MB", new)

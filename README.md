@@ -69,8 +69,8 @@ Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)을 �
 2. 브라우저에 설정 화면이 열립니다. 처음 한 번은 맨 위의 **지금 받기**를 눌러 필요한 부품(약 70MB)을 받습니다.
 3. 옵션을 고르고 **적용**을 누릅니다. 처음에는 그림을 내 PC에서 만드느라 몇 분 걸립니다.
 
-<p align="center"><img src="docs/readme/screen-mods.webp" alt="v1.2.6 모드 설정 화면. 화면 테마 여섯 가지를 카드로 고릅니다." width="100%"></p>
-<p align="center"><sub>v1.2.6의 <code>모드-설정.bat</code>을 켠 화면입니다. 카드 안 그림은 테마 색을 보여 주는 견본입니다.</sub></p>
+<p align="center"><img src="docs/readme/screen-mods.webp" alt="모드 창의 스킨 고르기 화면. 스킨 여섯 가지를 카드로 고릅니다." width="100%"></p>
+<p align="center"><sub><code>모드-설정.bat</code>을 켠 화면입니다. 카드 안 그림은 스킨 색을 보여 주는 견본입니다.</sub></p>
 
 | 모드 | 하는 일 |
 |---|---|
