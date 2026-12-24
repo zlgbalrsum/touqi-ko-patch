@@ -107,6 +107,7 @@ python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --sandbox 또-다른
 
 - 확인한 것: 
 - 못 한 것: 
+- 이상한 곳이 있으면 [깡통 글](https://kkangtong.xyz/posts/179876) 댓글로 알려 주십시오.
 
 | 항목 | 값 |
 |---|---|
