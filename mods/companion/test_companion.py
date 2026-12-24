@@ -140,6 +140,8 @@ def verify_data_integrity() -> None:
     assert "적홍하" in di["note_hanja"] and "디훙샤" in di["note_pinyin"], f"설명 속 이름이 고른 표기를 안 따라요: {di}"
     # 처음에는 꺼져 있고, 화면은 noteOf 하나로만 설명을 꺼내요
     app = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    lost = app.split("async function loadHealth()", 1)[1].split("} catch (err) {", 1)[1].split("\n}\n", 1)[0]
+    assert "state.notesOn = false" in lost and "localStorage" not in lost, "서버와 못 이어지면 끌 스위치가 없으니 설명도 숨기고, 고른 값은 남겨야 해요"
     assert 'localStorage.getItem(STORAGE_KEYS.notes) === "1"' in app and app.count("note_hanja") == 1, "설명이 처음부터 보일 수 있어요"
     with_sp = sum(1 for sp in speakers if sp["sprite"])
     assert with_sp >= 80, f"스탠딩 매칭 화자 수 부족: {with_sp}"
