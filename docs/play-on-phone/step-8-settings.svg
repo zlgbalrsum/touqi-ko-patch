@@ -11,6 +11,6 @@
 <path d="M76 282H644" stroke="#CFC3CC" stroke-width="2"/>
 <text x="150" y="341" font-size="32" font-weight="500" fill="#665A66" text-anchor="start">수동</text><circle cx="112" cy="330" r="20" fill="#FFFFFF" stroke="#CFC3CC" stroke-width="5"/>
 <text x="150" y="401" font-size="32" font-weight="700" fill="#2B2230" text-anchor="start">자동</text><circle cx="112" cy="390" r="20" fill="#FFFFFF" stroke="#A83F6F" stroke-width="5"/><circle cx="112" cy="390" r="10" fill="#A83F6F"/>
-<text x="330" y="187" font-size="28" font-weight="500" fill="#A83F6F" text-anchor="start">가장 크게 나와요</text>
-<text x="330" y="401" font-size="28" font-weight="500" fill="#A83F6F" text-anchor="start">대사가 저절로 넘어가요</text>
+<text x="330" y="187" font-size="28" font-weight="500" fill="#A83F6F" text-anchor="start">가장 크게 나옵니다</text>
+<text x="330" y="401" font-size="28" font-weight="500" fill="#A83F6F" text-anchor="start">대사가 저절로 넘어갑니다</text>
 </svg>
