@@ -15,6 +15,7 @@ const state = {
 };
 const FIRST = { ...state };
 const PICKS = Object.keys(state).filter(k => k !== "name_mode");   // 「바꾼 것 n가지」로 세는 것
+let loaded = false;  // 지금 게임의 값을 다 읽어서 고를 수 있는지
 let was = null;      // 지금 게임에 들어가 있는 값. 아직 모드를 안 켰으면 null
 let status = null;   // 마지막으로 받은 상태
 let busy = false;
@@ -70,8 +71,9 @@ function syncUI() {
     const all = $$("[role=radio]", g), on = all.find(r => r.getAttribute("aria-checked") === "true") || all[0];
     for (const r of all) r.tabIndex = r === on ? 0 : -1;
   }
+  for (const el of $$("[data-theme],[data-name],[data-font],.switch[data-key],[data-seg] [data-val],#btn-phone-set")) el.disabled = !loaded || busy;   // 다 읽기 전에 고르면 읽은 값에 덮여요
   const n = changes(), on = was !== null;
-  const [say, more] = whyLocked() || [recalled ? "빼기 전 조합을 불러왔어요" : !on ? "아직 모드를 안 켰어요" : n ? `바꾼 것 ${n}가지` : "바꾼 것이 없어요",
+  const [say, more] = whyLocked() || (on && !n && status.old_skin_art ? ["스킨 그림이 옛 판 것이에요", "[적용]을 누르면 새 그림으로 바뀌어요"] : null) || [recalled ? "빼기 전 조합을 불러왔어요" : !on ? "아직 모드를 안 켰어요" : n ? `바꾼 것 ${n}가지` : "바꾼 것이 없어요",
     !on || n ? "[적용]을 눌러야 게임에 들어가요" : "지금 게임에 들어가 있는 그대로예요"];
   $("#chg-n").textContent = say;
   $("#chg-t").textContent = more;
@@ -82,9 +84,9 @@ function syncUI() {
 /** [적용]이 잠긴 까닭과 할 일. 안 잠겼으면 null. 잠긴 동안 아래 띠가 [적용]을 누르라고 하면 안 돼요 */
 function whyLocked() {
   const st = status;
-  if (!st) return ["살펴보고 있어요", "잠시만 기다려 주세요"];
-  if (st.lost) return ["연결이 끊겼어요", "맨 위 안내대로 다시 열어 주세요"];
+  if (st?.lost) return ["연결이 끊겼어요", "맨 위 안내대로 다시 열어 주세요"];
   if (busy) return ["하는 중이에요", "끝나면 이어서 고를 수 있어요"];
+  if (!loaded) return ["지금 값을 읽고 있어요", "다 읽으면 고를 수 있어요"];
   if (!st.game_found) return ["게임 폴더를 못 찾았어요", "맨 위에서 폴더를 알려 주세요"];
   if (st.interrupted) return ["끊긴 작업이 있어요", "먼저 맨 위의 [고치기]를 눌러 주세요"];
   if (st.touqi_running) return ["게임이 켜져 있어요", "게임을 끄고 [다시 확인]을 눌러 주세요"];
@@ -99,7 +101,7 @@ function lockButtons() {
   const st = status || {}, stop = busy || !st.game_found || st.touqi_running || st.steam_build_ok === false;
   const noKo = !st.touqi_backup_ok || st.restored;
   $("#btn-install").disabled = busy || !st.game_found || st.touqi_running || st.steam_build_ok === false;
-  $("#btn-apply").disabled = Boolean(whyLocked()) || (was !== null && !changes());
+  $("#btn-apply").disabled = Boolean(whyLocked()) || (was !== null && !changes() && !st.old_skin_art);
   $("#btn-restore-ko").disabled = stop || noKo || Boolean(st.missing_packages_help);   // 한국어 패치를 다시 굽는 데 부품이 필요해요
   $("#btn-restore-orig").disabled = stop || !st.touqi_backup_ok || (st.restored && !st.leftovers);
   $("#btn-play").disabled = busy || Boolean(st.lost);
@@ -188,6 +190,7 @@ function loadPicks(st) {
     useOptions(act.options);
     if (st.ingame_cfg) useIngameCfg(st.ingame_cfg);
     was = { ...state };
+    if (act.dropped_font) state.font_preset = act.dropped_font;   // 덮어 깔면서 빠진 글꼴이에요. [적용]만 누르면 돌아오게 골라 둬요
   } else if (st.ingame_cfg) {   // 모드를 안 켰어도 게임 안에서 고른 것이 있으면 그것부터
     useIngameCfg(st.ingame_cfg);
   } else if (act.last_options) {   // 모드를 뺐거나 원작으로 되돌린 분: 빼기 전에 쓰던 조합
@@ -199,7 +202,6 @@ function loadPicks(st) {
   kept = [...keepIngame];
 }
 
-let loaded = false;
 async function refreshStatus(fresh) {
   try {
     const st = await (await fetch(`/api/status${fresh ? "?fresh=1" : ""}`)).json();
@@ -257,6 +259,7 @@ async function pollJob() {
     if (job.running) { stateLine("warn", `${job.kind} 중`, "이에요 · 창을 닫지 말아 주세요"); syncUI(); return; }
     stopPolling();
     if (job.status === "done" && job.code !== "packages") loaded = false;   // 끝났으면 게임에 들어간 값을 새로 읽어요. 못 했거나 부품만 받았으면 고르던 것을 그대로 둬요
+    syncUI();
     await refreshStatus();
   } catch (e) {
     console.error(e);
@@ -365,7 +368,7 @@ function askFolder() {
   acts.append(ok);
   const d = Look.dialog("게임 폴더 알려 주기", [msg, input, acts]);
   input.focus();
-  const send = async () => { try { await post("/api/game-dir", { path: input.value }); d.close(); loaded = false; refreshStatus(true); } catch (e) { msg.textContent = e.message; msg.setAttribute("role", "alert"); } };
+  const send = async () => { try { await post("/api/game-dir", { path: input.value }); d.close(); loaded = false; syncUI(); refreshStatus(true); } catch (e) { msg.textContent = e.message; msg.setAttribute("role", "alert"); } };
   ok.addEventListener("click", send);
   input.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
 }
