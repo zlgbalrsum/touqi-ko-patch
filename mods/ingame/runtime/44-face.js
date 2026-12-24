@@ -94,7 +94,9 @@
   // 글자 하나가 차지하는 폭(960×540 자리). 자간까지 넣은 값이에요
   function glyphAdvance(ch, look) {
     if (look.face && hasOwn(look.face.adv, ch)) {
-      return Math.max(1, (look.face.adv[ch] / FACE_CELL + look.spacing / GAME_CELL) * look.size);
+      // 제 폭 글꼴의 빈칸은 원래 좁아요. 자간을 좁혀도 빈칸은 그대로 둬야 띄어쓰기가 보여요
+      var gap = ch === " " ? Math.max(0, look.spacing) : look.spacing;
+      return Math.max(1, (look.face.adv[ch] / FACE_CELL + gap / GAME_CELL) * look.size);
     }
     var font = root.BitmapFont && root.BitmapFont.getInstance();
     var data = font && font.bitMapDataArr && font.bitMapDataArr[encodeURIComponent(ch)];

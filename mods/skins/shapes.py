@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
+import shutil
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 if __package__ in (None, ""):
     sys.path.insert(0, str(HERE.parent))
 
-VERSION = 1  # 그리는 법이 바뀌면 올려요. 만들어 둔 그림을 다시 만들어요
+VERSION = 3  # 그리는 법이 바뀌면 올려요. 만들어 둔 그림을 다시 만들어요
 ROLES = ("paper", "soft", "desk", "line", "text", "muted", "accent", "onAccent", "pair", "accentText")
 PARTS = ("dialog", "name", "menu", "choice")
 STATUS = ("ready", "making", "sample")
@@ -38,9 +41,9 @@ _KEYS = {
     "art": {"size", "layers"},
     "images": {"art", "part", "at", "window", "roles"},
     "text": {"face", "size", "spacing", "line", "color", "shadow", "reflow"},
-    "dialog": {"shift", "right", "top", "bottom"},
-    "name_tag": {"size", "spacing", "color", "vertical", "left", "right"},
-    "choice": {"size", "spacing", "color", "x", "top", "bottom", "gap", "align", "pad", "prefix", "timebar"},
+    "dialog": {"shift", "left", "right", "top", "bottom"},
+    "name_tag": {"size", "least", "spacing", "color", "vertical", "align", "left", "right"},
+    "choice": {"size", "spacing", "color", "x", "top", "bottom", "gap", "align", "pad", "tail", "prefix", "number", "timebar"},
     "log": {"size", "spacing", "line", "color"},
     "motion": {"choice"},
 }
@@ -49,7 +52,7 @@ _DRAW = {
     "frame": {"rect", "round", "cut", "width"},
     "gradient": {"rect", "to", "dir"},
     "mask": {"rect", "file", "grid"},
-    "text": {"text", "font", "weight", "size", "center", "spacing"},
+    "text": {"text", "font", "weight", "size", "center", "spacing", "anchor"},
 }
 
 
@@ -98,10 +101,10 @@ def check(shape_id: str, raw: dict[str, Any]) -> dict[str, Any]:
     text = out["text"] = {"face": "", "size": 26, "spacing": 0, "line": 39, "color": "text", "shadow": None, "reflow": False, **(out.get("text") or {})}
     if text["face"] not in _FACE:
         _bad(shape_id, f"text.face 는 {_FACE[1:]} 또는 빈칸이에요")
-    out["dialog"] = {"shift": [0, 0], "right": 806, "top": 405, "bottom": 534, **(out.get("dialog") or {})}
-    tag = out["name_tag"] = {"size": 0, "spacing": 0, "color": "text", "vertical": False, "left": None, "right": None, **(out.get("name_tag") or {})}
+    out["dialog"] = {"shift": [0, 0], "left": 0, "right": 806, "top": 405, "bottom": 534, **(out.get("dialog") or {})}
+    tag = out["name_tag"] = {"size": 0, "least": 16, "align": "center", "spacing": 0, "color": "text", "vertical": False, "left": None, "right": None, **(out.get("name_tag") or {})}
     pick = out["choice"] = {"size": 0, "spacing": 0, "color": "text", "x": None, "top": 24, "bottom": 488, "gap": 10, "align": "center",
-                            "pad": 24, "prefix": "", "timebar": None, **(out.get("choice") or {})}
+                            "pad": 24, "tail": None, "prefix": "", "number": None, "timebar": None, **(out.get("choice") or {})}
     log = out["log"] = {"size": 0, "spacing": 0, "line": 0, "color": "", **(out.get("log") or {})}
     for where, row in (("text", text), ("name_tag", tag), ("choice", pick), ("log", log)):
         if row["color"] and row["color"] not in ROLES:
@@ -112,6 +115,11 @@ def check(shape_id: str, raw: dict[str, Any]) -> dict[str, Any]:
         _bad(shape_id, "text.shadow 는 {color, alpha, x, y} 예요")
     if pick["align"] not in ("left", "center") or (pick["timebar"] is not None and not _numbers(pick["timebar"], 2)):
         _bad(shape_id, "choice.align 은 left · center, timebar 는 [x, y] 예요")
+    number = pick["number"]
+    if number is not None and (set(number) != {"glyphs", "x", "size", "color"} or number["color"] not in ROLES):
+        _bad(shape_id, 'choice.number 는 {"glyphs": "一二三…", "x": 번호 칸 가운데, "size", "color"} 예요')
+    if tag["align"] not in ("left", "center") or not 14 <= tag["least"] <= 32:
+        _bad(shape_id, "name_tag.align 은 left · center, least 는 14~32 예요")
     for side in ("left", "right"):
         if tag[side] is not None and not _numbers(tag[side], 4):
             _bad(shape_id, f"name_tag.{side} 는 [x, y, 너비, 높이] 예요")
@@ -245,28 +253,30 @@ def _nine(mask: Any, size: tuple[int, int], grid: list[int]) -> Any:
     return out
 
 
-def _layer_mask(folder: Path, layer: dict[str, Any], size: tuple[int, int], d: int) -> Any:
+def _layer_mask(folder: Path, layer: dict[str, Any], d: int) -> tuple[Any, int, int]:
+    """겹 하나의 가림판과 그것이 놓이는 왼쪽 위 자리. 화면만 한 그림도 겹이 덮는 곳만 셈해요."""
     from PIL import Image, ImageDraw
 
-    kind, full = layer["draw"], (size[0] * d, size[1] * d)
+    kind = layer["draw"]
     if kind in ("box", "frame"):
+        x, y, w, h = layer["rect"]
+        x0, y0 = math.floor(x * d), math.floor(y * d)
+        full = (max(1, math.ceil((x + w) * d) - x0), max(1, math.ceil((y + h) * d) - y0))
         big = Image.new("L", (full[0] * SMOOTH, full[1] * SMOOTH), 0)
         draw, k = ImageDraw.Draw(big), d * SMOOTH
-        x, y, w, h = layer["rect"]
+        x, y = x - x0 / d, y - y0 / d
         round_, cut = layer.get("round", 0), layer.get("cut", 0)
         _outline(draw, [x, y, w, h], k, round_, cut, 255)
         if kind == "frame":
             b = layer.get("width", 1)
             inner_cut = max(0.0, cut - b * 0.586)  # 비스듬한 변도 곧은 변과 굵기가 같게요(2 - √2)
             _outline(draw, [x + b, y + b, w - b * 2, h - b * 2], k, max(0, round_ - b), inner_cut, 0)
-        return big.resize(full, Image.Resampling.BOX)
-    mask = Image.new("L", full, 0)
+        return big.resize(full, Image.Resampling.BOX), x0, y0
     if kind == "gradient":
         x, y, w, h = (round(v * d) for v in layer["rect"])
         ramp = Image.linear_gradient("L")  # 위 0 → 아래 255
         turn = {"down": 0, "up": 180, "right": 90, "left": 270}[layer.get("dir", "down")]
-        mask.paste(ramp.rotate(turn).resize((w, h), Image.Resampling.BILINEAR), (x, y))
-        return mask
+        return ramp.rotate(turn).resize((w, h), Image.Resampling.BILINEAR), x, y
     name = layer["file"] if kind == "mask" else text_file(layer, d)
     fp = folder / "art" / name
     if not fp.is_file():
@@ -275,46 +285,66 @@ def _layer_mask(folder: Path, layer: dict[str, Any], size: tuple[int, int], d: i
         got = im.getchannel("A") if im.mode in ("RGBA", "LA") else im.convert("L")
     if kind == "text":
         cx, cy = layer["center"]
-        mask.paste(got, (round(cx * d - got.width / 2), round(cy * d - got.height / 2)))
-        return mask
-    x, y, w, h = (round(v * d) for v in layer.get("rect") or [0, 0, *size])
+        left = {"left": 2, "center": got.width / 2, "right": got.width - 2}[layer.get("anchor", "center")]  # 가림판 양옆에는 두 점씩 비어 있어요
+        return got, round(cx * d - left), round(cy * d - got.height / 2)
+    x, y, w, h = (round(v * d) for v in layer["rect"])
     if "grid" in layer:
         got = _nine(got, (w, h), [round(v * d) for v in layer["grid"]])
     elif got.size != (w, h):
         raise ValueError(f"{fp.name}: {got.width}×{got.height} 인데 {w}×{h} 여야 해요(놓을 크기 × density {d})")
-    mask.paste(got, (x, y))
-    return mask
+    return got, x, y
 
 
-def render(folder: Path, shape: dict[str, Any], art_name: str, palette: dict[str, str], roles: dict[str, str] | None = None) -> Any:
+Mix = tuple[dict[str, Any], Any]  # 색 이름마다 점마다의 몫(합이 1), 진하기(0~1)
+
+
+def mix(folder: Path, shape: dict[str, Any], art_name: str) -> Mix:
+    """겹을 다 겹친 뒤 점마다 어느 색이 얼마나 남는지. 색 스킨과 상관없어서 한 번만 셈하고, 색은 `render` 가 곱해요."""
+    import numpy as np
+
+    art, d = shape["art"][art_name], shape["density"]
+    wide, high = int(art["size"][0]) * d, int(art["size"][1]) * d
+    part: dict[str, Any] = {}
+    alpha = np.zeros((high, wide), dtype=np.float32)
+    for layer in art["layers"]:
+        whole = layer if layer["draw"] != "mask" or layer.get("rect") else {**layer, "rect": [0, 0, *art["size"]]}
+        mask, x, y = _layer_mask(folder, whole, d)
+        a = np.asarray(mask, dtype=np.float32) / 255
+        x0, y0, x1, y1 = max(0, x), max(0, y), min(wide, x + a.shape[1]), min(high, y + a.shape[0])
+        if x1 <= x0 or y1 <= y0:
+            continue
+        a, at = a[y0 - y:y1 - y, x0 - x:x1 - x], np.s_[y0:y1, x0:x1]
+        if layer["draw"] == "gradient":
+            lo, hi = layer.get("to", [0, 1])
+            a = lo + (hi - lo) * a
+        a = a * np.float32(layer.get("alpha", 1))
+        if layer.get("erase"):
+            alpha[at] *= 1 - a
+            continue
+        total = a + alpha[at] * (1 - a)
+        k = np.divide(a, total, out=np.zeros_like(a), where=total > 0)
+        for old in part.values():
+            old[at] *= 1 - k
+        part.setdefault(layer["role"], np.zeros_like(alpha))[at] += k
+        alpha[at] = total
+    return part, alpha
+
+
+def render(folder: Path, shape: dict[str, Any], art_name: str, palette: dict[str, str], roles: dict[str, str] | None = None, mixed: Mix | None = None) -> Any:
     """그림 한 장을 색을 입혀 그려요. 크기는 놓을 크기 × density 예요."""
     import numpy as np
     from PIL import Image
 
-    art, d = shape["art"][art_name], shape["density"]
-    size = (int(art["size"][0]), int(art["size"][1]))
-    rgb = np.zeros((size[1] * d, size[0] * d, 3), dtype=np.float64)
-    alpha = np.zeros(rgb.shape[:2], dtype=np.float64)
-    for layer in art["layers"]:
-        a = np.asarray(_layer_mask(folder, layer, size, d), dtype=np.float64) / 255
-        if layer["draw"] == "gradient":
-            lo, hi = layer.get("to", [0, 1])
-            x, y, w, h = (round(v * d) for v in layer["rect"])
-            part = a[y:y + h, x:x + w]
-            a = np.zeros_like(a)
-            a[y:y + h, x:x + w] = lo + (hi - lo) * part
-        a = a * layer.get("alpha", 1)
-        if layer.get("erase"):
-            alpha = alpha * (1 - a)
-            continue
-        role = layer["role"]
-        color = np.array(_rgb(palette[(roles or {}).get(role, role)]), dtype=np.float64)
-        total = a + alpha * (1 - a)
-        k = np.divide(a, total, out=np.zeros_like(a), where=total > 0)[..., None]
-        rgb = rgb * (1 - k) + color * k
-        alpha = total
-    out = np.dstack([rgb, alpha * 255])
-    return Image.fromarray(np.clip(np.rint(out), 0, 255).astype(np.uint8), "RGBA")
+    part, alpha = mixed or mix(folder, shape, art_name)
+    out = np.zeros((*alpha.shape, 4), dtype=np.uint8)
+    tones = {r: _rgb(palette[(roles or {}).get(r, r)]) for r in part}
+    for c in range(3):
+        one = np.full(alpha.shape, 0.5, dtype=np.float32)
+        for r, share in part.items():
+            one += share * np.float32(tones[r][c])
+        out[..., c] = np.minimum(one, 255)
+    out[..., 3] = np.minimum(alpha * 255 + 0.5, 255)
+    return Image.fromarray(out, "RGBA")
 
 
 def _file_of(image: dict[str, Any]) -> str:
@@ -341,26 +371,41 @@ def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None) -> 
         for fp in sorted((folder / "art").glob("*.png")) if (folder / "art").is_dir() else []:
             src.update(fp.name.encode() + fp.read_bytes())
         made[shape_id] = {}
+        stale: list[tuple[Path, dict[str, str], str]] = []
         for pal in _palettes():
             tone = colors(pal)
             mark = hashlib.sha256((src.hexdigest() + json.dumps(tone, sort_keys=True)).encode()).hexdigest()
             out = cache_dir / f"shape_{shape_id}" / pal["id"]
             stamp = out / "made.txt"
-            fresh = stamp.is_file() and stamp.read_text(encoding="ascii") == mark and all((out / n).is_file() for n in files)
-            if not fresh:
+            if not (stamp.is_file() and stamp.read_text(encoding="ascii") == mark and all((out / n).is_file() for n in files)):
                 out.mkdir(parents=True, exist_ok=True)
                 stamp.unlink(missing_ok=True)
-                for name, image in files.items():
-                    render(folder, shape, image["art"], tone, image.get("roles")).save(out / name, optimize=True)
-                stamp.write_text(mark, encoding="ascii")
+                stale.append((out, tone, mark))
             made[shape_id].update({f"shape_{shape_id}/{pal['id']}/{n}": out / n for n in files})
+        same: dict[str, list[str]] = {}  # 자리만 다른 그림은 한 번만 그려서 베껴요
+        for name, image in files.items():
+            same.setdefault(json.dumps([image["art"], image.get("roles")], sort_keys=True), []).append(name)
+
+        def paint(names: list[str]) -> None:
+            image = files[names[0]]
+            mixed = mix(folder, shape, image["art"])
+            for out, tone, _ in stale:
+                render(folder, shape, image["art"], tone, image.get("roles"), mixed).save(out / names[0], compress_level=6)
+                for other in names[1:]:
+                    shutil.copyfile(out / names[0], out / other)
+
+        if stale:
+            with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:  # 화면만 한 그림이 많아서 넷씩 나눠 구워요
+                list(pool.map(paint, same.values()))
+        for out, _, mark in stale:
+            (out / "made.txt").write_text(mark, encoding="ascii")
     return made
 
 
 # ---- 게임 안 코드에 넘기는 값 ------------------------------------------------
 
 def option_values() -> list[dict[str, Any]]:
-    return [{"value": "original", "text": "원작 그대로"},
+    return [{"value": "original", "text": "기본"},  # 원작 그대로예요. 넷이 한 줄에 들어가게 짧게 적어요
             *({"value": k, "text": s["name"], "needs": f"shape_{k}"} for k, s in usable().items())]
 
 

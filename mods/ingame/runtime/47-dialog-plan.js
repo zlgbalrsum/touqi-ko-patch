@@ -2,11 +2,12 @@
   // 47. 대사 자리 셈 — 자간 · 줄 간격 · 글자 폭이 바뀌어도 창을 안 넘게 줄을 다시 나눠요
   //   엔진은 글자를 하나 찍을 때마다 「지금까지 폭」 만큼 옆에 놓아요. 여기서는 대사가 시작될 때 모든 글자의 자리를 미리 정해 두고,
   //   46-dialog-text.js 가 글자를 놓는 순간 그 자리로 바꿔요. 글자가 예상과 다르면 그 대사는 엔진 자리를 그대로 써요.
-  //   원문의 줄바꿈은 지켜요. 넘칠 때만 띄어쓰기에서 나누고, 그래도 넘치면 줄 간격 → 자간 순서로 저절로 줄여요
+  //   원문의 줄바꿈은 지켜요. 넘칠 때만 띄어쓰기에서 나누고, 그래도 넘치면 줄 간격 → 자간 → (꼴의 글꼴이면) 글자 크기 순서로 저절로 줄여요
   // =========================================================================
   var PLAN_RIGHT = 806; // 원작 창 안쪽 오른쪽 끝(tools/apply_translations.py 의 _OP100_BOX_RIGHT 와 같아요)
   var PLAN_TOP = 405; // 창 안의 첫 줄이 이보다 위로 가면 이름표에 닿아요
   var PLAN_BOTTOM = 534;
+  var PLAN_SMALLEST = 20; // 꼴의 글꼴은 이 크기까지만 저절로 작아져요
   var PORTRAIT_FALLBACK = 330; // 표에 없는 인물 그림의 왼쪽 끝
 
   function sha1Hex(text) {
@@ -143,7 +144,7 @@
     return out;
   }
 
-  // o = { x, y: 첫 글자 자리, look: { face, size, spacing }, step: 바라는 줄 간격, right, top, bottom, limit: 인물 앞, reflow }
+  // o = { x, y: 첫 글자 자리, look: { face, size, spacing }, step: 바라는 줄 간격, right, top, bottom, limit: 인물 앞, reflow, boxed: 꼴의 창 안인지 }
   // 돌려주는 값 = { at: [[x, y], …], chars, spacing, step, lines }
   function planDialog(text, o) {
     var lines = readDialog(text);
@@ -153,19 +154,20 @@
     var wasWide = Math.max.apply(null, lines.map(function (l) { return lineWidth(l, plain); }));
     var wasBottom = o.y0 + (lines.length - 1) * FONT_LINE_STEP + GAME_CELL;
     // 원작이 쓰던 자리까지는 늘 써도 돼요. 그보다 넓힐 때만 창 끝과 인물 앞에서 멈춰요
-    var room = Math.max(o.x0 + wasWide, Math.min(o.right, o.limit)) - o.x;
-    var bottom = Math.max(o.bottom, Math.min(540, wasBottom));
+    // 꼴의 창 안에서는 꼴의 끝을 지켜요. 원작 창 끝과 꼴의 창 끝이 다르기 때문이에요
+    var room = Math.max(o.boxed ? Math.min(o.x0 + wasWide, o.right) : o.x0 + wasWide, Math.min(o.right, o.limit)) - o.x;
+    var bottom = o.boxed ? o.bottom : Math.max(o.bottom, Math.min(540, wasBottom));
     var base = o.reflow && lines.length > 1 ? joinSoftLines(lines) : lines;
-    var least = Math.min(o.step, Math.max(o.look.size + 3, 30));
 
-    function attempt(spacing) {
-      var look = { face: o.look.face, size: o.look.size, spacing: spacing };
+    function attempt(spacing, size) {
+      var look = { face: o.look.face, size: size, spacing: spacing };
+      var least = Math.min(o.step, look.face ? size + 3 : 30);
       var rows = [];
       base.forEach(function (l) { rows = rows.concat(l.length ? wrapLine(l, look, room) : [l]); });
       var n = rows.length - 1;
       var wide = Math.max.apply(null, rows.map(function (l) { return lineWidth(l, look); }));
       for (var step = o.step; step >= least; step--) {
-        var up = Math.max(0, o.y + n * step + o.look.size - bottom);
+        var up = Math.max(0, o.y + n * step + size - bottom);
         if (up === 0 || (o.y > o.top && o.y - up >= o.top)) return { rows: rows, look: look, step: step, y: o.y - up, fits: wide <= room + 0.5 };
       }
       return null;
@@ -173,16 +175,30 @@
 
     var got = null;
     var want = o.look.spacing;
-    for (var sp = want; !got; sp--) {
-      got = attempt(sp);
-      if (got && !got.fits && sp > -4) got = null;
-      if (!got && sp <= Math.min(-2, want)) break;
+    if (o.look.face) {
+      var tight = Math.min(want, FACE_TIGHTEST);
+      for (var size = o.look.size; !got && size >= Math.min(o.look.size, PLAN_SMALLEST); size--) {
+        for (var t = want; !got; t = Math.max(tight, t - 1)) {
+          got = attempt(t, size);
+          if (got && !got.fits && (t > tight || size > PLAN_SMALLEST)) got = null;
+          if (t <= tight) break;
+        }
+      }
+    } else {
+      for (var sp = want; !got; sp--) {
+        got = attempt(sp, o.look.size);
+        if (got && !got.fits && sp > -4) got = null;
+        if (!got && sp <= Math.min(-2, want)) break;
+      }
     }
     if (!got) {
       // 그래도 안 되면 원문 줄 그대로, 원작 간격으로 놓아요
       got = { rows: lines, look: { face: o.look.face, size: o.look.size, spacing: 0 }, step: Math.min(o.step, FONT_LINE_STEP), y: o.y };
       got.y = Math.min(got.y, Math.max(o.y0, bottom - (lines.length - 1) * got.step - o.look.size));
     }
+    // 한 줄이 넓어져 줄 수가 줄면, 줄어든 만큼의 절반을 내려서 창 가운데에 둬요
+    var fewer = lines.length - got.rows.length;
+    if (o.boxed && fewer > 0) got.y = Math.max(got.y, Math.min(got.y + fewer * got.step / 2, bottom - (got.rows.length - 1) * got.step - got.look.size));
     var plan = { at: [], chars: [], spacing: got.look.spacing, step: got.step, lines: got.rows.length, look: got.look, dead: false };
     var snap = o.look.face ? 2 : 1; // 반 칸까지 써요(52칸 글자의 한 점)
     got.rows.forEach(function (row, n) {

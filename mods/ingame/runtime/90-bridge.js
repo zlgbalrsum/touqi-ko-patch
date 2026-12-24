@@ -41,6 +41,8 @@
     refreshLiveScene: refreshLiveScene,
     applyCfg: function (next) { return commitCfg(normalizeCfg(next)); }, // 설정 창의 「적용」 과 같아요
     planDialog: planDialog,
+    dialogStart: dialogStart,
+    inShapeWindow: inShapeWindow,
     glyphAdvance: glyphAdvance,
     readyFace: function () { return readyFace(cfg); },
     openModModal: openModModal,

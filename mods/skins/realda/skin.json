@@ -1,121 +1,330 @@
 {
   "name": "자막 띠",
-  "about": "상자 없이 영화 자막처럼 — 아래로 짙어지는 띠, 작은 이름 줄, 오른쪽에 모이는 선택지, 고딕 글자. 어울리는 색은 지전 금빛이에요",
+  "about": "상자 없이 영화 자막처럼 — 아래로 짙어지는 띠, 작은 이름 줄, 오른쪽에 모이는 선택지, 왼쪽 한 줄 메뉴, 온 화면을 쓰는 저장 · 설정 · 대사 기록. 어울리는 색은 지전 금빛이에요",
   "status": "ready",
   "order": 30,
   "density": 2,
-
-  "text": { "face": "notosans", "size": 24, "spacing": 0, "line": 36, "color": "text", "shadow": null, "reflow": true },
-  "dialog": { "shift": [16, 6], "right": 812, "top": 424, "bottom": 530 },
-  "name_tag": { "size": 19, "spacing": 0, "color": "text", "vertical": false, "left": [276, 392, 96, 24], "right": [340, 392, 96, 24] },
-  "choice": { "size": 22, "spacing": 0, "color": "text", "x": 440, "top": 36, "bottom": 356, "gap": 0, "align": "left", "pad": 56, "prefix": "", "timebar": [482, 276] },
-  "log": { "size": 20, "spacing": 0, "line": 31, "color": "text" },
-  "motion": { "choice": { "ms": 140, "step": 35, "from": [14, 0] } },
-  "screens": { "log": { "viewport": { "x": 190, "y": 92, "width": 580, "height": 400 }, "closeButton": { "x": 707, "y": 34 } } },
-
+  "text": {"face": "notosans", "size": 24, "spacing": 0, "line": 36, "color": "text", "shadow": null, "reflow": true},
+  "dialog": {"shift": [16, 6], "left": 0, "right": 812, "top": 424, "bottom": 520},
+  "name_tag": {"size": 19, "spacing": 0, "color": "text", "vertical": false, "left": [276, 392, 320, 24], "right": [340, 392, 320, 24], "least": 17, "align": "left"},
+  "choice": {"size": 22, "spacing": 0, "color": "text", "x": 440, "top": 36, "bottom": 356, "gap": 0, "align": "left", "pad": 56, "prefix": "", "timebar": [482, 276]},
+  "log": {"size": 20, "spacing": 0, "line": 31, "color": "text"},
+  "motion": {"choice": {"ms": 140, "step": 35, "from": [14, 0]}},
+  "screens": {"log": {"viewport": {"x": 190, "y": 92, "width": 580, "height": 400}, "closeButton": {"x": 707, "y": 34}}},
   "art": {
-    "band": {
-      "size": [960, 220],
-      "layers": [
-        { "draw": "mask", "role": "desk", "file": "band.png" },
-        { "draw": "mask", "role": "accentText", "file": "next.png", "rect": [474, 205, 12, 8] }
-      ]
-    },
+    "band": {"size": [960, 220], "layers": [{"draw": "mask", "role": "desk", "file": "band.png"}, {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [474, 205, 12, 8]}]},
     "band-left": {
       "size": [960, 220],
       "layers": [
-        { "draw": "mask", "role": "desk", "file": "band.png" },
-        { "draw": "gradient", "role": "line", "rect": [276, 98.5, 520, 1], "to": [0.8, 0], "dir": "right" },
-        { "draw": "box", "role": "accentText", "rect": [276, 98, 96, 2] },
-        { "draw": "mask", "role": "accentText", "file": "next.png", "rect": [596, 205, 12, 8] }
+        {"draw": "mask", "role": "desk", "file": "band.png"},
+        {"draw": "gradient", "role": "line", "rect": [276, 98.5, 520, 1], "to": [0.8, 0], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [276, 98, 96, 2]},
+        {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [596, 205, 12, 8]}
       ]
     },
     "band-right": {
       "size": [960, 220],
       "layers": [
-        { "draw": "mask", "role": "desk", "file": "band.png" },
-        { "draw": "gradient", "role": "line", "rect": [340, 98.5, 472, 1], "to": [0.8, 0], "dir": "right" },
-        { "draw": "box", "role": "accentText", "rect": [340, 98, 96, 2] },
-        { "draw": "mask", "role": "accentText", "file": "next.png", "rect": [800, 205, 12, 8] }
+        {"draw": "mask", "role": "desk", "file": "band.png"},
+        {"draw": "gradient", "role": "line", "rect": [340, 98.5, 472, 1], "to": [0.8, 0], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [340, 98, 96, 2]},
+        {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [800, 205, 12, 8]}
       ]
     },
     "band-face": {
       "size": [960, 240],
       "layers": [
-        { "draw": "mask", "role": "desk", "file": "band.png", "rect": [0, 20, 960, 220] },
-        { "draw": "gradient", "role": "line", "rect": [276, 118.5, 520, 1], "to": [0.8, 0], "dir": "right" },
-        { "draw": "box", "role": "accentText", "rect": [276, 118, 96, 2] },
-        { "draw": "box", "role": "desk", "alpha": 0.94, "rect": [102, 2, 162, 162], "round": 81 },
-        { "draw": "frame", "role": "accentText", "rect": [102, 2, 162, 162], "round": 81, "width": 2 },
-        { "draw": "mask", "role": "accentText", "file": "next.png", "rect": [596, 225, 12, 8] }
+        {"draw": "mask", "role": "desk", "file": "band.png", "rect": [0, 20, 960, 220]},
+        {"draw": "gradient", "role": "line", "rect": [276, 118.5, 520, 1], "to": [0.8, 0], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [276, 118, 96, 2]},
+        {"draw": "box", "role": "desk", "alpha": 0.94, "rect": [102, 2, 162, 162], "round": 81},
+        {"draw": "frame", "role": "accentText", "rect": [102, 2, 162, 162], "round": 81, "width": 2},
+        {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [596, 225, 12, 8]}
       ]
     },
-    "face-ring": {
-      "size": [167, 166],
-      "layers": [
-        { "draw": "box", "role": "desk", "alpha": 0.94, "rect": [2, 2, 162, 162], "round": 81 },
-        { "draw": "frame", "role": "accentText", "rect": [2, 2, 162, 162], "round": 81, "width": 2 }
-      ]
-    },
-    "pick": {
-      "size": [520, 50],
-      "layers": [
-        { "draw": "mask", "role": "desk", "file": "pick.png" },
-        { "draw": "box", "role": "line", "alpha": 0.7, "rect": [42, 0, 1.5, 50] }
-      ]
-    },
+    "face-ring": {"size": [167, 166], "layers": [{"draw": "box", "role": "desk", "alpha": 0.94, "rect": [2, 2, 162, 162], "round": 81}, {"draw": "frame", "role": "accentText", "rect": [2, 2, 162, 162], "round": 81, "width": 2}]},
+    "pick": {"size": [520, 50], "layers": [{"draw": "mask", "role": "desk", "file": "pick.png"}, {"draw": "box", "role": "line", "alpha": 0.7, "rect": [42, 0, 1.5, 50]}]},
     "pick-on": {
       "size": [520, 50],
-      "layers": [
-        { "draw": "mask", "role": "desk", "file": "pick.png" },
-        { "draw": "gradient", "role": "accent", "rect": [42, 0, 478, 50], "to": [0.36, 0.04], "dir": "right" },
-        { "draw": "box", "role": "accentText", "rect": [41, 0, 4, 50] }
-      ]
+      "layers": [{"draw": "mask", "role": "desk", "file": "pick.png"}, {"draw": "gradient", "role": "accent", "rect": [42, 0, 478, 50], "to": [0.36, 0.04], "dir": "right"}, {"draw": "box", "role": "accentText", "rect": [41, 0, 4, 50]}]
     },
-    "time-back": {
-      "size": [284, 36],
-      "layers": [
-        { "draw": "box", "role": "desk", "alpha": 0.86, "rect": [0, 13, 284, 10], "round": 5 }
-      ]
-    },
-    "time-left": {
-      "size": [284, 36],
-      "layers": [
-        { "draw": "box", "role": "accentText", "rect": [3, 16, 278, 4], "round": 2 }
-      ]
-    },
+    "time-back": {"size": [284, 36], "layers": [{"draw": "box", "role": "desk", "alpha": 0.86, "rect": [0, 13, 284, 10], "round": 5}]},
+    "time-left": {"size": [284, 36], "layers": [{"draw": "box", "role": "accentText", "rect": [3, 16, 278, 4], "round": 2}]},
     "log-page": {
       "size": [960, 540],
       "layers": [
-        { "draw": "box", "role": "desk", "alpha": 0.97, "rect": [0, 0, 960, 540] },
-        { "draw": "text", "role": "accentText", "text": "대사 기록", "font": "notosans", "weight": 600, "size": 22, "center": [234, 52] },
-        { "draw": "gradient", "role": "line", "rect": [190, 75.5, 580, 1], "to": [0.9, 0.4], "dir": "right" },
-        { "draw": "box", "role": "accentText", "rect": [190, 75, 88, 2] }
+        {"draw": "box", "role": "desk", "alpha": 0.97, "rect": [0, 0, 960, 540]},
+        {"draw": "text", "role": "accentText", "text": "대사 기록", "font": "notosans", "weight": 600, "size": 22, "center": [234, 52]},
+        {"draw": "gradient", "role": "line", "rect": [190, 75.5, 580, 1], "to": [0.9, 0.4], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [190, 75, 88, 2]}
       ]
     },
     "log-close": {
       "size": [63, 134],
       "layers": [
-        { "draw": "box", "role": "soft", "rect": [0, 0, 63, 32], "round": 4 },
-        { "draw": "frame", "role": "line", "rect": [0, 0, 63, 32], "round": 4, "width": 1 },
-        { "draw": "text", "role": "text", "text": "닫기", "font": "notosans", "weight": 500, "size": 17, "center": [31.5, 16] }
+        {"draw": "box", "role": "soft", "rect": [0, 0, 63, 32], "round": 4},
+        {"draw": "frame", "role": "line", "rect": [0, 0, 63, 32], "round": 4, "width": 1},
+        {"draw": "text", "role": "text", "text": "닫기", "font": "notosans", "weight": 500, "size": 17, "center": [31.5, 16]}
       ]
-    }
+    },
+    "menu-page": {
+      "size": [960, 540],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.62, "rect": [0, 0, 960, 540]},
+        {"draw": "box", "role": "desk", "alpha": 0.93, "rect": [0, 0, 300, 540]},
+        {"draw": "box", "role": "line", "alpha": 0.7, "rect": [300, 0, 1.5, 540]},
+        {"draw": "text", "role": "accentText", "text": "메뉴", "font": "notosans", "weight": 600, "size": 26, "center": [36, 58], "anchor": "left"},
+        {"draw": "gradient", "role": "line", "rect": [36, 84.5, 228, 1], "to": [0.9, 0.2], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [36, 84, 88, 2]}
+      ]
+    },
+    "menu-1": {
+      "size": [268, 42],
+      "layers": [{"draw": "box", "role": "desk", "alpha": 0.5, "rect": [0, 0, 268, 42]}, {"draw": "text", "role": "text", "text": "저장", "font": "notosans", "weight": 500, "size": 22, "center": [36, 21.0], "anchor": "left"}]
+    },
+    "menu-1-on": {
+      "size": [268, 42],
+      "layers": [
+        {"draw": "gradient", "role": "accent", "rect": [0, 0, 268, 42], "to": [0.5, 0.06], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [0, 0, 4, 42]},
+        {"draw": "text", "role": "text", "text": "저장", "font": "notosans", "weight": 600, "size": 22, "center": [36, 21.0], "anchor": "left"}
+      ]
+    },
+    "menu-2": {
+      "size": [268, 42],
+      "layers": [{"draw": "box", "role": "desk", "alpha": 0.5, "rect": [0, 0, 268, 42]}, {"draw": "text", "role": "text", "text": "불러오기", "font": "notosans", "weight": 500, "size": 22, "center": [36, 21.0], "anchor": "left"}]
+    },
+    "menu-2-on": {
+      "size": [268, 42],
+      "layers": [
+        {"draw": "gradient", "role": "accent", "rect": [0, 0, 268, 42], "to": [0.5, 0.06], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [0, 0, 4, 42]},
+        {"draw": "text", "role": "text", "text": "불러오기", "font": "notosans", "weight": 600, "size": 22, "center": [36, 21.0], "anchor": "left"}
+      ]
+    },
+    "menu-3": {
+      "size": [268, 42],
+      "layers": [{"draw": "box", "role": "desk", "alpha": 0.5, "rect": [0, 0, 268, 42]}, {"draw": "text", "role": "text", "text": "대사 기록", "font": "notosans", "weight": 500, "size": 22, "center": [36, 21.0], "anchor": "left"}]
+    },
+    "menu-3-on": {
+      "size": [268, 42],
+      "layers": [
+        {"draw": "gradient", "role": "accent", "rect": [0, 0, 268, 42], "to": [0.5, 0.06], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [0, 0, 4, 42]},
+        {"draw": "text", "role": "text", "text": "대사 기록", "font": "notosans", "weight": 600, "size": 22, "center": [36, 21.0], "anchor": "left"}
+      ]
+    },
+    "menu-4": {
+      "size": [268, 42],
+      "layers": [{"draw": "box", "role": "desk", "alpha": 0.5, "rect": [0, 0, 268, 42]}, {"draw": "text", "role": "text", "text": "자료", "font": "notosans", "weight": 500, "size": 22, "center": [36, 21.0], "anchor": "left"}]
+    },
+    "menu-4-on": {
+      "size": [268, 42],
+      "layers": [
+        {"draw": "gradient", "role": "accent", "rect": [0, 0, 268, 42], "to": [0.5, 0.06], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [0, 0, 4, 42]},
+        {"draw": "text", "role": "text", "text": "자료", "font": "notosans", "weight": 600, "size": 22, "center": [36, 21.0], "anchor": "left"}
+      ]
+    },
+    "menu-5": {
+      "size": [268, 42],
+      "layers": [{"draw": "box", "role": "desk", "alpha": 0.5, "rect": [0, 0, 268, 42]}, {"draw": "text", "role": "text", "text": "설정", "font": "notosans", "weight": 500, "size": 22, "center": [36, 21.0], "anchor": "left"}]
+    },
+    "menu-5-on": {
+      "size": [268, 42],
+      "layers": [
+        {"draw": "gradient", "role": "accent", "rect": [0, 0, 268, 42], "to": [0.5, 0.06], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [0, 0, 4, 42]},
+        {"draw": "text", "role": "text", "text": "설정", "font": "notosans", "weight": 600, "size": 22, "center": [36, 21.0], "anchor": "left"}
+      ]
+    },
+    "menu-6": {
+      "size": [268, 42],
+      "layers": [{"draw": "box", "role": "desk", "alpha": 0.5, "rect": [0, 0, 268, 42]}, {"draw": "text", "role": "text", "text": "조작 설명", "font": "notosans", "weight": 500, "size": 22, "center": [36, 21.0], "anchor": "left"}]
+    },
+    "menu-6-on": {
+      "size": [268, 42],
+      "layers": [
+        {"draw": "gradient", "role": "accent", "rect": [0, 0, 268, 42], "to": [0.5, 0.06], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [0, 0, 4, 42]},
+        {"draw": "text", "role": "text", "text": "조작 설명", "font": "notosans", "weight": 600, "size": 22, "center": [36, 21.0], "anchor": "left"}
+      ]
+    },
+    "menu-7": {
+      "size": [268, 42],
+      "layers": [{"draw": "box", "role": "desk", "alpha": 0.5, "rect": [0, 0, 268, 42]}, {"draw": "text", "role": "text", "text": "특전", "font": "notosans", "weight": 500, "size": 22, "center": [36, 21.0], "anchor": "left"}]
+    },
+    "menu-7-on": {
+      "size": [268, 42],
+      "layers": [
+        {"draw": "gradient", "role": "accent", "rect": [0, 0, 268, 42], "to": [0.5, 0.06], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [0, 0, 4, 42]},
+        {"draw": "text", "role": "text", "text": "특전", "font": "notosans", "weight": 600, "size": 22, "center": [36, 21.0], "anchor": "left"}
+      ]
+    },
+    "menu-8": {
+      "size": [268, 42],
+      "layers": [{"draw": "box", "role": "desk", "alpha": 0.5, "rect": [0, 0, 268, 42]}, {"draw": "text", "role": "text", "text": "상점", "font": "notosans", "weight": 500, "size": 22, "center": [36, 21.0], "anchor": "left"}]
+    },
+    "menu-8-on": {
+      "size": [268, 42],
+      "layers": [
+        {"draw": "gradient", "role": "accent", "rect": [0, 0, 268, 42], "to": [0.5, 0.06], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [0, 0, 4, 42]},
+        {"draw": "text", "role": "text", "text": "상점", "font": "notosans", "weight": 600, "size": 22, "center": [36, 21.0], "anchor": "left"}
+      ]
+    },
+    "menu-9": {
+      "size": [268, 42],
+      "layers": [{"draw": "box", "role": "desk", "alpha": 0.5, "rect": [0, 0, 268, 42]}, {"draw": "text", "role": "text", "text": "종료", "font": "notosans", "weight": 500, "size": 22, "center": [36, 21.0], "anchor": "left"}]
+    },
+    "menu-9-on": {
+      "size": [268, 42],
+      "layers": [
+        {"draw": "gradient", "role": "accent", "rect": [0, 0, 268, 42], "to": [0.5, 0.06], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [0, 0, 4, 42]},
+        {"draw": "text", "role": "text", "text": "종료", "font": "notosans", "weight": 600, "size": 22, "center": [36, 21.0], "anchor": "left"}
+      ]
+    },
+    "menu-back": {
+      "size": [99, 32],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [0, 0, 99, 32], "round": 4},
+        {"draw": "frame", "role": "line", "rect": [0, 0, 99, 32], "round": 4, "width": 1},
+        {"draw": "text", "role": "text", "text": "돌아가기", "font": "notosans", "weight": 500, "size": 17, "center": [49.5, 16]}
+      ]
+    },
+    "save-page": {
+      "size": [960, 540],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.97, "rect": [0, 0, 960, 540]},
+        {"draw": "text", "role": "accentText", "text": "저장 기록", "font": "notosans", "weight": 600, "size": 24, "center": [36, 50], "anchor": "left"},
+        {"draw": "gradient", "role": "line", "rect": [36, 76.5, 888, 1], "to": [0.9, 0.2], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [36, 76, 88, 2]}
+      ]
+    },
+    "save-slot": {
+      "size": [204, 165],
+      "layers": [
+        {"draw": "box", "role": "soft", "alpha": 0.8, "rect": [0, 0, 204, 165]},
+        {"draw": "box", "role": "desk", "rect": [2, 1, 201, 113]},
+        {"draw": "box", "role": "line", "alpha": 0.8, "rect": [0, 114, 204, 1]},
+        {"draw": "box", "role": "accentText", "rect": [0, 114, 40, 2]}
+      ]
+    },
+    "save-prev": {"size": [45, 48], "layers": [{"draw": "box", "role": "soft", "alpha": 0.7, "rect": [2, 4, 41, 40], "round": 4}, {"draw": "mask", "role": "accentText", "file": "prev-page.png", "rect": [18, 18, 8, 12]}]},
+    "save-next": {"size": [45, 48], "layers": [{"draw": "box", "role": "soft", "alpha": 0.7, "rect": [2, 4, 41, 40], "round": 4}, {"draw": "mask", "role": "accentText", "file": "next-page.png", "rect": [18, 18, 8, 12]}]},
+    "save-back": {
+      "size": [164, 44],
+      "layers": [
+        {"draw": "box", "role": "soft", "alpha": 0.7, "rect": [0, 0, 164, 44]},
+        {"draw": "box", "role": "line", "rect": [0, 0, 1.5, 44]},
+        {"draw": "text", "role": "text", "text": "돌아가기", "font": "notosans", "weight": 500, "size": 20, "center": [18, 22.0], "anchor": "left"}
+      ]
+    },
+    "save-back-on": {
+      "size": [164, 44],
+      "layers": [
+        {"draw": "gradient", "role": "accent", "rect": [0, 0, 164, 44], "to": [0.42, 0.1], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [0, 0, 3, 44]},
+        {"draw": "text", "role": "text", "text": "돌아가기", "font": "notosans", "weight": 500, "size": 20, "center": [18, 22.0], "anchor": "left"}
+      ]
+    },
+    "setting-page": {
+      "size": [960, 540],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.94, "rect": [0, 0, 960, 400]},
+        {"draw": "gradient", "role": "desk", "rect": [0, 400, 960, 140], "to": [0.94, 0.75], "dir": "down"},
+        {"draw": "text", "role": "text", "text": "배경음", "font": "notosans", "weight": 500, "size": 21, "center": [196, 107], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "효과음", "font": "notosans", "weight": 500, "size": 21, "center": [196, 206], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "음성", "font": "notosans", "weight": 500, "size": 21, "center": [196, 303], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "전체 화면", "font": "notosans", "weight": 500, "size": 19, "center": [602, 92], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "창 모드", "font": "notosans", "weight": 500, "size": 19, "center": [602, 158], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "수동", "font": "notosans", "weight": 500, "size": 19, "center": [602, 257], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "자동", "font": "notosans", "weight": 500, "size": 19, "center": [602, 322], "anchor": "right"},
+        {"draw": "gradient", "role": "line", "rect": [60, 156, 440, 1], "to": [0.8, 0.1], "dir": "right"},
+        {"draw": "gradient", "role": "line", "rect": [60, 254, 440, 1], "to": [0.8, 0.1], "dir": "right"},
+        {"draw": "gradient", "role": "line", "rect": [60, 48.5, 840, 1], "to": [0.9, 0.2], "dir": "right"},
+        {"draw": "box", "role": "accentText", "rect": [60, 48, 88, 2]},
+        {"draw": "gradient", "role": "line", "rect": [530, 207, 154, 1], "to": [0.8, 0.1], "dir": "right"}
+      ]
+    },
+    "slider": {"size": [284, 36], "layers": [{"draw": "box", "role": "soft", "rect": [0, 14, 284, 8], "round": 4}]},
+    "slider-full": {"size": [284, 36], "layers": [{"draw": "box", "role": "accentText", "rect": [0, 14, 284, 8], "round": 4}]},
+    "toggle": {"size": [55, 54], "layers": [{"draw": "box", "role": "desk", "alpha": 0.6, "rect": [12, 12, 30, 30], "round": 15}, {"draw": "frame", "role": "line", "rect": [15, 15, 24, 24], "round": 12, "width": 1.5}]},
+    "toggle-on": {
+      "size": [55, 54],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.6, "rect": [12, 12, 30, 30], "round": 15},
+        {"draw": "frame", "role": "accentText", "rect": [15, 15, 24, 24], "round": 12, "width": 1.5},
+        {"draw": "box", "role": "accentText", "rect": [21, 21, 12, 12], "round": 6}
+      ]
+    },
+    "setting-back": {
+      "size": [170, 46],
+      "layers": [
+        {"draw": "box", "role": "soft", "alpha": 0.7, "rect": [0, 0, 170, 46]},
+        {"draw": "box", "role": "line", "rect": [0, 0, 1.5, 46]},
+        {"draw": "text", "role": "text", "text": "돌아가기", "font": "notosans", "weight": 500, "size": 20, "center": [18, 23.0], "anchor": "left"}
+      ]
+    },
+    "setting-title": {
+      "size": [170, 46],
+      "layers": [
+        {"draw": "box", "role": "soft", "alpha": 0.7, "rect": [0, 0, 170, 46]},
+        {"draw": "box", "role": "line", "rect": [0, 0, 1.5, 46]},
+        {"draw": "text", "role": "text", "text": "타이틀로", "font": "notosans", "weight": 500, "size": 20, "center": [18, 23.0], "anchor": "left"}
+      ]
+    },
+    "ghost": {"size": [960, 540], "layers": [{"draw": "mask", "role": "desk", "file": "band.png", "rect": [0, 320, 960, 220]}, {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [474, 525, 12, 8]}]}
   },
-
   "images": {
-    "Graphics/Half/对话框0.png": { "art": "band", "part": "dialog", "at": [0, -40], "window": true },
-    "Graphics/Half/对话框1.png": { "art": "band-left", "part": "dialog", "at": [0, -40], "window": true },
-    "Graphics/Half/对话框2.png": { "art": "band-right", "part": "dialog", "at": [0, -40], "window": true },
-    "Graphics/Half/对话框3.png": { "art": "band-face", "part": "dialog", "at": [0, 300], "window": true },
-    "Graphics/Half/直播对话框1.png": { "art": "band-left", "part": "dialog", "at": [1, -60], "window": true },
-    "Graphics/Half/直播对话框2.png": { "art": "band-right", "part": "dialog", "at": [1, -60], "window": true },
-    "Graphics/Half/对话头像框.png": { "art": "face-ring", "part": "dialog" },
-    "Graphics/Button/选项框A.png": { "art": "pick", "part": "choice" },
-    "Graphics/Button/选项框B.png": { "art": "pick-on", "part": "choice" },
-    "Graphics/Other/限时条A.png": { "art": "time-back", "part": "choice" },
-    "Graphics/Other/限时条B.png": { "art": "time-left", "part": "choice" },
-    "Graphics/UI/回顾.png": { "art": "log-page", "part": "menu" },
-    "Graphics/Button/回顾返回.png": { "art": "log-close", "part": "menu" }
+    "Graphics/Half/对话框0.png": {"art": "band", "part": "dialog", "at": [0, -40], "window": true},
+    "Graphics/Half/对话框1.png": {"art": "band-left", "part": "dialog", "at": [0, -40], "window": true},
+    "Graphics/Half/对话框2.png": {"art": "band-right", "part": "dialog", "at": [0, -40], "window": true},
+    "Graphics/Half/对话框3.png": {"art": "band-face", "part": "dialog", "at": [0, 300], "window": true},
+    "Graphics/Half/直播对话框1.png": {"art": "band-left", "part": "dialog", "at": [1, -60], "window": true},
+    "Graphics/Half/直播对话框2.png": {"art": "band-right", "part": "dialog", "at": [1, -60], "window": true},
+    "Graphics/Half/对话头像框.png": {"art": "face-ring", "part": "dialog"},
+    "Graphics/Button/选项框A.png": {"art": "pick", "part": "choice"},
+    "Graphics/Button/选项框B.png": {"art": "pick-on", "part": "choice"},
+    "Graphics/Other/限时条A.png": {"art": "time-back", "part": "choice"},
+    "Graphics/Other/限时条B.png": {"art": "time-left", "part": "choice"},
+    "Graphics/UI/回顾.png": {"art": "log-page", "part": "menu"},
+    "Graphics/Button/回顾返回.png": {"art": "log-close", "part": "menu"},
+    "Graphics/Other/菜单.png": {"art": "menu-page", "part": "menu"},
+    "Graphics/Button/菜单存档A.png": {"art": "menu-1", "part": "menu", "at": [-92, -29]},
+    "Graphics/Button/菜单存档B.png": {"art": "menu-1-on", "part": "menu", "at": [-92, -29]},
+    "Graphics/Button/菜单读档A.png": {"art": "menu-2", "part": "menu", "at": [-335, -12]},
+    "Graphics/Button/菜单读档B.png": {"art": "menu-2-on", "part": "menu", "at": [-335, -12]},
+    "Graphics/Button/菜单回顾A.png": {"art": "menu-3", "part": "menu", "at": [-600, 50]},
+    "Graphics/Button/菜单回顾B.png": {"art": "menu-3-on", "part": "menu", "at": [-600, 50]},
+    "Graphics/Button/菜单资料A.png": {"art": "menu-4", "part": "menu", "at": [-66, -8]},
+    "Graphics/Button/菜单资料B.png": {"art": "menu-4-on", "part": "menu", "at": [-66, -8]},
+    "Graphics/Button/菜单设置A.png": {"art": "menu-5", "part": "menu", "at": [-320, 22]},
+    "Graphics/Button/菜单设置B.png": {"art": "menu-5-on", "part": "menu", "at": [-320, 22]},
+    "Graphics/Button/操作说明A.png": {"art": "menu-6", "part": "menu", "at": [-583, 86]},
+    "Graphics/Button/操作说明B.png": {"art": "menu-6-on", "part": "menu", "at": [-583, 86]},
+    "Graphics/Button/菜单特典A.png": {"art": "menu-7", "part": "menu", "at": [-80, 35]},
+    "Graphics/Button/菜单特典B.png": {"art": "menu-7-on", "part": "menu", "at": [-80, 35]},
+    "Graphics/Button/菜单商城A.png": {"art": "menu-8", "part": "menu", "at": [-331, 64]},
+    "Graphics/Button/菜单商城B.png": {"art": "menu-8-on", "part": "menu", "at": [-331, 64]},
+    "Graphics/Button/退出1.png": {"art": "menu-9", "part": "menu", "at": [-595, 117]},
+    "Graphics/Button/退出2.png": {"art": "menu-9-on", "part": "menu", "at": [-595, 117]},
+    "Graphics/Button/菜单返回.png": {"art": "menu-back", "part": "menu"},
+    "Graphics/UI/档案.png": {"art": "save-page", "part": "menu"},
+    "Graphics/Button/档案按钮.png": {"art": "save-slot", "part": "menu"},
+    "Graphics/Button/档案左翻页.png": {"art": "save-prev", "part": "menu"},
+    "Graphics/Button/档案右翻页.png": {"art": "save-next", "part": "menu"},
+    "Graphics/Button/档案返回A.png": {"art": "save-back", "part": "menu", "at": [12, 0]},
+    "Graphics/Button/档案返回B.png": {"art": "save-back-on", "part": "menu", "at": [12, 0]},
+    "Graphics/UI/设置.png": {"art": "setting-page", "part": "menu"},
+    "Graphics/UI/滚动条A.png": {"art": "slider", "part": "menu"},
+    "Graphics/UI/滚动条B.png": {"art": "slider-full", "part": "menu"},
+    "Graphics/Button/设置选中A.png": {"art": "toggle", "part": "menu"},
+    "Graphics/Button/设置选中B.png": {"art": "toggle-on", "part": "menu"},
+    "Graphics/Button/设置返回.png": {"art": "setting-back", "part": "menu", "at": [-5, -2]},
+    "Graphics/Button/返回标题.png": {"art": "setting-title", "part": "menu", "at": [45, -46]},
+    "Graphics/Half/鬼王立绘/对话框.png": {"art": "ghost", "part": "dialog", "window": true}
   }
 }

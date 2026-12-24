@@ -296,11 +296,15 @@ tests["준비 중인 항목까지 다 켜도 모든 탭 · 쪽 · 펼친 목록�
   noErrors(ctx);
 };
 
+// 고를 꼴이 있으면 「모드」 와 「색 스킨」 사이에 「꼴」 줄이 있어요.
+const hasShapeRow = (ctx) => ctx.__TOUQI_MODS__.schema.options.some((o) => o.key === "shape" && o.values.length > 1);
+
 tests["키보드: 누름 번호가 0 이든 1 이든 한 번에 하나씩 가고, 창이 열린 동안 게임으로 안 넘어가요"] = () => {
   for (const first of [0, 1]) {
     const ctx = stage();
     const ui = openTab(ctx, "스킨");
     ctx.tap("down", first); // 첫 키는 자리만 보여 줘요
+    if (hasShapeRow(ctx)) ctx.tap("down", first);
     ctx.tap("down", first).tap("right", first).tap("enter", first);
     assert.strictEqual(draftOf(ui).theme, NEXT_SKIN, `누름 ${first}`);
     ctx.tap("tab", first);
@@ -347,7 +351,7 @@ tests["패드: 바뀔 때만 알려 줘도, 매 장면 알려 줘도 한 번 누
       ctx.pad({ [name]: false });
       ctx.tick(3);
     };
-    for (const b of ["DPAD_DOWN", "DPAD_DOWN", "DPAD_RIGHT", "A"]) press(b);
+    for (const b of ["DPAD_DOWN", "DPAD_DOWN", ...(hasShapeRow(ctx) ? ["DPAD_DOWN"] : []), "DPAD_RIGHT", "A"]) press(b);
     assert.strictEqual(draftOf(ui).theme, NEXT_SKIN, `매 장면 ${every}`);
     press("X");
     assert.strictEqual(stored(ctx).theme, NEXT_SKIN);

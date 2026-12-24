@@ -52,10 +52,12 @@
     return Math.max(1, w + Math.round(spacing * w / 26));
   }
 
+  var FACE_TIGHTEST = -1.5; // 제 폭 글꼴은 글자 사이가 이미 좁아서, 이보다 좁히면 옆 글자와 겹쳐요
+
   // 사용자가 고른 자간. 지금 화면에 쓰는 글꼴에 맞춰 너무 좁아지지 않게 해요
   function pickedSpacing(c) {
     var loaded = fontPick && fontPick.files && !fontPick.unread["26"];
-    return readyFace(c) ? c.letterSpacing : spacingFor(c, loaded ? fontPick.font : "pixel", loaded ? fontPick.fontSize : "normal");
+    return readyFace(c) ? Math.max(c.letterSpacing, FACE_TIGHTEST) : spacingFor(c, loaded ? fontPick.font : "pixel", loaded ? fontPick.fontSize : "normal");
   }
 
   // 글 한 갈래(이름 · 선택지 · 대사 기록)를 만들 때 쓸 모습. 원래대로면 null
@@ -66,6 +68,16 @@
     var spacing = pickedSpacing(c) + (face && own ? own.spacing : 0);
     if (!face && !spacing) return null;
     return { face: face, size: face ? own.size || shape.text.size : GAME_CELL, spacing: spacing };
+  }
+
+  // 아래 창에 놓인 글인지. 화면 위쪽이나 오른쪽 구석의 알림 글(퍼즐 안내 등)은 창 그림이 떠 있어도 원작 자리에 둬요
+  function inShapeWindow(box, x0, y0) {
+    return y0 >= 340 && x0 < box.right - 100;
+  }
+
+  // 꼴의 창에서 대사 첫 글자가 놓일 자리. 원작이 창보다 왼쪽이나 위에서 시작하는 대사도 창 안으로 들여요
+  function dialogStart(box, x0, y0) {
+    return { x: Math.max(x0 + box.shift[0], box.left), y: Math.max(y0 + box.shift[1], box.top) };
   }
 
   // 대사 하나가 시작될 때 정해요. 찍히는 도중에 설정이 바뀌어도 한 대사 안에서는 안 섞여요
@@ -93,14 +105,17 @@
         var talk = root.tv.data.System.MessageBox.Talk;
         var x0 = parseInt(Number(boxX) + Number(talk.textX), 10);
         var y0 = parseInt(Number(boxY) + Number(talk.textY), 10);
-        var low = framed && y0 >= 340; // 아래 창에 놓인 글만 꼴의 자리로 옮겨요
+        var low = framed && inShapeWindow(shape.dialog, x0, y0);
+        var place = low ? dialogStart(shape.dialog, x0, y0) : { x: x0, y: y0 };
         st.plan = planDialog(msg._touqiTalkText, {
           x0: x0, y0: y0,
-          x: x0 + (low ? shape.dialog.shift[0] : 0), y: y0 + (low ? shape.dialog.shift[1] : 0),
+          x: place.x, y: place.y, boxed: low,
           look: { face: face, size: face ? shape.text.size : GAME_CELL, spacing: spacing }, step: step,
           right: low ? shape.dialog.right : PLAN_RIGHT, top: low ? shape.dialog.top : PLAN_TOP, bottom: low ? shape.dialog.bottom : PLAN_BOTTOM,
           limit: portraitLimit() - (spacing > 0 || low ? 8 : 0), reflow: Boolean(face && shape.text.reflow)
         });
+        // 줄이 많아 창에 안 들어가면 글자를 조금 줄여서 놓아요
+        if (st.plan && st.ink) st.ink = { face: face, size: st.plan.look.size, spacing: 0 };
       } catch (_e) {} // 셈을 못 하면 엔진이 놓는 자리 그대로예요
     }
     return st.rgb || st.ink || st.plan || st.shadow || st.ground ? st : null;

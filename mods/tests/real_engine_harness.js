@@ -15,8 +15,15 @@ const SIZES = { // 원작 그림의 크기(이름과 크기만)
   "graphics/half/对话框0.png": [960, 180], "graphics/half/对话框1.png": [960, 180], "graphics/half/对话框2.png": [960, 180],
   "graphics/button/选项框a.png": [450, 60], "graphics/button/选项框b.png": [450, 60],
   "graphics/ui/对话框.png": [960, 145], "graphics/ui/姓名框.png": [157, 62],
-  "graphics/other/限时条a.png": [284, 36], "graphics/other/限时条b.png": [284, 36],
+  "graphics/other/限时条a.png": [284, 36], "graphics/other/限时条b.png": [284, 36], "graphics/ui/滚动条a.png": [284, 36], "graphics/ui/滚动条b.png": [284, 36],
+  "graphics/other/菜单.png": [960, 540], "graphics/ui/档案.png": [960, 540], "graphics/ui/设置.png": [960, 540], "graphics/ui/回顾.png": [960, 540],
+  "graphics/half/鬼王立绘/对话框.png": [960, 540], "graphics/half/直播对话框1.png": [960, 161], "graphics/half/直播对话框2.png": [960, 161],
+  "graphics/button/菜单返回.png": [99, 32], "graphics/button/回顾返回.png": [63, 134], "graphics/button/设置返回.png": [75, 119], "graphics/button/返回标题.png": [88, 171],
+  "graphics/button/档案按钮.png": [204, 165], "graphics/button/档案返回a.png": [216, 271], "graphics/button/档案返回b.png": [216, 271],
+  "graphics/button/档案左翻页.png": [45, 48], "graphics/button/档案右翻页.png": [45, 48], "graphics/button/设置选中a.png": [55, 54], "graphics/button/设置选中b.png": [55, 54],
 };
+for (const n of ["菜单存档", "菜单读档", "菜单回顾", "菜单资料", "菜单设置", "菜单特典", "菜单商城", "操作说明"]) for (const s of ["a", "b"]) SIZES[`graphics/button/${n}${s}.png`] = [222, 76];
+for (const s of ["1", "2"]) SIZES[`graphics/button/退出${s}.png`] = [222, 76];
 
 // cfg: 저장된 설정, shapes: runtime 의 꼴 표(그림 크기를 알려고), have: 깔린 재료 폴더
 function buildReal(cfg, { have, faceDelay = false, runtime = true, edit = (x) => x } = {}) {

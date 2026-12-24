@@ -103,9 +103,10 @@ tests["아주 긴 이름은 이름표 안에 들어갈 때까지 작아져요"] 
 
 tests["세로 이름표 · 왼쪽 맞춤 · 번호 · 제한 시간 막대 · 저장과 대사 기록의 자리도 값대로예요"] = () => {
   const swap = (src, pairs) => pairs.reduce((s, [a, b]) => { assert.ok(s.includes(a), a); return s.replace(a, b); }, src);
-  const r = open(SAMPLE, { edit: (src) => swap(src, [
+  const at = (src) => src.indexOf('"sample":{'); // 다른 꼴에도 같은 글이 있어서 견본 자리부터만 바꿔요
+  const r = open(SAMPLE, { edit: (src) => src.slice(0, at(src)) + swap(src.slice(at(src)), [
     ['"vertical":false,"left":[96,366,190,34]', '"vertical":true,"left":[20,360,34,150]'],
-    ['"align":"center","pad":28,"prefix":"","timebar":null', '"align":"left","pad":28,"prefix":"{n}. ","timebar":[111,222]'],
+    ['"align":"center","pad":28,"tail":null,"prefix":"","number":null,"timebar":null', '"align":"left","pad":28,"tail":null,"prefix":"{n}. ","number":null,"timebar":[111,222]'],
     ['"x":null', '"x":480'],
     ['"screens":{}', '"screens":{"log":{"viewport":{"x":33,"height":300},"closeButton":{"x":7}}}'],
   ]) });
@@ -249,59 +250,137 @@ tests["촘촘한 그림: 배율 · 자리 · 9조각 · 잘라 내기 · 움직�
   assert.deepStrictEqual([n.nine, n.sx, r.ctx.SAL_getElementWidth(n)], [[[20, 20, 20, 20], 1200, 160], 0.5, 600]);
 };
 
+const READY = Object.keys(JSON.parse(process.env.SHAPES).shapes).filter((id) => id !== "sample");
+
+tests["남은 시간이 절반이면 막대도 절반만 보여요"] = () => {
+  for (const id of ["original", ...READY]) {
+    const r = open({ shape: id }, { have: [...HAVE, "shape_" + id] });
+    r.run('tv.canvas.TextChoice.setupChoice([{text:"하나",index:0}]); tv.canvas.TextChoice.setupTimeBar("限时条A.png","限时条B.png",100,100,338,504);');
+    for (const left of [100, 50, 10]) {
+      r.run(`tv.canvas.TextChoice.updateTimeBar(100,${left})`);
+      const parts = [];
+      (function walk(e) { if (e.clip) parts.push(e.clip[0] * e.sx); e.kids.forEach(walk); })(r.ctx.tv.canvas.TextChoice.sp.element);
+      assert.ok(parts.some((w) => Math.abs(w - 284 * left / 100) <= 2), `${id} ${left}%: ${parts}`);
+    }
+    errors(r);
+  }
+};
+
+tests["자간을 바꿔도 띄어쓰기가 남고, 번호 칸과 글 시작 자리가 안 움직여요"] = () => {
+  for (const id of READY) {
+    const starts = [-4, 0, 10].map((letterSpacing) => {
+      const r = open({ shape: id, letterSpacing }, { have: [...HAVE, "shape_" + id] });
+      const m = r.ctx.__TOUQI_MODS__;
+      const g = r.say("", "가 나", NAME16);
+      assert.ok(g[2].x - g[0].x >= JSON.parse(process.env.SHAPES).shapes[id].text.size * 0.92, `${id} ${letterSpacing}: ${g[2].x - g[0].x}`);
+      assert.ok(m.readyFace());
+      r.run('tv.canvas.TextChoice.setupChoice([{text:"하나",index:0},{text:"둘째는 조금 더 긴 글이에요",index:1}])');
+      errors(r);
+      return labels(r.ctx.tv.canvas.TextChoice).map((b) => b.label.x);
+    });
+    if (JSON.parse(process.env.SHAPES).shapes[id].choice.align === "left") starts.forEach((s) => assert.deepStrictEqual(s, starts[0], id));
+  }
+};
+
+tests["저장 칸 글자는 꼴의 바탕에서 읽히는 색이고, 원작이면 그대로예요"] = () => {
+  const ink = (cfg) => {
+    const r = open(cfg, { have: [...HAVE, ...READY.map((id) => "shape_" + id)] });
+    r.run(`tv.data.System.SaveData={showMapName:true,showDate:true,backimage:__name("档案.png"),max:6,column:3,spanRow:205,spanCol:245,showMinPic:false,nameX:5,nameY:119,dateX:40,dateY:145,viewport:{x:35,y:100,width:700,height:410},
+      backButton:{index:3,x:0,y:0},closeButton:{index:3,x:740,y:240},turnPageSwitch:1,previousPageBtn:{index:3,x:760,y:135},nextPageBtn:{index:3,x:865,y:135},pageNumberTextPos:{x:805,y:146},fontSize:18};
+      tv.data.System.Buttons[3]={image1:__name("档案按钮.png"),image2:__name("档案按钮.png")}; gLoadAssets.isNeedLoad=function(){return false}; operationFrame={loadShot:function(){}}; localProjectPath="x"; hasFileItem=function(){return false}; timerPublish=false;
+      GloableData.getInstance().isCloud=0; tv.system.rwFile={buttonState:[],loadHeadData:function(n,cb){cb(n===1?["2026/12/24","복도","",0,0,0]:null)}}; __s=new SSavefile(false,true); if(!__s.childList.length)__s.init();`);
+    let got = null;
+    (function walk(e) { if (e.kind === "text" && e.text === "복도") got = e.color; e.kids.forEach(walk); })(r.run("__s").element);
+    errors(r);
+    return [got.r, got.g, got.b];
+  };
+  const plain = ink({});
+  for (const id of READY) for (const theme of ["original", "daylight"]) {
+    const want = JSON.parse(process.env.SHAPES).colors[theme].text;
+    const hex = "#" + ink({ shape: id, theme }).map((v) => v.toString(16).padStart(2, "0")).join("");
+    assert.strictEqual(hex, want.toLowerCase(), `${id} ${theme}`);
+  }
+  assert.deepStrictEqual(ink({}), plain);
+};
+
 // ---- 게임의 모든 대사 · 이름 · 선택지 ----
 function everyLine() {
   const all = JSON.parse(fs.readFileSync(process.env.ALL_LINES, "utf8"));
-  const out = { lines: all.lines.length, names: all.names.length, choices: all.choices.length, runs: 0, squeezed: 0 };
+  const out = { lines: all.lines.length, names: all.names.length, choices: all.choices.length, runs: 0, squeezed: 0, shapes: ["sample", ...READY] };
   const bad = [];
-  const note = (why, text) => { if (bad.length < 12) bad.push([why, text]); };
+  const count = {};
+  const note = (why, text) => { count[why[0]] = (count[why[0]] || 0) + 1; if (count[why[0]] <= 4) bad.push([...why, text]); };
+  const source = JSON.parse(process.env.SHAPES).shapes;
   const looks = [];
-  for (const spacing of [-4, 3, 10]) for (const step of [32, 39, 60]) looks.push([null, 26, spacing, step, 0]);
-  for (const [spacing, step] of [[0, 38], [10, 60], [-4, 32], [4, 44]]) looks.push(["face", 26, spacing, step, 4]);
-  const r = open(SAMPLE);
-  const m = r.ctx.__TOUQI_MODS__;
-  const face = m.readyFace();
-  assert.ok(face, "2배 글꼴을 못 읽었어요");
-  const plan = m.planDialog;
-  for (const [kind, size, spacing, step, shift] of looks) {
+  for (const spacing of [-4, 3, 10]) for (const step of [32, 39, 60]) looks.push([null, spacing, step]);
+  for (const id of out.shapes) for (const [spacing, step] of [[null, null], [10, 60], [-1.5, 32]]) looks.push([id, spacing, step]); // 꼴마다 제 값으로
+  const real = {};
+  for (const id of out.shapes) {
+    real[id] = open({ shape: id, theme: "princess" }, { have: [...HAVE, "shape_" + id] });
+    assert.ok(real[id].ctx.__TOUQI_MODS__.readyFace(), "2배 글꼴을 못 읽었어요");
+  }
+  for (const [id, wantSpacing, wantStep] of looks) {
     out.runs++;
+    const m = real[id || "sample"].ctx.__TOUQI_MODS__;
+    const box = id && source[id].dialog;
+    const size = id ? source[id].text.size : 26;
+    const spacing = wantSpacing === null ? source[id].text.spacing : wantSpacing;
+    const step = wantStep === null ? source[id].text.line : wantStep;
+    const where = `${id || "원작"} ${spacing} ${step}`;
     for (const [text, x0, y0, right] of all.lines) {
-      const o = { x0, y0, x: x0, y: y0 + shift, look: { face: kind ? face : null, size, spacing }, step, right: kind ? 846 : 806, top: kind ? 408 : 405, bottom: kind ? 526 : 534, limit: right - (spacing > 0 || shift ? 8 : 0), reflow: Boolean(kind) };
-      const p = plan(text, o);
-      if (!p) { note("셈을 못 해요", text); continue; }
-      const count = p.at.length;
+      const boxed = Boolean(id) && m.inShapeWindow(box, x0, y0);
+      const o = { x0, y0, x: x0, y: y0, look: { face: id ? m.readyFace() : null, size, spacing }, step, right: boxed ? box.right : 806, top: boxed ? box.top : 405, bottom: boxed ? box.bottom : 534, limit: right - (spacing > 0 || id ? 8 : 0), reflow: Boolean(id) && source[id].text.reflow, boxed };
+      if (boxed) Object.assign(o, m.dialogStart(box, x0, y0));
+      const p = m.planDialog(text, o);
+      if (!p) { note(["셈을 못 해요", where], text); continue; }
       let low = 0;
       let far = 0;
       let had = 0;
-      for (let i = 0; i < count; i++) {
-        if (!p.at[i]) { note("빠진 글자", text); break; }
+      for (let i = 0; i < p.at.length; i++) {
+        if (!p.at[i]) { note(["빠진 글자", where], text); break; }
         had++;
         if (p.chars[i] === " ") continue;
         low = Math.max(low, p.at[i][1]);
         far = Math.max(far, p.at[i][0] + m.glyphAdvance(p.chars[i], p.look) - Math.max(0, p.spacing));
       }
       const parts = text.replace(/\/[cC]\[[^\]]*\]|\\[cCwWsS]\[[^\]]*\]/g, "").split(/\\n/);
-      if (!/[\\/|]/.test(parts.join("")) && had !== parts.join("").length) note("글자 수가 달라요", text);
+      if (!/[\\/|]/.test(parts.join("")) && had !== parts.join("").length) note(["글자 수가 달라요", where], text);
       const was = x0 + Math.max(...parts.map((l) => [...l.trimEnd()].reduce((n, c) => n + m.glyphAdvance(c, { face: null, size: 26, spacing: 0 }), 0)));
-      if (far > Math.max(was, Math.min(o.right, o.limit)) + 1.5) note(`오른쪽 넘침 ${far} ${JSON.stringify([kind, spacing, step])}`, text);
-      if (low + size > 540) note(`아래 넘침 ${low + size} ${JSON.stringify([kind, spacing, step])}`, text);
-      if (y0 >= 420 && p.at[0][1] < 405) note(`이름표에 닿음 ${p.at[0][1]}`, text);
+      if (far > (boxed ? box.right : Math.max(was, Math.min(o.right, o.limit))) + 1.5) note(["오른쪽 넘침", where, far], text);
+      if (low + p.look.size > (boxed ? box.bottom + 1 : 540)) note(["아래 넘침", where, low + p.look.size], text);
+      if (boxed ? p.at[0][1] < box.top || p.at[0][0] < box.left : y0 >= 420 && p.at[0][1] < 405) note(["위나 왼쪽 넘침", where, p.at[0]], text);
+      if (boxed && p.lines > 1 && p.step < p.look.size + 2) note(["줄이 겹쳐요", where, p.step], text);
       if (p.spacing !== spacing || p.step !== step) out.squeezed++;
     }
   }
-  r.run(WINDOW);
-  for (const name of all.names) {
-    r.say(name, "가", NAME16);
-    const n = r.msg().nameText;
-    if (n.x < 96 || n.x + n.textWidth > 288) note(`이름 넘침 ${n.x} ${n.textWidth}`, name);
+  for (const id of out.shapes) {
+    const r = real[id];
+    const tag = source[id].name_tag;
+    for (const letterSpacing of [0, -4, 10]) {
+      apply(r, { letterSpacing });
+      r.run(WINDOW);
+      for (const [side, at] of [["left", 195], ["right", 550]]) for (const name of all.names) {
+        r.say(name, "가", NAME16.replace("195", at));
+        const n = r.msg().nameText;
+        const [x, y, w, h] = tag[side];
+        const xs = n.childList.map((c) => c.x);
+        const ys = n.childList.map((c) => c.y);
+        const wide = tag.vertical ? Math.max(...xs) + 14 : n.textWidth - Math.max(0, letterSpacing); // 끝 글자 뒤의 자간은 안 보여요
+        const tall = tag.vertical ? Math.max(...ys) + 14 : 14;
+        if (n.x < x - 1 || n.x + wide > x + w + 1 || n.y < y - 1 || n.y + tall > y + h + 1) note(["이름 넘침", id, side, letterSpacing, n.x, n.y, wide, tall], name);
+      }
+      for (let i = 0; i < all.choices.length; i += 4) {
+        r.ctx.__list = all.choices.slice(i, i + 4).map((text, index) => ({ text, index }));
+        r.run("tv.canvas.TextChoice.setupChoice(__list)");
+        labels(r.ctx.tv.canvas.TextChoice).forEach((b, k) => {
+          const plate = (b.btn || b).width;
+          if (!b.label || b.label.x < 14 || b.label.x + b.label.textWidth > plate - 10) note(["선택지 넘침", id, letterSpacing, b.label && b.label.textWidth], all.choices[i + k]);
+        });
+      }
+    }
+    errors(r);
   }
-  for (let i = 0; i < all.choices.length; i += 4) {
-    r.ctx.__list = all.choices.slice(i, i + 4).map((text, index) => ({ text, index }));
-    r.run("tv.canvas.TextChoice.setupChoice(__list)");
-    labels(r.ctx.tv.canvas.TextChoice).forEach((b, k) => { if (!b.label || b.label.x < 14 || b.label.x + b.label.textWidth > 440) note(`선택지 넘침 ${b.label && b.label.textWidth}`, all.choices[i + k]); });
-  }
-  errors(r);
-  assert.deepStrictEqual(bad, []);
+  assert.deepStrictEqual([bad, count], [[], {}]);
   return out;
 }
 

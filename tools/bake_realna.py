@@ -28,12 +28,16 @@ FONT = ROOT / "mods" / "assets" / "fonts" / "notoserifhd"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_font as bf  # noqa: E402
 
+sys.path.insert(0, str(ROOT / "mods"))
+from skins import screens  # noqa: E402
+
 RAW = json.loads((SKIN / "skin.json").read_text(encoding="utf-8"))
 D = RAW["density"]
 S = 6  # 이만큼 크게 그려서 줄여요
 K = D * S
 WINDOW = (36, 20, 888, 146)  # 대화 창 종이의 x · y · 너비 · 높이(그림 안 자리)
-TAG_AT = 36  # skin.json 에서 이름패 그림(64×160)을 놓는 x
+UP = 25  # 이름패가 원작 창 그림(180)보다 위로 더 올라와서, 창 그림을 이만큼 키워 위로 올려 놓아요
+TAG_AT, TAG = 36, (64, 187)  # 이름패 그림을 놓는 x 와 크기
 
 
 class Plate:
@@ -54,6 +58,10 @@ class Plate:
 
     def disc(self, x: float, y: float, r: float, fill: int = 255) -> "Plate":
         self.draw.ellipse(((x - r) * K, (y - r) * K, (x + r) * K - 1, (y + r) * K - 1), fill=fill)
+        return self
+
+    def draw_line(self, points: list, width: float) -> "Plate":
+        self.draw.line([(x * K, y * K) for x, y in points], fill=255, width=round(width * K), joint="curve")
         return self
 
     def ring(self, shape, width: float) -> "Plate":
@@ -117,17 +125,17 @@ def window() -> dict[str, Image.Image]:
 def tag() -> dict[str, Image.Image]:
     """매단 이름패. 글자 칸은 skin.json 의 name_tag.left 이고, 위에 끈 구멍 · 아래에 뾰족한 끝을 붙여요."""
     x, y, w, h = RAW["name_tag"]["left"]
-    x, y = x - TAG_AT, y - 360
+    x, y = x - TAG_AT, y - 360 + UP
     top, low = y - 25, y + h + 6
 
     def shape(i: float) -> list:
         mid, k = x + w / 2, 8 - i * 0.586
         return [(x + i + k, top + i), (x + w - i - k, top + i), (x + w - i, top + i + k), (x + w - i, low - i * 0.23), (mid, low + 13 - i * 1.16), (x + i, low - i * 0.23), (x + i, top + i + k)]
 
-    body = Plate(64, 160).poly(shape(0)).done()
+    body = Plate(*TAG).poly(shape(0)).done()
     mid = x + w / 2
-    cap = Plate(64, 160).poly(shape(0)).rect(0, top + 21, 64, 160, 0).disc(mid, top + 11, 4.5, 0).done()
-    line = Plate(64, 160).ring(shape, 1.5).rect(x, top + 21, w, 1.5)
+    cap = Plate(*TAG).poly(shape(0)).rect(0, top + 21, *TAG, 0).disc(mid, top + 11, 4.5, 0).done()
+    line = Plate(*TAG).ring(shape, 1.5).rect(x, top + 21, w, 1.5)
     line.disc(mid, top + 11, 5.5).disc(mid, top + 11, 4, 0)
     return {"tag-shade": shade(body, 3, 2), "tag-body": body, "tag-cap": cap, "tag-line": line.done()}
 
@@ -214,21 +222,164 @@ def coins() -> dict[str, Image.Image]:
     return {"coin-back": back.done(), "coin-ring": ring.done(), "coin-full": full.done()}
 
 
+def pennant() -> dict[str, Image.Image]:
+    """메뉴 단추. 아래 가운데가 뾰족한 패예요."""
+    w, h = 218, 70
+
+    def shape(i: float) -> list:
+        return [(3 + i, 3 + i), (w - 3 - i, 3 + i), (w - 3 - i, 55 - i * 0.9), (w / 2, 67 - i * 1.02), (3 + i, 55 - i * 0.9)]
+
+    return {"pennant-shade": shade(Plate(w, h).poly(shape(1)).done(), 1.2, 1), "pennant-body": Plate(w, h).poly(shape(0)).done(), "pennant-line": Plate(w, h).ring(shape, 1.5).done()}
+
+
+def arrow() -> dict[str, Image.Image]:
+    """쪽을 넘기는 꺾은 선."""
+    left = Plate(10, 16).draw_line([(8, 2), (2, 8), (8, 14)], 1.8).done()
+    return {"arrow-left": left, "arrow-right": left.transpose(Image.Transpose.FLIP_LEFT_RIGHT)}
+
+
+FONT_NAME = "notoserif"
+
+
+def mask(role: str, file: str, rect: list | None = None, alpha: float = 1) -> dict:
+    return {"draw": "mask", "role": role} | ({"alpha": alpha} if alpha != 1 else {}) | {"file": f"{file}.png"} | ({"rect": rect} if rect else {})
+
+
+def paper(x: float, y: float, w: float, h: float, c: float = 11, inner: bool = True) -> list:
+    """대화 창과 같은 종이 한 장. 크기가 저마다 달라서 상자로 겹쳐 그려요."""
+    out = [
+        {"draw": "box", "role": "desk", "alpha": 0.4, "rect": [x - 2, y - 1, w + 4, h + 5], "cut": c + 1},
+        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [x, y, w, h], "cut": c},
+        {"draw": "gradient", "role": "desk", "rect": [x + 2, y + round(h * 0.6), w - 4, h - round(h * 0.6) - c], "to": [0, 0.35], "dir": "down"},
+        {"draw": "frame", "role": "line", "rect": [x, y, w, h], "cut": c, "width": 2},
+    ]
+    if inner:
+        out.append({"draw": "frame", "role": "pair", "alpha": 0.5, "rect": [x + 8, y + 8, w - 16, h - 16], "cut": c - 3, "width": 1})
+    return out
+
+
+def stamp(x: float, y: float) -> list:
+    return [mask("pair", "seal", [x, y, 30, 30]), mask("paper", "seal-mark", [x, y, 30, 30])]
+
+
+def windows() -> tuple[dict, dict]:
+    """대화 창 넷과 생방송 창. 이름패가 있는 쪽이 달라요."""
+    def sheet(y: int, tag: int | None, seal_x: int) -> list:
+        at = [0, y, 960, 180]
+        out = [mask("desk", "window-shade", at, 0.45), mask("paper", "window-body", at, 0.96), mask("soft", "window-fiber", at, 0.55),
+               mask("desk", "window-depth", at, 0.5), mask("line", "window-line", at), mask("pair", "window-inner", at, 0.5), *stamp(seal_x, y + 120)]
+        if tag is not None:
+            rect = [tag, y - UP, *TAG]
+            out += [mask("desk", "tag-shade", rect, 0.7), mask("soft", "tag-body", rect), mask("pair", "tag-cap", rect), mask("pair", "tag-line", rect)]
+        return out
+
+    ring = [100, 300, 167, 166]
+    left, right = TAG_AT, round(RAW["name_tag"]["right"][0] - RAW["name_tag"]["left"][0]) + TAG_AT
+    face = [mask("desk", "face-rim", ring), mask("accent", "face-body", ring), mask("desk", "face-depth", ring, 0.55), mask("pair", "face-line", ring)]
+    size = [960, 180 + UP]
+    art = {"window": {"size": size, "layers": sheet(UP, None, 873)}, "window-left": {"size": size, "layers": sheet(UP, left, 873)},
+           "window-right": {"size": size, "layers": sheet(UP, right, 826)}, "window-face": {"size": [960, 540], "layers": sheet(360, left, 873) + face}}
+    images = {}
+    for n, name in enumerate(("window", "window-left", "window-right")):
+        images[f"Graphics/Half/对话框{n}.png"] = {"art": name, "part": "dialog", "at": [0, -UP], "window": True}
+        x, y = screens.LIVE_AT["window"]
+        images[f"Graphics/Half/直播对话框{n}.png"] = {"art": name, "part": "dialog", "at": [x, y - UP], "window": True}
+    for side, name in (("A", "choice-flat"), ("B", "choice-flat-on")):
+        images[f"Graphics/Button/直播选择框{side}.png"] = {"art": name, "part": "choice"}
+    return art, images
+
+
+class Kit(screens.Kit):
+    """「종이와 패」 — 온 화면이 모서리를 딴 종이이고, 누르는 것은 모두 패예요. 자리는 원작 그대로예요."""
+
+    def words(self, words, role, center, size, anchor="center"): return screens.text(words, role, center, size, FONT_NAME, 700, anchor)
+
+    def label(self, w, h, words, on, size):
+        fill, ink = ("accent", "onAccent") if on else ("soft", "text")
+        return [{"draw": "box", "role": fill, "rect": [2, 2, w - 4, h - 4], "cut": 7}, {"draw": "frame", "role": "pair" if on else "line", "rect": [2, 2, w - 4, h - 4], "cut": 7, "width": 1.5},
+                self.words(words, ink, (w / 2, h / 2), size)]
+
+    def menu_page(self):
+        return paper(32, 62, 881, 416) + [
+            {"draw": "gradient", "role": "pair", "rect": [52, 88.5, 736, 1.5], "to": [0.9, 0.1], "dir": "right"},
+            *stamp(54, 434), self.words("메뉴", "text", (92, 449), 25, "left")]
+
+    def menu_button(self, n, words, on):
+        fill, line, ink = ("accent", "pair", "onAccent") if on else ("soft", "line", "text")
+        return 218, 70, [mask("desk", "pennant-shade", alpha=0.6), mask(fill, "pennant-body"), mask(line, "pennant-line"), self.words(words, ink, (109, 31), 24)]
+
+    def menu_back(self): return 99, 32, self.label(99, 32, "돌아가기", False, 16)
+
+    def save_page(self):
+        return paper(27, 32, 907, 475) + [*stamp(46, 50), self.words("저장 기록", "text", (84, 65), 25, "left"),
+                                         {"draw": "gradient", "role": "pair", "rect": [196, 64, 716, 1.5], "to": [0.9, 0.1], "dir": "right"}]
+
+    def save_slot(self):
+        return 204, 165, [
+            {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [0, 0, 204, 165]},
+            {"draw": "box", "role": "soft", "rect": [1, 115, 202, 49]},
+            {"draw": "box", "role": "pair", "alpha": 0.8, "rect": [1, 114, 202, 1.5]},
+            {"draw": "box", "role": "line", "alpha": 0.6, "rect": [8, 141.5, 188, 1]},
+            {"draw": "frame", "role": "line", "rect": [0, 0, 204, 165], "width": 1.5},
+        ]
+
+    def save_arrow(self, left):
+        return 45, 48, [{"draw": "box", "role": "soft", "rect": [4, 5, 37, 38], "cut": 6}, {"draw": "frame", "role": "line", "rect": [4, 5, 37, 38], "cut": 6, "width": 1.5},
+                        mask("text", "arrow-left" if left else "arrow-right", [17 if left else 18, 16, 10, 16])]
+
+    def save_back(self, on): return 164, 48, self.label(164, 48, "돌아가기", on, 20), [752, 240]
+
+    def setting_page(self):
+        out = paper(34, 30, 895, 358) + stamp(54, 48)
+        out += [self.words(t, "text", (196, y), 21, "right") for t, y in screens.SETTING_ROWS]
+        out += [self.words(t, "text", (602, y), 18, "right") for t, y in screens.SETTING_TOGGLES]
+        out += [{"draw": "gradient", "role": "pair", "rect": [60, y, 440, 1], "to": [0.7, 0.1], "dir": "right"} for y in (156, 254)]
+        return out + [{"draw": "box", "role": "line", "alpha": 0.7, "rect": r} for r in ([514, 58, 1, 302], [700, 58, 1, 302], [530, 207, 154, 1])]
+
+    def setting_slider(self, full): return [mask("pair", "coin-full")] if full else [mask("desk", "coin-back", alpha=0.8), mask("line", "coin-ring")]
+
+    def setting_toggle(self, on):
+        out = [{"draw": "box", "role": "desk", "alpha": 0.8, "rect": [12, 12, 30, 30], "cut": 6}, {"draw": "frame", "role": "pair" if on else "line", "rect": [12, 12, 30, 30], "cut": 6, "width": 1.5}]
+        return 55, 54, out + ([{"draw": "box", "role": "pair", "rect": [19, 19, 16, 16], "cut": 4}] if on else [])
+
+    def setting_button(self, words, n): return 176, 52, self.label(176, 52, words, False, 21), [728, 66 + n * 62]
+
+    def log_page(self):
+        return paper(243, 34, 469, 473) + [{"draw": "box", "role": "soft", "rect": [730, 40, 46, 150], "cut": 8}, {"draw": "frame", "role": "pair", "rect": [730, 40, 46, 150], "cut": 8, "width": 1.5},
+                                         *[self.words(c, "text", (753, y), 24) for c, y in zip("대사기록", (64, 95, 135, 166))]]
+
+    def log_close(self): return 63, 134, [{"draw": "box", "role": "soft", "rect": [3, 3, 57, 40], "cut": 7}, {"draw": "frame", "role": "line", "rect": [3, 3, 57, 40], "cut": 7, "width": 1.5}, self.words("닫기", "text", (31.5, 23), 18)]
+
+    def ghost(self):
+        return [mask("desk", "window-shade", [0, 352, 960, 180], 0.45), mask("paper", "window-body", [0, 352, 960, 180], 0.96), mask("soft", "window-fiber", [0, 352, 960, 180], 0.55),
+                mask("desk", "window-depth", [0, 352, 960, 180], 0.5), mask("line", "window-line", [0, 352, 960, 180]), mask("pair", "window-inner", [0, 352, 960, 180], 0.5), *stamp(873, 472)]
+
+
+def skin_json() -> bytes:
+    art, images = windows()
+    RAW["art"] |= art
+    RAW["images"] |= images
+    return screens.skin_json(SKIN / "skin.json", Kit(), art, images)
+
+
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(errors="backslashreplace")
     art = SKIN / "art"
-    made = window() | tag() | seal() | face() | choice() | coins()
-    wrong = [p.name for p in art.glob("*.png") if p.stem not in made]
+    made = window() | tag() | seal() | face() | choice() | coins() | pennant() | arrow()
+    wrong = [p.name for p in art.glob("*.png") if p.stem not in made and not p.stem.startswith("text-")]
     if argv == ["--check"]:
         for name, im in made.items():
             fp = art / f"{name}.png"
             if not fp.is_file() or Image.open(io.BytesIO(fp.read_bytes())).convert("L").tobytes() != im.tobytes():
                 wrong.append(fp.name)
+        if (SKIN / "skin.json").read_bytes().replace(b"\r\n", b"\n") != skin_json():
+            wrong.append("skin.json")
     else:
         art.mkdir(parents=True, exist_ok=True)
         for name, im in made.items():
             im.save(art / f"{name}.png", optimize=True)
-        print(f"  그림 {len(made)}장을 구웠어요")
+        (SKIN / "skin.json").write_bytes(skin_json())
+        print(f"  그림 {len(made)}장을 구웠어요. 그림 속 글자는 tools/bake_shapes.py 가 구워요")
     print("대본과 다른 그림이에요: " + ", ".join(sorted(wrong)) if wrong else "[OK] 그림이 대본과 같아요")
     return 1 if wrong else 0
 

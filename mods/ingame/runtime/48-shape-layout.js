@@ -38,8 +38,8 @@
     };
   }
 
-  // 글이 room 에 들어갈 때까지 자간 → 크기 순서로 줄여 가며 다시 만들어요. 14 보다 작게는 안 해요
-  function fitFlowText(node, text, look, room, tall) {
+  // 글이 room 에 들어갈 때까지 줄여 가며 다시 만들어요. 벌린 자간 → 크기(least 까지) → 자간 → 크기(14 까지) 차례예요. 빈칸은 좁히지 않아요
+  function fitFlowText(node, text, look, room, tall, least) {
     var now = look;
     for (;;) {
       keepInk(node, now);
@@ -47,11 +47,24 @@
       node.setText(text);
       // 세로로 쓴 글의 높이는 엔진이 한 줄 더 세요
       var length = tall ? node.textHeight - node.lineHeight : node.textWidth - Math.max(0, now.spacing);
+      var small = !now.face || now.size <= (least || 14);
       if (length <= room) return { look: now, length: length };
-      if (now.spacing > -2) now = { face: now.face, size: now.size, spacing: now.spacing - 1, line: now.line };
+      if (now.spacing > 0) now = { face: now.face, size: now.size, spacing: Math.max(0, now.spacing - 1), line: now.line };
+      else if (!small) now = { face: now.face, size: now.size - 1, spacing: now.spacing, line: now.line };
+      else if (now.spacing > (now.face ? FACE_TIGHTEST : -2)) now = { face: now.face, size: now.size, spacing: now.spacing - 0.5, line: now.line };
       else if (now.face && now.size > 14) now = { face: now.face, size: now.size - 1, spacing: now.spacing, line: now.line };
       else return { look: now, length: length };
     }
+  }
+
+  // 세로 이름패에 한 줄로 안 들어가는 이름을 두 줄로 나눠요. 띄어쓰기나 괄호 앞에서, 없으면 절반에서요
+  function twoColumns(text) {
+    var half = Math.ceil(text.length / 2);
+    var cut = -1;
+    for (var i = 1; i < text.length - 1; i++) {
+      if (/[ (]/.test(text.charAt(i)) && (cut < 0 || Math.abs(i - half) <= Math.abs(cut - half))) cut = i;
+    }
+    return cut > 0 ? text.slice(0, cut) + "\\n" + text.slice(cut).trim() : text.slice(0, half) + "\\n" + text.slice(half);
   }
 
   // ---- 이름 ----
@@ -72,10 +85,16 @@
     var text = node.text;
     var use = look || { face: null, size: GAME_CELL, spacing: 0 };
     node.isVertical = Boolean(tag.vertical);
-    var fit = fitFlowText(node, text, use, (tag.vertical ? rect[3] : rect[2]) - 8, tag.vertical);
-    var wide = tag.vertical ? fit.look.size : fit.length;
+    var room = (tag.vertical ? rect[3] : rect[2]) - 8;
+    var fit = fitFlowText(node, text, use, room, tag.vertical, tag.least);
+    var columns = 1;
+    if (tag.vertical && text.length > 3 && (fit.look.size < tag.least || fit.length > room)) {
+      columns = 2;
+      fit = fitFlowText(node, twoColumns(text), { face: use.face, size: Math.min(use.size, Math.floor((rect[2] - 6) / 2)), spacing: 0 }, room, true, 14);
+    }
+    var wide = tag.vertical ? fit.look.size + (columns - 1) * node.lineHeight : fit.length;
     var high = tag.vertical ? fit.length : fit.look.size;
-    node.setPosition(Math.round(rect[0] + (rect[2] - wide) / 2), Math.round(rect[1] + (rect[3] - high) / 2));
+    node.setPosition(Math.round(rect[0] + (tag.align === "left" ? 0 : (rect[2] - wide) / 2)), Math.round(rect[1] + (rect[3] - high) / 2));
     var ground = shapeColor(cfg, "name", "soft");
     var told = talk[1] ? String(talk[1]).split(",").map(Number) : null;
     var rgb = told && told.length === 3 && told.every(isFinite) ? readableOn(told, ground, 4.5) : shapeColor(cfg, "name", tag.color);
@@ -150,6 +169,16 @@
   }
 
   // ---- 선택지 ----
+  // 번호는 글과 따로 놓아요. 그래서 자간을 바꿔도 번호 칸과 글 시작 자리가 안 움직여요
+  function numberChoice(box, plate, number, k, look) {
+    var own = { face: look.face, size: look.face ? number.size : GAME_CELL, spacing: 0, apart: true };
+    var node = withInk(own, function () { return new root.OFlowText(number.glyphs.charAt(k) || String(k + 1), true); });
+    keepInk(node, own);
+    box.addChild(node);
+    node.setPosition(Math.round(number.x - node.textWidth / 2), Math.round((plate.height - own.size) / 2));
+    paintingFramed(function () { node.setColor(engineColor(shapeColor(cfg, "choice", number.color))); });
+  }
+
   function layoutChoice(tc, look) {
     var shape = shapeOf(cfg);
     var rows = tc.usedList.filter(function (item) { return item && item.btn && !item.btnPos; }); // 자리가 정해진 단추(퍼즐 등)는 그대로예요
@@ -169,9 +198,10 @@
       var label = box.label;
       if (label && label.text !== undefined) {
         var text = pick.prefix.replace("{n}", String(k + 1)) + label.text;
-        var fit = fitFlowText(label, text, look, plate.width - pick.pad * 2, false);
+        var fit = fitFlowText(label, text, look, plate.width - pick.pad - (pick.tail === null ? pick.pad : pick.tail), false, 18);
         label.setPosition(pick.align === "left" ? pick.pad : Math.round((plate.width - fit.length) / 2), Math.round((plate.height - fit.look.size) / 2));
         paintingFramed(function () { label.setColor(engineColor(rgb)); });
+        if (pick.number) numberChoice(box, plate, pick.number, k, look);
       }
       box.setPosition(x, y);
       if (item.icon) item.icon.setPosition(x, y + (plate.height - item.icon.height) / 2);
@@ -288,10 +318,29 @@
     return look;
   }
 
+  // 엔진은 대사 기록의 긴 줄을 글자에서 뚝 끊어요. 같은 폭으로 띄어쓰기에서 다시 나눠요
+  function rewrapLog(scene, look) {
+    var width = scene.data.viewport.width;
+    var data = scene.data;
+    scene.data = overlaid(data, { viewport: { width: 1e9 } }); // 안 끊긴 줄을 받으려고 잠깐만 넓혀요
+    var whole;
+    try { whole = scene.makeText(); } finally { scene.data = data; }
+    var rows = [];
+    whole.forEach(function (text) {
+      var line = text.split("").map(function (ch) { return { ch: ch }; });
+      wrapLine(line, look, width).forEach(function (row) { rows.push(row.map(function (g) { return g.ch; }).join("")); });
+    });
+    scene.opView.childList.slice().forEach(function (old) { old.dispose(); });
+    scene.opView.childList = [];
+    scene.str = rows;
+    withInk(look, function () { scene.addText(); });
+  }
+
   function finishLog(scene, look) {
     var view = scene.opView;
     if (!look || !view || !scene.str) return;
     var shape = shapeOf(cfg);
+    if (scene.str.length && typeof scene.makeText === "function" && typeof scene.addText === "function") rewrapLog(scene, look);
     if (shape && shape.log.color) {
       var rgb = shapeColor(cfg, "menu", shape.log.color);
       paintingFramed(function () {
@@ -306,6 +355,28 @@
     if (view.currentHeight > view.height) view.touchScrollBar(0, -view.currentHeight); // 맨 아래(가장 최근 대사)부터 보여요
   }
 
+  // 저장 칸의 이름 · 날짜 · 쪽 번호는 게임이 늘 화면 글자색(FontUiColor · 밝은 회색) 하나로 적어요. 꼴이 저장 화면을 그렸으면 그 바탕에서 읽히는 색으로 바꿔요
+  var saveInk = null;
+  function paintingSave(fn) {
+    var shape = shapeOf(cfg);
+    if (!shape || !hasOwn(shape.files, "graphics/ui/档案.png")) return fn();
+    var before = saveInk;
+    saveInk = shapeColor(cfg, "menu", "text");
+    try {
+      return paintingFramed(fn);
+    } finally {
+      saveInk = before;
+    }
+  }
+  if (HAS_SHAPES && typeof root.SAL_setTextColor === "function") {
+    var beforeSaveInk = root.SAL_setTextColor;
+    root.SAL_setTextColor = function (el, color) {
+      var now = saveInk ? lookupColorMeta(color) : null;
+      var ui = now && root.tv.data.System.FontUiColor;
+      return beforeSaveInk.call(this, el, ui && now.r === ui.R && now.g === ui.G && now.b === ui.B ? makeSALColor(saveInk[0], saveInk[1], saveInk[2], now.a) : color);
+    };
+  }
+
   Object.keys(SCREEN_DATA).forEach(function (name) {
     var Orig = root[name];
     if (typeof Orig !== "function") return;
@@ -315,7 +386,7 @@
         var look = name === "SReplay" ? logLook() : null;
         if (look) patchFontMeasure();
         var res = withScreenData(name, function () {
-          return look ? withInk(look, function () { return fn.apply(self, args); }) : fn.apply(self, args);
+          return look ? withInk(look, function () { return fn.apply(self, args); }) : name === "SSavefile" ? paintingSave(function () { return fn.apply(self, args); }) : fn.apply(self, args);
         });
         if (look) finishLog(self, look);
         return res;
@@ -324,6 +395,15 @@
       // 그림을 읽느라 화면이 나중에 만들어질 때도 있어요
       var init = self.init;
       if (typeof init === "function") self.init = function () { return build(init, arguments); };
+      // 저장 칸은 자료를 읽은 뒤나 쪽을 넘길 때 다시 적혀요
+      if (name === "SSavefile") ["drawButtonInfo", "changePage", "callback"].forEach(function (key) {
+        var draw = self[key];
+        if (typeof draw !== "function") return;
+        self[key] = function () {
+          var args = arguments;
+          return paintingSave(function () { return draw.apply(self, args); });
+        };
+      });
     };
     root[name].prototype = Orig.prototype;
   });

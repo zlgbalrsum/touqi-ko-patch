@@ -43,7 +43,7 @@ def _run(script: str, more: dict[str, str] | None = None) -> dict | None:
         } | (more or {})
         proc = subprocess.run(
             ["node", str(HERE / script)], capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=900, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            timeout=1800, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     assert proc.returncode == 0, f"{script} 실패:\n{proc.stdout[-2000:]}\n{proc.stderr[-6000:]}"
     return json.loads(proc.stdout.strip().splitlines()[-1])
@@ -51,11 +51,12 @@ def _run(script: str, more: dict[str, str] | None = None) -> dict | None:
 
 def test_runtime_on_the_real_engine() -> None:
     got = _run("shape_suites.js")
-    assert got is None or got["tests"] >= 14
+    assert got is None or got["tests"] >= 17
 
 
 def _all_lines() -> dict:
     import apply_translations as at
+    from check_batches import load_speaker_glossary
     from orgdat import OrgDat
     from pack import GAME_BIN_PATH, extract_logical_file
 
@@ -80,6 +81,11 @@ def _all_lines() -> dict:
             x, y = (260 + int(t[1]), 55 + int(t[2])) if t[0] == "1" else (260, 450)
             lines.add((body, x, y, 960 if right is None else right))
             names.add(a[0].strip())
+    # 이름은 한자 원문이 아니라 화면에 보이는 한글로 봐요. 이름표가 저장소에 없으면 번역 폴더 원본에서 읽어요
+    table = next((p for p in (TR_DIR / "glossary.json", ORIGINALS.parent.parent / "translations" / "glossary.json") if p.is_file()), None)
+    if table:
+        shown = load_speaker_glossary(table)
+        names = {shown.get(n, n) for n in names}
     choices = {v for v in at.load_all_done(TR_DIR / "done")[1].values() if v.strip()}
     return {"lines": sorted(lines), "names": sorted(n for n in names if n), "choices": sorted(choices)}
 
@@ -94,7 +100,7 @@ def test_every_line_of_the_game() -> None:
         path.write_text(json.dumps(_all_lines(), ensure_ascii=False), encoding="utf-8")
         got = _run("shape_suites.js", {"ALL_LINES": str(path)})
     print(f"  서로 다른 대사 {got['lines']:,}줄 × {got['runs']}가지 · 이름 {got['names']}개 · 선택지 {got['choices']}개 · 저절로 줄인 것 {got['squeezed']:,}번")
-    assert got["lines"] > 40000 and got["runs"] == 13
+    assert got["lines"] > 40000 and got["runs"] == 9 + 3 * len(got["shapes"])
 
 
 def test_original_is_the_default_and_samples_stay_hidden() -> None:

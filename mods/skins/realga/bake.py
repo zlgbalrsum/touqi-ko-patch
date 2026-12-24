@@ -17,10 +17,13 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent.parent))
+from skins import screens  # noqa: E402
+
 SMOOTH = 8
 
-WINDOW = (124, 36, 712)  # 대화 창 x · y · 너비. 아래는 원작처럼 화면 밖으로 이어져요
-TAGS = {"left": (244, 4, 156, 50), "right": (567, 4, 156, 50)}  # 이름표. 원작보다 12 안쪽이에요(얼굴 틀이 덮어도 이름이 가운데로 보이게요)
+WINDOW = (124, 36, 712, 141)  # 대화 창 x · y · 너비 · 높이. 원작은 아래가 화면 밖으로 잘리는데, 여기서는 네 변을 다 닫아요
+TAGS = {"left": (244, 4, 184, 50), "right": (539, 4, 184, 50)}  # 이름표. 원작보다 넓어서 여덟 자 이름도 안 줄어요
 EDGE = 3  # 바깥 어두운 테. 원작의 먹선 자리예요
 LINE = 2  # 또렷한 테
 HAIR = 1.5  # 안쪽 가는 선
@@ -46,11 +49,11 @@ def plate(rect, round_, *, fill="paper", alpha=0.97, line="line", hair=0.6, widt
 
 
 def window(top, tag=None):
-    x, y, w = WINDOW
+    x, y, w, h = WINDOW
     y += top
-    base = plate((x, y, w, 180), 10)
+    base = plate((x, y, w, h), 10)
     # 아래로 갈수록 붉어지는 바탕. 옆 테 안쪽에만 깔아요
-    base.insert(2, {"draw": "gradient", "role": "soft", "rect": [x + 1, y + 12, w - 2, 132], "to": [0, 0.9], "dir": "down"})
+    base.insert(2, {"draw": "gradient", "role": "soft", "rect": [x + 2, y + 12, w - 4, h - 22], "to": [0, 0.9], "dir": "down"})
     base.append({"draw": "mask", "role": "accentText", "file": "next.png", "rect": [NEXT[0], NEXT[1] + top, NEXT[2], NEXT[3]]})
     if tag:
         tx, ty, tw, th = TAGS[tag]
@@ -85,6 +88,82 @@ def dots(on):
     return out
 
 
+FONT = "notosans"
+SOFT_BELOW = {"draw": "gradient", "role": "soft", "to": [0, 0.8], "dir": "down"}
+
+
+def page(x, y, w, h, title, head):
+    """화면 한 장짜리 창. 대화 창과 같은 겹테에, 위에 제목 줄이 있어요."""
+    out = plate((x, y, w, h), 10)
+    out.insert(2, SOFT_BELOW | {"rect": [x + 2, y + h // 2, w - 4, h // 2 - 10]})
+    out.append({"draw": "box", "role": "line", "alpha": 0.6, "rect": [x + 14, y + head, w - 28, 1.5]})
+    out.append({"draw": "box", "role": "accentText", "rect": [x + 14, y + head - 1, 92, 3]})
+    return out + [screens.text(title, "text", (x + 20, y + head / 2 + 2), 23, FONT, anchor="left")]
+
+
+class Kit(screens.Kit):
+    """「또렷하게」 — 자리는 원작 그대로, 모든 창과 단추가 대화 창과 같은 겹테 한 벌이에요."""
+
+    def button(self, w, h, words, on, size, moved=None):
+        rect = (5, 5, w - 10, h - 10)
+        got = (w, h, choice(rect, on) + [screens.text(words, "accentText" if on else "text", (w / 2, h / 2), size, FONT)])
+        return (*got, moved) if moved else got
+
+    def menu_page(self): return page(32, 62, 881, 416, "메뉴", 41)
+    def menu_button(self, n, words, on): return self.button(218, 66, words, on, 23, [screens.MENU[n][3], screens.MENU[n][4]])
+    def menu_back(self): return (99, 32, plate((3, 3, 93, 26), 3, fill="soft", alpha=1, hair=0) + [screens.text("돌아가기", "text", (49.5, 16), 16, FONT)])
+    def save_page(self): return page(29, 33, 904, 473, "저장 기록", 52)
+
+    def save_slot(self):
+        return (204, 165, [
+            {"draw": "box", "role": "desk", "alpha": 0.95, "rect": [0, 0, 204, 165], "round": 3},
+            {"draw": "gradient", "role": "soft", "rect": [2, 116, 200, 47], "to": [0.9, 0.5], "dir": "down"},
+            {"draw": "box", "role": "line", "rect": [2, 115, 200, 1.5]},
+            {"draw": "box", "role": "line", "alpha": 0.5, "rect": [10, 141, 184, 1]},
+            {"draw": "frame", "role": "line", "rect": [0, 0, 204, 165], "round": 3, "width": 2},
+            {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [0, 0, 204, 165], "round": 3, "width": 2},
+        ])
+
+    def save_arrow(self, left):
+        x = 19 if left else 19
+        return (45, 48, plate((4, 5, 37, 38), 3, hair=0) + [{"draw": "mask", "role": "accentText", "file": f"mark-{'left' if left else 'right'}.png", "rect": [x, 18, 7, 12]}])
+
+    def save_back(self, on): return self.button(164, 46, "돌아가기", on, 19, [752, 240])
+
+    def setting_page(self):
+        out = plate((34, 30, 895, 358), 10)
+        out.insert(2, SOFT_BELOW | {"rect": [36, 200, 891, 176]})
+        out += [screens.text(t, "text", (196, y), 20, FONT, anchor="right") for t, y in screens.SETTING_ROWS]
+        out += [screens.text(t, "text", (602, y), 18, FONT, anchor="right") for t, y in screens.SETTING_TOGGLES]
+        out += [{"draw": "box", "role": "line", "alpha": 0.5, "rect": [60, y, 440, 1]} for y in (156.5, 254.5)]
+        out += [{"draw": "box", "role": "line", "alpha": 0.5, "rect": r} for r in ([514, 56, 1, 306], [700, 56, 1, 306], [530, 207, 154, 1])]
+        return out
+
+    def setting_slider(self, full): return dots(full)
+
+    def setting_toggle(self, on):
+        ring = [{"draw": "box", "role": "desk", "alpha": 0.95, "rect": [11, 11, 32, 32], "round": 16},
+                {"draw": "frame", "role": "accentText" if on else "line", "rect": [11, 11, 32, 32], "round": 16, "width": 2}]
+        return (55, 54, ring + ([{"draw": "box", "role": "accentText", "rect": [19, 19, 16, 16], "round": 8}] if on else []))
+
+    def setting_button(self, words, n): return self.button(176, 52, words, False, 20, [728, 66 + n * 62])
+
+    def log_page(self):
+        out = plate((243, 34, 469, 473), 10)
+        return out + plate((724, 34, 148, 44), 3, fill="soft", alpha=1) + [screens.text("대사 기록", "text", (798, 56), 20, FONT)]
+
+    def log_close(self): return (63, 134, plate((3, 3, 57, 40), 3, fill="soft", alpha=1, hair=0) + [screens.text("닫기", "text", (31.5, 23), 17, FONT)])
+
+    def ghost(self):
+        return [
+            {"draw": "box", "role": "desk", "alpha": 0.86, "rect": [0, 392, 960, 148]},
+            {"draw": "gradient", "role": "soft", "rect": [0, 402, 960, 138], "to": [0, 0.5], "dir": "down"},
+            {"draw": "box", "role": "line", "rect": [0, 392, 960, 2]},
+            {"draw": "box", "role": "accentText", "alpha": 0.26, "rect": [0, 392, 960, 2]},
+            {"draw": "box", "role": "line", "alpha": 0.6, "rect": [0, 398, 960, 1.5]},
+        ]
+
+
 def art():
     choices = {"choice": ((450, 60), (24, 8, 402, 44)), "choice-flat": ((400, 50), (5, 5, 390, 40)), "choice-short": ((228, 60), (15, 8, 198, 44))}
     out = {
@@ -97,6 +176,7 @@ def art():
     for name, (size, rect) in choices.items():
         out[name] = {"size": list(size), "layers": choice(rect, False)}
         out[name + "-on"] = {"size": list(size), "layers": choice(rect, True)}
+    out |= screens.dress(Kit())[0]
     out["time"] = {"size": [284, 36], "layers": dots(False)}
     out["time-on"] = {"size": [284, 36], "layers": dots(True)}
     return out
@@ -113,6 +193,11 @@ def images():
     for file, name in (("选项框", "choice"), ("选项框2", "choice-flat"), ("短选项框", "choice-short")):
         out[f"Graphics/Button/{file}A.png"] = {"art": name, "part": "choice"}
         out[f"Graphics/Button/{file}B.png"] = {"art": name + "-on", "part": "choice"}
+    for n, name in enumerate(("window", "window-left", "window-right")):
+        out[f"Graphics/Half/直播对话框{n}.png"] = {"art": name, "part": "dialog", "at": screens.LIVE_AT["window"], "window": True}
+    for side, name in (("A", "choice-flat"), ("B", "choice-flat-on")):
+        out[f"Graphics/Button/直播选择框{side}.png"] = {"art": name, "part": "choice"}
+    out |= screens.dress(Kit())[1]
     out["Graphics/Other/限时条A.png"] = {"art": "time", "part": "choice"}
     out["Graphics/Other/限时条B.png"] = {"art": "time-on", "part": "choice"}
     return out
@@ -129,17 +214,6 @@ def triangle(w, h, turn, density):
     return out.getvalue()
 
 
-def lines(value, depth=0):
-    """그림 겹 하나가 한 줄이 되게 적어요. 바뀐 곳을 눈으로 견주기 쉬워요."""
-    flat = json.dumps(value, ensure_ascii=False)
-    if not isinstance(value, (dict, list)) or not value or (len(flat) < 230 and depth):
-        return flat
-    pad, end = "  " * (depth + 1), "\n" + "  " * depth
-    if isinstance(value, list):
-        return "[\n" + ",\n".join(pad + lines(v, depth + 1) for v in value) + end + "]"
-    return "{\n" + ",\n".join(f"{pad}{json.dumps(k, ensure_ascii=False)}: {lines(v, depth + 1)}" for k, v in value.items()) + end + "}"
-
-
 def made():
     data = json.loads((HERE / "skin.json").read_text(encoding="utf-8")) | {"art": art(), "images": images()}
     d = data["density"]
@@ -147,7 +221,7 @@ def made():
         HERE / "art" / "next.png": triangle(NEXT[2], NEXT[3], "down", d),
         HERE / "art" / "mark-right.png": triangle(7, 12, "right", d),
         HERE / "art" / "mark-left.png": triangle(7, 12, "left", d),
-        HERE / "skin.json": (lines(data) + "\n").encode("utf-8"),
+        HERE / "skin.json": (screens.lines(data) + "\n").encode("utf-8"),
     }
 
 

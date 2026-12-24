@@ -39,11 +39,18 @@
     }
 
     // 조각에 든 그림이 바뀔 때마다 불러요
+    function metaOf(url) {
+      return shapeMetaOfUrl(Array.isArray(url) ? url[0] || url[1] : url);
+    }
     function mark(el, url) {
       var st = density.get(el);
-      var meta = shapeMetaOfUrl(Array.isArray(url) ? url[0] || url[1] : url);
+      var meta = metaOf(url);
       if (!st || st.meta === meta) return;
       st.meta = meta;
+      refit(el, st);
+    }
+    function refit(el, st) {
+      var meta = st.meta;
       if (st.nine) sendNine(el, st);
       else if (st.size) {
         // 크기를 따로 받은 그림: 꼴 그림이면 배율로, 아니면 원래대로 크기로 맞춰요
@@ -68,8 +75,11 @@
     });
 
     over("SAL_resetElement", function (st, a) {
+      // 이미 읽어 둔 그림이면 엔진의 「다 읽었어요」 가 이 부름 안에서 바로 와요. 거기서 크기를 묻고 잘라 내니 새 그림을 먼저 알아 둬야 해요
+      var before = st.meta;
+      st.meta = metaOf(a[1]);
       var res = pass("SAL_resetElement", a);
-      mark(a[0], a[1]);
+      if (st.meta !== before) refit(a[0], st);
       return res;
     });
     over("SAL_setPosition", function (st, a) {

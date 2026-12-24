@@ -1,78 +1,78 @@
 {
   "name": "또렷하게",
-  "about": "자리와 꼴은 원작 그대로 두고 그림과 글자만 큰 화면용으로 새로 그렸어요. 색은 「원작」 의 검붉은 색이 가장 잘 어울려요",
+  "about": "자리는 원작 그대로 두고 대화 · 선택지 · 메뉴 · 저장 · 설정 · 대사 기록의 창과 단추, 글자를 큰 화면용으로 새로 그렸어요. 색은 「원작」 의 검붉은 색이 가장 잘 어울려요",
   "status": "ready",
   "order": 10,
   "density": 2,
   "text": {"face": "notosans", "size": 26, "spacing": 0, "line": 38, "color": "text", "shadow": null, "reflow": false},
-  "dialog": {"shift": [4, 6], "right": 812, "top": 426, "bottom": 530},
-  "name_tag": {"size": 23, "spacing": 1, "color": "text", "vertical": false, "left": [264, 364, 124, 50], "right": [577, 364, 124, 50]},
+  "dialog": {"shift": [4, -4], "left": 146, "right": 812, "top": 416, "bottom": 523},
+  "name_tag": {"size": 23, "least": 16, "spacing": 1, "color": "text", "vertical": false, "left": [256, 364, 160, 50], "right": [551, 364, 160, 50]},
   "choice": {"size": 23, "spacing": 0, "color": "text", "x": null, "top": 24, "bottom": 372, "gap": 10, "align": "center", "pad": 40, "prefix": "", "timebar": null},
-  "log": {"size": 22, "spacing": 0, "line": 34, "color": ""},
+  "log": {"size": 22, "spacing": 0, "line": 34, "color": "text"},
   "motion": {},
   "screens": {},
   "art": {
     "window": {
       "size": [960, 180],
       "layers": [
-        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [121, 33, 718, 186], "round": 13},
-        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [124, 36, 712, 180], "round": 10},
-        {"draw": "gradient", "role": "soft", "rect": [125, 48, 710, 132], "to": [0, 0.9], "dir": "down"},
-        {"draw": "frame", "role": "line", "rect": [124, 36, 712, 180], "round": 10, "width": 2},
-        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [124, 36, 712, 180], "round": 10, "width": 2},
-        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [130, 42, 700, 168], "round": 5, "width": 1.5},
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [121, 33, 718, 147], "round": 13},
+        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [124, 36, 712, 141], "round": 10},
+        {"draw": "gradient", "role": "soft", "rect": [126, 48, 708, 119], "to": [0, 0.9], "dir": "down"},
+        {"draw": "frame", "role": "line", "rect": [124, 36, 712, 141], "round": 10, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [124, 36, 712, 141], "round": 10, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [130, 42, 700, 129], "round": 5, "width": 1.5},
         {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [800, 160, 14, 9]}
       ]
     },
     "window-left": {
       "size": [960, 180],
       "layers": [
-        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [121, 33, 718, 186], "round": 13},
-        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [124, 36, 712, 180], "round": 10},
-        {"draw": "gradient", "role": "soft", "rect": [125, 48, 710, 132], "to": [0, 0.9], "dir": "down"},
-        {"draw": "frame", "role": "line", "rect": [124, 36, 712, 180], "round": 10, "width": 2},
-        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [124, 36, 712, 180], "round": 10, "width": 2},
-        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [130, 42, 700, 168], "round": 5, "width": 1.5},
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [121, 33, 718, 147], "round": 13},
+        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [124, 36, 712, 141], "round": 10},
+        {"draw": "gradient", "role": "soft", "rect": [126, 48, 708, 119], "to": [0, 0.9], "dir": "down"},
+        {"draw": "frame", "role": "line", "rect": [124, 36, 712, 141], "round": 10, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [124, 36, 712, 141], "round": 10, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [130, 42, 700, 129], "round": 5, "width": 1.5},
         {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [800, 160, 14, 9]},
-        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [241, 1, 162, 56], "round": 6},
-        {"draw": "box", "role": "soft", "alpha": 1, "rect": [244, 4, 156, 50], "round": 3},
-        {"draw": "frame", "role": "line", "rect": [244, 4, 156, 50], "round": 3, "width": 2},
-        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [244, 4, 156, 50], "round": 3, "width": 2},
-        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [250, 10, 144, 38], "round": 1, "width": 1.5}
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [241, 1, 190, 56], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [244, 4, 184, 50], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [244, 4, 184, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [244, 4, 184, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [250, 10, 172, 38], "round": 1, "width": 1.5}
       ]
     },
     "window-right": {
       "size": [960, 180],
       "layers": [
-        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [121, 33, 718, 186], "round": 13},
-        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [124, 36, 712, 180], "round": 10},
-        {"draw": "gradient", "role": "soft", "rect": [125, 48, 710, 132], "to": [0, 0.9], "dir": "down"},
-        {"draw": "frame", "role": "line", "rect": [124, 36, 712, 180], "round": 10, "width": 2},
-        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [124, 36, 712, 180], "round": 10, "width": 2},
-        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [130, 42, 700, 168], "round": 5, "width": 1.5},
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [121, 33, 718, 147], "round": 13},
+        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [124, 36, 712, 141], "round": 10},
+        {"draw": "gradient", "role": "soft", "rect": [126, 48, 708, 119], "to": [0, 0.9], "dir": "down"},
+        {"draw": "frame", "role": "line", "rect": [124, 36, 712, 141], "round": 10, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [124, 36, 712, 141], "round": 10, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [130, 42, 700, 129], "round": 5, "width": 1.5},
         {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [800, 160, 14, 9]},
-        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [564, 1, 162, 56], "round": 6},
-        {"draw": "box", "role": "soft", "alpha": 1, "rect": [567, 4, 156, 50], "round": 3},
-        {"draw": "frame", "role": "line", "rect": [567, 4, 156, 50], "round": 3, "width": 2},
-        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [567, 4, 156, 50], "round": 3, "width": 2},
-        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [573, 10, 144, 38], "round": 1, "width": 1.5}
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [536, 1, 190, 56], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [539, 4, 184, 50], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [539, 4, 184, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [539, 4, 184, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [545, 10, 172, 38], "round": 1, "width": 1.5}
       ]
     },
     "window-face": {
       "size": [960, 540],
       "layers": [
-        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [121, 393, 718, 186], "round": 13},
-        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [124, 396, 712, 180], "round": 10},
-        {"draw": "gradient", "role": "soft", "rect": [125, 408, 710, 132], "to": [0, 0.9], "dir": "down"},
-        {"draw": "frame", "role": "line", "rect": [124, 396, 712, 180], "round": 10, "width": 2},
-        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [124, 396, 712, 180], "round": 10, "width": 2},
-        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [130, 402, 700, 168], "round": 5, "width": 1.5},
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [121, 393, 718, 147], "round": 13},
+        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [124, 396, 712, 141], "round": 10},
+        {"draw": "gradient", "role": "soft", "rect": [126, 408, 708, 119], "to": [0, 0.9], "dir": "down"},
+        {"draw": "frame", "role": "line", "rect": [124, 396, 712, 141], "round": 10, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [124, 396, 712, 141], "round": 10, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [130, 402, 700, 129], "round": 5, "width": 1.5},
         {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [800, 520, 14, 9]},
-        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [241, 361, 162, 56], "round": 6},
-        {"draw": "box", "role": "soft", "alpha": 1, "rect": [244, 364, 156, 50], "round": 3},
-        {"draw": "frame", "role": "line", "rect": [244, 364, 156, 50], "round": 3, "width": 2},
-        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [244, 364, 156, 50], "round": 3, "width": 2},
-        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [250, 370, 144, 38], "round": 1, "width": 1.5},
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [241, 361, 190, 56], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [244, 364, 184, 50], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [244, 364, 184, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [244, 364, 184, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [250, 370, 172, 38], "round": 1, "width": 1.5},
         {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [102, 301.5, 163, 163], "round": 81.5},
         {"draw": "box", "role": "soft", "alpha": 1, "rect": [105, 304.5, 157, 157], "round": 78.5},
         {"draw": "frame", "role": "line", "rect": [105, 304.5, 157, 157], "round": 78.5, "width": 2},
@@ -156,6 +156,443 @@
         {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [192, 24.0, 7, 12]}
       ]
     },
+    "menu-page": {
+      "size": [960, 540],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [29, 59, 887, 422], "round": 13},
+        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [32, 62, 881, 416], "round": 10},
+        {"draw": "gradient", "role": "soft", "to": [0, 0.8], "dir": "down", "rect": [34, 270, 877, 198]},
+        {"draw": "frame", "role": "line", "rect": [32, 62, 881, 416], "round": 10, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [32, 62, 881, 416], "round": 10, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [38, 68, 869, 404], "round": 5, "width": 1.5},
+        {"draw": "box", "role": "line", "alpha": 0.6, "rect": [46, 103, 853, 1.5]},
+        {"draw": "box", "role": "accentText", "rect": [46, 102, 92, 3]},
+        {"draw": "text", "role": "text", "text": "메뉴", "font": "notosans", "weight": 600, "size": 23, "center": [52, 84.5], "anchor": "left"}
+      ]
+    },
+    "menu-1": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 214, 62], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 208, 56], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 196, 44], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "저장", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-1-on": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 218, 66], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 212, 60], "round": 3},
+        {"draw": "frame", "role": "accentText", "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.55, "rect": [9, 9, 200, 48], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-right.png", "rect": [19, 27.0, 7, 12]},
+        {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [192, 27.0, 7, 12]},
+        {"draw": "text", "role": "accentText", "text": "저장", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-2": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 214, 62], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 208, 56], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 196, 44], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "불러오기", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-2-on": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 218, 66], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 212, 60], "round": 3},
+        {"draw": "frame", "role": "accentText", "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.55, "rect": [9, 9, 200, 48], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-right.png", "rect": [19, 27.0, 7, 12]},
+        {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [192, 27.0, 7, 12]},
+        {"draw": "text", "role": "accentText", "text": "불러오기", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-3": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 214, 62], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 208, 56], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 196, 44], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "대사 기록", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-3-on": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 218, 66], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 212, 60], "round": 3},
+        {"draw": "frame", "role": "accentText", "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.55, "rect": [9, 9, 200, 48], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-right.png", "rect": [19, 27.0, 7, 12]},
+        {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [192, 27.0, 7, 12]},
+        {"draw": "text", "role": "accentText", "text": "대사 기록", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-4": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 214, 62], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 208, 56], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 196, 44], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "자료", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-4-on": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 218, 66], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 212, 60], "round": 3},
+        {"draw": "frame", "role": "accentText", "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.55, "rect": [9, 9, 200, 48], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-right.png", "rect": [19, 27.0, 7, 12]},
+        {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [192, 27.0, 7, 12]},
+        {"draw": "text", "role": "accentText", "text": "자료", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-5": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 214, 62], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 208, 56], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 196, 44], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "설정", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-5-on": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 218, 66], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 212, 60], "round": 3},
+        {"draw": "frame", "role": "accentText", "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.55, "rect": [9, 9, 200, 48], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-right.png", "rect": [19, 27.0, 7, 12]},
+        {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [192, 27.0, 7, 12]},
+        {"draw": "text", "role": "accentText", "text": "설정", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-6": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 214, 62], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 208, 56], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 196, 44], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "조작 설명", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-6-on": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 218, 66], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 212, 60], "round": 3},
+        {"draw": "frame", "role": "accentText", "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.55, "rect": [9, 9, 200, 48], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-right.png", "rect": [19, 27.0, 7, 12]},
+        {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [192, 27.0, 7, 12]},
+        {"draw": "text", "role": "accentText", "text": "조작 설명", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-7": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 214, 62], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 208, 56], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 196, 44], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "특전", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-7-on": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 218, 66], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 212, 60], "round": 3},
+        {"draw": "frame", "role": "accentText", "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.55, "rect": [9, 9, 200, 48], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-right.png", "rect": [19, 27.0, 7, 12]},
+        {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [192, 27.0, 7, 12]},
+        {"draw": "text", "role": "accentText", "text": "특전", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-8": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 214, 62], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 208, 56], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 196, 44], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "상점", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-8-on": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 218, 66], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 212, 60], "round": 3},
+        {"draw": "frame", "role": "accentText", "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.55, "rect": [9, 9, 200, 48], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-right.png", "rect": [19, 27.0, 7, 12]},
+        {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [192, 27.0, 7, 12]},
+        {"draw": "text", "role": "accentText", "text": "상점", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-9": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 214, 62], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 208, 56], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 208, 56], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 196, 44], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "종료", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-9-on": {
+      "size": [218, 66],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 218, 66], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 212, 60], "round": 3},
+        {"draw": "frame", "role": "accentText", "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 212, 60], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.55, "rect": [9, 9, 200, 48], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-right.png", "rect": [19, 27.0, 7, 12]},
+        {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [192, 27.0, 7, 12]},
+        {"draw": "text", "role": "accentText", "text": "종료", "font": "notosans", "weight": 600, "size": 23, "center": [109.0, 33.0]}
+      ]
+    },
+    "menu-back": {
+      "size": [99, 32],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 99, 32], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 93, 26], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [3, 3, 93, 26], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 93, 26], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0, "rect": [9, 9, 81, 14], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "돌아가기", "font": "notosans", "weight": 600, "size": 16, "center": [49.5, 16]}
+      ]
+    },
+    "save-page": {
+      "size": [960, 540],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [26, 30, 910, 479], "round": 13},
+        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [29, 33, 904, 473], "round": 10},
+        {"draw": "gradient", "role": "soft", "to": [0, 0.8], "dir": "down", "rect": [31, 269, 900, 226]},
+        {"draw": "frame", "role": "line", "rect": [29, 33, 904, 473], "round": 10, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [29, 33, 904, 473], "round": 10, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [35, 39, 892, 461], "round": 5, "width": 1.5},
+        {"draw": "box", "role": "line", "alpha": 0.6, "rect": [43, 85, 876, 1.5]},
+        {"draw": "box", "role": "accentText", "rect": [43, 84, 92, 3]},
+        {"draw": "text", "role": "text", "text": "저장 기록", "font": "notosans", "weight": 600, "size": 23, "center": [49, 61.0], "anchor": "left"}
+      ]
+    },
+    "save-slot": {
+      "size": [204, 165],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.95, "rect": [0, 0, 204, 165], "round": 3},
+        {"draw": "gradient", "role": "soft", "rect": [2, 116, 200, 47], "to": [0.9, 0.5], "dir": "down"},
+        {"draw": "box", "role": "line", "rect": [2, 115, 200, 1.5]},
+        {"draw": "box", "role": "line", "alpha": 0.5, "rect": [10, 141, 184, 1]},
+        {"draw": "frame", "role": "line", "rect": [0, 0, 204, 165], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [0, 0, 204, 165], "round": 3, "width": 2}
+      ]
+    },
+    "save-prev": {
+      "size": [45, 48],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [1, 2, 43, 44], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [4, 5, 37, 38], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [4, 5, 37, 38], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [4, 5, 37, 38], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0, "rect": [10, 11, 25, 26], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [19, 18, 7, 12]}
+      ]
+    },
+    "save-next": {
+      "size": [45, 48],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [1, 2, 43, 44], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [4, 5, 37, 38], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [4, 5, 37, 38], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [4, 5, 37, 38], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0, "rect": [10, 11, 25, 26], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-right.png", "rect": [19, 18, 7, 12]}
+      ]
+    },
+    "save-back": {
+      "size": [164, 46],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 160, 42], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 154, 36], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 154, 36], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 154, 36], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 142, 24], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "돌아가기", "font": "notosans", "weight": 600, "size": 19, "center": [82.0, 23.0]}
+      ]
+    },
+    "save-back-on": {
+      "size": [164, 46],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 164, 46], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 158, 40], "round": 3},
+        {"draw": "frame", "role": "accentText", "rect": [3, 3, 158, 40], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 158, 40], "round": 3, "width": 2.5},
+        {"draw": "frame", "role": "accentText", "alpha": 0.55, "rect": [9, 9, 146, 28], "round": 1, "width": 1.5},
+        {"draw": "mask", "role": "accentText", "file": "mark-right.png", "rect": [19, 17.0, 7, 12]},
+        {"draw": "mask", "role": "accentText", "file": "mark-left.png", "rect": [138, 17.0, 7, 12]},
+        {"draw": "text", "role": "accentText", "text": "돌아가기", "font": "notosans", "weight": 600, "size": 19, "center": [82.0, 23.0]}
+      ]
+    },
+    "setting-page": {
+      "size": [960, 540],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [31, 27, 901, 364], "round": 13},
+        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [34, 30, 895, 358], "round": 10},
+        {"draw": "gradient", "role": "soft", "to": [0, 0.8], "dir": "down", "rect": [36, 200, 891, 176]},
+        {"draw": "frame", "role": "line", "rect": [34, 30, 895, 358], "round": 10, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [34, 30, 895, 358], "round": 10, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [40, 36, 883, 346], "round": 5, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "배경음", "font": "notosans", "weight": 600, "size": 20, "center": [196, 107], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "효과음", "font": "notosans", "weight": 600, "size": 20, "center": [196, 206], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "음성", "font": "notosans", "weight": 600, "size": 20, "center": [196, 303], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "전체 화면", "font": "notosans", "weight": 600, "size": 18, "center": [602, 92], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "창 모드", "font": "notosans", "weight": 600, "size": 18, "center": [602, 158], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "수동", "font": "notosans", "weight": 600, "size": 18, "center": [602, 257], "anchor": "right"},
+        {"draw": "text", "role": "text", "text": "자동", "font": "notosans", "weight": 600, "size": 18, "center": [602, 322], "anchor": "right"},
+        {"draw": "box", "role": "line", "alpha": 0.5, "rect": [60, 156.5, 440, 1]},
+        {"draw": "box", "role": "line", "alpha": 0.5, "rect": [60, 254.5, 440, 1]},
+        {"draw": "box", "role": "line", "alpha": 0.5, "rect": [514, 56, 1, 306]},
+        {"draw": "box", "role": "line", "alpha": 0.5, "rect": [700, 56, 1, 306]},
+        {"draw": "box", "role": "line", "alpha": 0.5, "rect": [530, 207, 154, 1]}
+      ]
+    },
+    "slider": {
+      "size": [284, 36],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [1, 1, 34, 34], "round": 17},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 26, 26], "round": 13, "width": 2},
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [51, 1, 34, 34], "round": 17},
+        {"draw": "frame", "role": "line", "rect": [55, 5, 26, 26], "round": 13, "width": 2},
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [100, 1, 34, 34], "round": 17},
+        {"draw": "frame", "role": "line", "rect": [104, 5, 26, 26], "round": 13, "width": 2},
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [150, 1, 34, 34], "round": 17},
+        {"draw": "frame", "role": "line", "rect": [154, 5, 26, 26], "round": 13, "width": 2},
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [199, 1, 34, 34], "round": 17},
+        {"draw": "frame", "role": "line", "rect": [203, 5, 26, 26], "round": 13, "width": 2},
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [249, 1, 34, 34], "round": 17},
+        {"draw": "frame", "role": "line", "rect": [253, 5, 26, 26], "round": 13, "width": 2}
+      ]
+    },
+    "slider-full": {
+      "size": [284, 36],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [1, 1, 34, 34], "round": 17},
+        {"draw": "box", "role": "accentText", "rect": [5, 5, 26, 26], "round": 13},
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [51, 1, 34, 34], "round": 17},
+        {"draw": "box", "role": "accentText", "rect": [55, 5, 26, 26], "round": 13},
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [100, 1, 34, 34], "round": 17},
+        {"draw": "box", "role": "accentText", "rect": [104, 5, 26, 26], "round": 13},
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [150, 1, 34, 34], "round": 17},
+        {"draw": "box", "role": "accentText", "rect": [154, 5, 26, 26], "round": 13},
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [199, 1, 34, 34], "round": 17},
+        {"draw": "box", "role": "accentText", "rect": [203, 5, 26, 26], "round": 13},
+        {"draw": "box", "role": "desk", "alpha": 0.9, "rect": [249, 1, 34, 34], "round": 17},
+        {"draw": "box", "role": "accentText", "rect": [253, 5, 26, 26], "round": 13}
+      ]
+    },
+    "toggle": {"size": [55, 54], "layers": [{"draw": "box", "role": "desk", "alpha": 0.95, "rect": [11, 11, 32, 32], "round": 16}, {"draw": "frame", "role": "line", "rect": [11, 11, 32, 32], "round": 16, "width": 2}]},
+    "toggle-on": {
+      "size": [55, 54],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.95, "rect": [11, 11, 32, 32], "round": 16},
+        {"draw": "frame", "role": "accentText", "rect": [11, 11, 32, 32], "round": 16, "width": 2},
+        {"draw": "box", "role": "accentText", "rect": [19, 19, 16, 16], "round": 8}
+      ]
+    },
+    "setting-back": {
+      "size": [176, 52],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 172, 48], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 166, 42], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 166, 42], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 166, 42], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 154, 30], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "돌아가기", "font": "notosans", "weight": 600, "size": 20, "center": [88.0, 26.0]}
+      ]
+    },
+    "setting-title": {
+      "size": [176, 52],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [2, 2, 172, 48], "round": 6},
+        {"draw": "box", "role": "paper", "alpha": 0.96, "rect": [5, 5, 166, 42], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [5, 5, 166, 42], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [5, 5, 166, 42], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [11, 11, 154, 30], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "타이틀로", "font": "notosans", "weight": 600, "size": 20, "center": [88.0, 26.0]}
+      ]
+    },
+    "log-page": {
+      "size": [960, 540],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [240, 31, 475, 479], "round": 13},
+        {"draw": "box", "role": "paper", "alpha": 0.97, "rect": [243, 34, 469, 473], "round": 10},
+        {"draw": "frame", "role": "line", "rect": [243, 34, 469, 473], "round": 10, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [243, 34, 469, 473], "round": 10, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [249, 40, 457, 461], "round": 5, "width": 1.5},
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [721, 31, 154, 50], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [724, 34, 148, 44], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [724, 34, 148, 44], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [724, 34, 148, 44], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [730, 40, 136, 32], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "대사 기록", "font": "notosans", "weight": 600, "size": 20, "center": [798, 56]}
+      ]
+    },
+    "log-close": {
+      "size": [63, 134],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [0, 0, 63, 46], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [3, 3, 57, 40], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [3, 3, 57, 40], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [3, 3, 57, 40], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0, "rect": [9, 9, 45, 28], "round": 1, "width": 1.5},
+        {"draw": "text", "role": "text", "text": "닫기", "font": "notosans", "weight": 600, "size": 17, "center": [31.5, 23]}
+      ]
+    },
+    "ghost": {
+      "size": [960, 540],
+      "layers": [
+        {"draw": "box", "role": "desk", "alpha": 0.86, "rect": [0, 392, 960, 148]},
+        {"draw": "gradient", "role": "soft", "rect": [0, 402, 960, 138], "to": [0, 0.5], "dir": "down"},
+        {"draw": "box", "role": "line", "rect": [0, 392, 960, 2]},
+        {"draw": "box", "role": "accentText", "alpha": 0.26, "rect": [0, 392, 960, 2]},
+        {"draw": "box", "role": "line", "alpha": 0.6, "rect": [0, 398, 960, 1.5]}
+      ]
+    },
     "time": {
       "size": [284, 36],
       "layers": [
@@ -203,6 +640,47 @@
     "Graphics/Button/选项框2B.png": {"art": "choice-flat-on", "part": "choice"},
     "Graphics/Button/短选项框A.png": {"art": "choice-short", "part": "choice"},
     "Graphics/Button/短选项框B.png": {"art": "choice-short-on", "part": "choice"},
+    "Graphics/Half/直播对话框0.png": {"art": "window", "part": "dialog", "at": [1, -20], "window": true},
+    "Graphics/Half/直播对话框1.png": {"art": "window-left", "part": "dialog", "at": [1, -20], "window": true},
+    "Graphics/Half/直播对话框2.png": {"art": "window-right", "part": "dialog", "at": [1, -20], "window": true},
+    "Graphics/Button/直播选择框A.png": {"art": "choice-flat", "part": "choice"},
+    "Graphics/Button/直播选择框B.png": {"art": "choice-flat-on", "part": "choice"},
+    "Graphics/Other/菜单.png": {"art": "menu-page", "part": "menu"},
+    "Graphics/Button/菜单存档A.png": {"art": "menu-1", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单存档B.png": {"art": "menu-1-on", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单读档A.png": {"art": "menu-2", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单读档B.png": {"art": "menu-2-on", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单回顾A.png": {"art": "menu-3", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单回顾B.png": {"art": "menu-3-on", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单资料A.png": {"art": "menu-4", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单资料B.png": {"art": "menu-4-on", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单设置A.png": {"art": "menu-5", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单设置B.png": {"art": "menu-5-on", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/操作说明A.png": {"art": "menu-6", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/操作说明B.png": {"art": "menu-6-on", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单特典A.png": {"art": "menu-7", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单特典B.png": {"art": "menu-7-on", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单商城A.png": {"art": "menu-8", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单商城B.png": {"art": "menu-8-on", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/退出1.png": {"art": "menu-9", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/退出2.png": {"art": "menu-9-on", "part": "menu", "at": [0, 0]},
+    "Graphics/Button/菜单返回.png": {"art": "menu-back", "part": "menu"},
+    "Graphics/UI/档案.png": {"art": "save-page", "part": "menu"},
+    "Graphics/Button/档案按钮.png": {"art": "save-slot", "part": "menu"},
+    "Graphics/Button/档案左翻页.png": {"art": "save-prev", "part": "menu"},
+    "Graphics/Button/档案右翻页.png": {"art": "save-next", "part": "menu"},
+    "Graphics/Button/档案返回A.png": {"art": "save-back", "part": "menu", "at": [12, 0]},
+    "Graphics/Button/档案返回B.png": {"art": "save-back-on", "part": "menu", "at": [12, 0]},
+    "Graphics/UI/设置.png": {"art": "setting-page", "part": "menu"},
+    "Graphics/UI/滚动条A.png": {"art": "slider", "part": "menu"},
+    "Graphics/UI/滚动条B.png": {"art": "slider-full", "part": "menu"},
+    "Graphics/Button/设置选中A.png": {"art": "toggle", "part": "menu"},
+    "Graphics/Button/设置选中B.png": {"art": "toggle-on", "part": "menu"},
+    "Graphics/Button/设置返回.png": {"art": "setting-back", "part": "menu", "at": [-7, -4]},
+    "Graphics/Button/返回标题.png": {"art": "setting-title", "part": "menu", "at": [43, -42]},
+    "Graphics/UI/回顾.png": {"art": "log-page", "part": "menu"},
+    "Graphics/Button/回顾返回.png": {"art": "log-close", "part": "menu"},
+    "Graphics/Half/鬼王立绘/对话框.png": {"art": "ghost", "part": "dialog", "window": true},
     "Graphics/Other/限时条A.png": {"art": "time", "part": "choice"},
     "Graphics/Other/限时条B.png": {"art": "time-on", "part": "choice"}
   }
