@@ -4,9 +4,9 @@
   "status": "ready",
   "order": 10,
   "density": 2,
-  "text": {"face": "notosans", "size": 24, "spacing": 0, "line": 36, "color": "text", "shadow": null, "reflow": true},
-  "dialog": {"shift": [8, 6], "right": 796, "top": 428, "bottom": 530},
-  "name_tag": {"size": 23, "spacing": 1, "color": "text", "vertical": false, "left": [264, 363, 124, 56], "right": [577, 363, 124, 56]},
+  "text": {"face": "notosans", "size": 26, "spacing": 0, "line": 38, "color": "text", "shadow": null, "reflow": false},
+  "dialog": {"shift": [4, 6], "right": 812, "top": 426, "bottom": 530},
+  "name_tag": {"size": 23, "spacing": 1, "color": "text", "vertical": false, "left": [264, 364, 124, 50], "right": [577, 364, 124, 50]},
   "choice": {"size": 23, "spacing": 0, "color": "text", "x": null, "top": 24, "bottom": 372, "gap": 10, "align": "center", "pad": 40, "prefix": "", "timebar": null},
   "log": {"size": 22, "spacing": 0, "line": 34, "color": ""},
   "motion": {},
@@ -34,11 +34,11 @@
         {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [124, 36, 712, 180], "round": 10, "width": 2},
         {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [130, 42, 700, 168], "round": 5, "width": 1.5},
         {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [800, 160, 14, 9]},
-        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [241, 0, 162, 62], "round": 6},
-        {"draw": "box", "role": "soft", "alpha": 1, "rect": [244, 3, 156, 56], "round": 3},
-        {"draw": "frame", "role": "line", "rect": [244, 3, 156, 56], "round": 3, "width": 2},
-        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [244, 3, 156, 56], "round": 3, "width": 2},
-        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [250, 9, 144, 44], "round": 1, "width": 1.5}
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [241, 1, 162, 56], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [244, 4, 156, 50], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [244, 4, 156, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [244, 4, 156, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [250, 10, 144, 38], "round": 1, "width": 1.5}
       ]
     },
     "window-right": {
@@ -51,11 +51,11 @@
         {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [124, 36, 712, 180], "round": 10, "width": 2},
         {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [130, 42, 700, 168], "round": 5, "width": 1.5},
         {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [800, 160, 14, 9]},
-        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [564, 0, 162, 62], "round": 6},
-        {"draw": "box", "role": "soft", "alpha": 1, "rect": [567, 3, 156, 56], "round": 3},
-        {"draw": "frame", "role": "line", "rect": [567, 3, 156, 56], "round": 3, "width": 2},
-        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [567, 3, 156, 56], "round": 3, "width": 2},
-        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [573, 9, 144, 44], "round": 1, "width": 1.5}
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [564, 1, 162, 56], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [567, 4, 156, 50], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [567, 4, 156, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [567, 4, 156, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [573, 10, 144, 38], "round": 1, "width": 1.5}
       ]
     },
     "window-face": {
@@ -68,11 +68,11 @@
         {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [124, 396, 712, 180], "round": 10, "width": 2},
         {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [130, 402, 700, 168], "round": 5, "width": 1.5},
         {"draw": "mask", "role": "accentText", "file": "next.png", "rect": [800, 520, 14, 9]},
-        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [241, 360, 162, 62], "round": 6},
-        {"draw": "box", "role": "soft", "alpha": 1, "rect": [244, 363, 156, 56], "round": 3},
-        {"draw": "frame", "role": "line", "rect": [244, 363, 156, 56], "round": 3, "width": 2},
-        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [244, 363, 156, 56], "round": 3, "width": 2},
-        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [250, 369, 144, 44], "round": 1, "width": 1.5},
+        {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [241, 361, 162, 56], "round": 6},
+        {"draw": "box", "role": "soft", "alpha": 1, "rect": [244, 364, 156, 50], "round": 3},
+        {"draw": "frame", "role": "line", "rect": [244, 364, 156, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "accentText", "alpha": 0.26, "rect": [244, 364, 156, 50], "round": 3, "width": 2},
+        {"draw": "frame", "role": "line", "alpha": 0.6, "rect": [250, 370, 144, 38], "round": 1, "width": 1.5},
         {"draw": "box", "role": "desk", "alpha": 0.92, "rect": [102, 301.5, 163, 163], "round": 81.5},
         {"draw": "box", "role": "soft", "alpha": 1, "rect": [105, 304.5, 157, 157], "round": 78.5},
         {"draw": "frame", "role": "line", "rect": [105, 304.5, 157, 157], "round": 78.5, "width": 2},

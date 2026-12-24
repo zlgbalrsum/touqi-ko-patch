@@ -13,3 +13,9 @@
 
 글꼴은 Noto Sans KR(본고딕)이에요. 출처는 [Google Fonts 공식 저장소](https://github.com/google/fonts/tree/main/ofl/notosanskr)이고 SIL OFL 1.1 이라 함께 나눠도 돼요.
 구운 글꼴과 허가 글은 `mods/assets/fonts/notosanshd/` 에 있어요.
+
+## 고칠 때 알아 둘 것
+
+- 대사 크기 26 은 구운 글자 칸(52)의 딱 절반이라 2배 화면에서 점이 어긋나지 않아요.
+- `reflow` 는 꺼 둬요. 켜면 창 있는 대사 32,794줄 가운데 1,484줄에서 끝줄에 토막만 남고, 세 줄 자리에서 두 줄로 준 대사가 이름표 쪽으로 떠요. 끄면 10줄이에요.
+- 이름표 높이를 50 보다 키우면 세 줄 대사의 첫 줄에 바짝 붙어요.
