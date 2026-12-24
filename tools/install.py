@@ -2328,7 +2328,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         txn.commit()
 
     mods_link.clear_interrupted(game_dir)
-    alive = mods_link.mods_alive(mod_state)
+    alive = mods_link.mods_alive(mod_state, game_dir)
     if was_modded:
         mods_link.mark_state(mod_state, "ko_vanilla")
     want_menu = _wants_mod_menu(args)
@@ -2359,6 +2359,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         dropped = mods_link.keep_modded(mod_state, name_mode)
         print("  쓰던 모드도 이어서 얹었어요." + (" 「모드-설정.bat」 에서 고른 글꼴은 빠졌으니, 쓰려면 그 창에서 「적용」을 눌러 주세요." if dropped else ""))
     elif was_modded:
+        mods_link.mark_state(mod_state, "ko_vanilla", gone=True)
         print("  쓰던 모드는 빠졌어요. 「모드-설정.bat」을 열어 「적용」을 누르면 새 판 위에 다시 얹어요(골라 둔 옵션은 그대로예요).")
     if mods_link.has_old_skin_art(game_dir):
         print("  깔려 있는 스킨 그림은 옛 판 것이에요. 「모드-설정.bat」 에서 「적용」을 한 번 누르면 새 그림(스킨 색 눈알 등)으로 바뀌어요.")

@@ -150,8 +150,10 @@
     chatItems = chatItems.filter(function (item) { return item.bubbleViewport; }); // 엔진이 버린 말풍선은 빠져요
     chatItems.forEach(function (item) {
       // 엔진의 setUrl 은 같은 주소면 아무것도 안 해요. 새 그림을 먼저 올리고 늘려요
-      if (item.image && reloadBitmapInstance(item.image) && item.info && item.info.content) item.setContentBg();
-      if (item.text) item.text.setColor(item.getContentColor());
+      try {
+        if (item.image && reloadBitmapInstance(item.image) && item.info && item.info.content) item.setContentBg();
+        if (item.text) item.text.setColor(item.getContentColor());
+      } catch (_e) {}
     });
   }
 
@@ -181,9 +183,11 @@
 
   function refreshFloatItems(box) {
     (box && box._touqiItems ? box._touqiItems() : []).forEach(function (item) {
-      if (typeof item._touqiReload === "function") item._touqiReload();
-      else if (item.url) reloadBitmapInstance(item);
-      else if (item.tag && item.tag.color && typeof item.setColor === "function") paintingFloat(function () { item.setColor(item.tag.color); });
+      try { // 하나가 이미 버려진 것이어도 나머지는 칠해요
+        if (typeof item._touqiReload === "function") item._touqiReload();
+        else if (item.url) reloadBitmapInstance(item);
+        else if (item.tag && item.tag.color && typeof item.setColor === "function") paintingFloat(function () { item.setColor(item.tag.color); });
+      } catch (_e) {}
     });
   }
 

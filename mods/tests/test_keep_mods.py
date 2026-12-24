@@ -28,13 +28,14 @@ def _state(root: Path, **over: object) -> Path:
     state = {"mode": "modded", "ingame_menu": True, "options": dict(OPTIONS)} | over
     (root / "active-mods.json").write_text(json.dumps(state), encoding="utf-8")
     (root / "manifest.json").write_text('{"files": []}', encoding="utf-8")
+    (root / "Asset" / "mod").mkdir(parents=True, exist_ok=True)
     return root
 
 
 def test_reinstall_keeps_mods_on() -> None:
     with tempfile.TemporaryDirectory(prefix="touqi_keep_") as tmp:
         root = Path(tmp)
-        assert mods_link.mods_alive(_state(root))
+        assert mods_link.mods_alive(_state(root), root)
         assert mods_link.keep_modded(root, "pinyin") == "", "글꼴을 안 바꾼 사람에게 「글꼴이 빠졌다」고 하면 안 돼요"
         now = json.loads((root / "active-mods.json").read_text(encoding="utf-8"))
         assert mods_link.is_modded(root) and now["options"] == OPTIONS | {"name_mode": "pinyin"}
@@ -48,12 +49,16 @@ def test_reinstall_keeps_mods_on() -> None:
 def test_only_living_mods_are_kept() -> None:
     with tempfile.TemporaryDirectory(prefix="touqi_keep_") as tmp:
         root = Path(tmp)
-        assert mods_link.mods_alive(_state(root, mode="ko_vanilla")), "예전 설치기가 「뺐다」고 잘못 적은 것"
-        assert not mods_link.mods_alive(_state(root, mode="ko_vanilla", last_options=OPTIONS, removed_mod_assets=3)), "진짜로 뺀 것"
-        assert not mods_link.mods_alive(_state(root, mode="original"))
-        assert not mods_link.mods_alive(_state(root, ingame_menu=False)), "팩에 굽는 옛 방식"
+        assert mods_link.mods_alive(_state(root, mode="ko_vanilla"), root), "예전 설치기가 「뺐다」고 잘못 적은 것"
+        assert not mods_link.mods_alive(_state(root, mode="ko_vanilla", last_options=OPTIONS, removed_mod_assets=3), root), "진짜로 뺀 것"
+        assert not mods_link.mods_alive(_state(root, mode="original"), root)
+        assert not mods_link.mods_alive(_state(root, ingame_menu=False), root), "팩에 굽는 옛 방식"
+        mods_link.mark_state(_state(root), "ko_vanilla", gone=True)
+        assert not mods_link.mods_alive(root, root), "설정 화면 없이 깔아 빠진 모드가 다음 설치 때 되살아나면 안 돼요"
+        (_state(root) / "Asset" / "mod").rmdir()
+        assert not mods_link.mods_alive(root, root), "Steam 이 게임을 새로 받아 그림이 없어진 것"
         (_state(root) / "manifest.json").unlink()
-        assert not mods_link.mods_alive(root)
+        assert not mods_link.mods_alive(root, root)
 
 
 # ── 모드 창 ──
@@ -149,6 +154,19 @@ def test_picks_are_never_lost_in_the_window() -> None:
             page.goto(url)
             now = wait("() => document.querySelector('#chg-n').textContent.includes('1가지')")
             assert now["font_preset"] == "serif" and now["apply"], now
+            page.evaluate("() => document.querySelector('[data-font=pixel]').click()")
+            now = page.evaluate(READ)
+            assert now["apply"] and "빠졌어요" in now["say"], f"원래 글꼴로 정해도 [적용]이 눌려야 알림이 없어져요: {now}"
+
+            # 고르던 것이 있는데 [설치]를 눌러도 안 지워져요
+            page.evaluate("() => { document.querySelector('[data-theme=night]').click(); status.active_mods.dropped_font = ''; }")
+            page.evaluate("""async () => {
+              const real = fetch;
+              window.fetch = (u, o) => u === "/api/job" ? Promise.resolve(new Response(JSON.stringify({kind: "설치", code: "install", status: "done", logs: []}))) : real(u, o);
+              await pollJob();
+              window.fetch = real;
+            }""")
+            assert page.evaluate(READ)["theme"] == "night"
             status["active_mods"].pop("dropped_font")
             status["old_skin_art"] = True
             page.goto("about:blank")

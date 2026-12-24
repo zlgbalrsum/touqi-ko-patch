@@ -72,13 +72,20 @@ function syncUI() {
     for (const r of all) r.tabIndex = r === on ? 0 : -1;
   }
   for (const el of $$("[data-theme],[data-name],[data-font],.switch[data-key],[data-seg] [data-val],#btn-phone-set")) el.disabled = !loaded || busy;   // 다 읽기 전에 고르면 읽은 값에 덮여요
-  const n = changes(), on = was !== null;
-  const [say, more] = whyLocked() || (on && !n && status.old_skin_art ? ["스킨 그림이 옛 판 것이에요", "[적용]을 누르면 새 그림으로 바뀌어요"] : null) || [recalled ? "빼기 전 조합을 불러왔어요" : !on ? "아직 모드를 안 켰어요" : n ? `바꾼 것 ${n}가지` : "바꾼 것이 없어요",
+  const n = changes(), on = was !== null, stale = on && !n && staleNote();
+  const [say, more] = whyLocked() || stale || [recalled ? "빼기 전 조합을 불러왔어요" : !on ? "아직 모드를 안 켰어요" : n ? `바꾼 것 ${n}가지` : "바꾼 것이 없어요",
     !on || n ? "[적용]을 눌러야 게임에 들어가요" : "지금 게임에 들어가 있는 그대로예요"];
   $("#chg-n").textContent = say;
   $("#chg-t").textContent = more;
   $("#btn-revert").disabled = busy || !n;
   lockButtons();
+}
+
+/** 바꾼 것이 없어도 [적용]을 누를 까닭. 없으면 null */
+function staleNote() {
+  if (status?.old_skin_art) return ["스킨 그림이 옛 판 것이에요", "[적용]을 누르면 새 그림으로 바뀌어요"];
+  if (status?.active_mods?.dropped_font) return ["전에 고른 글꼴은 빠졌어요", "[적용]을 누르면 지금 고른 글꼴로 정해요"];
+  return null;
 }
 
 /** [적용]이 잠긴 까닭과 할 일. 안 잠겼으면 null. 잠긴 동안 아래 띠가 [적용]을 누르라고 하면 안 돼요 */
@@ -101,7 +108,7 @@ function lockButtons() {
   const st = status || {}, stop = busy || !st.game_found || st.touqi_running || st.steam_build_ok === false;
   const noKo = !st.touqi_backup_ok || st.restored;
   $("#btn-install").disabled = busy || !st.game_found || st.touqi_running || st.steam_build_ok === false;
-  $("#btn-apply").disabled = Boolean(whyLocked()) || (was !== null && !changes() && !st.old_skin_art);
+  $("#btn-apply").disabled = Boolean(whyLocked()) || (was !== null && !changes() && !staleNote());
   $("#btn-restore-ko").disabled = stop || noKo || Boolean(st.missing_packages_help);   // 한국어 패치를 다시 굽는 데 부품이 필요해요
   $("#btn-restore-orig").disabled = stop || !st.touqi_backup_ok || (st.restored && !st.leftovers);
   $("#btn-play").disabled = busy || Boolean(st.lost);
@@ -202,9 +209,12 @@ function loadPicks(st) {
   kept = [...keepIngame];
 }
 
+let asked = 0;
 async function refreshStatus(fresh) {
+  const me = ++asked;
   try {
     const st = await (await fetch(`/api/status${fresh ? "?fresh=1" : ""}`)).json();
+    if (me !== asked) return;   // 그 사이 폴더를 바꿔 다시 물었으면 늦게 온 옛 답은 버려요
     if (st.error) throw new Error(st.error);
     status = st;
     if (!loaded) { loaded = true; loadPicks(st); if (!tab) go(location.hash.slice(1) || (st.touqi_backup_ok && !st.restored ? "mods" : "home")); }
@@ -258,9 +268,11 @@ async function pollJob() {
     showJob(job);
     if (job.running) { stateLine("warn", `${job.kind} 중`, "이에요 · 창을 닫지 말아 주세요"); syncUI(); return; }
     stopPolling();
+    const mine = job.status === "done" && job.code === "install" && was ? PICKS.filter(k => state[k] !== was[k]).map(k => [k, state[k]]) : [];   // 아직 [적용] 안 한 것
     if (job.status === "done" && job.code !== "packages") loaded = false;   // 끝났으면 게임에 들어간 값을 새로 읽어요. 못 했거나 부품만 받았으면 고르던 것을 그대로 둬요
     syncUI();
     await refreshStatus();
+    if (mine.length && was) { Object.assign(state, Object.fromEntries(mine)); syncUI(); }   // 설치는 모드 값을 안 바꾸니 고르던 것을 돌려놔요
   } catch (e) {
     console.error(e);
     if (++pollMisses >= 5) { stopPolling(); pollMisses = 0; showLost(); }

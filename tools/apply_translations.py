@@ -371,20 +371,38 @@ def load_portrait_edges(tr_dir: Path) -> dict[str, list[int]]:
 
 
 class PortraitStage:
-    """그림 명령(400 보이기 · 402 옮기기 · 401 지우기)을 따라가며, 지금 서 있는 인물이 비워 둔 글 자리를 알려 줘요."""
+    """그림 명령(400 보이기 · 402 옮기기 · 401 지우기)을 따라가며, 지금 서 있는 인물이 비워 둔 글 자리를 알려 줘요.
+
+    조건(200 · 217 ~ 211 ~ 201)과 선택지(101 · 1010 · 1011 ~ 108 ~ 102) 갈래가 끝나면 어느 쪽을 지나왔는지 모르니
+    모든 쪽의 그림을 기억해요(주인공이 남자 · 여자인 갈래 등).
+    """
 
     def __init__(self, edges: dict[str, list[int]]) -> None:
         self.edges = edges
-        self.names: dict[str, str] = {}  # 문자 변수 → 그림 경로
-        self.pics: dict[str, list] = {}  # 칸 → [경로, x, 가로 배율, 투명도]
+        self.names: dict[str, frozenset] = {}  # 문자 변수 → 그림 경로들
+        self.pics: dict[str, frozenset] = {}  # 칸 → {(경로, x, 가로 배율, 투명도)}
+        self.forks: list[list] = []  # 열린 갈래마다 [들어갈 때 모습, 갈래마다 끝난 모습 …]
 
     def feed(self, op: int, args: list[str]) -> None:
-        if op == 215 and len(args) > 1:
-            self.names[args[0]] = args[1]
+        if op in (200, 217, 101, 1010, 1011):
+            self.forks.append([(dict(self.names), dict(self.pics))])
+        elif op in (211, 108) and self.forks:
+            if op == 211 or self.pics != self.forks[-1][0][1]:  # 선택지는 첫 갈래 앞이 비어 있어요
+                self.forks[-1].append((self.names, self.pics))
+            self.names, self.pics = map(dict, self.forks[-1][0])
+        elif op in (201, 102) and self.forks:
+            begin, *ends = self.forks.pop()
+            for end in ends or [begin]:  # 「아니면」 이 없는 조건은 안 들어갔을 수도 있어요
+                for mine, other in zip((self.names, self.pics), end):
+                    for k, v in other.items():
+                        mine[k] = mine.get(k, frozenset()) | v
+        elif op == 215 and len(args) > 1:
+            self.names[args[0]] = frozenset({args[1]})
         elif op == 400 and len(args) > 12:
-            self.pics[args[0]] = [args[1] or self.names.get(args[12], ""), *self._place(args)]
+            paths = {args[1]} if args[1] else self.names.get(args[12], {""})
+            self.pics[args[0]] = frozenset((p, *self._place(args)) for p in paths)
         elif op == 402 and len(args) > 7 and args[0] in self.pics:
-            self.pics[args[0]][1:] = self._place(args)
+            self.pics[args[0]] = frozenset((p, *self._place(args)) for p, *_ in self.pics[args[0]])
         elif op == 401 and args:
             self.pics.pop(args[0], None)
 
@@ -396,7 +414,7 @@ class PortraitStage:
         """(왼쪽 인물의 오른쪽 끝, 오른쪽 인물 · 초상화 틀의 왼쪽 끝). 없으면 None."""
         left: list[int] = []
         right: list[int] = []
-        for path, x, scale, alpha in self.pics.values():
+        for path, x, scale, alpha in (v for variants in self.pics.values() for v in variants):
             if not alpha or not x:
                 continue
             if _OP100_AVATAR_FRAME in path:
@@ -689,7 +707,7 @@ def _layout_op100(
             joined = " ".join(ln.strip(" ") for ln in lines_in if ln.strip(" ") != "")
             lines_out = _op100_wrap_balanced(joined, max_w)
             for extra in _OP100_SQUEEZE:
-                if not is_talk or len(lines_out) <= 3:
+                if not is_talk or len(lines_out) <= 3 or (right is None and extra > 16):  # 창 밖으로는 안 나가요
                     break
                 wide = _op100_wrap_balanced(joined, max_w + extra)
                 lines_out = wide if len(wide) <= 3 else lines_out
@@ -733,7 +751,7 @@ def _layout_op100(
         te, ty = 1, 395
         parts16 = parts16 if t_parts is not None else "0,0|0,0,0|0,0,0|0,1,0|0,|1,230,365".split("|")
         t_parts = ["1", "0", "395"]
-        new_ty = ty
+        new_ty = 368 if new_lines > 2 else ty
     if te == 1 and t_parts is not None and parts16 is not None:
         if is_bottom:
             if is_special_right or is_special_left:

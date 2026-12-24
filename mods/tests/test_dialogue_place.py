@@ -58,6 +58,26 @@ def test_text_stays_between_portraits() -> None:
     assert stage.free() == (None, None)
 
 
+def test_every_branch_is_remembered() -> None:
+    """남자 · 여자 주인공처럼 갈래마다 다른 그림이 서면, 둘 다 비켜 가요."""
+    man, woman = "立绘/남.png", "立绘/여.png"
+    stage = at.PortraitStage({at.portrait_id(man): [340, 600], at.portrait_id(woman): [380, 600]})
+    stage.feed(200, [])
+    stage.feed(400, _pic("15", man, 280))
+    stage.feed(211, [])
+    assert stage.free() == (None, None), "앞쪽 갈래의 그림은 뒤쪽 갈래에 없어요"
+    stage.feed(400, _pic("15", woman, 280))
+    stage.feed(201, [])
+    assert stage.free() == (None, 620)
+    stage.feed(101, ["가", "나"])  # 선택지 하나에서만 지우면, 지나온 뒤에는 서 있을 수도 있어요
+    stage.feed(108, ["0"])
+    stage.feed(401, ["15"])
+    stage.feed(108, ["1"])
+    assert stage.free() == (None, 620)
+    stage.feed(102, [])
+    assert stage.free() == (None, 620) and not stage.forks
+
+
 def test_backlog_keeps_spaces() -> None:
     stage = at.PortraitStage({})
     for text in ("제때\\n치료를 못 받아서", "한 줄로는 다 안 들어가는 아주 긴 말이라서 도중에 줄을 바꿔야 하는 대사예요. 그렇지요?", "하나.\\n\\n둘"):
