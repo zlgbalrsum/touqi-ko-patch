@@ -24,6 +24,7 @@ def test_every_place_has_the_name() -> None:
 def test_particles_follow_the_name() -> None:
     go = sync_name.rename
     assert go("두칠을 두칠은 두칠로 두칠다운 두칠에", "두칠", "초하루") == "초하루를 초하루는 초하루로 초하루다운 초하루에"
+    assert go("「두칠」을 한국어로", "두칠", "초하루") == "「초하루」를 한국어로"
     assert go("두칠로 · 두칠의", "두칠", "삼칠밤") == "삼칠밤으로 · 삼칠밤의"
     assert go(go("두칠 · 두칠을", "두칠", "두칠새"), "두칠", "두칠새") == "두칠새 · 두칠새를", "두 번 돌려도 같아야 해요"
 

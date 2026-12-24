@@ -61,13 +61,15 @@ def _kept(root: Path):
 
 
 def _josa(name: str, tail: str) -> str:
-    """이름 바로 뒤의 조사를 받침에 맞춰요. 조사가 아니면 그대로 둬요."""
+    """이름 바로 뒤(닫는 따옴표는 건너뛰고)의 조사를 받침에 맞춰요. 조사가 아니면 그대로 둬요."""
+    close = re.match(r"[」』》”’]*", tail)[0]
+    tail = tail[len(close):]
     last = (ord(name[-1]) - 0xAC00) % 28 if "가" <= name[-1] <= "힣" else 0
     for with_final, without in JOSA:
         m = re.match(rf"(?:{with_final}|{without})(?![가-힣])", tail)
         if m:
-            return (without if last == 0 or (last == 8 and without == "로") else with_final) + tail[m.end():]
-    return tail
+            return close + (without if last == 0 or (last == 8 and without == "로") else with_final) + tail[m.end():]
+    return close + tail
 
 
 def rename(line: str, old: str, new: str) -> str:
