@@ -89,7 +89,8 @@
     return probeModFile("preview/font-" + (c.font === "pixel" ? "pixel" : c.font + "-" + fontVariant(c)) + ".png");
   }
 
-  function drawPreviewBase(box, modal) {
+  // look: 창과 같은 색(lookOf 의 colors). 틀에만 쓰고, 안의 견본은 고른 스킨 색이에요
+  function drawPreviewBase(box, look) {
     var c = box.draft;
     var graphic = typeof root.SALGraphic === "function";
     function rect(x, y, w, h, rgb, alpha, r) {
@@ -102,15 +103,18 @@
     }
     function partPal(part) { return paletteOf(partPaletteId(c, part)); }
 
-    rect(box.x, box.y, box.w, box.h, modal.border, 255, 12);
-    rect(box.x + 2, box.y + 2, box.w - 4, box.h - 4, modal.headerBg, 255, 10);
-    label("견본", 15, modal.text, box.x + 14, box.y + 8);
+    rect(box.x + 3, box.y + 4, box.w, box.h, look.drop, 255, 10);
+    rect(box.x, box.y, box.w, box.h, look.edge, 255, 10);
+    rect(box.x + 2, box.y + 2, box.w - 4, box.h - 4, look.paper, 255, 8);
+    label("견본", 15, look.title, box.x + 14, box.y + 7);
+    [15, 19].forEach(function (dy) { rect(box.x + 56, box.y + dy, box.w - 72, 1, look.mainIcon); });
+    rect(box.x + 2, box.y + 31, box.w - 4, 1, look.edge);
 
     // 뒤 그림: 진하기와 덮는 색이 보이게 밝고 어두운 것을 섞어요
     var sx = box.x + 10;
-    var sy = box.y + 32;
+    var sy = box.y + 40;
     var sw = box.w - 20;
-    var sh = box.h - 42;
+    var sh = box.h - 50;
     rect(sx, sy, sw, sh, [38, 40, 48]);
     rect(sx, sy + 96, sw, sh - 96, [70, 72, 80]);
     [[14, 30, 40, 150], [62, 52, 52, 100], [122, 18, 46, 190], [178, 44, 62, 120]].forEach(function (b) {
@@ -175,7 +179,7 @@
   }
   onTick(tickTyping);
 
-  function renderPreview(add, x, y, w, h, tab, draft) {
+  function renderPreview(add, x, y, w, h, tab, draft, look) {
     var shown = draft.paused ? FACTORY : draft;
     var box = {
       x: x, y: y, w: w, h: h, tab: tab, draft: shown, pal: paletteOf(partPaletteId(shown, "dialog")),
@@ -184,6 +188,6 @@
         return node;
       }
     };
-    drawPreviewBase(box, paletteOf(draft.theme).modal);
+    drawPreviewBase(box, look);
     runHook("preview", box);
   }

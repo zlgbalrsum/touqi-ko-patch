@@ -125,6 +125,9 @@ def _schema_json() -> str:
         for opt in raw["options"]:
             if opt.get("values") in ("@palettes", "@parts"):
                 opt["values"] = _palette_values(opt["values"] == "@parts")
+            if opt.get("values") == "@hues":  # 창 색 이름은 게임 밖 창과 같은 원본(look.json)에서 받아요
+                from . import modal_look
+                opt["values"] = modal_look.hue_values()
             if opt["type"] == "choice":
                 opt["values"] += opt.pop("more", [])
             opt["tab"] = tab
@@ -247,10 +250,13 @@ def load_runtime_js() -> str:
 
     게임에 넣을 때는 빈 줄 · 주석만 있는 줄 · 들여쓰기를 빼요. 여러 줄에 걸친 글(백틱)은 쓰지 않는 약속이에요(시험이 봐요).
     """
+    from . import modal_look
+
     lines = (ln.strip() for f in runtime_files() for ln in f.read_text(encoding="utf-8").splitlines())
     body = "\n".join(ln for ln in lines if ln and not ln.startswith("//"))
     body = body.replace("/*__TOUQI_MOD_SCHEMA__*/null", _compact(schema()), 1)
     body = body.replace("/*__TOUQI_MOD_PALETTES__*/null", _compact(palettes()), 1)
+    body = body.replace("/*__TOUQI_MOD_LOOK__*/null", _compact(modal_look.window_source()), 1)
     return (
         "(function (root) {\n"
         '  "use strict";\n'

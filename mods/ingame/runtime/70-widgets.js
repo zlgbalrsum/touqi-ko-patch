@@ -47,46 +47,73 @@
     return size;
   }
 
-  function centerTextInBox(lbl, boxW, boxH, fontSize) {
-    var tw = Number(lbl.textWidth) || String(lbl.text || "").length * fontSize * 0.65;
-    var th = Number(lbl.textHeight) || fontSize + 4;
-    var tx = Math.max(4, Math.floor((boxW - tw) / 2));
-    var ty = Math.max(2, Math.floor((boxH - th) / 2));
-    lbl.setPosition(tx, ty);
+  // 창에 놓는 우리 그림(tools/build_modal_icons.py 가 2배로 구워 둔 것). 없으면 "" — 그 자리는 비우지 않아요
+  var LOOK_PICTURE_SCALE = 0.5;
+  var foundPictures = {};
+  function lookPicture(lookId, name) {
+    var sub = "preview/look-" + lookId + "-" + name + ".png";
+    if (!lookId) return "";
+    if (!hasOwn(foundPictures, sub)) {
+      var path = probeModFile(sub);
+      if (!path) return "";
+      foundPictures[sub] = path;
+    }
+    return foundPictures[sub];
   }
 
-  // extra.chips: 단추 아래쪽에 깔 색 띠 [[R,G,B], …]
-  function makeRoundButton(x, y, w, h, radius, label, fontSize, fillRgb, borderRgb, textRgb, onClick, extra) {
-    var btn = new root.OContainer(w, h);
-    var chips = (extra && extra.chips) || [];
-    btn.setPosition(x, y);
-    if (typeof root.SALGraphic === "function") {
-      var borderG = root.SALGraphic(4, [0, 0, w, h, radius], rgbCol(borderRgb, 255));
-      var fillG = root.SALGraphic(4, [2, 2, w - 4, h - 4, Math.max(0, radius - 2)], rgbCol(fillRgb, 255));
-      btn.addChild(borderG);
-      btn.addChild(fillG);
-      var chipW = Math.floor((w - 24) / Math.max(1, chips.length));
-      chips.forEach(function (rgb, i) {
-        btn.addChild(root.SALGraphic(0, [12 + i * chipW, h - 13, chipW, 7], rgbCol(rgb, 255)));
-      });
-    }
-    var size = fitFontSize(label, fontSize, w - 10);
-    var lbl = makeUiText(label, size, textRgb);
-    centerTextInBox(lbl, w, chips.length ? h - 10 : h, size);
-    btn.addChild(lbl);
-    btn._touqiLabel = label;
+  function makeLookPicture(path, x, y) {
+    var bmp = new root.OBitmap("");
+    setSpriteDirectPath(bmp, path);
+    bmp.setScale(LOOK_PICTURE_SCALE, LOOK_PICTURE_SCALE);
+    bmp.setPosition(x, y);
+    return bmp;
+  }
 
-    var wrappedClick = function () {
+  // 단추 하나. o = { x, y, w, h(누르는 칸), inset(보이는 칸을 위아래로 줄일 만큼), r, border, borderW, fill, drop, ink, label, size, onClick,
+  //   icon: { path, size, gap }(글자 바로 앞 · 글자와 한 덩이로 가운데), chips: 아래쪽 색 띠 [[R,G,B], …], chipEdge: 색 띠의 가는 테 }
+  function makeButton(o) {
+    var btn = new root.OContainer(o.w, o.h);
+    var inset = o.inset || 0;
+    var chips = o.chips || [];
+    var h = o.h - inset * 2;
+    btn.setPosition(o.x, o.y);
+    if (typeof root.SALGraphic === "function") {
+      var plate = function (x, y, w, ph, r, rgb, alpha) {
+        btn.addChild(root.SALGraphic(r ? 4 : 0, r ? [x, y, w, ph, r] : [x, y, w, ph], rgbCol(rgb, alpha)));
+      };
+      if (inset) plate(0, 0, o.w, o.h, 0, o.fill, 0); // 안 보이는 칸까지 눌려요
+      if (o.drop) plate(0, inset + 2, o.w, h, o.r, o.drop);
+      if (o.border) plate(0, inset, o.w, h, o.r, o.border);
+      var b = o.border ? o.borderW : 0;
+      plate(b, inset + b, o.w - b * 2, h - b * 2, Math.max(1, o.r - b), o.fill);
+      if (chips.length) {
+        var chipW = Math.floor((o.w - 24) / chips.length);
+        if (o.chipEdge) plate(11, inset + h - 14, chipW * chips.length + 2, 9, 0, o.chipEdge); // 바탕과 비슷한 색 띠도 보이게요
+        chips.forEach(function (rgb, i) { plate(12 + i * chipW, inset + h - 13, chipW, 7, 0, rgb); });
+      }
+    }
+    var lead = o.icon ? o.icon.size + o.icon.gap : 0;
+    var size = fitFontSize(o.label, o.size, o.w - 12 - lead);
+    var lbl = makeUiText(o.label, size, o.ink);
+    var room = chips.length ? h - 10 : h;
+    var tw = Number(lbl.textWidth) || guessTextWidth(o.label, size);
+    var th = Number(lbl.textHeight) || size + 4;
+    var left = Math.max(4, Math.floor((o.w - lead - tw) / 2));
+    if (o.icon) btn.addChild(makeLookPicture(o.icon.path, left, inset + Math.round((room - o.icon.size) / 2)));
+    lbl.setPosition(left + lead, inset + Math.max(2, Math.floor((room - th) / 2)));
+    btn.addChild(lbl);
+    btn._touqiLabel = o.label;
+    btn._touqiClick = function () {
       try {
         playUiClickSE();
-        if (typeof onClick === "function") {
-          onClick();
-        }
+        if (typeof o.onClick === "function") o.onClick();
       } catch (_e) {}
     };
-    if (typeof root.SAL_addClick === "function") {
-      root.SAL_addClick(btn.element, wrappedClick);
-    }
-    btn._touqiClick = wrappedClick;
+    if (typeof root.SAL_addClick === "function") root.SAL_addClick(btn.element, btn._touqiClick);
     return btn;
+  }
+
+  // 게임 설정 화면에 얹는 단추(85-system.js). 게임 그림 위라 스킨 색 그대로예요
+  function makeRoundButton(x, y, w, h, radius, label, fontSize, fillRgb, borderRgb, textRgb, onClick) {
+    return makeButton({ x: x, y: y, w: w, h: h, r: radius, border: borderRgb, borderW: 2, fill: fillRgb, ink: textRgb, label: label, size: fontSize, onClick: onClick });
   }

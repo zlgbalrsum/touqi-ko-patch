@@ -66,11 +66,11 @@ tests["전부 처음 값으로는 한 번 더 물어보고, 내 판과 모르는
 
 tests["모드 잠깐 끄기는 고른 값을 두고 화면만 원작으로 돌려요"] = () => {
   const ctx = buildHarness(save({ theme: "princess", replaceEyes: true }), FULL_DISK);
-  openTab(ctx, "스킨").pick("모드 잠깐 끄기", "켜짐").press("적용");
+  openTab(ctx, "스킨").pick("모드", "잠깐 끄기").press("적용");
   assert.strictEqual(stored(ctx).theme, "princess");
   assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "https://cdn.orig/graphics/ui/设置.png");
   assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().theme, "original");
-  openTab(ctx, "스킨").pick("모드 잠깐 끄기", "꺼짐").press("적용");
+  openTab(ctx, "스킨").pick("모드", "쓰기").press("적용");
   assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "Asset/mod/skin_princess/skin_setting.png");
 };
 

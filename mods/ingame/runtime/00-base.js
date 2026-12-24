@@ -16,6 +16,9 @@
   var PALETTE_SRC = /*__TOUQI_MOD_PALETTES__*/null || { parts: [], palettes: [] };
   var EMBEDDED_DEFAULTS = /*__TOUQI_MOD_DEFAULTS__*/null;
   var EMBEDDED_INDEX = /*__TOUQI_MOD_INDEX__*/null;
+  // 설정 창의 색. 원본은 게임 밖 창과 같은 look/look.json 이고 modal_look.py 가 골라 줘요
+  var LOOK_SRC = /*__TOUQI_MOD_LOOK__*/null;
+  var WINDOW_HUE = /*__TOUQI_MOD_WINDOW_HUE__*/null; // 모드-설정 창에서 고른 색. 적용할 때 적혀요
 
   function hasOwn(obj, key) {
     return Object.prototype.hasOwnProperty.call(obj, key);
@@ -54,6 +57,26 @@
   // 모르는 판(내 판 · 아직 없는 판)은 원작 색으로 봐요
   function paletteOf(themeId) {
     return hasOwn(PALETTES, themeId) ? PALETTES[themeId] : PALETTES.original;
+  }
+
+  // { id: 색 이름표(그림 파일 이름에도 써요), colors: { 이름: [R, G, B] } }. 모르는 색이면 바깥 창 색, 그것도 모르면 처음 색이에요.
+  // 색표가 비어 있으면 스킨의 창 색(modal)으로 그려요
+  function lookOf(hue, tone, modal) {
+    var hues = (LOOK_SRC && LOOK_SRC.hues) || {};
+    var id = [hue, WINDOW_HUE, LOOK_SRC && LOOK_SRC["default"]].filter(function (h) { return h && hasOwn(hues, h); })[0] || "";
+    var set = id && hues[id][tone];
+    var rgb = {};
+    if (set) {
+      for (var k in set) if (hasOwn(set, k)) rgb[k] = hexToRgb(set[k]);
+      return { id: id, colors: rgb };
+    }
+    return { id: "", colors: {
+      drop: modal.headerBg, edge: modal.border, innerLine: modal.divider, paper: modal.panelBg,
+      strip: modal.headerBg, stripText: modal.text, stripMuted: modal.muted, stripIcon: modal.border, closeLine: modal.btnBorder, tabOn: modal.headerBg,
+      title: modal.pillActiveText, text: modal.text, muted: modal.muted, line: modal.divider, line2: modal.pillBorder,
+      main: modal.primaryBg, onMain: modal.primaryText, mainIcon: modal.pillActiveBorder, focus: modal.text,
+      sel: modal.pillActiveBg, stamp: modal.pillActiveBorder
+    } };
   }
 
   var hooks = { apply: [], path: [], tick: [], preview: [] };

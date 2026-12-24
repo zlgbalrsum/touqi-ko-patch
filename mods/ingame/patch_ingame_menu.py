@@ -40,7 +40,7 @@ import ko_patch  # noqa: E402
 from safe_io import atomic_copy2 as _atomic_copy2  # noqa: E402
 from safe_io import atomic_write_bytes as _atomic_write_bytes  # noqa: E402
 
-from . import horror_sounds, settings  # noqa: E402
+from . import horror_sounds, modal_look, settings  # noqa: E402
 from .xor_codec import (
     NodeUnavailableError,
     decrypt_engine_cg,
@@ -54,6 +54,7 @@ MARKER_END = "/*__TOUQI_MODS_END__*/"
 
 DEFAULTS_PLACEHOLDER = "/*__TOUQI_MOD_DEFAULTS__*/null"
 INDEX_PLACEHOLDER = "/*__TOUQI_MOD_INDEX__*/null"
+HUE_PLACEHOLDER = "/*__TOUQI_MOD_WINDOW_HUE__*/null"
 
 # 스킨 그림을 만들 수 있는 판(원작 빼고). 목록 원본은 palettes.json 이에요
 SKIN_THEMES: tuple[str, ...] = tuple(p["id"] for p in settings.palettes()["palettes"] if p["id"] != "original")
@@ -536,8 +537,12 @@ def inject_mod_runtime(
     runtime_js: str | None = None,
     mod_index: dict[str, Any] | None = None,
     default_cfg: dict[str, Any] | None = None,
+    window_hue: str | None = None,
 ) -> str:
-    """`base_js` 말미에 런타임(`runtime/*.js`)을 idempotent(중복 적용 시 교체)하게 주입합니다."""
+    """`base_js` 말미에 런타임(`runtime/*.js`)을 idempotent(중복 적용 시 교체)하게 주입합니다.
+
+    window_hue 는 모드-설정 창에서 고른 색이에요. 게임 안 창의 「창 색: 바깥 창」이 이 색을 써요.
+    """
     clean_base = strip_mod_runtime(base_js)
     rt_src = runtime_js if runtime_js is not None else settings.load_runtime_js()
 
@@ -553,6 +558,8 @@ def inject_mod_runtime(
         rt_src = rt_src.replace(DEFAULTS_PLACEHOLDER, cfg_json, 1)
     if INDEX_PLACEHOLDER in rt_src:
         rt_src = rt_src.replace(INDEX_PLACEHOLDER, idx_json, 1)
+    if window_hue:
+        rt_src = rt_src.replace(HUE_PLACEHOLDER, json.dumps(window_hue), 1)
 
     # 런타임 본문(또는 끼워 넣은 JSON)에 표식 문자열이 들어 있으면 다음 번 제거가 중간에서 끊겨요
     rt_src = rt_src.replace("__PACK_VERSION__", ko_patch.pack_version())
@@ -673,6 +680,7 @@ def install_ingame_runtime(
         clean_base_js,
         mod_index=assets_info["compact_index"],
         default_cfg=sanitized_cfg,
+        window_hue=modal_look.picked_hue(backup_path),
     )
     # Node.js가 없는 PC에서도 설치는 진행합니다(런타임은 저장소의 고정 JS + json.dumps 값만 끼워 넣음).
     js_syntax_ok = _check_js_syntax(injected_js)

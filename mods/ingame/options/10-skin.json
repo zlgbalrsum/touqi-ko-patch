@@ -4,9 +4,10 @@
   "options": [
     {
       "key": "paused",
-      "label": "모드 잠깐 끄기",
-      "help": "고른 값은 그대로 두고 화면만 원작으로 돌려요",
+      "label": "모드",
+      "help": "잠깐 끄면 고른 값은 그대로 두고 화면만 원작으로 돌려요",
       "type": "bool",
+      "texts": [{ "value": false, "text": "쓰기" }, { "value": true, "text": "잠깐 끄기" }],
       "default": false,
       "apply": "now"
     },
@@ -22,6 +23,24 @@
       ],
       "aliases": { "dark": "original", "sunshine": "daylight", "mint": "pastel" },
       "default": "original",
+      "apply": "now"
+    },
+    {
+      "key": "modalHue",
+      "label": "창 색",
+      "help": "이 창의 색이에요. 「바깥 창」은 모드-설정 창에서 [적용]할 때 그 창의 색으로 맞춰져요",
+      "type": "choice",
+      "values": "@hues",
+      "default": "auto",
+      "apply": "now"
+    },
+    {
+      "key": "modalTone",
+      "label": "창 낮밤",
+      "help": "이 창의 밝기예요. 「스킨 따라」는 밝은 스킨이면 낮, 어두운 스킨이면 밤이에요",
+      "type": "choice",
+      "values": [{ "value": "auto", "text": "스킨 따라" }, { "value": "day", "text": "낮" }, { "value": "night", "text": "밤" }],
+      "default": "auto",
       "apply": "now"
     },
     { "key": "mine1", "label": "내 판 1", "type": "parts", "default": null, "apply": "now", "keep": true, "ready": false },

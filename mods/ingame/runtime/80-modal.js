@@ -1,11 +1,14 @@
   // =========================================================================
   // 80. `[모드 설정]` 창 — 탭 다섯 · 견본 · 내 판 · 적용 · 처음 값으로
   //   줄은 options/*.json 에서 저절로 나와요. 여기에는 넓게 펼칠 항목 이름(TILES)만 적어요.
+  //   꼴은 게임 밖 모드 창과 한 가족이에요: 이중 테두리 · 머리띠 · 도장 · 쌍줄 · 딱딱한 그림자. 색은 lookOf(00-base.js)에서만 받아요.
+  //   엔진은 네모 · 둥근 네모 · 글자 · 그림만 그려서, 도장과 아이콘은 구운 그림(lookPicture)이에요. 자리와 굵기는 정수로만 적어요
   //   마우스 · 터치는 단추와 막대 끌기 · 옆으로 쓸기, 키보드 · 패드 · 휠은 65-input.js 를 거쳐 와요
   // =========================================================================
-  var MODAL = { w: 900, h: 500, rows: 5, rowTop: 106, rowStep: 56, btnH: 48, labelX: 24, ctrlX: 204, ctrlW: 380, sideX: 602, sideW: 274 };
+  var MODAL = { w: 900, h: 500, rows: 5, rowTop: 112, rowStep: 56, btnH: 48, labelX: 26, ctrlX: 204, ctrlW: 380, sideX: 602, sideW: 272 };
   var NEED_FILES = "모드-설정.bat 을 한 번 열면 켜져요";
   var SAFE_NOTE = "켜지다 두 번 멈춰서 모드를 쉬게 했어요. 적용을 누르면 다시 켜져요";
+  var TAB_ICONS = { skin: "brush", text: "book", screen: "blind", effect: "lantern", ease: "incense" };
   var TILES = { theme: 4, font: 3 }; // 다 펼쳐 보일 항목과 한 줄에 놓을 수
   var LIST_COLS = 3;
   var LIST_ROWS = 4;
@@ -17,7 +20,7 @@
   var lastTab = "skin";
 
   function visibleValues(opt) {
-    if (opt.type === "bool") return [{ value: true, text: "켜짐" }, { value: false, text: "꺼짐" }];
+    if (opt.type === "bool") return opt.texts || [{ value: true, text: "켜짐" }, { value: false, text: "꺼짐" }];
     return (opt.values || []).filter(function (v) { return v.ready !== false; });
   }
 
@@ -96,6 +99,13 @@
       }
     });
     return best;
+  }
+
+  // 「스킨 따라」: 지금 고른 스킨이 밝으면 낮, 어두우면 밤. 모드가 쉬면 원작(어두움)이 보이니 밤이에요
+  function windowTone(draft) {
+    if (draft.modalTone !== "auto") return draft.modalTone;
+    if (draft.paused || safeMode) return "night";
+    return lumaOf(paletteOf(partPaletteId(draft, "dialog")).modal.panelBg) > 0.5 ? "day" : "night";
   }
 
   function openModModal(sysInst) {
@@ -215,6 +225,8 @@
         if (usable.length < values.length) message = NEED_FILES;
       }
 
+      function windowLook() { return lookOf(draft.modalHue, windowTone(draft), paletteOf(draft.theme).modal); }
+
       function drawPreview() {
         typing = null;
         previewNodes.forEach(function (node) { overlay.removeChild(node); });
@@ -222,7 +234,7 @@
         renderPreview(function (node) {
           overlay.addChild(node);
           previewNodes.push(node);
-        }, mx + MODAL.sideX, my + MODAL.rowTop, MODAL.sideW, MODAL.rowStep * MODAL.rows - 8, tab, draft);
+        }, mx + MODAL.sideX, my + MODAL.rowTop, MODAL.sideW, MODAL.rowStep * MODAL.rows - 8, tab, draft, windowLook().colors);
       }
 
       function render() {
@@ -232,7 +244,9 @@
           overlay.clearChildren();
           items = [];
           bars = [];
-          var pal = paletteOf(draft.theme).modal;
+          var look = windowLook();
+          var pal = look.colors;
+          var stamp = lookPicture(look.id, "stamp-" + windowTone(draft));
           var graphic = typeof root.SALGraphic === "function";
 
           function put(node) {
@@ -247,19 +261,53 @@
             lbl.setPosition(mx + x, my + y);
             return put(lbl);
           }
-          // 방향키로 갈 수 있는 자리를 적고, 지금 자리면 테를 먼저 깔아요
-          function place(id, x, y, w, h, run, side) {
-            var it = { id: id, x: x, y: y, w: w, h: h, run: run, side: side };
-            items.push(it);
-            if (device && focus && focus.id === id) shape(4, x - 4, y - 4, w + 8, h + 8, 13, pal.text);
+          function pair(x, y, w, rgb) { // 쌍줄(족보의 괘선)
+            shape(0, x, y, w, 1, 0, rgb);
+            shape(0, x, y + 4, w, 1, 0, rgb);
           }
-          function button(id, label, x, y, w, h, size, look, onClick, chips) {
+          function icon(name, size, gap) {
+            var path = lookPicture(look.id, name);
+            return path ? { path: path, size: size, gap: gap } : null;
+          }
+          // 방향키로 갈 수 있는 자리를 적고, 지금 자리면 테를 먼저 깔아요
+          // inset 은 누르는 칸보다 보이는 칸이 작은 단추예요. 테와 단추 사이는 바탕색으로 띄워서 색이 같아도 보여요
+          function place(id, x, y, w, h, run, side, inset) {
+            var it = { id: id, x: x, y: y, w: w, h: h, run: run, side: side };
+            var top = y + (inset || 0);
+            var tall = h - (inset || 0) * 2;
+            var onStrip = y < MODAL.rowTop - 8;
+            items.push(it);
+            if (!device || !focus || focus.id !== id) return;
+            shape(4, x - 4, top - 4, w + 8, tall + 8, 12, onStrip ? pal.stripText : pal.focus);
+            shape(4, x - 2, top - 2, w + 4, tall + 4, 10, onStrip ? pal.strip : pal.paper);
+          }
+          function plate(x, y, w, h, label, size, run, o) {
+            o.x = mx + x;
+            o.y = my + y;
+            o.w = w;
+            o.h = h;
+            o.r = 8;
+            o.label = label;
+            o.size = size;
+            o.onClick = run;
+            if (!o.fill) o.fill = pal.paper;
+            if (!o.ink) o.ink = pal.text;
+            if (!o.border && !o.drop) o.border = pal.line2;
+            if (!o.borderW) o.borderW = 1;
+            put(makeButton(o));
+          }
+          // kind: "" · "on"(고른 것 — 도장이 붙어요) · "ask"(한 번 더 물어보는 것) · "faded"(아직 못 고르는 것) · "main"(적용)
+          function button(id, label, x, y, w, h, size, kind, onClick, chips, inset) {
             var run = act(onClick);
-            place(id, x, y, w, h, run);
-            var c = look === "on" ? [pal.pillActiveBg, pal.pillActiveBorder, pal.pillActiveText]
-              : look === "main" ? [pal.primaryBg, pal.primaryBorder, pal.primaryText]
-              : [pal.pillBg, pal.pillBorder, look === "faded" ? pal.muted : pal.text];
-            put(makeRoundButton(mx + x, my + y, w, h, 9, label, size, c[0], c[1], c[2], run, chips ? { chips: chips } : null));
+            var o = kind === "main" ? { fill: pal.main, ink: pal.onMain, drop: pal.drop }
+              : kind === "on" || kind === "ask" ? { fill: pal.sel, ink: pal.title, border: pal.mainIcon, borderW: 2 }
+              : kind === "faded" ? { ink: pal.muted, border: pal.line } : {};
+            if (kind === "on" && stamp) o.icon = { path: stamp, size: 18, gap: 4 };
+            o.chips = chips;
+            o.chipEdge = pal.line2;
+            o.inset = inset;
+            place(id, x, y, w, h, run, null, inset);
+            plate(x, y, w, h, label, size, run, o);
           }
           function valueButton(opt, v, x, y, w) {
             var on = sameValue(draft[opt.key], v.value);
@@ -268,17 +316,35 @@
           }
 
           if (graphic) put(root.SALGraphic(0, [0, 0, gw, gh], makeSALColor(0, 0, 0, 160)));
-          shape(4, 0, 0, MODAL.w, MODAL.h, 16, pal.border);
-          shape(4, 3, 3, MODAL.w - 6, MODAL.h - 6, 14, pal.panelBg);
-          shape(4, 3, 3, MODAL.w - 6, 44, 14, pal.headerBg);
-          text("모드 설정", 20, pal.text, 24, 13);
-          if (savedCfg.paused || safeMode) text("모드 쉬는 중", 15, pal.muted, 130, 17);
-          place("close", MODAL.w - 116, 4, 104, 44, closeModal);
-          put(makeRoundButton(mx + MODAL.w - 116, my + 4, 104, 44, 8, "닫기", 17, pal.btnBg, pal.btnBorder, pal.btnText, closeModal));
+          // 창: 딱딱한 그림자 → 진한 테 → 종이 → 안쪽 가는 줄(이중 테두리) → 어두운 머리띠
+          shape(4, 4, 5, MODAL.w, MODAL.h, 12, pal.drop);
+          shape(4, 0, 0, MODAL.w, MODAL.h, 12, pal.edge);
+          shape(4, 2, 2, MODAL.w - 4, MODAL.h - 4, 10, pal.paper);
+          shape(4, 6, 6, MODAL.w - 12, MODAL.h - 12, 7, pal.innerLine);
+          shape(4, 7, 7, MODAL.w - 14, MODAL.h - 14, 6, pal.paper);
+          shape(4, 7, 7, MODAL.w - 14, 60, 6, pal.strip);
+          shape(0, 7, 40, MODAL.w - 14, 62, 0, pal.strip);
+          shape(0, 7, 102, MODAL.w - 14, 2, 0, pal.edge);
 
-          var tabW = 164;
+          var seal = lookPicture(look.id, "seal");
+          var headX = seal ? 62 : MODAL.labelX;
+          var closeX = MODAL.sideX + MODAL.sideW - 104;
+          if (seal) put(makeLookPicture(seal, mx + 22, my + 13));
+          [["모드 설정", 20, pal.stripText, 14]].concat(savedCfg.paused || safeMode ? [["모드 쉬는 중", 14, pal.stripMuted, 20]] : []).forEach(function (t) {
+            headX += Math.ceil(Number(text(t[0], t[1], t[2], headX, t[3]).textWidth) || guessTextWidth(t[0], t[1])) + 14;
+          });
+          pair(headX, 27, closeX - 14 - headX, pal.stripIcon);
+          place("close", closeX, 7, 104, 44, closeModal, null, 4);
+          plate(closeX, 7, 104, 44, "닫기", 17, closeModal, { inset: 4, fill: pal.strip, ink: pal.stripText, border: pal.closeLine, icon: icon("close", 20, 4) });
+
           SCHEMA.tabs.forEach(function (t, i) {
-            button("tab:" + t.id, t.label, 24 + i * (tabW + 8), 52, tabW, 46, 17, t.id === tab ? "on" : "", function () { goTab(t.id); });
+            var on = t.id === tab;
+            var tabX = MODAL.labelX + i * 171;
+            var run = act(function () { goTab(t.id); });
+            place("tab:" + t.id, tabX, 54, 164, 44, run, null, 2);
+            plate(tabX, 54, 164, 44, t.label, 17, run, {
+              inset: 2, fill: on ? pal.tabOn : pal.strip, ink: pal.stripText, border: on ? pal.stripIcon : pal.strip, icon: icon("tab-" + TAB_ICONS[t.id], 20, 7)
+            });
           });
 
           if (list) renderList(OPTION_BY_KEY[list.key]);
@@ -296,7 +362,7 @@
           }
 
           function rowLabel(label, sub, y) {
-            text(label, fitFontSize(label, 17, MODAL.ctrlX - MODAL.labelX - 8), pal.text, MODAL.labelX, y + (sub ? 5 : 14));
+            text(label, fitFontSize(label, 17, MODAL.ctrlX - MODAL.labelX - 8), pal.text, MODAL.labelX, y + (sub ? 5 : 13));
             if (sub) text(sub, fitFontSize(sub, 14, MODAL.ctrlX - MODAL.labelX - 8), pal.muted, MODAL.labelX, y + 27);
           }
 
@@ -325,7 +391,7 @@
             var w = Math.floor((MODAL.ctrlW - 6) / 2);
             rowLabel(name, describeLook(look), y);
             button(ask + ":save", asking === ask ? "덮어쓸까요? 한 번 더" : "지금 모습 담기", MODAL.ctrlX, y, w, MODAL.btnH, 16,
-              asking === ask ? "on" : "", function (was) {
+              asking === ask ? "ask" : "", function (was) {
                 if (look && was !== ask) {
                   asking = ask;
                   return;
@@ -371,30 +437,29 @@
             var cur = (opt.values || []).filter(function (v) { return v.value === draft[opt.key]; })[0];
             function shift(dir) { return act(function () { step(opt, dir); }); }
             [[-1, "◀", MODAL.ctrlX], [1, "▶", MODAL.ctrlX + MODAL.ctrlW - side]].forEach(function (b) {
-              put(makeRoundButton(mx + b[2], my + y, side, MODAL.btnH, 9, b[1], 18, pal.pillBg, pal.pillBorder, pal.text, shift(b[0])));
+              plate(b[2], y, side, MODAL.btnH, b[1], 16, shift(b[0]), {});
             });
             if (opt.type !== "range") {
               var open = act(function () { list = { key: opt.key, page: 0 }; });
               place(opt.key, midX, y, midW, MODAL.btnH, open, shift);
-              put(makeRoundButton(mx + midX, my + y, midW, MODAL.btnH, 9, cur ? cur.text : String(draft[opt.key]), 17,
-                pal.pillBg, pal.pillBorder, pal.text, open, { chips: cur && chipsOf(opt, cur) }));
+              plate(midX, y, midW, MODAL.btnH, cur ? cur.text : String(draft[opt.key]), 17, open, { chips: cur && chipsOf(opt, cur), chipEdge: pal.line2 });
               return;
             }
             place(opt.key, midX, y, midW, MODAL.btnH, null, shift);
-            shape(4, midX, y, midW, MODAL.btnH, 9, pal.pillBorder);
-            shape(4, midX + 2, y + 2, midW - 4, MODAL.btnH - 4, 7, pal.pillBg);
+            shape(4, midX, y, midW, MODAL.btnH, 8, pal.line2);
+            shape(4, midX + 1, y + 1, midW - 2, MODAL.btnH - 2, 7, pal.paper);
             var bar = { opt: opt, x: midX + 16, y: y, w: midW - 32, h: MODAL.btnH };
-            shape(0, bar.x, y + 33, bar.w, 6, 0, pal.divider);
-            bar.fill = shape(0, bar.x, y + 33, 1, 6, 0, pal.pillActiveBorder);
-            bar.knob = shape(0, bar.x, y + 28, 10, 16, 0, pal.pillActiveBorder);
+            shape(0, bar.x, y + 33, bar.w, 6, 0, pal.line2);
+            bar.fill = shape(0, bar.x, y + 33, 1, 6, 0, pal.mainIcon);
+            bar.knob = shape(0, bar.x, y + 28, 10, 16, 0, pal.mainIcon);
             bar.label = text(" ", 17, pal.text, bar.x, y + 6);
             bar.show = function () {
               var now = draft[opt.key];
               var at = Math.round(bar.w * (now - opt.min) / (opt.max - opt.min));
               var label = String(now) + (opt.unit || "");
               if (bar.fill) {
-                root.SAL_resetElement(bar.fill, { type: 0, info: [mx + bar.x, my + y + 33, Math.max(1, at), 6], color: rgbCol(pal.pillActiveBorder, 255) });
-                root.SAL_resetElement(bar.knob, { type: 0, info: [mx + bar.x + at - 5, my + y + 28, 10, 16], color: rgbCol(pal.pillActiveBorder, 255) });
+                root.SAL_resetElement(bar.fill, { type: 0, info: [mx + bar.x, my + y + 33, Math.max(1, at), 6], color: rgbCol(pal.mainIcon, 255) });
+                root.SAL_resetElement(bar.knob, { type: 0, info: [mx + bar.x + at - 5, my + y + 28, 10, 16], color: rgbCol(pal.mainIcon, 255) });
               }
               if (typeof bar.label.setText === "function") bar.label.setText(label);
               else bar.label.text = label;
@@ -411,7 +476,7 @@
             var w = Math.floor((MODAL.ctrlX + MODAL.ctrlW - MODAL.labelX - 8 * (LIST_COLS - 1)) / LIST_COLS);
             pages = Math.max(1, Math.ceil(values.length / per));
             list.page = Math.min(list.page, pages - 1);
-            text(opt.label, 19, pal.text, MODAL.labelX, MODAL.rowTop + 12);
+            text(opt.label, 19, pal.title, MODAL.labelX, MODAL.rowTop + 12);
             button("listBack", "돌아가기", MODAL.ctrlX + MODAL.ctrlW - w, MODAL.rowTop, w, MODAL.btnH, 16, "", function () { list = null; });
             values.slice(list.page * per, (list.page + 1) * per).forEach(function (v, i) {
               valueButton(opt, v, MODAL.labelX + (i % LIST_COLS) * (w + 8), MODAL.rowTop + (1 + Math.floor(i / LIST_COLS)) * MODAL.rowStep, w);
@@ -424,20 +489,21 @@
           var changed = changedCount();
           if (!note && changed) note = "바꾼 것 " + changed + "가지 · 적용을 눌러야 게임에 먹어요";
           SCHEMA.tabs.forEach(function (t) { if (!note && t.id === tab && t.note) note = t.note; });
-          if (note) text(note, fitFontSize(note, 15, MODAL.w - (pages > 1 ? 274 : 48)), pal.muted, MODAL.labelX, 402);
+          if (note) text(note, fitFontSize(note, 15, MODAL.w - (pages > 1 ? 274 : 52)), pal.muted, MODAL.labelX, 400);
           if (pages > 1) {
             var shownPage = list ? list.page : page;
-            button("pagePrev", "◀", MODAL.w - 226, 390, 60, 44, 18, "", function () { turnPage(-1, true); });
-            text((shownPage + 1) + " / " + pages, 16, pal.text, MODAL.w - 148, 402);
-            button("pageNext", "▶", MODAL.w - 84, 390, 60, 44, 18, "", function () { turnPage(1, true); });
+            button("pagePrev", "◀", MODAL.w - 226, 387, 60, 44, 16, "", function () { turnPage(-1, true); }, null, 3);
+            text((shownPage + 1) + " / " + pages, 16, pal.text, MODAL.w - 144, 399);
+            button("pageNext", "▶", MODAL.w - 86, 387, 60, 44, 16, "", function () { turnPage(1, true); }, null, 3);
           }
 
-          button("resetTab", "이 탭 처음 값으로", 24, 442, 176, MODAL.btnH, 16, "", function () {
+          shape(0, MODAL.labelX, 432, MODAL.w - 52, 1, 0, pal.line);
+          button("resetTab", "이 탭 처음 값으로", MODAL.labelX, 438, 176, 44, 16, "", function () {
             // 저장은 이 탭만 해요. 다른 탭에서 고르다 만 것은 저장하지 않고 그대로 둬요
             draft = resetInto(draft, tab);
             commit(resetInto(savedCfg, tab), "이 탭을 처음 값으로 돌렸어요");
           });
-          button("resetAll", asking === "all" ? "한 번 더 누르면 돌아가요" : "전부 처음 값으로", 208, 442, 206, MODAL.btnH, 16, asking === "all" ? "on" : "", function (was) {
+          button("resetAll", asking === "all" ? "한 번 더 누르면 돌아가요" : "전부 처음 값으로", 210, 438, 206, 44, 16, asking === "all" ? "ask" : "", function (was) {
             if (was !== "all") {
               asking = "all";
               return;
@@ -445,8 +511,8 @@
             draft = resetInto(savedCfg);
             commit(draft, "전부 처음 값으로 돌렸어요");
           });
-          (HINTS[device] || []).forEach(function (line, i) { text(line, fitFontSize(line, 13, 246), pal.muted, 426, 448 + i * 19); });
-          button("apply", "적용", MODAL.w - 224, 442, 200, MODAL.btnH, 19, "main", applyDraft);
+          (HINTS[device] || []).forEach(function (line, i) { text(line, fitFontSize(line, 13, 236), pal.muted, 428, 442 + i * 19); });
+          button("apply", "적용", MODAL.w - 226, 438, 200, 44, 19, "main", applyDraft);
           sysInst._touqiModalDraft = draft;
         } catch (err) {
           if (hookErrors.length < 20) hookErrors.push("modal: " + String((err && err.message) || err));
