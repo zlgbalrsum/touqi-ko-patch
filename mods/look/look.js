@@ -229,5 +229,5 @@ const Look = (() => {
     e.preventDefault();
   });
   addEventListener("DOMContentLoaded", paint);
-  return { icon, label, swap, stir, make, dialog, ask, lookPicker, group, paint, hideTip, $, $$ };
+  return { icon, label, swap, make, dialog, ask, lookPicker, group, paint, hideTip, $, $$ };
 })();

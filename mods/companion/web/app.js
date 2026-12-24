@@ -1489,11 +1489,9 @@ function renderAudioList() {
   document.getElementById("audio-match-info").textContent = `표시 중 ${filtered.length} / 전체 ${tracks.length}곡`;
   clear(listEl);
 
-  const playingTrack = state.playIndex >= 0 ? state.playlist[state.playIndex] : null;
   const frag = document.createDocumentFragment();
   for (const t of filtered) {
-    const isNow = playingTrack && playingTrack.path === t.path;
-    const card = el("article", { class: `audio-card${isNow ? " is-playing" : ""}` });
+    const card = el("article", { class: "audio-card", dataset: { path: t.path, title: t.title_ko } });
 
     card.appendChild(
       el(
@@ -1502,10 +1500,8 @@ function renderAudioList() {
         el("button", {
           type: "button",
           class: "audio-play-btn",
-          icon: isNow && !audioEl.paused ? "pause" : "play",
-          "aria-label": `${t.title_ko} ${isNow && !audioEl.paused ? "멈추기" : "틀기"}`,
           onclick: () => {
-            if (isNow) {
+            if (state.playlist[state.playIndex]?.path === t.path) {
               togglePlayPause();
             } else {
               startPlaylist(filtered, filtered.indexOf(t));
@@ -1520,12 +1516,6 @@ function renderAudioList() {
         )
       )
     );
-
-    if (isNow) {   // 목록을 새로 그려도 틀기 ↔ 멈춤이 바뀐 때에만 한 번 움직여요
-      const now = `${t.path} ${audioEl.paused}`;
-      if (state.cardShown !== now) Look.stir(Look.$("svg.ic", card), "lit");
-      state.cardShown = now;
-    }
 
     if (t.stories.length > 0) {
       const chips = el("div", { class: "chips" });
@@ -1550,6 +1540,20 @@ function renderAudioList() {
     frag.appendChild(card);
   }
   listEl.appendChild(frag);
+  markPlayingCard();
+}
+
+// 틀고 멈출 때는 목록을 새로 그리지 않고 카드의 표시만 바꿔요. 그래야 그림이 바뀐 카드만 한 번 움직이고, 글쇠 자리도 남아요
+function markPlayingCard() {
+  const path = state.playlist[state.playIndex]?.path;
+  for (const card of document.querySelectorAll("#audio-list .audio-card")) {
+    const isNow = card.dataset.path === path;
+    const playing = isNow && !audioEl.paused;
+    const btn = card.querySelector(".audio-play-btn");
+    card.classList.toggle("is-playing", isNow);
+    Look.swap(btn, playing ? "pause" : "play");
+    btn.setAttribute("aria-label", `${card.dataset.title} ${playing ? "멈추기" : "틀기"}`);
+  }
 }
 
 const audioEl = document.getElementById("audio-el");
@@ -1579,7 +1583,6 @@ function loadAndPlayCurrent() {
   audioEl.src = assetUrl(track.path);
   audioEl.play().catch(() => {});
   updatePlayerUI();
-  if (state.activeTab === "audio") renderAudioList();
 }
 
 function togglePlayPause() {
@@ -1592,7 +1595,6 @@ function togglePlayPause() {
   if (audioEl.paused) audioEl.play().catch(() => {});
   else audioEl.pause();
   updatePlayerUI();
-  if (state.activeTab === "audio") renderAudioList();
 }
 
 function playNextTrack() {
@@ -1634,6 +1636,7 @@ function updatePlayerUI() {
   const loopBtn = document.getElementById("player-loop");
   Look.swap(loopBtn, state.loopMode === "one" ? "loop1" : "loop");
   loopBtn.title = state.loopMode === "one" ? "한 곡 반복 중" : "전체 연속 재생 중";
+  markPlayingCard();
 }
 
 // ---------------------------------------------------------------------------
@@ -1708,7 +1711,6 @@ function bindEvents() {
     state.playlist = [];
     state.playIndex = -1;
     updatePlayerUI();
-    if (state.activeTab === "audio") renderAudioList();
   });
 
   // 스포일러 가림막 토글
@@ -1850,6 +1852,12 @@ function bindEvents() {
   const vol = document.getElementById("player-vol");
   const muteBtn = document.getElementById("player-mute");
   audioEl.volume = parseFloat(vol.value);
+  const showMuted = () => {
+    Look.swap(muteBtn, audioEl.muted ? "mute" : "sound");
+    mark(muteBtn, audioEl.muted);
+    muteBtn.title = audioEl.muted ? "소리를 꺼 뒀어요 · 누르면 켜요" : "소리가 나와요 · 누르면 꺼요";
+  };
+  showMuted();
 
   seek.addEventListener("input", () => {
     if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
@@ -1859,13 +1867,11 @@ function bindEvents() {
   vol.addEventListener("input", () => {
     audioEl.volume = parseFloat(vol.value);
     audioEl.muted = audioEl.volume === 0;
-    Look.swap(muteBtn, audioEl.muted ? "mute" : "sound");
-    mark(muteBtn, audioEl.muted);
+    showMuted();
   });
   muteBtn.addEventListener("click", () => {
     audioEl.muted = !audioEl.muted;
-    Look.swap(muteBtn, audioEl.muted ? "mute" : "sound");
-    mark(muteBtn, audioEl.muted);
+    showMuted();
   });
 
   audioEl.addEventListener("timeupdate", () => {
@@ -1880,11 +1886,9 @@ function bindEvents() {
   });
   audioEl.addEventListener("play", () => {
     updatePlayerUI();
-    if (state.activeTab === "audio") renderAudioList();
   });
   audioEl.addEventListener("pause", () => {
     updatePlayerUI();
-    if (state.activeTab === "audio") renderAudioList();
   });
   audioEl.addEventListener("ended", () => {
     if (state.loopMode === "one") {
