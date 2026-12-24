@@ -100,7 +100,7 @@ def test_every_line_of_the_game() -> None:
         path.write_text(json.dumps(_all_lines(), ensure_ascii=False), encoding="utf-8")
         got = _run("shape_suites.js", {"ALL_LINES": str(path)})
     print(f"  서로 다른 대사 {got['lines']:,}줄 × {got['runs']}가지 · 이름 {got['names']}개 · 선택지 {got['choices']}개 · 저절로 줄인 것 {got['squeezed']:,}번")
-    assert got["lines"] > 40000 and got["runs"] == 9 + 3 * len(got["shapes"])
+    assert got["lines"] > 40000 and got["runs"] == 9 + 6 * len(got["shapes"])
 
 
 def test_original_is_the_default_and_samples_stay_hidden() -> None:

@@ -123,7 +123,7 @@
     [["SAL_getElementWidth", 0, "w"], ["SAL_getElementHeight", 1, "h"]].forEach(function (g) {
       over(g[0], function (st, a) {
         if (!st.meta) return pass(g[0], a);
-        return st.size ? st.size[g[1]] : st.clip ? st.clip[g[1]] : st.meta[g[2]];
+        return st.size ? st.size[g[1]] : st.meta[g[2]]; // 엔진은 잘라 둔 그림이라도 전체 크기로 답해요
       });
     });
     // 이야기가 색 효과를 걸 때 배율과 자리를 같이 넘겨요

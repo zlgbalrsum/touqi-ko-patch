@@ -75,9 +75,10 @@
     return y0 >= 340 && x0 < box.right - 100;
   }
 
-  // 꼴의 창에서 대사 첫 글자가 놓일 자리. 원작이 창보다 왼쪽이나 위에서 시작하는 대사도 창 안으로 들여요
+  // 꼴의 창에서 대사 첫 글자가 놓일 자리(start 는 이름 줄에 맞춘 들여쓰기). 원작이 창보다 왼쪽이나 위에서 시작하는 대사도 창 안으로 들여요
   function dialogStart(box, x0, y0) {
-    return { x: Math.max(x0 + box.shift[0], box.left), y: Math.max(y0 + box.shift[1], box.top) };
+    var back = Math.max(x0 + box.shift[0], box.left);
+    return { x: Math.max(back, box.start || 0), back: back, left: box.left, y: Math.max(y0 + box.shift[1], box.top) };
   }
 
   // 대사 하나가 시작될 때 정해요. 찍히는 도중에 설정이 바뀌어도 한 대사 안에서는 안 섞여요
@@ -109,7 +110,7 @@
         var place = low ? dialogStart(shape.dialog, x0, y0) : { x: x0, y: y0 };
         st.plan = planDialog(msg._touqiTalkText, {
           x0: x0, y0: y0,
-          x: place.x, y: place.y, boxed: low,
+          x: place.x, y: place.y, back: place.back, left: place.left, boxed: low,
           look: { face: face, size: face ? shape.text.size : GAME_CELL, spacing: spacing }, step: step,
           right: low ? shape.dialog.right : PLAN_RIGHT, top: low ? shape.dialog.top : PLAN_TOP, bottom: low ? shape.dialog.bottom : PLAN_BOTTOM,
           limit: portraitLimit() - (spacing > 0 || low ? 8 : 0), reflow: Boolean(face && shape.text.reflow)

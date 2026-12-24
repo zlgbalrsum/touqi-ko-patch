@@ -5,7 +5,7 @@
   "order": 30,
   "density": 2,
   "text": {"face": "notosans", "size": 24, "spacing": 0, "line": 36, "color": "text", "shadow": null, "reflow": true},
-  "dialog": {"shift": [16, 6], "left": 0, "right": 812, "top": 424, "bottom": 520},
+  "dialog": {"shift": [16, 6], "left": 0, "start": 276, "right": 812, "top": 424, "bottom": 520},
   "name_tag": {"size": 19, "spacing": 0, "color": "text", "vertical": false, "left": [276, 392, 320, 24], "right": [340, 392, 320, 24], "least": 17, "align": "left"},
   "choice": {"size": 22, "spacing": 0, "color": "text", "x": 440, "top": 36, "bottom": 356, "gap": 0, "align": "left", "pad": 56, "prefix": "", "timebar": [482, 276]},
   "log": {"size": 20, "spacing": 0, "line": 31, "color": "text"},

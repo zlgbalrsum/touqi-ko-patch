@@ -41,7 +41,7 @@ _KEYS = {
     "art": {"size", "layers"},
     "images": {"art", "part", "at", "window", "roles"},
     "text": {"face", "size", "spacing", "line", "color", "shadow", "reflow"},
-    "dialog": {"shift", "left", "right", "top", "bottom"},
+    "dialog": {"shift", "left", "start", "right", "top", "bottom"},
     "name_tag": {"size", "least", "spacing", "color", "vertical", "align", "left", "right"},
     "choice": {"size", "spacing", "color", "x", "top", "bottom", "gap", "align", "pad", "tail", "prefix", "number", "timebar"},
     "log": {"size", "spacing", "line", "color"},

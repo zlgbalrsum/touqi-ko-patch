@@ -252,6 +252,59 @@ tests["촘촘한 그림: 배율 · 자리 · 9조각 · 잘라 내기 · 움직�
 
 const READY = Object.keys(JSON.parse(process.env.SHAPES).shapes).filter((id) => id !== "sample");
 
+tests["줄을 이어 붙이다 만 낱말 하나짜리 줄이 안 남아요"] = () => {
+  const text = "좋은 생각이에요. 옛날에 이 \\n극단이 급히 철수하느라 짐도 \\n미처 못 챙겨 갔거든요. 무대 뒤에 \\n그때 남은 물건이 꽤 있을 거예요.";
+  for (const id of READY.filter((n) => JSON.parse(process.env.SHAPES).shapes[n].text.reflow)) {
+    const r = open({ shape: id }, { have: [...HAVE, "shape_" + id] });
+    const m = r.ctx.__TOUQI_MODS__;
+    const { dialog: box, text: t } = JSON.parse(process.env.SHAPES).shapes[id];
+    const p = m.planDialog(text, { x0: 320, y0: 405, ...m.dialogStart(box, 320, 405), look: { face: m.readyFace(), size: t.size, spacing: 0 }, step: t.line, right: box.right, top: box.top, bottom: box.bottom, limit: 900, reflow: true, boxed: true });
+    const rows = {};
+    p.at.forEach((at, i) => { if (at) rows[at[1]] = (rows[at[1]] || "") + p.chars[i]; });
+    const lines = Object.keys(rows).map(Number).sort((a, b) => a - b).map((y) => rows[y].trim());
+    assert.ok(lines.length <= 3 && lines.slice(0, -1).every((l) => l.length > 8), `${id} ${JSON.stringify(lines)}`);
+  }
+};
+
+tests["설정 화면이 글꼴 높이를 바꿔 놓은 채로 꼴을 바꿔도 대사 줄 간격이 그대로예요"] = () => {
+  const gaps = (r) => { const y = rows(Array.from(r.msg().bitMapFontArr)); return y.slice(1).map((v, i) => v - y[i]); };
+  const three = "첫 줄이에요. \\n둘째 줄이에요. \\n셋째 줄이에요."; // 문장마다 끝나서 이어 붙지 않는 줄
+  const finish = "tv.canvas.message.forEach((m) => { for (let i = 0; m && m.view && i < 200; i++) m.updateMessage(true); })";
+  for (const id of READY) {
+    const have = { have: [...HAVE, "shape_" + id] };
+    const want = open({}, have);
+    want.say("장첩첩", three, NAME16);
+    apply(want, { shape: id });
+    want.run(finish);
+    assert.ok(gaps(want).length === 2 && gaps(want)[0] >= 34, `${id} ${gaps(want)}`);
+    const r = open({}, have);
+    r.say("장첩첩", three, NAME16);
+    r.run("BitmapFont.getInstance().fontHeight = 18");
+    apply(r, { shape: id });
+    r.run(finish);
+    assert.deepStrictEqual(gaps(r), gaps(want), id);
+    assert.strictEqual(r.run("BitmapFont.getInstance().fontHeight"), 18);
+  }
+};
+
+tests["소리 막대는 화면에 뜬 채로 꼴을 여러 번 바꿔도 채운 만큼이 그대로예요"] = () => {
+  for (const id of READY) {
+    const other = READY.find((n) => n !== id);
+    const r = open({ shape: "original" }, { have: [...HAVE, "shape_" + id, "shape_" + other] });
+    r.run('__b = new OScrollBar({ type: 1, bg: "Graphics/UI/滚动条A.png", cover: "Graphics/UI/滚动条B.png", value: 50, max: 100, enableEdit: true })');
+    const part = () => r.run("__b").element.kids.find((e) => e.clip);
+    const shown = () => { const e = part(); return [e.clip[0] * e.sx, r.ctx.SAL_getElementWidth(e)]; };
+    const before = shown();
+    assert.ok(Math.abs(before[0] - before[1] / 2) <= 1, String(before));
+    for (const shape of [id, other, id, "original"]) {
+      apply(r, { shape });
+      r.run("__b._touqiReload()");
+      const now = shown();
+      assert.ok(Math.abs(now[0] - now[1] / 2) <= 1, `${id} → ${shape}: ${now}`);
+    }
+  }
+};
+
 tests["남은 시간이 절반이면 막대도 절반만 보여요"] = () => {
   for (const id of ["original", ...READY]) {
     const r = open({ shape: id }, { have: [...HAVE, "shape_" + id] });
@@ -264,6 +317,26 @@ tests["남은 시간이 절반이면 막대도 절반만 보여요"] = () => {
     }
     errors(r);
   }
+};
+
+tests["단추 자리를 이야기가 정한 선택지는 남은 시간 막대도 원작 자리예요"] = () => {
+  const bar = (r) => JSON.stringify(r.ctx.tv.canvas.TextChoice.sp.element.kids.map((c) => [c.x, c.y]));
+  let moved = 0;
+  for (const id of READY) {
+    const r = open({ shape: id }, { have: [...HAVE, "shape_" + id] });
+    const spot = JSON.parse(process.env.SHAPES).shapes[id].choice.timebar;
+    const set = (args) => r.run(`tv.canvas.TextChoice.setupChoice([{text:"하나",index:0${args}}]); tv.canvas.TextChoice.setupTimeBar("限时条A.png","限时条B.png",100,100,338,504);`);
+    set(',args:"0,77,88,1"');
+    assert.ok(bar(r).includes("[338,504]"), `${id} 자리가 정해진 단추: ${bar(r)}`);
+    apply(r, { shape: "original" });
+    apply(r, { shape: id }); // 떠 있는 채 꼴을 바꿔 다시 만들어도 같아요
+    assert.ok(bar(r).includes("[338,504]"), `${id} 꼴을 바꾼 뒤: ${bar(r)}`);
+    set("");
+    assert.ok(bar(r).includes(JSON.stringify(spot || [338, 504])), `${id} 스킨이 놓은 단추: ${bar(r)}`);
+    if (spot) moved++;
+    errors(r);
+  }
+  assert.ok(moved > 0, "막대를 옮기는 꼴이 없어서 가려내지 못했어요");
 };
 
 tests["자간을 바꿔도 띄어쓰기가 남고, 번호 칸과 글 시작 자리가 안 움직여요"] = () => {
@@ -314,22 +387,23 @@ function everyLine() {
   const looks = [];
   for (const spacing of [-4, 3, 10]) for (const step of [32, 39, 60]) looks.push([null, spacing, step]);
   for (const id of out.shapes) for (const [spacing, step] of [[null, null], [10, 60], [-1.5, 32]]) looks.push([id, spacing, step]); // 꼴마다 제 값으로
+  for (const id of out.shapes) for (const [spacing, step] of [[0, null], [-3, null], [10, 60]]) looks.push([id, spacing, step, true]); // 글꼴을 따로 고르면 26칸 글자예요
   const real = {};
   for (const id of out.shapes) {
     real[id] = open({ shape: id, theme: "princess" }, { have: [...HAVE, "shape_" + id] });
     assert.ok(real[id].ctx.__TOUQI_MODS__.readyFace(), "2배 글꼴을 못 읽었어요");
   }
-  for (const [id, wantSpacing, wantStep] of looks) {
+  for (const [id, wantSpacing, wantStep, plain] of looks) {
     out.runs++;
     const m = real[id || "sample"].ctx.__TOUQI_MODS__;
     const box = id && source[id].dialog;
-    const size = id ? source[id].text.size : 26;
+    const size = id && !plain ? source[id].text.size : 26;
     const spacing = wantSpacing === null ? source[id].text.spacing : wantSpacing;
     const step = wantStep === null ? source[id].text.line : wantStep;
-    const where = `${id || "원작"} ${spacing} ${step}`;
+    const where = `${id || "원작"}${plain ? " 26칸 글자" : ""} ${spacing} ${step}`;
     for (const [text, x0, y0, right] of all.lines) {
       const boxed = Boolean(id) && m.inShapeWindow(box, x0, y0);
-      const o = { x0, y0, x: x0, y: y0, look: { face: id ? m.readyFace() : null, size, spacing }, step, right: boxed ? box.right : 806, top: boxed ? box.top : 405, bottom: boxed ? box.bottom : 534, limit: right - (spacing > 0 || id ? 8 : 0), reflow: Boolean(id) && source[id].text.reflow, boxed };
+      const o = { x0, y0, x: x0, y: y0, look: { face: id && !plain ? m.readyFace() : null, size, spacing }, step, right: boxed ? box.right : 806, top: boxed ? box.top : 405, bottom: boxed ? box.bottom : 534, limit: right - (spacing > 0 || id ? 8 : 0), reflow: Boolean(id) && !plain && source[id].text.reflow, boxed };
       if (boxed) Object.assign(o, m.dialogStart(box, x0, y0));
       const p = m.planDialog(text, o);
       if (!p) { note(["셈을 못 해요", where], text); continue; }
@@ -347,9 +421,9 @@ function everyLine() {
       if (!/[\\/|]/.test(parts.join("")) && had !== parts.join("").length) note(["글자 수가 달라요", where], text);
       const was = x0 + Math.max(...parts.map((l) => [...l.trimEnd()].reduce((n, c) => n + m.glyphAdvance(c, { face: null, size: 26, spacing: 0 }), 0)));
       if (far > (boxed ? box.right : Math.max(was, Math.min(o.right, o.limit))) + 1.5) note(["오른쪽 넘침", where, far], text);
-      if (low + p.look.size > (boxed ? box.bottom + 1 : 540)) note(["아래 넘침", where, low + p.look.size], text);
+      if (low + p.look.size > (boxed ? (plain ? 531 : box.bottom + 1) : 540)) note(["아래 넘침", where, low + p.look.size], text);
       if (boxed ? p.at[0][1] < box.top || p.at[0][0] < box.left : y0 >= 420 && p.at[0][1] < 405) note(["위나 왼쪽 넘침", where, p.at[0]], text);
-      if (boxed && p.lines > 1 && p.step < p.look.size + 2) note(["줄이 겹쳐요", where, p.step], text);
+      if (boxed && p.lines > 1 && p.step < p.look.size + (plain ? 0 : 2)) note(["줄이 겹쳐요", where, p.step], text);
       if (p.spacing !== spacing || p.step !== step) out.squeezed++;
     }
   }

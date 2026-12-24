@@ -146,7 +146,16 @@
       var talk = old._touqiTalk;
       var shown = Boolean(talk && old.view.visible !== false && old.isShowing());
       if (shown && old.isRoll) return; // 굴러가는 글은 끝까지 굴러가게 둬요
-      var fresh = new root.CMessage();
+      // 줄 간격은 판을 만드는 순간의 공용 글꼴 높이로 정해져요. 메뉴나 설정을 열면 그 값이 화면 글자 크기로 바뀌어 있어서, 처음 만들 때의 높이로 맞춰 놓고 만들어요
+      var font = root.BitmapFont && root.BitmapFont.getInstance();
+      var height = font && font.fontHeight;
+      if (font && old.lineHeight) font.fontHeight = old.lineHeight;
+      var fresh;
+      try {
+        fresh = new root.CMessage();
+      } finally {
+        if (font) font.fontHeight = height;
+      }
       fresh.setLevel(3200 + n);
       ["isDubbing", "voiceFinish", "isCMClose", "isEnd"].forEach(function (k) { if (old[k] !== undefined) fresh[k] = old[k]; });
       canvas.message[n] = fresh;
@@ -180,12 +189,14 @@
   }
 
   function layoutChoice(tc, look) {
+    tc._touqiPlaced = false;
     var shape = shapeOf(cfg);
     var rows = tc.usedList.filter(function (item) { return item && item.btn && !item.btnPos; }); // 자리가 정해진 단추(퍼즐 등)는 그대로예요
     if (!shape || !rows.length) return;
     var pick = shape.choice;
     var plates = rows.map(function (item) { return item.btn.btn || item.btn; });
     if (!plates.every(function (b) { return hasOwn(shape.files, normLogicalPath(b._touqiUpLogical)); })) return;
+    tc._touqiPlaced = true;
     var tall = plates.reduce(function (sum, b) { return sum + b.height; }, 0);
     var many = rows.length;
     var gap = many > 1 ? Math.max(0, Math.min(pick.gap, Math.floor((pick.bottom - pick.top - tall) / (many - 1)))) : 0;
@@ -231,6 +242,7 @@
         var look = inkFor(cfg, "choice") || (shapeOf(cfg) ? { face: null, size: GAME_CELL, spacing: 0 } : null);
         tc._touqiChoice = Array.prototype.slice.call(args);
         tc._touqiApart = Boolean(look);
+        tc._touqiPlaced = false;
         if (!look) return init.apply(tc, args);
         look.apart = true;
         patchFontMeasure();
@@ -243,7 +255,7 @@
           var args = Array.prototype.slice.call(arguments);
           tc._touqiBar = args.slice();
           var shape = shapeOf(cfg);
-          if (shape && shape.choice.timebar) {
+          if (shape && shape.choice.timebar && tc._touqiPlaced) { // 단추 자리를 이야기가 정했으면 막대도 원작 자리예요
             args[4] = shape.choice.timebar[0];
             args[5] = shape.choice.timebar[1];
           }
