@@ -1,25 +1,54 @@
-# 《두칠(頭七)》 비공식 한국어 패치
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.png"><img src="docs/readme/banner-light.png" alt="서봉잡지사 · 두칠 포럼 — 《두칠(頭七)》 비공식 한국어 패치. 간섭하지 않고, 처리하지 않고, 오직 원문만 그대로 옮겨 기록했습니다." width="100%"></picture>
+</p>
+
+<h1 align="center">《두칠(頭七)》 비공식 한국어 패치</h1>
 
 Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)을 한국어로 즐기게 해 주는 팬 패치입니다. 본편과 DLC 《頭七-樱桃小姐》(3장 하)를 한 번에 번역합니다. 화면을 화사하게 꾸미고 공포 연출을 줄이는 **모드팩**도 같은 파일에 들어 있습니다. 모드는 쓰고 싶을 때만 켜면 됩니다.
 
-**[최신 패치 내려받기](https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest)** — `Assets`에서 `touqi-ko-patch-v1.2.6.zip` 하나만 받으면 됩니다. (`latest.json`은 자동 업데이트용입니다.)
+<p align="center">
+<a href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-download-dark.png"><img src="docs/readme/button-download-light.png" alt="최신 패치 받기" width="172"></picture></a>
+&nbsp;
+<a href="docs/play-on-phone.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-phone-dark.png"><img src="docs/readme/button-phone-light.png" alt="폰으로 하기" width="150"></picture></a>
+</p>
 
-**[폰으로 하기](docs/play-on-phone.md)** — 무료 앱 Steam Link로 누워서 폰으로 합니다. 받는 곳과 누를 순서를 그림으로 정리했습니다. 패치 폴더의 **`폰으로-하기.bat`**을 누르면 인터넷 없이도 열립니다.
+<p align="center">
+<a href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest"><img src="https://img.shields.io/github/v/release/zlgbalrsum/touqi-ko-patch?label=%EC%B5%9C%EC%8B%A0%20%ED%8C%90&style=flat-square&labelColor=3A1412&color=9B2A1F" alt="최신 판"></a>
+<img src="https://img.shields.io/badge/Steam-3686930-9B2A1F?style=flat-square&labelColor=3A1412&color=9B2A1F" alt="Steam AppID 3686930">
+<img src="https://img.shields.io/badge/Python-3.10%2B-9B2A1F?style=flat-square&labelColor=3A1412&color=9B2A1F" alt="Python 3.10+">
+</p>
+
+<p align="center">
+<a href="#01-개요"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-01-dark.png"><img src="docs/readme/tab-01-light.png" alt="01 개요" width="112"></picture></a>
+<a href="#02-설치"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-02-dark.png"><img src="docs/readme/tab-02-light.png" alt="02 설치" width="112"></picture></a>
+<a href="#03-모드"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-03-dark.png"><img src="docs/readme/tab-03-light.png" alt="03 모드" width="112"></picture></a>
+<a href="#04-갱신--원복"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-04-dark.png"><img src="docs/readme/tab-04-light.png" alt="04 갱신 · 원복" width="112"></picture></a>
+<a href="#05-수칙--qa"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-05-dark.png"><img src="docs/readme/tab-05-light.png" alt="05 수칙 · Q&A" width="112"></picture></a>
+<a href="#06-이용-안내"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-06-dark.png"><img src="docs/readme/tab-06-light.png" alt="06 이용 안내" width="112"></picture></a>
+</p>
+
+- **받을 파일** — `Assets`에서 `touqi-ko-patch-v1.2.6.zip` 하나만 받아 주십시오. (`latest.json`은 자동 업데이트용입니다.)
+- **폰으로 하기** — 무료 앱 Steam Link로 누워서 폰으로 합니다. 받는 곳과 누를 순서를 그림으로 정리했습니다. 패치 폴더의 <b>`폰으로-하기.bat`</b>을 누르면 인터넷 없이도 열립니다.
+
+## 01 개요
 
 | 텍스트 | 이미지 | 한글 폰트 | 시스템 창 |
 |:---:|:---:|:---:|:---:|
 | 53,285줄 · 100% | 955장 | 누락 0자 | 73곳 |
 
-원작의 리소스 파일과 전체 대사 원문은 저장소와 배포 파일에 없습니다. 다만 번역 규칙과 도구에는 번역할 곳을 찾는 데 쓰는 인물 이름 · 버튼 문구 · 짧은 문장 몇 개가 중국어로 적혀 있습니다.
+- **DLC** — 게임 데이터에 이미 들어 있는 잠금 해제형이라 이 패치 하나로 같이 번역됩니다. 구매·잠금·인증은 건드리지 않아서 정식으로 산 계정에서만 열립니다. 3장(하)은 연재 중이라 새 이야기가 추가되면 패치도 새로 필요합니다.
+- **원작 그대로 둔 것** — 타이틀 로고(`頭七`)와 일부 배경 장식, 읽을 수 없는 벽 낙서 1장, 아주 작은 소품 2장, 헤더가 특이한 PNG 2장입니다.
+- **실제 화면으로 확인한 곳** — 타이틀·메뉴·대사 기록·저장/불러오기·설정·상점, 포럼 홈·가입·이름 입력, 사원증, 쪽지, 두 줄 대사창, 모드 설정 화면입니다.
+- **아직 실제 화면으로 못 본 곳** — v1.2.2에서 고친 긴 해설과 초상 눈 그림, 두 줄에도 안 들어가는 아주 긴 해설 71개, 포럼 개별 글, 괴담·특전 하위 메뉴 일부, 후반부와 DLC 전체입니다. 이상한 곳을 보면 [이슈](https://github.com/zlgbalrsum/touqi-ko-patch/issues)로 알려 주십시오.
 
-## 1. 한국어 패치 설치
+## 02 설치
 
 **준비물** — Steam 정품 《頭七》, Windows용 [Python 3.10 이상](https://www.python.org/downloads/)(설치할 때 `Add python.exe to PATH`에 체크해 주십시오)
 
-1. 게임을 완전히 종료합니다.
-2. ZIP을 원하는 폴더에 **압축을 풉니다**. 압축 파일 안에서 바로 실행하면 안 됩니다.
-3. **`install.bat`**을 더블클릭하고 인물 이름 표기를 고릅니다.
-4. 설치가 끝나면 Steam에서 게임을 켭니다.
+1. 게임을 완전히 종료해 주십시오.
+2. ZIP을 원하는 폴더에 **압축을 풀어 주십시오**. 압축 파일 안에서 바로 실행하지 마십시오.
+3. <b>`install.bat`</b>을 더블클릭하고 인물 이름 표기를 골라 주십시오.
+4. 설치가 끝나면 Steam에서 게임을 켜시면 됩니다.
 
 > 패치 폴더 안의 `backup/`에는 원본 파일이 들어 있습니다. 되돌리기와 업데이트에 쓰이니 지우지 마십시오.
 
@@ -32,13 +61,16 @@ Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)을 �
 
 `install.bat`을 다시 실행하면 언제든 바꿀 수 있고, 자동 업데이트를 해도 고른 표기는 그대로입니다.
 
-## 2. 모드 쓰기 (선택)
+## 03 모드
 
 한국어 패치를 설치한 뒤에 쓸 수 있습니다. 켜지 않으면 게임은 한국어 패치만 깐 상태 그대로입니다.
 
-1. 게임을 완전히 끄고 **`모드-설정.bat`**을 더블클릭합니다.
+1. 게임을 완전히 끄고 <b>`모드-설정.bat`</b>을 더블클릭합니다.
 2. 처음 한 번은 필요한 부품(약 70MB)을 받을지 물어봅니다. Enter를 누르면 알아서 받고, 브라우저에 설정 화면이 열립니다.
 3. 옵션을 고르고 **적용**을 누릅니다. 처음에는 그림을 내 PC에서 만드느라 몇 분 걸립니다.
+
+<p align="center"><img src="docs/readme/screen-mods.webp" alt="v1.2.6 모드 설정 화면. 화면 테마 여섯 가지를 카드로 고릅니다." width="100%"></p>
+<p align="center"><sub>v1.2.6의 <code>모드-설정.bat</code>을 켠 화면입니다. 카드 안 그림은 테마 색을 보여 주는 견본입니다.</sub></p>
 
 | 모드 | 하는 일 |
 |---|---|
@@ -50,17 +82,23 @@ Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)을 �
 | 눈알을 스킨 색으로 | 눈알 그림의 모양과 깜빡임은 원작 그대로 두고 색만 고른 스킨에 맞춥니다. 원작 스킨은 원작 눈알 그대로입니다 |
 | 편의 기능 | 제한 시간 늘리기 · 위험한 선택지 `[신중]` 표시 · 오장 퍼즐 이동 9회 · 본문 글꼴 4종(폰으로 볼 때 쓰는 굵고 큰 글꼴 포함) |
 
+<details>
+<summary><b>모드를 켜기 전에 알아 둘 것</b></summary>
+<br>
+
 눈 편한 판 · 밤 판의 그림은 배포 파일에 넣지 않고 내 PC에서 만듭니다. 처음 한 번 판마다 10~20초쯤 걸리고, 모드 그림을 다 합치면 디스크를 수백 MB 씁니다.
 
 한국어 패치만 깔아도 게임 안 메뉴에 **`[모드 설정]`** 버튼이 생깁니다. 처음 값은 원작 그대로이고, 게임을 끄지 않고 대부분의 옵션을 바꿀 수 있습니다. 스킨처럼 그림이 필요한 것은 `모드-설정.bat`에서 적용을 한 번 해야 고를 수 있습니다. 버튼이 필요 없으면 `install.bat --no-mod-menu`로 설치합니다. 세이브 파일은 건드리지 않습니다.
 
 v1.2.4까지 있던 리본 · 표정 스티커 · 마스코트 · 꽃잎은 뺐습니다. 켜 두고 쓰던 분도 `install.bat`을 다시 누르면 게임 폴더에 남은 그림까지 알아서 지우고 원작 그림으로 돌아옵니다. 공주풍 · 햇살 · 파스텔 스킨의 대화 창 리본도 뺐습니다 — 이 스킨을 쓰던 분은 `모드-설정.bat`에서 적용을 한 번 눌러 주십시오.
 
-**`컴패니언-열기.bat`**을 더블클릭하면 포럼 글 · 스토리 분기 · 엔딩과 CG 도감 · 인물 이름을 브라우저에서 볼 수 있습니다. 내 PC 안에서만 열리고, 스포일러는 가려 둡니다.
+<b>`컴패니언-열기.bat`</b>을 더블클릭하면 포럼 글 · 스토리 분기 · 엔딩과 CG 도감 · 인물 이름을 브라우저에서 볼 수 있습니다. 내 PC 안에서만 열리고, 스포일러는 가려 둡니다.
+
+</details>
 
 > **예전 모드팩(`touqi-mods`)을 따로 받아 쓰던 분** — 그 폴더를 새 패치 폴더 **옆에 그대로 둔 채** `install.bat`을 실행해 주십시오. 원본 백업과 골라 둔 옵션을 이어받습니다. 그다음 `모드-설정.bat`에서 적용을 한 번 누르면 끝입니다. 옛 폴더는 그 뒤에 지워도 됩니다.
 
-## 3. 업데이트 · 되돌리기
+## 04 갱신 · 원복
 
 | 하고 싶은 일 | 방법 |
 |---|---|
@@ -71,25 +109,95 @@ v1.2.4까지 있던 리본 · 표정 스티커 · 마스코트 · 꽃잎은 뺐�
 
 새 판은 SHA-256을 확인한 뒤에만 적용합니다. 인터넷이 없으면 업데이트 확인을 건너뛰고 지금 판으로 진행합니다. 새 판을 깔아도 게임 안에서 고른 모드 옵션은 이어집니다. `모드-설정.bat`에서 고른 글꼴은 적용을 다시 눌러야 돌아옵니다. Steam에서 `속성 → 설치된 파일 → 게임 파일 무결성 검사`를 해도 원본으로 돌아갑니다.
 
-## 잘 안 될 때
+## 05 수칙 · Q&A
 
-| 증상 | 해결 |
-|---|---|
-| `Windows의 PC 보호` 창이 뜹니다 | `추가 정보` → `실행`을 누릅니다 |
-| Python을 찾을 수 없다고 나옵니다 | Python을 설치할 때 `Add python.exe to PATH`에 체크하고 다시 실행합니다 |
-| 게임 폴더를 못 찾습니다 | 아래 `--game-dir` 명령으로 폴더를 알려 줍니다 |
-| 게임이 업데이트됐다며 멈춥니다 | 원본을 지키려고 멈춘 것입니다. 새 패치가 나온 뒤 Steam의 `게임 파일 무결성 검사`를 하고 `install.bat`을 다시 눌러 주십시오. 예전 백업은 `backup-빌드번호` 폴더로 알아서 옮깁니다 |
-| 다른 작업이 진행 중이라고 나옵니다 | 설치 창이나 모드 설정 창이 하나 더 떠 있습니다. 그 일이 끝난 뒤 다시 실행해 주십시오 |
-| 설치하다 창을 닫았거나 컴퓨터가 꺼졌습니다 | `install.bat`이나 `play.bat`을 다시 누르면 끊긴 것을 알아채고 다시 설치합니다 |
-| 되돌리기가 게임이 업데이트됐다며 멈춥니다 | 옛 파일로 새 게임을 덮지 않으려는 것입니다. Steam의 `게임 파일 무결성 검사`를 해 주십시오 |
-| 모드 설정 화면에 부품이 없다고 나옵니다 | 까만 창을 닫고 `모드-설정.bat`을 다시 열어 주십시오. 부품을 받을지 물어보면 Enter를 누릅니다(인터넷 연결 필요) |
-| `updates` 폴더를 지웠습니다 | 되돌리기(`restore.bat`)는 그대로 됩니다. 모드까지 다시 쓰려면 `install.bat`을 눌러 주십시오. 같은 판을 다시 받습니다 |
-| `data00.bin 이 원본이 아닌데`라며 멈춥니다 | 예전 모드팩(`touqi-mods`) 폴더를 패치 폴더 옆에 두고 다시 실행합니다. 이미 지웠다면 Steam의 `게임 파일 무결성 검사`를 한 뒤 다시 실행합니다 |
+증상을 누르면 해결 방법이 펼쳐집니다.
+
+<details>
+<summary><b>Q1 · <code>Windows의 PC 보호</code> 창이 뜹니다</b></summary>
+<br>
+
+`추가 정보` → `실행`을 누릅니다
+
+</details>
+
+<details>
+<summary><b>Q2 · Python을 찾을 수 없다고 나옵니다</b></summary>
+<br>
+
+Python을 설치할 때 `Add python.exe to PATH`에 체크하고 다시 실행합니다
+
+</details>
+
+<details>
+<summary><b>Q3 · 게임 폴더를 못 찾습니다</b></summary>
+<br>
+
+아래 `--game-dir` 명령으로 폴더를 알려 줍니다
+
+</details>
+
+<details>
+<summary><b>Q4 · 게임이 업데이트됐다며 멈춥니다</b></summary>
+<br>
+
+원본을 지키려고 멈춘 것입니다. 새 패치가 나온 뒤 Steam의 `게임 파일 무결성 검사`를 하고 `install.bat`을 다시 눌러 주십시오. 예전 백업은 `backup-빌드번호` 폴더로 알아서 옮깁니다
+
+</details>
+
+<details>
+<summary><b>Q5 · 다른 작업이 진행 중이라고 나옵니다</b></summary>
+<br>
+
+설치 창이나 모드 설정 창이 하나 더 떠 있습니다. 그 일이 끝난 뒤 다시 실행해 주십시오
+
+</details>
+
+<details>
+<summary><b>Q6 · 설치하다 창을 닫았거나 컴퓨터가 꺼졌습니다</b></summary>
+<br>
+
+`install.bat`이나 `play.bat`을 다시 누르면 끊긴 것을 알아채고 다시 설치합니다
+
+</details>
+
+<details>
+<summary><b>Q7 · 되돌리기가 게임이 업데이트됐다며 멈춥니다</b></summary>
+<br>
+
+옛 파일로 새 게임을 덮지 않으려는 것입니다. Steam의 `게임 파일 무결성 검사`를 해 주십시오
+
+</details>
+
+<details>
+<summary><b>Q8 · 모드 설정 화면에 부품이 없다고 나옵니다</b></summary>
+<br>
+
+까만 창을 닫고 `모드-설정.bat`을 다시 열어 주십시오. 부품을 받을지 물어보면 Enter를 누릅니다(인터넷 연결 필요)
+
+</details>
+
+<details>
+<summary><b>Q9 · <code>updates</code> 폴더를 지웠습니다</b></summary>
+<br>
+
+되돌리기(`restore.bat`)는 그대로 됩니다. 모드까지 다시 쓰려면 `install.bat`을 눌러 주십시오. 같은 판을 다시 받습니다
+
+</details>
+
+<details>
+<summary><b>Q10 · <code>data00.bin 이 원본이 아닌데</code>라며 멈춥니다</b></summary>
+<br>
+
+예전 모드팩(`touqi-mods`) 폴더를 패치 폴더 옆에 두고 다시 실행합니다. 이미 지웠다면 Steam의 `게임 파일 무결성 검사`를 한 뒤 다시 실행합니다
+
+</details>
 
 게임 폴더는 Steam의 `속성 → 설치된 파일 → 찾아보기`로 열 수 있습니다(`Touqi.exe`가 있는 폴더).
 
 <details>
 <summary><b>명령줄 옵션</b></summary>
+<br>
 
 ```bat
 python -B scripts/install.py --game-dir "C:\Program Files (x86)\Steam\steamapps\common\頭七"
@@ -106,21 +214,17 @@ python -B scripts/install.py --game-dir "C:\Program Files (x86)\Steam\steamapps\
 
 </details>
 
-## 알아 둘 것
-
-- **DLC** — 게임 데이터에 이미 들어 있는 잠금 해제형이라 이 패치 하나로 같이 번역됩니다. 구매·잠금·인증은 건드리지 않아서 정식으로 산 계정에서만 열립니다. 3장(하)은 연재 중이라 새 이야기가 추가되면 패치도 새로 필요합니다.
-- **원작 그대로 둔 것** — 타이틀 로고(`頭七`)와 일부 배경 장식, 읽을 수 없는 벽 낙서 1장, 아주 작은 소품 2장, 헤더가 특이한 PNG 2장입니다.
-- **실제 화면으로 확인한 곳** — 타이틀·메뉴·대사 기록·저장/불러오기·설정·상점, 포럼 홈·가입·이름 입력, 사원증, 쪽지, 두 줄 대사창, 모드 설정 화면입니다.
-- **아직 실제 화면으로 못 본 곳** — v1.2.2에서 고친 긴 해설과 초상 눈 그림, 두 줄에도 안 들어가는 아주 긴 해설 71개, 포럼 개별 글, 괴담·특전 하위 메뉴 일부, 후반부와 DLC 전체입니다. 이상한 곳을 보면 [이슈](https://github.com/zlgbalrsum/touqi-ko-patch/issues)로 알려 주십시오.
-
-<details>
-<summary><b>판별 변경 내용</b></summary>
+## 바뀐 점
 
 **v1.2.6**
 - `무서운 눈알 바꾸기`가 `눈알을 스킨 색으로`로 바뀌었습니다. 장미 그림을 빼고, 원작 눈알의 모양과 깜빡임은 그대로 둔 채 색만 스킨에 맞춥니다. 눈 편한 판과 밤 판에도 먹고, 원작 스킨은 원작 눈알 그대로입니다.
 - 전에 켜 둔 분은 켜진 채로 이어집니다. 새 그림은 `모드-설정.bat`에서 적용을 한 번 누르면 깔리고, 그전까지는 원작 눈알이 나옵니다. 옛 장미 그림은 저절로 지워집니다.
 - 메뉴와 포럼 홈의 꽃 캐릭터, `내 정보`의 머리 그림 바탕도 스킨 색을 따라갑니다.
 - 어두운 스킨에서 대화 창 머리 그림의 귀 · 눈 · 코 · 입이 바탕에 묻히던 것을 고쳤습니다.
+
+<details>
+<summary><b>이전 판 — v1.2.5부터 v1.0.1까지</b></summary>
+<br>
 
 **v1.2.5**
 - 눈 편한 판과 밤 판을 더했습니다. 쨍한 붉은 바탕과 점무늬를 가라앉히고 글자를 또렷하게 합니다.
@@ -184,6 +288,7 @@ python -B scripts/install.py --game-dir "C:\Program Files (x86)\Steam\steamapps\
 
 <details>
 <summary><b>직접 빌드하기</b></summary>
+<br>
 
 원작 파일은 저장소에 없으니 정품 게임에서 직접 추출해야 합니다. 판 번호는 `release.json` 한 곳에서 정합니다. 모드팩 코드는 [`mods/`](mods)에 있습니다. 파일 형식은 [docs/format.md](docs/format.md), 배포 순서는 [docs/github-release-guide.md](docs/github-release-guide.md)에 있습니다.
 
@@ -199,17 +304,29 @@ python -B scripts/install.py --game-dir "C:\Program Files (x86)\Steam\steamapps\
 
 </details>
 
-## 라이선스
+## 06 이용 안내
 
-깡통 안에서만 써 줘! 깡통 안에서는 수정 · 공유 자유, 언급해 주면 나깡이 기뻐함! 자세한 조건은 폴더마다 적어 뒀고, 둘 다 같습니다.
+> **깡통 안에서만 써 줘! 깡통 안에서는 수정 · 공유 자유, 언급해 주면 나깡이 기뻐함!**
+
+자세한 조건은 폴더마다 적어 뒀고, 둘 다 같습니다.
 
 - **한국어 패치**(`mods/` 밖 전부 — 스크립트와 번역문): [LICENSE](LICENSE)
 - **모드팩**(`mods/` 안 전부 — 코드 · 그림 · 효과음): [mods/LICENSE](mods/LICENSE)
 
+## 원작 · 글꼴 표시
+
 원작 《頭七》과 캐릭터·원본 리소스의 모든 권리는 원작사에 있고 이 조건에 포함되지 않습니다.
+
+원작의 리소스 파일과 전체 대사 원문은 저장소와 배포 파일에 없습니다. 다만 번역 규칙과 도구에는 번역할 곳을 찾는 데 쓰는 인물 이름 · 버튼 문구 · 짧은 문장 몇 개가 중국어로 적혀 있습니다.
+
+<details>
+<summary><b>글꼴 라이선스</b></summary>
+<br>
 
 글꼴은 모두 SIL Open Font License 1.1이고, 전문은 배포 파일의 `licenses/`에 있습니다 — Fusion Pixel, Ark Pixel, BoutiqueBitmap9x9, Cubic 11, East Sea Dokdo, Galmuri, Noto Sans KR, Song Myung, Hahmlet. 도트 글꼴에 없는 기호 92자는 거의 다 Noto 글꼴로 구워 채웠습니다(`licenses/noto-symbols/`).
 
 게임 안에서 고르는 글꼴도 모두 SIL Open Font License 1.1이고, 전문은 `mods/assets/fonts/` 의 글꼴 폴더마다 `LICENSE.txt`로 넣었습니다 — Noto Sans KR, Noto Serif KR, 프리젠테이션, 고운바탕, 고운돋움, 주아, 개구, 감자꽃.
 
 시스템 창의 한글은 게임 폴더에 원래 들어 있는 `malgun.ttf`를 복사해 씁니다. 글꼴 파일은 배포하지 않습니다.
+
+</details>

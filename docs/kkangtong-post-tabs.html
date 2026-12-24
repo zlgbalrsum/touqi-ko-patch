@@ -1,191 +1,299 @@
-<div class="tq" style="background:transparent!important;padding:6px 0;margin:0 auto;max-width:760px;box-sizing:border-box"><style>
-.tq.tq.tq,.tq.tq.tq *,.tq.tq.tq *::before,.tq.tq.tq *::after{box-sizing:border-box!important}
-.tq.tq.tq{background:transparent!important;max-width:760px!important;width:100%!important;margin:0 auto!important;padding:6px 0!important;font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif!important;line-height:1.45!important;letter-spacing:-0.01em!important;text-align:left!important;word-break:break-word!important}
-.tq.tq.tq .tq-in{background:#0b0708!important;border:2px solid #8a0b0b!important;padding:3px!important;margin:0!important}
-.tq.tq.tq .tq-box{position:relative!important;background:#0d0809!important;border:1px solid #4e0707!important;overflow:clip!important;margin:0!important;padding:0!important}
-.tq.tq.tq .tq-box::after{content:"頭七"!important;position:absolute!important;right:14px!important;top:30px!important;font-family:"Batang","Noto Serif KR",Georgia,serif!important;font-size:128px!important;font-weight:900!important;line-height:1!important;color:rgba(220,38,38,0.08)!important;pointer-events:none!important}
-.tq.tq.tq .tq-bar,.tq.tq.tq .tq-hero,.tq.tq.tq .tq-tabs,.tq.tq.tq .tq-stage,.tq.tq.tq .tq-pager,.tq.tq.tq .tq-foot{position:relative!important}
-.tq.tq.tq .tq-bar{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:6px!important;background:#6e0707!important;border-bottom:1px solid #a81010!important;padding:5px 12px!important}
-.tq.tq.tq .tq-bar-l,.tq.tq.tq .tq-bar-r{display:flex!important;align-items:center!important;gap:7px!important;flex-wrap:wrap!important}
-.tq.tq.tq .tq-sq{display:inline-block!important;width:7px!important;height:7px!important;block-size:7px!important;background:#f2e4d8!important;flex:0 0 auto!important}
-.tq.tq.tq .tq-bt{font-size:12px!important;font-weight:700!important;color:#fff4ea!important;letter-spacing:0.03em!important}
-.tq.tq.tq .tq-bu{font-size:11px!important;color:#f5ded2!important;font-family:Consolas,"Courier New",monospace!important}
-.tq.tq.tq .tq-bv{display:inline-block!important;font-size:10px!important;font-weight:700!important;color:#fff4ea!important;background:#240404!important;border:1px solid #d42424!important;padding:1px 6px!important;line-height:1.3!important}
-.tq.tq.tq .tq-hero{display:flex!important;align-items:stretch!important;gap:12px!important;padding:11px 14px!important;background:#110a0b!important;border-bottom:1px solid #4e0707!important}
-.tq.tq.tq .tq-talisman{display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 auto!important;writing-mode:vertical-rl!important;text-orientation:upright!important;background:#780808!important;border:1px solid #c92020!important;box-shadow:inset 0 0 0 2px #360404!important;padding:7px 5px!important;min-width:30px!important}
-.tq.tq.tq .tq-talisman-t{font-size:13px!important;font-weight:700!important;letter-spacing:3px!important;color:#fff2e6!important;line-height:1!important;font-family:"Batang","Noto Serif KR",serif!important}
-.tq.tq.tq .tq-hbody{flex:1 1 auto!important;min-width:0!important}
-.tq.tq.tq .tq-htop{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:7px!important;margin:0 0 3px!important}
-.tq.tq.tq .tq-badge{display:inline-block!important;background:#5a0606!important;border:1px solid #b81818!important;color:#ffece0!important;font-size:11px!important;font-weight:700!important;padding:1px 6px!important;line-height:1.25!important}
-.tq.tq.tq .tq-greet{font-size:11.5px!important;color:#c9b8a8!important}
-.tq.tq.tq .tq-title{margin:0 0 2px!important;font-size:20px!important;font-weight:800!important;line-height:1.25!important;color:#f3e9dd!important;text-shadow:-1px 0 rgba(212,36,36,0.8),1px 0 rgba(56,182,196,0.58)!important}
-.tq.tq.tq .tq-sub{margin:0 0 8px!important;font-size:12px!important;color:#c4b3a3!important;line-height:1.4!important}
-.tq.tq.tq .tq-btns{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:7px!important;margin:0 0 6px!important}
-.tq.tq.tq .tq-btn1,.tq.tq.tq .tq-btn2{display:inline-block!important;text-decoration:none!important;font-size:12.5px!important;font-weight:700!important;padding:6px 12px!important;line-height:1.2!important;cursor:pointer!important}
-.tq.tq.tq .tq-btn1{background:#8a0b0b!important;border:1px solid #d42424!important;color:#fff5eb!important}
-.tq.tq.tq .tq-btn1:hover{background:#a30f0f!important}
-.tq.tq.tq .tq-btn2{background:#1c1012!important;border:1px solid #7d1515!important;color:#ede2d7!important}
-.tq.tq.tq .tq-btn2:hover{background:#2a1518!important}
-.tq.tq.tq .tq-hint{margin:0!important;font-size:11px!important;color:#b8a898!important;line-height:1.4!important}
-.tq.tq.tq .tq-em{font-weight:700!important;color:#f3e7da!important}
-.tq.tq.tq .tq-red{font-weight:700!important;color:#ff8f8f!important}
-.tq.tq.tq .tq-tabs{display:grid!important;grid-template-columns:repeat(4,1fr)!important;background:#0b0708!important;border-bottom:1px solid #4e0707!important}
-.tq.tq.tq .tq-tab{padding:6px 4px!important;text-align:center!important;background:#0e090a!important;border-right:1px solid #2b0c0d!important;border-bottom:2px solid #0e090a!important;font-size:11.5px!important;font-weight:700!important;color:#b2a090!important;line-height:1.25!important}
-.tq.tq.tq .tq-tab:last-child{border-right:0!important}
-.tq.tq.tq .tq-stage{background:#110a0b!important;padding:10px 14px!important;min-height:224px!important}
-.tq.tq.tq .tq-p{display:none!important;margin:0!important;padding:0!important;animation:none!important}
-.tq.tq.tq .tq-g2{display:grid!important;grid-template-columns:repeat(2,1fr)!important;gap:7px!important;margin:0 0 7px!important}
-.tq.tq.tq .tq-g3{display:grid!important;grid-template-columns:repeat(3,1fr)!important;gap:7px!important;margin:0!important}
-.tq.tq.tq .tq-card{background:#170d0f!important;border:1px solid #4a1012!important;padding:7px 10px!important;min-width:0!important}
-.tq.tq.tq .tq-k{display:block!important;font-size:10.5px!important;font-weight:700!important;color:#ff8f8f!important;margin:0 0 2px!important;letter-spacing:0.02em!important}
-.tq.tq.tq .tq-v{display:block!important;font-size:14.5px!important;font-weight:800!important;color:#f3e9dd!important;margin:0 0 2px!important;line-height:1.25!important}
-.tq.tq.tq .tq-d{margin:0!important;font-size:11.5px!important;color:#c7b6a6!important;line-height:1.4!important}
-.tq.tq.tq .tq-d2{margin:4px 0 0!important;font-size:11px!important;color:#b8a797!important;line-height:1.38!important}
-.tq.tq.tq .tq-note{background:#1a0c0e!important;border:1px solid #591113!important;border-left:3px solid #b81818!important;padding:7px 10px!important;margin:0!important;font-size:11.5px!important;color:#dfd2c5!important;line-height:1.42!important}
-.tq.tq.tq .tq-warn{background:#26080a!important;border:1px solid #a81010!important;padding:7px 10px!important;margin:0!important;font-size:11.5px!important;font-weight:700!important;color:#ffe6dc!important;line-height:1.4!important;text-align:center!important}
-.tq.tq.tq .tq-link{color:#ff9e9e!important;font-weight:700!important;text-decoration:underline!important}
-.tq.tq.tq .tq-qa{margin:0 0 7px!important}
-.tq.tq.tq .tq-qrow{display:flex!important;align-items:baseline!important;gap:7px!important;background:#170d0f!important;border:1px solid #3f0e10!important;padding:5px 9px!important;margin:0 0 5px!important}
-.tq.tq.tq .tq-qrow:last-child{margin-bottom:0!important}
-.tq.tq.tq .tq-qt{display:inline-block!important;flex:0 0 auto!important;background:#6e0707!important;color:#fff4ea!important;font-size:10.5px!important;font-weight:700!important;padding:1px 5px!important;line-height:1.25!important}
-.tq.tq.tq .tq-qb{font-size:11.5px!important;color:#d8cabd!important;line-height:1.38!important;min-width:0!important}
-.tq.tq.tq .tq-meta{background:#140b0c!important;border:1px solid #3c0e10!important;padding:6px 9px!important;font-size:10.8px!important;color:#c0afa0!important;line-height:1.42!important}
-.tq.tq.tq .tq-ml{margin:0 0 2px!important}
-.tq.tq.tq .tq-ml:last-child{margin-bottom:0!important}
-.tq.tq.tq .tq-sha{font-family:Consolas,"Courier New",monospace!important;font-size:10px!important;color:#d6c7b8!important;overflow-wrap:anywhere!important;word-break:break-all!important}
-.tq.tq.tq .tq-pager{display:grid!important;grid-template-columns:1fr auto 1fr!important;align-items:center!important;gap:8px!important;padding:7px 14px!important;background:#0b0708!important;border-top:1px solid #3f090a!important;z-index:3!important}
-.tq.tq.tq .tq-chk{position:absolute!important;top:0!important;left:0!important;right:0!important;bottom:0!important;inset:0!important;width:100%!important;height:100%!important;block-size:100%!important;min-height:36px!important;opacity:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;cursor:pointer!important;z-index:2!important;pointer-events:auto!important;appearance:none!important;-webkit-appearance:none!important}
-.tq.tq.tq .tq-nav,.tq.tq.tq .tq-off{position:relative!important;display:none!important;align-items:center!important;justify-content:center!important;min-width:80px!important;min-height:36px!important;padding:6px 12px!important;font-size:11.5px!important;font-weight:700!important;line-height:1.25!important;text-align:center!important;grid-row:1!important}
-.tq.tq.tq .tq-nav{background:#6e0707!important;border:1px solid #c21c1c!important;color:#fff4ea!important;cursor:pointer!important;touch-action:manipulation!important;user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important}
-.tq.tq.tq .tq-nav:hover{background:#8a0b0b!important}
-.tq.tq.tq .tq-off{background:#150c0d!important;border:1px solid #301011!important;color:#9d8c7e!important;cursor:default!important}
-.tq.tq.tq .tq-pg{grid-column:2!important;grid-row:1!important;justify-self:center!important;font-size:12px!important;font-weight:700!important;color:#e9dfd4!important;font-family:Consolas,"Courier New",monospace!important;letter-spacing:0.06em!important}
-.tq.tq.tq .tq-pn{display:none!important}
-.tq.tq.tq .tq-lt-p,.tq.tq.tq .tq-lt-n{display:none!important;pointer-events:none!important;position:relative!important;z-index:1!important}
-.tq.tq.tq:not(:has(.tq-c1:checked)) .tq-p1,.tq.tq.tq:has(.tq-c1:checked):not(:has(.tq-c2:checked)) .tq-p2,.tq.tq.tq:has(.tq-c2:checked):not(:has(.tq-c3:checked)) .tq-p3,.tq.tq.tq:has(.tq-c3:checked) .tq-p4{display:block!important}
-.tq.tq.tq:not(:has(.tq-c1:checked)) .tq-t1,.tq.tq.tq:has(.tq-c1:checked):not(:has(.tq-c2:checked)) .tq-t2,.tq.tq.tq:has(.tq-c2:checked):not(:has(.tq-c3:checked)) .tq-t3,.tq.tq.tq:has(.tq-c3:checked) .tq-t4{background:#26080a!important;color:#fff2e6!important;border-bottom:2px solid #d42424!important}
-.tq.tq.tq:not(:has(.tq-c1:checked)) .tq-pn1,.tq.tq.tq:has(.tq-c1:checked):not(:has(.tq-c2:checked)) .tq-pn2,.tq.tq.tq:has(.tq-c2:checked):not(:has(.tq-c3:checked)) .tq-pn3,.tq.tq.tq:has(.tq-c3:checked) .tq-pn4{display:inline!important}
-.tq.tq.tq:not(:has(.tq-c1:checked)) .tq-off-l,.tq.tq.tq:has(.tq-c1:checked):not(:has(.tq-c2:checked)) .tq-l1,.tq.tq.tq:has(.tq-c2:checked):not(:has(.tq-c3:checked)) .tq-l2,.tq.tq.tq:has(.tq-c3:checked) .tq-l3{display:inline-flex!important;grid-column:1!important;justify-self:start!important}
-.tq.tq.tq:has(.tq-c1:checked):not(:has(.tq-c2:checked)) .tq-l1,.tq.tq.tq:has(.tq-c2:checked):not(:has(.tq-c3:checked)) .tq-l2,.tq.tq.tq:has(.tq-c3:checked) .tq-l3{background:#1c1012!important;border-color:#7d1515!important;color:#ede2d7!important}
-.tq.tq.tq:has(.tq-c1:checked):not(:has(.tq-c2:checked)) .tq-l1 .tq-lt-p,.tq.tq.tq:has(.tq-c2:checked):not(:has(.tq-c3:checked)) .tq-l2 .tq-lt-p,.tq.tq.tq:has(.tq-c3:checked) .tq-l3 .tq-lt-p{display:inline!important}
-.tq.tq.tq:not(:has(.tq-c1:checked)) .tq-l1,.tq.tq.tq:has(.tq-c1:checked):not(:has(.tq-c2:checked)) .tq-l2,.tq.tq.tq:has(.tq-c2:checked):not(:has(.tq-c3:checked)) .tq-l3,.tq.tq.tq:has(.tq-c3:checked) .tq-off-r{display:inline-flex!important;grid-column:3!important;justify-self:end!important}
-.tq.tq.tq:not(:has(.tq-c1:checked)) .tq-l1 .tq-lt-n,.tq.tq.tq:has(.tq-c1:checked):not(:has(.tq-c2:checked)) .tq-l2 .tq-lt-n,.tq.tq.tq:has(.tq-c2:checked):not(:has(.tq-c3:checked)) .tq-l3 .tq-lt-n{display:inline!important}
-.tq.tq.tq .tq-fb{position:relative!important;background:#0d0809!important;border-top:1px solid #300a0b!important;margin:0!important}
-.tq.tq.tq .tq-fbs{display:block!important;padding:4px 12px!important;text-align:center!important;font-size:11px!important;font-weight:700!important;line-height:1.3!important;color:#d6c4b4!important;cursor:pointer!important;list-style:none!important}
-.tq.tq.tq .tq-fbs::-webkit-details-marker{display:none!important}
-.tq.tq.tq .tq-fbb{background:#120a0b!important;border-top:1px solid #300a0b!important;padding:8px 14px!important;font-size:11px!important;color:#c9b8a8!important;line-height:1.45!important}
-.tq.tq.tq .tq-fbp{margin:0 0 4px!important}
-.tq.tq.tq .tq-fbp:last-child{margin-bottom:0!important}
-.tq.tq.tq .tq-foot{background:#080506!important;border-top:1px solid #4e0707!important;padding:6px 12px!important;text-align:center!important;font-size:11px!important;color:#b8a797!important;line-height:1.38!important}
-@supports not selector(:has(*)){
-.tq.tq.tq .tq-p{display:block!important;margin:0 0 10px!important}
-.tq.tq.tq .tq-p:last-child{margin-bottom:0!important}
-.tq.tq.tq .tq-p::before{display:block!important;margin:0 0 5px!important;padding:0 0 3px!important;border-bottom:1px solid #4e0707!important;font-size:11.5px!important;font-weight:700!important;color:#ff9e9e!important}
-.tq.tq.tq .tq-p1::before{content:"01. 개요"!important}
-.tq.tq.tq .tq-p2::before{content:"02. 설치"!important}
-.tq.tq.tq .tq-p3::before{content:"03. 갱신·원복"!important}
-.tq.tq.tq .tq-p4::before{content:"04. 수칙·Q&A"!important}
-.tq.tq.tq .tq-tabs,.tq.tq.tq .tq-pager,.tq.tq.tq .tq-fb{display:none!important}
+<div class="tq" style="background:transparent!important;padding:6px 5px 10px 1px;margin:0 auto;max-width:760px;width:100%;box-sizing:border-box"><style>
+.tq.tq.tq,.tq.tq.tq *,.tq.tq.tq *::before,.tq.tq.tq *::after{box-sizing:border-box}
+.tq.tq.tq *{-webkit-text-fill-color:currentColor!important}
+.tq.tq.tq :is(div,span,p,b,a,label,summary){color:inherit}
+.tq.tq.tq{--desk:#f1e6e1;--paper:#fffaf6;--soft:#f6ebe5;--text:#33262a;--muted:#63504f;--title:#5c1a14;--line:#e6d8d2;--line2:#cdb8b0;--edge:#3a1614;--drop:#3a1614;--main:#9b2a1f;--onmain:#ffffff;--press:#7f1f16;--maintext:#9b2a1f;--mainicon:#b8382b;--sel:#f8dfd8;--strip:#3a1412;--striptext:#f3e7da;--stripmuted:#d9c2b6;--stripicon:#f08a7a;--stripsel:#69332d;--stripline:rgba(243,231,218,0.16);--stripline2:rgba(243,231,218,0.34);--striphover:rgba(243,231,218,0.14);--lamp:#8fdba5;--warn:#734700;--warnface:#fbefd0;--warnline:#c9a55a;--rule:rgba(58,22,20,0.07);background:transparent!important;max-width:760px;width:100%;margin:0 auto!important;padding:6px 5px 10px 1px!important;font-family:"__Noto_Sans_KR_75c321","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;font-size:14px;font-weight:400;line-height:1.45;letter-spacing:-.02em;text-align:left;word-break:normal;overflow-wrap:anywhere;color:var(--text)!important;-webkit-text-fill-color:var(--text)!important;-webkit-text-size-adjust:100%}
+@supports (color:light-dark(#000,#fff)){
+.tq.tq.tq{--desk:light-dark(#f1e6e1,#201617);--paper:light-dark(#fffaf6,#2f1f20);--soft:light-dark(#f6ebe5,#3b2728);--text:light-dark(#33262a,#ecdcd4);--muted:light-dark(#63504f,#c4ada5);--title:light-dark(#5c1a14,#f8e9e2);--line:light-dark(#e6d8d2,rgba(244,196,184,.16));--line2:light-dark(#cdb8b0,rgba(244,196,184,.34));--edge:light-dark(#3a1614,#a8786e);--drop:light-dark(#3a1614,#0c0606);--main:light-dark(#9b2a1f,#b8392c);--press:light-dark(#7f1f16,#9c2c21);--maintext:light-dark(#9b2a1f,#f3a093);--mainicon:light-dark(#b8382b,#ec8676);--sel:light-dark(#f8dfd8,#532d2b);--strip:light-dark(#3a1412,#1b0e0e);--stripmuted:light-dark(#d9c2b6,#c9b3a8);--stripsel:light-dark(#69332d,#522e2a);--warn:light-dark(#734700,#f0c877);--warnface:light-dark(#fbefd0,#483a1a);--warnline:light-dark(#c9a55a,#8f7332);--rule:light-dark(rgba(58,22,20,0.07),rgba(168,120,110,0.07))}
 }
-@media (max-width:520px){
-.tq.tq.tq .tq-box::after{font-size:84px!important;right:8px!important;top:58px!important}
-.tq.tq.tq .tq-bar{padding:5px 9px!important}
-.tq.tq.tq .tq-hero{padding:10px 10px!important;gap:9px!important}
-.tq.tq.tq .tq-talisman{min-width:26px!important;padding:6px 3px!important}
-.tq.tq.tq .tq-talisman-t{font-size:12px!important;letter-spacing:2px!important}
-.tq.tq.tq .tq-title{font-size:17px!important}
-.tq.tq.tq .tq-tabs{grid-template-columns:repeat(2,1fr)!important}
-.tq.tq.tq .tq-t2,.tq.tq.tq .tq-t4{border-right:0!important}
-.tq.tq.tq .tq-t1,.tq.tq.tq .tq-t2{border-top:0!important}
-.tq.tq.tq .tq-t3,.tq.tq.tq .tq-t4{border-top:1px solid #2b0c0d!important}
-.tq.tq.tq .tq-stage{padding:10px!important;min-height:0!important}
-.tq.tq.tq .tq-g2,.tq.tq.tq .tq-g3{grid-template-columns:1fr!important}
-.tq.tq.tq .tq-stat{grid-template-columns:repeat(2,1fr)!important}
-.tq.tq.tq .tq-pager{padding:7px 10px!important}
-.tq.tq.tq .tq-qrow{flex-direction:column!important;gap:3px!important}
+.tq.tq.tq p,.tq.tq.tq details{margin:0!important;padding:0}
+.tq.tq.tq b{font-weight:700}
+.tq.tq.tq .tq-f{position:relative;background:repeating-linear-gradient(90deg,var(--rule) 0 1px,transparent 1px 26px) var(--desk);border:1.5px solid var(--edge);border-radius:11px;box-shadow:3px 4px 0 var(--drop);overflow:clip}
+.tq.tq.tq .tq-st{background:var(--strip);border-bottom:1.5px solid var(--edge);padding:0 14px}
+.tq.tq.tq .tq-br{display:flex;align-items:center;gap:8px;min-height:44px}
+.tq.tq.tq .tq-mark{flex:none;width:28px;height:28px;block-size:28px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f08a7a' d='M4 1.5h15.5l3 3V20l-2.5 2.5H4.5l-3-3V4z'/%3E%3Cpath fill='none' stroke='%232a1010' stroke-width='2.6' d='M5 12.2 19 9.4M10.8 5v11l1.7 1.8h6.3v-2.8'/%3E%3C/svg%3E") center/contain no-repeat}
+.tq.tq.tq .tq-bn{flex:1 1 auto;min-width:0;font-size:16px;font-weight:700;line-height:1.2}
+.tq.tq.tq .tq-ver{flex:none;display:inline-flex;align-items:center;height:20px;block-size:20px;padding:0 8px;border:1px solid var(--stripline2);border-radius:10px;font-size:12px;line-height:1;font-variant-numeric:tabular-nums}
+.tq.tq.tq .tq-state{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-height:26px;padding:4px 0;border-top:1px solid var(--stripline);font-size:12px;line-height:1.3}
+.tq.tq.tq .tq-lamp{flex:none;width:10px;height:10px;block-size:10px;border-radius:50%;background:var(--lamp)}
+.tq.tq.tq .tq-cta{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 6px}
+.tq.tq.tq .tq-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:8px;background:var(--paper);font-size:14px;line-height:1.2;white-space:nowrap;text-decoration:none!important;cursor:pointer}
+.tq.tq.tq .tq-pri{border-color:transparent;background:var(--main);font-weight:700;box-shadow:0 2px 0 var(--drop)}
+.tq.tq.tq .tq-btn.tq-pri{color:var(--onmain)!important;-webkit-text-fill-color:var(--onmain)!important}
+.tq.tq.tq .tq-pri:active{background:var(--press);translate:0 1px}
+.tq.tq.tq .tq-ic{flex:none;width:18px;height:18px;block-size:18px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9'%3E%3Cpath d='M6 3.5h9l3 3v9.5M6 3.5v17h5'/%3E%3Cpath d='M9.5 8h5M9.5 11.5h3'/%3E%3Cpath fill='black' stroke='none' d='M15 13h3.5v4h2.5L16.75 21.5 12.5 17H15z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9'%3E%3Cpath d='M6 3.5h9l3 3v9.5M6 3.5v17h5'/%3E%3Cpath d='M9.5 8h5M9.5 11.5h3'/%3E%3Cpath fill='black' stroke='none' d='M15 13h3.5v4h2.5L16.75 21.5 12.5 17H15z'/%3E%3C/svg%3E") center/contain no-repeat}
+.tq.tq.tq .tq-title{font-size:20px;font-weight:700;line-height:1.25;word-break:keep-all}
+.tq.tq.tq .tq-sub{font-size:13px;line-height:1.45}
+.tq.tq.tq .tq-hint{font-size:12px;line-height:1.45}
+.tq.tq.tq .tq-win{position:relative;margin:0 12px 12px;background:var(--paper);border:1.5px solid var(--edge);border-radius:11px;box-shadow:2px 3px 0 var(--drop)}
+.tq.tq.tq .tq-tabs{display:var(--nav,none);reading-flow:grid-columns;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;background:var(--strip);border-bottom:1.5px solid var(--edge);border-radius:9px 9px 0 0}
+.tq.tq.tq .tq-tab{position:relative;grid-row:1;flex-direction:column;align-items:center;justify-content:center;min-height:46px;padding:4px 2px;border:1px solid transparent;border-radius:8px;font-size:13px;line-height:1.25;text-align:center;-webkit-user-select:none;user-select:none}
+.tq.tq.tq .tq-cur.tq-tab{background:var(--stripsel);border-color:var(--stripicon);font-weight:700}
+.tq.tq.tq .tq-cur .tq-tn{color:var(--striptext)!important;-webkit-text-fill-color:var(--striptext)!important}
+.tq.tq.tq label.tq-tab{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.tq.tq.tq label.tq-tab:has(:focus-visible){outline:2px solid var(--stripicon);outline-offset:-2px}
+.tq.tq.tq .tq-tx{flex-direction:column;align-items:center}
+.tq.tq.tq .tq-tn{font-size:12px;font-variant-numeric:tabular-nums}
+.tq.tq.tq .tq-c0{display:var(--c0,none);grid-column:1}
+.tq.tq.tq .tq-p0{display:var(--p0,block)}
+.tq.tq.tq .tq-e0{display:var(--c0,none);grid-column:2}
+.tq.tq.tq .tq-c1{display:var(--c1,none);grid-column:2}
+.tq.tq.tq .tq-p1{display:var(--p1,block)}
+.tq.tq.tq .tq-e1{display:var(--c1,none);grid-column:3}
+.tq.tq.tq .tq-c2{display:var(--c2,none);grid-column:3}
+.tq.tq.tq .tq-p2{display:var(--p2,block)}
+.tq.tq.tq .tq-e2{display:var(--c2,none);grid-column:4}
+.tq.tq.tq .tq-c3{display:var(--c3,none);grid-column:4}
+.tq.tq.tq .tq-p3{display:var(--p3,block)}
+.tq.tq.tq .tq-e3{display:var(--c3,none);grid-column:5}
+.tq.tq.tq .tq-tl1{display:var(--k1d,none);grid-column:var(--k1c,1)}
+.tq.tq.tq .tq-h1 .tq-dot{display:var(--k1d,none);grid-column:var(--k1e,2)}
+.tq.tq.tq .tq-h1 .tq-pv{display:var(--k1pv,none)}
+.tq.tq.tq .tq-h1 .tq-nx{display:var(--k1nx,none)}
+.tq.tq.tq .tq-tl1 .tq-q0,.tq.tq.tq .tq-h1 .tq-q0{display:var(--k1q0,none)}
+.tq.tq.tq .tq-tl1 .tq-q1,.tq.tq.tq .tq-h1 .tq-q1{display:var(--k1q1,none)}
+.tq.tq.tq .tq-tl1 .tq-q2,.tq.tq.tq .tq-h1 .tq-q2{display:var(--k1q2,none)}
+.tq.tq.tq .tq-tl1 .tq-q3,.tq.tq.tq .tq-h1 .tq-q3{display:var(--k1q3,none)}
+.tq.tq.tq .tq-tl2{display:var(--k2d,none);grid-column:var(--k2c,1)}
+.tq.tq.tq .tq-h2 .tq-dot{display:var(--k2d,none);grid-column:var(--k2e,2)}
+.tq.tq.tq .tq-h2 .tq-pv{display:var(--k2pv,none)}
+.tq.tq.tq .tq-h2 .tq-nx{display:var(--k2nx,none)}
+.tq.tq.tq .tq-tl2 .tq-q0,.tq.tq.tq .tq-h2 .tq-q0{display:var(--k2q0,none)}
+.tq.tq.tq .tq-tl2 .tq-q1,.tq.tq.tq .tq-h2 .tq-q1{display:var(--k2q1,none)}
+.tq.tq.tq .tq-tl2 .tq-q2,.tq.tq.tq .tq-h2 .tq-q2{display:var(--k2q2,none)}
+.tq.tq.tq .tq-tl2 .tq-q3,.tq.tq.tq .tq-h2 .tq-q3{display:var(--k2q3,none)}
+.tq.tq.tq .tq-tl3{display:var(--k3d,none);grid-column:var(--k3c,1)}
+.tq.tq.tq .tq-h3 .tq-dot{display:var(--k3d,none);grid-column:var(--k3e,2)}
+.tq.tq.tq .tq-h3 .tq-pv{display:var(--k3pv,none)}
+.tq.tq.tq .tq-h3 .tq-nx{display:var(--k3nx,none)}
+.tq.tq.tq .tq-tl3 .tq-q0,.tq.tq.tq .tq-h3 .tq-q0{display:var(--k3q0,none)}
+.tq.tq.tq .tq-tl3 .tq-q1,.tq.tq.tq .tq-h3 .tq-q1{display:var(--k3q1,none)}
+.tq.tq.tq .tq-tl3 .tq-q2,.tq.tq.tq .tq-h3 .tq-q2{display:var(--k3q2,none)}
+.tq.tq.tq .tq-tl3 .tq-q3,.tq.tq.tq .tq-h3 .tq-q3{display:var(--k3q3,none)}
+.tq.tq.tq .tq-pg+.tq-pg{border-top:var(--sep,1.5px) solid var(--edge)}
+.tq.tq.tq .tq-ph{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-bottom:1px solid var(--line)}
+.tq.tq.tq .tq-pn{flex:none;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.tq.tq.tq .tq-pt{flex:none;font-size:16px;font-weight:700;line-height:1.2;white-space:nowrap}
+.tq.tq.tq .tq-pc{display:flex;flex-direction:column;gap:8px;padding:12px 14px 14px}
+.tq.tq.tq .tq-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tq.tq.tq .tq-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tq.tq.tq .tq-cell{min-width:0;padding:8px 10px;background:var(--soft);border-radius:8px}
+.tq.tq.tq .tq-k{display:block;font-size:12px;font-weight:700;line-height:1.3}
+.tq.tq.tq .tq-v{display:block;margin:1px 0 2px;font-size:16px;font-weight:700;line-height:1.25}
+.tq.tq.tq .tq-d{font-size:13px;line-height:1.45}
+.tq.tq.tq .tq-d2{margin-top:4px!important;font-size:12px;line-height:1.4}
+.tq.tq.tq .tq-note{padding:8px 10px;background:var(--soft);border-radius:8px;font-size:13px;line-height:1.45}
+.tq.tq.tq .tq-warn{padding:8px 10px;background:var(--warnface);border:1px solid var(--warnline);border-radius:8px;font-size:13px;font-weight:700;line-height:1.4}
+.tq.tq.tq .tq-lk{position:relative;display:inline-block;font-weight:700;white-space:nowrap;text-decoration:underline!important}
+.tq.tq.tq .tq-lk::after{content:"";position:absolute;inset:-14px -8px}
+.tq.tq.tq .tq-em,.tq.tq.tq .tq-k2{font-weight:700}
+.tq.tq.tq .tq-qa{display:flex;flex-direction:column}
+.tq.tq.tq .tq-qrow{display:flex;align-items:baseline;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.tq.tq.tq .tq-qrow:first-child{border-top:0;padding-top:0}
+.tq.tq.tq .tq-qrow:last-child{padding-bottom:0}
+.tq.tq.tq .tq-qt{flex:none;padding:1px 6px;background:var(--sel);border-radius:6px;font-size:12px;font-weight:700;line-height:1.4;text-align:center}
+.tq.tq.tq .tq-qb{min-width:0;font-size:13px;line-height:1.45}
+.tq.tq.tq .tq-meta{display:flex;flex-direction:column;gap:2px;padding-top:8px;border-top:1px solid var(--line)}
+.tq.tq.tq .tq-ml{font-size:12px;line-height:1.45}
+.tq.tq.tq .tq-sha{font-family:Consolas,"Courier New",monospace;letter-spacing:0;font-size:12px;overflow-wrap:anywhere;word-break:break-all}
+.tq.tq.tq .tq-pager{display:var(--nav,none);grid-template-columns:minmax(0,1fr) repeat(4,44px) minmax(0,1fr);align-items:center;padding:0 6px;border-top:1px solid var(--line)}
+.tq.tq.tq .tq-go{display:contents}
+.tq.tq.tq .tq-nb{grid-row:1;align-items:center;min-height:44px;-webkit-user-select:none;user-select:none}
+.tq.tq.tq .tq-pv{grid-column:1;justify-self:start}
+.tq.tq.tq .tq-nx{grid-column:6;justify-self:end}
+.tq.tq.tq .tq-offp{display:var(--offp,none)}
+.tq.tq.tq .tq-offn{display:var(--offn,none)}
+.tq.tq.tq .tq-go .tq-nb,.tq.tq.tq .tq-go .tq-dot{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.tq.tq.tq .tq-bx{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--paper);font-size:14px;line-height:1.2;white-space:nowrap}
+.tq.tq.tq .tq-off .tq-bx{border-color:var(--line);background:transparent;color:var(--muted)!important;-webkit-text-fill-color:var(--muted)!important}
+.tq.tq.tq .tq-tow{display:none}
+.tq.tq.tq .tq-to{font-size:12px}
+.tq.tq.tq .tq-dot{grid-row:1;align-items:center;justify-content:center;width:44px;height:44px;block-size:44px;-webkit-user-select:none;user-select:none}
+.tq.tq.tq .tq-dn{display:flex;align-items:center;justify-content:center;width:26px;height:26px;block-size:26px;border:1px solid var(--line2);border-radius:50%;background:var(--paper);font-size:12px;line-height:1;font-variant-numeric:tabular-nums}
+.tq.tq.tq .tq-cur .tq-dn{background:var(--main);border-color:transparent;font-weight:700;color:var(--onmain)!important;-webkit-text-fill-color:var(--onmain)!important}
+.tq.tq.tq .tq-go:has(:focus-visible) .tq-bx,.tq.tq.tq .tq-go:has(:focus-visible) .tq-dn{outline:2px solid var(--maintext);outline-offset:1px}
+.tq.tq.tq .tq-ck{position:absolute;opacity:0;margin:0;padding:0;border:0;pointer-events:none;appearance:none;-webkit-appearance:none}
+.tq.tq.tq .tq-tab .tq-ck{top:50%;left:50%;width:1px;height:1px;block-size:1px}
+.tq.tq.tq .tq-go .tq-ck{left:0;top:-8px;width:1px;height:min(calc(100vh - 140px),calc(100% + 8px));block-size:min(calc(100vh - 140px),calc(100% + 8px))}
+@supports (height:1svh){
+.tq.tq.tq .tq-go .tq-ck{height:min(calc(100svh - 24px),calc(100% + 8px));block-size:min(calc(100svh - 24px),calc(100% + 8px))}
+}
+.tq.tq.tq .tq-all{margin:0 12px!important}
+.tq.tq.tq .tq-alls{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 8px;font-size:13px;line-height:1.3;text-align:center;cursor:pointer;list-style:none}
+.tq.tq.tq .tq-alls::-webkit-details-marker{display:none}
+.tq.tq.tq .tq-alls::before{content:"";flex:none;width:8px;height:8px;block-size:8px;background:var(--mainicon);clip-path:polygon(0 0,100% 50%,0 100%)}
+.tq.tq.tq .tq-all[open] .tq-alls::before{rotate:90deg}
+.tq.tq.tq .tq-allb{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;padding:10px 12px;background:var(--paper);border:1px solid var(--line2);border-radius:10px}
+.tq.tq.tq .tq-ap{font-size:13px;line-height:1.5}
+.tq.tq.tq .tq-foot{display:flex;flex-direction:column;gap:2px;padding:0 14px 12px;text-align:center}
+.tq.tq.tq .tq-fp,.tq.tq.tq .tq-use{font-size:12px;line-height:1.45;word-break:keep-all}
+.tq.tq.tq .tq-bn,.tq.tq.tq .tq-tt{color:var(--striptext)!important;-webkit-text-fill-color:var(--striptext)!important}
+.tq.tq.tq .tq-ver,.tq.tq.tq .tq-stx,.tq.tq.tq .tq-tn{color:var(--stripmuted)!important;-webkit-text-fill-color:var(--stripmuted)!important}
+.tq.tq.tq .tq-title,.tq.tq.tq .tq-pt,.tq.tq.tq .tq-v,.tq.tq.tq .tq-em,.tq.tq.tq .tq-qt{color:var(--title)!important;-webkit-text-fill-color:var(--title)!important}
+.tq.tq.tq .tq-sub,.tq.tq.tq .tq-btn,.tq.tq.tq .tq-d,.tq.tq.tq .tq-note,.tq.tq.tq .tq-qb,.tq.tq.tq .tq-bx,.tq.tq.tq .tq-alls,.tq.tq.tq .tq-ap{color:var(--text)!important;-webkit-text-fill-color:var(--text)!important}
+.tq.tq.tq .tq-hint,.tq.tq.tq .tq-d2,.tq.tq.tq .tq-ml,.tq.tq.tq .tq-sha,.tq.tq.tq .tq-to,.tq.tq.tq .tq-dq,.tq.tq.tq .tq-fp,.tq.tq.tq .tq-use,.tq.tq.tq .tq-greet{color:var(--muted)!important;-webkit-text-fill-color:var(--muted)!important}
+.tq.tq.tq .tq-pri,.tq.tq.tq .tq-dc,.tq.tq.tq .tq-talt{color:var(--onmain)!important;-webkit-text-fill-color:var(--onmain)!important}
+.tq.tq.tq .tq-pn,.tq.tq.tq .tq-k,.tq.tq.tq .tq-k2,.tq.tq.tq .tq-lk,.tq.tq.tq .tq-badge,.tq.tq.tq .tq-red{color:var(--maintext)!important;-webkit-text-fill-color:var(--maintext)!important}
+.tq.tq.tq .tq-warn{color:var(--warn)!important;-webkit-text-fill-color:var(--warn)!important}
+
+.tq.tq.tq .tq-mark{rotate:-3deg}
+.tq.tq.tq .tq-lamp{background:conic-gradient(var(--strip) 0 0) center/3px 3px no-repeat,var(--lamp)}
+.tq.tq.tq .tq-hero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 12px;padding:14px}
+.tq.tq.tq .tq-tal{grid-row:1/3;display:flex;align-items:center;justify-content:center;min-width:32px;padding:10px 4px;background:var(--main);writing-mode:vertical-rl;text-orientation:upright;clip-path:polygon(6px 0,calc(100% - 6px) 0,100% 6px,100% calc(100% - 6px),calc(100% - 6px) 100%,6px 100%,0 calc(100% - 6px),0 6px)}
+.tq.tq.tq .tq-talt{font-size:13px;font-weight:700;letter-spacing:3px;line-height:1}
+.tq.tq.tq .tq-hm,.tq.tq.tq .tq-hx{min-width:0}
+.tq.tq.tq .tq-hx{grid-column:2}
+.tq.tq.tq .tq-greet{font-size:13px;line-height:1.4}
+.tq.tq.tq .tq-badge{margin-right:6px;font-weight:700}
+.tq.tq.tq .tq-title{margin:2px 0!important}
+.tq.tq.tq .tq-red{font-weight:700}
+.tq.tq.tq .tq-rule{position:relative;flex:1 1 auto;min-width:12px;height:7px;block-size:7px;margin-right:16px;background:linear-gradient(180deg,var(--mainicon) 0 2px,transparent 2px 5px,var(--mainicon) 5px 6px,transparent 6px)}
+.tq.tq.tq .tq-rule::after{content:"";position:absolute;right:-16px;top:50%;width:11px;height:11px;block-size:11px;translate:0 -50%;border-radius:50%;background:conic-gradient(var(--paper) 0 0) center/4px 4px no-repeat,var(--mainicon)}
+.tq.tq.tq:has(.tq-ck):is(:is(:has(.tq-a1:checked):has(.tq-b1:checked),:not(:has(.tq-a1:checked,.tq-b1:checked))):is(:has(.tq-a2:checked):has(.tq-b2:checked),:not(:has(.tq-a2:checked,.tq-b2:checked))):is(:has(.tq-a3:checked):has(.tq-b3:checked),:not(:has(.tq-a3:checked,.tq-b3:checked))),:is(:has(.tq-a1:checked):not(:has(.tq-b1:checked)),:has(.tq-b1:checked):not(:has(.tq-a1:checked))):is(:has(.tq-a2:checked):not(:has(.tq-b2:checked)),:has(.tq-b2:checked):not(:has(.tq-a2:checked))):is(:has(.tq-a3:checked):not(:has(.tq-b3:checked)),:has(.tq-b3:checked):not(:has(.tq-a3:checked)))){--nav:grid;--sep:0;--p0:block;--c0:flex;--p1:none;--c1:none;--p2:none;--c2:none;--p3:none;--c3:none;--offp:flex;--offn:none;--k1d:flex;--k1c:2;--k1e:3;--k1pv:none;--k1nx:flex;--k1q0:none;--k1q1:flex;--k1q2:none;--k1q3:none;--k2d:flex;--k2c:3;--k2e:4;--k2pv:none;--k2nx:none;--k2q0:none;--k2q1:none;--k2q2:flex;--k2q3:none;--k3d:flex;--k3c:4;--k3e:5;--k3pv:none;--k3nx:none;--k3q0:none;--k3q1:none;--k3q2:none;--k3q3:flex}
+.tq.tq.tq:has(.tq-ck):is(:is(:has(.tq-a1:checked):not(:has(.tq-b1:checked)),:has(.tq-b1:checked):not(:has(.tq-a1:checked))):is(:has(.tq-a2:checked):has(.tq-b2:checked),:not(:has(.tq-a2:checked,.tq-b2:checked))):is(:has(.tq-a3:checked):has(.tq-b3:checked),:not(:has(.tq-a3:checked,.tq-b3:checked))),:is(:has(.tq-a1:checked):has(.tq-b1:checked),:not(:has(.tq-a1:checked,.tq-b1:checked))):is(:has(.tq-a2:checked):not(:has(.tq-b2:checked)),:has(.tq-b2:checked):not(:has(.tq-a2:checked))):is(:has(.tq-a3:checked):not(:has(.tq-b3:checked)),:has(.tq-b3:checked):not(:has(.tq-a3:checked)))){--nav:grid;--sep:0;--p0:none;--c0:none;--p1:block;--c1:flex;--p2:none;--c2:none;--p3:none;--c3:none;--offp:none;--offn:none;--k1d:flex;--k1c:1;--k1e:2;--k1pv:flex;--k1nx:none;--k1q0:flex;--k1q1:none;--k1q2:none;--k1q3:none;--k2d:flex;--k2c:4;--k2e:5;--k2pv:none;--k2nx:none;--k2q0:none;--k2q1:none;--k2q2:none;--k2q3:flex;--k3d:flex;--k3c:3;--k3e:4;--k3pv:none;--k3nx:flex;--k3q0:none;--k3q1:none;--k3q2:flex;--k3q3:none}
+.tq.tq.tq:has(.tq-ck):is(:is(:has(.tq-a1:checked):has(.tq-b1:checked),:not(:has(.tq-a1:checked,.tq-b1:checked))):is(:has(.tq-a2:checked):not(:has(.tq-b2:checked)),:has(.tq-b2:checked):not(:has(.tq-a2:checked))):is(:has(.tq-a3:checked):has(.tq-b3:checked),:not(:has(.tq-a3:checked,.tq-b3:checked))),:is(:has(.tq-a1:checked):not(:has(.tq-b1:checked)),:has(.tq-b1:checked):not(:has(.tq-a1:checked))):is(:has(.tq-a2:checked):has(.tq-b2:checked),:not(:has(.tq-a2:checked,.tq-b2:checked))):is(:has(.tq-a3:checked):not(:has(.tq-b3:checked)),:has(.tq-b3:checked):not(:has(.tq-a3:checked)))){--nav:grid;--sep:0;--p0:none;--c0:none;--p1:none;--c1:none;--p2:block;--c2:flex;--p3:none;--c3:none;--offp:none;--offn:none;--k1d:flex;--k1c:4;--k1e:5;--k1pv:none;--k1nx:flex;--k1q0:none;--k1q1:none;--k1q2:none;--k1q3:flex;--k2d:flex;--k2c:1;--k2e:2;--k2pv:none;--k2nx:none;--k2q0:flex;--k2q1:none;--k2q2:none;--k2q3:none;--k3d:flex;--k3c:2;--k3e:3;--k3pv:flex;--k3nx:none;--k3q0:none;--k3q1:flex;--k3q2:none;--k3q3:none}
+.tq.tq.tq:has(.tq-ck):is(:is(:has(.tq-a1:checked):not(:has(.tq-b1:checked)),:has(.tq-b1:checked):not(:has(.tq-a1:checked))):is(:has(.tq-a2:checked):not(:has(.tq-b2:checked)),:has(.tq-b2:checked):not(:has(.tq-a2:checked))):is(:has(.tq-a3:checked):has(.tq-b3:checked),:not(:has(.tq-a3:checked,.tq-b3:checked))),:is(:has(.tq-a1:checked):has(.tq-b1:checked),:not(:has(.tq-a1:checked,.tq-b1:checked))):is(:has(.tq-a2:checked):has(.tq-b2:checked),:not(:has(.tq-a2:checked,.tq-b2:checked))):is(:has(.tq-a3:checked):not(:has(.tq-b3:checked)),:has(.tq-b3:checked):not(:has(.tq-a3:checked)))){--nav:grid;--sep:0;--p0:none;--c0:none;--p1:none;--c1:none;--p2:none;--c2:none;--p3:block;--c3:flex;--offp:none;--offn:flex;--k1d:flex;--k1c:3;--k1e:4;--k1pv:flex;--k1nx:none;--k1q0:none;--k1q1:none;--k1q2:flex;--k1q3:none;--k2d:flex;--k2c:2;--k2e:3;--k2pv:none;--k2nx:none;--k2q0:none;--k2q1:flex;--k2q2:none;--k2q3:none;--k3d:flex;--k3c:1;--k3e:2;--k3pv:none;--k3nx:none;--k3q0:flex;--k3q1:none;--k3q2:none;--k3q3:none}
+@media (hover:hover){
+.tq.tq.tq .tq-btn:hover{background:var(--soft)}
+.tq.tq.tq .tq-pri:hover{background:var(--press)}
+.tq.tq.tq label.tq-tab:hover{background:var(--striphover)}
+.tq.tq.tq .tq-go .tq-nb:hover .tq-bx,.tq.tq.tq .tq-go .tq-dot:hover .tq-dn{background:var(--soft)}
+}
+@media (min-width:640px){
+.tq.tq.tq .tq-tab,.tq.tq.tq .tq-tx{flex-direction:row;gap:6px}
+.tq.tq.tq .tq-tn{font-size:13px}
+.tq.tq.tq .tq-tow{display:inline-flex}
+.tq.tq.tq .tq-go .tq-ck{top:-92px;height:min(calc(100vh - 140px),calc(100% + 92px));block-size:min(calc(100vh - 140px),calc(100% + 92px))}
+@supports (height:1svh){
+.tq.tq.tq .tq-go .tq-ck{height:min(calc(100svh - 24px),calc(100% + 92px));block-size:min(calc(100svh - 24px),calc(100% + 92px))}
+}
+}
+@media (max-width:639px){
+.tq.tq.tq .tq-st{padding:0 12px}
+.tq.tq.tq .tq-win{margin:0 8px 8px}
+.tq.tq.tq .tq-all{margin:0 8px!important}
+.tq.tq.tq .tq-ph{padding:0 12px}
+.tq.tq.tq .tq-pc{padding:10px 12px 12px}
+.tq.tq.tq .tq-g2,.tq.tq.tq .tq-g3{grid-template-columns:minmax(0,1fr)}
+.tq.tq.tq .tq-g2.tq-duo{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tq.tq.tq .tq-qrow{flex-direction:column;gap:4px}
+.tq.tq.tq .tq-qt{align-self:flex-start}
+.tq.tq.tq .tq-btn{flex:1 1 auto}
+.tq.tq.tq .tq-hero{gap:0 10px;padding:12px}
+.tq.tq.tq .tq-tal{grid-row:1}
+.tq.tq.tq .tq-hx{grid-column:1/-1}
+.tq.tq.tq .tq-btn{padding:0 10px}
+}
+@media (max-width:359px){
+.tq.tq.tq .tq-pager{grid-template-columns:minmax(0,1fr) repeat(4,36px) minmax(0,1fr);padding:0 3px}
+.tq.tq.tq .tq-dot{width:36px}
+.tq.tq.tq .tq-bx{padding:0 8px}
 }
 </style>
-<div class="tq-in"><div class="tq-box">
-<div class="tq-bar">
-<div class="tq-bar-l"><span class="tq-sq"></span><span class="tq-bt" style="color:#fff4ea">서봉잡지사 · 두칠 포럼</span></div>
-<div class="tq-bar-r"><span class="tq-bu" style="color:#f5ded2">사용자: 익명  UID: 0000000</span><span class="tq-bv" style="color:#fff4ea">v1.1.2</span></div>
+<div class="tq-f">
+<div class="tq-st">
+<div class="tq-br"><span class="tq-mark"></span><span class="tq-bn" style="color:#f3e7da">서봉잡지사 · 두칠 포럼</span><span class="tq-ver" style="color:#d9c2b6">v1.2.6</span></div>
+<div class="tq-state"><span class="tq-lamp"></span><span class="tq-stx" style="color:#d9c2b6">사용자: 익명  UID: 0000000</span></div>
 </div>
 <div class="tq-hero">
-<div class="tq-talisman"><span class="tq-talisman-t" style="color:#fff2e6">기록배포</span></div>
-<div class="tq-hbody">
-<div class="tq-htop"><span class="tq-badge" style="color:#ffece0">「배포」</span><span class="tq-greet" style="color:#c9b8a8">기록원님, 접속을 환영합니다.</span></div>
-<p class="tq-title" style="color:#f3e9dd">《두칠(頭七)》 비공식 한국어 패치</p>
-<p class="tq-sub" style="color:#c4b3a3">간섭하지 않고, 처리하지 않고, 오직 원문만 그대로 옮겨 기록했습니다.</p>
-<div class="tq-btns">
-<a class="tq-btn1" href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest" target="_blank" rel="noopener noreferrer" style="color:#fff5eb">최신 패치 받기 (v1.2.6)</a>
-<a class="tq-btn2" href="https://github.com/zlgbalrsum/touqi-ko-patch" target="_blank" rel="noopener noreferrer" style="color:#ede2d7">GitHub 저장소</a>
+<div class="tq-tal"><span class="tq-talt" style="color:#ffffff">기록배포</span></div>
+<div class="tq-hm">
+<p class="tq-greet" style="color:#63504f"><span class="tq-badge" style="color:#9b2a1f">「배포」</span>기록원님, 접속을 환영합니다.</p>
+<p class="tq-title" style="color:#5c1a14">《두칠(頭七)》 비공식 한국어 패치</p>
+<p class="tq-sub" style="color:#33262a">간섭하지 않고, 처리하지 않고, 오직 원문만 그대로 옮겨 기록했습니다.</p>
 </div>
-<p class="tq-hint" style="color:#b8a898">열린 화면 아래 <span class="tq-em" style="color:#f3e7da">Assets</span>에서 <span class="tq-em" style="color:#f3e7da">touqi-ko-patch-v1.2.6.zip</span>만 받으세요 (latest.json은 자동 업데이트용이라 안 받아도 됩니다).</p>
+<div class="tq-hx">
+<div class="tq-cta">
+<a class="tq-pri tq-btn" style="color:#ffffff" href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest" target="_blank" rel="noopener noreferrer"><span class="tq-ic"></span>최신 패치 받기 (v1.2.6)</a>
+<a class="tq-btn" style="color:#33262a" href="https://github.com/zlgbalrsum/touqi-ko-patch" target="_blank" rel="noopener noreferrer">GitHub 저장소</a>
+</div>
+<p class="tq-hint" style="color:#63504f">열린 화면 아래 <span class="tq-em" style="color:#5c1a14">Assets</span>에서 <span class="tq-em" style="color:#5c1a14">touqi-ko-patch-v1.2.6.zip</span>만 받아 주십시오 (latest.json은 자동 업데이트용이므로 받지 않으셔도 됩니다).</p>
 </div>
 </div>
+<div class="tq-win">
 <div class="tq-tabs">
-<div class="tq-tab tq-t1" style="color:#b2a090">01. 개요</div>
-<div class="tq-tab tq-t2" style="color:#b2a090">02. 설치</div>
-<div class="tq-tab tq-t3" style="color:#b2a090">03. 갱신·원복</div>
-<div class="tq-tab tq-t4" style="color:#b2a090">04. 수칙·Q&amp;A</div>
+<span class="tq-tab tq-cur tq-c0"><span class="tq-tn" style="color:#d9c2b6">01</span><span class="tq-tt" style="color:#f3e7da">개요</span></span>
+<span class="tq-tab tq-cur tq-c1"><span class="tq-tn" style="color:#d9c2b6">02</span><span class="tq-tt" style="color:#f3e7da">설치</span></span>
+<span class="tq-tab tq-cur tq-c2"><span class="tq-tn" style="color:#d9c2b6">03</span><span class="tq-tt" style="color:#f3e7da">갱신·원복</span></span>
+<span class="tq-tab tq-cur tq-c3"><span class="tq-tn" style="color:#d9c2b6">04</span><span class="tq-tt" style="color:#f3e7da">수칙·Q&amp;A</span></span>
+<label class="tq-tab tq-tl1"><input class="tq-ck tq-a1" type="checkbox"><span class="tq-tx tq-q0"><span class="tq-tn" style="color:#d9c2b6">01</span><span class="tq-tt" style="color:#f3e7da">개요</span></span><span class="tq-tx tq-q1"><span class="tq-tn" style="color:#d9c2b6">02</span><span class="tq-tt" style="color:#f3e7da">설치</span></span><span class="tq-tx tq-q2"><span class="tq-tn" style="color:#d9c2b6">03</span><span class="tq-tt" style="color:#f3e7da">갱신·원복</span></span><span class="tq-tx tq-q3"><span class="tq-tn" style="color:#d9c2b6">04</span><span class="tq-tt" style="color:#f3e7da">수칙·Q&amp;A</span></span></label>
+<label class="tq-tab tq-tl2"><input class="tq-ck tq-a2" type="checkbox"><span class="tq-tx tq-q0"><span class="tq-tn" style="color:#d9c2b6">01</span><span class="tq-tt" style="color:#f3e7da">개요</span></span><span class="tq-tx tq-q1"><span class="tq-tn" style="color:#d9c2b6">02</span><span class="tq-tt" style="color:#f3e7da">설치</span></span><span class="tq-tx tq-q2"><span class="tq-tn" style="color:#d9c2b6">03</span><span class="tq-tt" style="color:#f3e7da">갱신·원복</span></span><span class="tq-tx tq-q3"><span class="tq-tn" style="color:#d9c2b6">04</span><span class="tq-tt" style="color:#f3e7da">수칙·Q&amp;A</span></span></label>
+<label class="tq-tab tq-tl3"><input class="tq-ck tq-a3" type="checkbox"><span class="tq-tx tq-q0"><span class="tq-tn" style="color:#d9c2b6">01</span><span class="tq-tt" style="color:#f3e7da">개요</span></span><span class="tq-tx tq-q1"><span class="tq-tn" style="color:#d9c2b6">02</span><span class="tq-tt" style="color:#f3e7da">설치</span></span><span class="tq-tx tq-q2"><span class="tq-tn" style="color:#d9c2b6">03</span><span class="tq-tt" style="color:#f3e7da">갱신·원복</span></span><span class="tq-tx tq-q3"><span class="tq-tn" style="color:#d9c2b6">04</span><span class="tq-tt" style="color:#f3e7da">수칙·Q&amp;A</span></span></label>
 </div>
-<div class="tq-stage">
-<div class="tq-p tq-p1">
-<div class="tq-g2 tq-stat">
-<div class="tq-card"><span class="tq-k" style="color:#ff8f8f">전체 번역</span><span class="tq-v" style="color:#f3e9dd">100%</span><p class="tq-d" style="color:#c7b6a6">380/380 배치 · 본편+DLC</p></div>
-<div class="tq-card"><span class="tq-k" style="color:#ff8f8f">이미지</span><span class="tq-v" style="color:#f3e9dd">955장</span><p class="tq-d" style="color:#c7b6a6">무료 폰트로 식자</p></div>
-<div class="tq-card"><span class="tq-k" style="color:#ff8f8f">폰트·팝업</span><span class="tq-v" style="color:#f3e9dd">누락 0자</span><p class="tq-d" style="color:#c7b6a6">시스템 창 73곳</p></div>
-<div class="tq-card"><span class="tq-k" style="color:#ff8f8f">자동 갱신·원복</span><span class="tq-v" style="color:#f3e9dd">클릭 한 번</span><p class="tq-d" style="color:#c7b6a6">자동 백업 · 무료</p></div>
+<div class="tq-pg tq-p0">
+<div class="tq-ph"><span class="tq-pn" style="color:#9b2a1f">01</span><span class="tq-pt" style="color:#5c1a14">개요</span><span class="tq-rule"></span></div>
+<div class="tq-pc">
+<div class="tq-g2 tq-duo">
+<div class="tq-cell"><span class="tq-k" style="color:#9b2a1f">전체 번역</span><span class="tq-v" style="color:#5c1a14">100%</span><p class="tq-d" style="color:#33262a">380/380 배치 · 본편+DLC</p></div>
+<div class="tq-cell"><span class="tq-k" style="color:#9b2a1f">이미지</span><span class="tq-v" style="color:#5c1a14">955장</span><p class="tq-d" style="color:#33262a">무료 폰트로 식자</p></div>
+<div class="tq-cell"><span class="tq-k" style="color:#9b2a1f">폰트·팝업</span><span class="tq-v" style="color:#5c1a14">누락 0자</span><p class="tq-d" style="color:#33262a">시스템 창 73곳</p></div>
+<div class="tq-cell"><span class="tq-k" style="color:#9b2a1f">자동 갱신·원복</span><span class="tq-v" style="color:#5c1a14">클릭 한 번</span><p class="tq-d" style="color:#33262a">자동 백업 · 무료</p></div>
 </div>
-<p class="tq-note" style="color:#dfd2c5"><span class="tq-em" style="color:#f3e7da">DLC 안내 · 頭七-樱桃小姐 (3장 하)</span> — 별도 파일 없는 잠금 해제형으로, 이 패치 하나로 함께 적용됩니다. 스팀 구매·잠금·인증은 변경하지 않아 정식 구매 계정에서만 해금되며, 연재 중이라 추후 스팀 업데이트 시 패치 갱신이 필요합니다.</p>
+<p class="tq-note" style="color:#33262a"><span class="tq-em" style="color:#5c1a14">DLC 안내 · 頭七-樱桃小姐 (3장 하)</span> — 별도 파일 없는 잠금 해제형으로, 이 패치 하나로 함께 적용됩니다. 스팀 구매·잠금·인증은 변경하지 않아 정식 구매 계정에서만 해금되며, 연재 중이라 추후 스팀 업데이트 시 패치 갱신이 필요합니다.</p>
 </div>
-<div class="tq-p tq-p2">
+</div>
+<div class="tq-pg tq-p1">
+<div class="tq-ph"><span class="tq-pn" style="color:#9b2a1f">02</span><span class="tq-pt" style="color:#5c1a14">설치</span><span class="tq-rule"></span></div>
+<div class="tq-pc">
 <div class="tq-g2">
-<div class="tq-card"><span class="tq-k" style="color:#ff8f8f">준비물 01 · 게임</span><span class="tq-v" style="color:#f3e9dd">스팀 정품 頭七</span><p class="tq-d" style="color:#c7b6a6">buildid 26153083 · 설치 전 게임을 꼭 종료하세요.</p></div>
-<div class="tq-card"><span class="tq-k" style="color:#ff8f8f">준비물 02 · 필수 프로그램</span><span class="tq-v" style="color:#f3e9dd">Python 3.10+ <a class="tq-link" href="https://www.python.org/downloads/" target="_blank" rel="noopener noreferrer" style="color:#ff9e9e">(내려받기)</a></span><p class="tq-d" style="color:#c7b6a6">설치할 때 <span class="tq-red" style="color:#ff8f8f">Add python.exe to PATH</span> 체크 필수!</p></div>
+<div class="tq-cell"><span class="tq-k" style="color:#9b2a1f">준비물 01 · 게임</span><span class="tq-v" style="color:#5c1a14">스팀 정품 頭七</span><p class="tq-d" style="color:#33262a">buildid 26153083 · 설치 전 게임을 꼭 종료해 주십시오.</p></div>
+<div class="tq-cell"><span class="tq-k" style="color:#9b2a1f">준비물 02 · 필수 프로그램</span><span class="tq-v" style="color:#5c1a14">Python 3.10+ <a class="tq-lk" style="color:#9b2a1f" href="https://www.python.org/downloads/" target="_blank" rel="noopener noreferrer">(내려받기)</a></span><p class="tq-d" style="color:#33262a">설치할 때 <span class="tq-red" style="color:#9b2a1f">Add python.exe to PATH</span> 항목을 반드시 체크해 주십시오.</p></div>
 </div>
 <div class="tq-g3">
-<div class="tq-card"><span class="tq-k" style="color:#ff8f8f">1단계</span><span class="tq-v" style="color:#f3e9dd">ZIP 압축 풀기</span><p class="tq-d" style="color:#c7b6a6">받은 ZIP의 압축을 먼저 푸세요. 압축 안에서 바로 실행하면 안 됩니다.</p></div>
-<div class="tq-card"><span class="tq-k" style="color:#ff8f8f">2단계</span><span class="tq-v" style="color:#f3e9dd">install.bat 더블클릭</span><p class="tq-d" style="color:#c7b6a6">자동 백업 후 이름 표기 선택(1. 한국 한자 독음 기본 / 2. 중국어 발음, 외곽선 셰이더 기본 통합).</p></div>
-<div class="tq-card"><span class="tq-k" style="color:#ff8f8f">3단계</span><span class="tq-v" style="color:#f3e9dd">스팀에서 頭七 실행!</span><p class="tq-d" style="color:#c7b6a6">설치 창이 끝나면 평소처럼 스팀에서 게임을 켜면 됩니다.</p></div>
+<div class="tq-cell"><span class="tq-k" style="color:#9b2a1f">1단계</span><span class="tq-v" style="color:#5c1a14">ZIP 압축 풀기</span><p class="tq-d" style="color:#33262a">받은 ZIP의 압축을 먼저 풀어 주십시오. 압축 안에서 바로 실행하지 마십시오.</p></div>
+<div class="tq-cell"><span class="tq-k" style="color:#9b2a1f">2단계</span><span class="tq-v" style="color:#5c1a14">install.bat 더블클릭</span><p class="tq-d" style="color:#33262a">자동 백업 후 이름 표기를 선택해 주십시오(1. 한국 한자 독음 기본 / 2. 중국어 발음, 외곽선 셰이더 기본 통합).</p></div>
+<div class="tq-cell"><span class="tq-k" style="color:#9b2a1f">3단계</span><span class="tq-v" style="color:#5c1a14">스팀에서 頭七 실행</span><p class="tq-d" style="color:#33262a">설치 창이 끝나면 평소처럼 스팀에서 게임을 켜시면 됩니다.</p></div>
 </div>
 </div>
-<div class="tq-p tq-p3">
+</div>
+<div class="tq-pg tq-p2">
+<div class="tq-ph"><span class="tq-pn" style="color:#9b2a1f">03</span><span class="tq-pt" style="color:#5c1a14">갱신·원복</span><span class="tq-rule"></span></div>
+<div class="tq-pc">
 <div class="tq-g2">
-<div class="tq-card"><span class="tq-k" style="color:#ff8f8f">새 판 반영</span><span class="tq-v" style="color:#f3e9dd">자동 업데이트</span><p class="tq-d" style="color:#c7b6a6"><span class="tq-em" style="color:#f3e7da">play.bat</span> 실행 시 이름 선택 유지·자동 갱신 후 스팀 실행(최신이면 즉시 통과). <span class="tq-em" style="color:#f3e7da">install.bat</span> 재실행으로 언제든 수동 갱신·표기 변경(<span class="tq-em" style="color:#f3e7da">SHA-256</span> 검증).</p><p class="tq-d2" style="color:#b8a797">오프라인은 자동 통과 · 끄기: <span class="tq-em" style="color:#f3e7da">install.bat --no-update</span></p></div>
-<div class="tq-card"><span class="tq-k" style="color:#ff8f8f">되돌리기</span><span class="tq-v" style="color:#f3e9dd">원본 복구</span><p class="tq-d" style="color:#c7b6a6"><span class="tq-em" style="color:#f3e7da">restore.bat</span>을 더블클릭하면 원래 파일로 돌아갑니다.</p><p class="tq-d2" style="color:#b8a797">또는 스팀 우클릭 → 속성 → 설치된 파일 → 게임 파일 무결성 검사</p></div>
+<div class="tq-cell"><span class="tq-k" style="color:#9b2a1f">새 판 반영</span><span class="tq-v" style="color:#5c1a14">자동 업데이트</span><p class="tq-d" style="color:#33262a"><span class="tq-em" style="color:#5c1a14">play.bat</span> 실행 시 이름 선택 유지·자동 갱신 후 스팀이 실행됩니다(최신이면 즉시 통과). <span class="tq-em" style="color:#5c1a14">install.bat</span> 재실행으로 언제든 수동 갱신·표기 변경이 가능합니다(<span class="tq-em" style="color:#5c1a14">SHA-256</span> 검증).</p><p class="tq-d2" style="color:#63504f">오프라인은 자동 통과 · 끄기: <span class="tq-em" style="color:#5c1a14">install.bat --no-update</span></p></div>
+<div class="tq-cell"><span class="tq-k" style="color:#9b2a1f">되돌리기</span><span class="tq-v" style="color:#5c1a14">원본 복구</span><p class="tq-d" style="color:#33262a"><span class="tq-em" style="color:#5c1a14">restore.bat</span>을 더블클릭하시면 원래 파일로 돌아갑니다.</p><p class="tq-d2" style="color:#63504f">또는 스팀 우클릭 → 속성 → 설치된 파일 → 게임 파일 무결성 검사</p></div>
 </div>
-<p class="tq-note" style="margin:0 0 7px!important;color:#dfd2c5"><span class="tq-em" style="color:#f3e7da">v1.1.2:</span> 밝은 $26 글자 8방향 검정 외곽선 셰이더(bitmap.cmgl) 통합 · 이미지 36장 추가(955장) · 족보/주사위 경로 변수 93건 복구 · 하단 잘림 4건 · 한자 독음 병음 혼재 306건 · 개행바이트 3건 정리</p>
-<p class="tq-warn" style="color:#ffe6dc">패치 폴더 안 backup 폴더는 원본 복구와 다음 갱신에 쓰이니 지우지 마십시오.</p>
+<p class="tq-note" style="color:#33262a"><span class="tq-em" style="color:#5c1a14">v1.2.6:</span> (모드) 눈알을 원작 모양 그대로 스킨 색으로 바꾸는 옵션 · 메뉴/포럼 홈 꽃 캐릭터와 내 정보 머리 그림 바탕도 스킨 색 · 어두운 스킨 대화 창 머리 그림 묻힘 수정. 스킨을 쓰시던 분은 <span class="tq-em" style="color:#5c1a14">모드-설정.bat</span>에서 적용을 한 번 눌러 주십시오. <span class="tq-em" style="color:#5c1a14">v1.2.0~1.2.5:</span> 모드팩 통합(선택 · 모드-설정.bat) · 눈 편한 판/밤 판 · 한글 글꼴 8벌 · 이미지 속 이름도 표기 선택대로(255장) · 끊긴 설치 자동 복구</p>
+<p class="tq-warn" style="color:#734700">패치 폴더 안 backup 폴더는 원본 복구와 다음 갱신에 쓰이니 지우지 마십시오.</p>
 </div>
-<div class="tq-p tq-p4">
+</div>
+<div class="tq-pg tq-p3">
+<div class="tq-ph"><span class="tq-pn" style="color:#9b2a1f">04</span><span class="tq-pt" style="color:#5c1a14">수칙·Q&amp;A</span><span class="tq-rule"></span></div>
+<div class="tq-pc">
 <div class="tq-qa">
-<div class="tq-qrow"><span class="tq-qt" style="color:#fff4ea">Q1</span><span class="tq-qb" style="color:#d8cabd"><span class="tq-em" style="color:#f3e7da">Windows PC 보호</span> 창이 뜰 때 → <span class="tq-em" style="color:#f3e7da">추가 정보</span> → <span class="tq-em" style="color:#f3e7da">실행</span>을 누르세요.</span></div>
-<div class="tq-qrow"><span class="tq-qt" style="color:#fff4ea">Q2</span><span class="tq-qb" style="color:#d8cabd"><span class="tq-em" style="color:#f3e7da">Python 없음</span>이 뜰 때 → 설치 시 <span class="tq-em" style="color:#f3e7da">PATH</span> 체크 후 다시 실행하세요.</span></div>
-<div class="tq-qrow"><span class="tq-qt" style="color:#fff4ea">Q3</span><span class="tq-qb" style="color:#d8cabd"><span class="tq-em" style="color:#f3e7da">경로 못 찾음 / 버전 불일치</span> → 게임 업데이트 시 댓글로 제보해 주세요.</span></div>
+<div class="tq-qrow"><span class="tq-qt" style="color:#5c1a14">Q1</span><span class="tq-qb" style="color:#33262a"><span class="tq-em" style="color:#5c1a14">Windows PC 보호</span> 창이 뜰 때 → <span class="tq-em" style="color:#5c1a14">추가 정보</span> → <span class="tq-em" style="color:#5c1a14">실행</span>을 눌러 주십시오.</span></div>
+<div class="tq-qrow"><span class="tq-qt" style="color:#5c1a14">Q2</span><span class="tq-qb" style="color:#33262a"><span class="tq-em" style="color:#5c1a14">Python 없음</span>이 뜰 때 → 설치 시 <span class="tq-em" style="color:#5c1a14">PATH</span> 체크 후 다시 실행해 주십시오.</span></div>
+<div class="tq-qrow"><span class="tq-qt" style="color:#5c1a14">Q3</span><span class="tq-qb" style="color:#33262a"><span class="tq-em" style="color:#5c1a14">경로 못 찾음 / 버전 불일치</span> → 게임 업데이트 시 댓글로 제보해 주십시오.</span></div>
 </div>
 <div class="tq-meta">
-<p class="tq-ml" style="color:#c0afa0"><span class="tq-em" style="color:#f3e7da">원작 유지:</span> 판독 불가 벽면 낙서 1장 · 초소형 소품 2장 · 헤더 비표준 2장 · 타이틀 원작 로고</p>
-<p class="tq-ml" style="color:#c0afa0"><span class="tq-em" style="color:#f3e7da">미확인:</span> 하단 테두리 대사창 3줄+ 세로 여백 · 포럼 개별 글 내부/하위 메뉴 일부 · 후반/DLC 전수 화면</p>
-<p class="tq-ml" style="color:#c0afa0">비공식 팬 패치 · 원본/키 미포함 · SIL OFL 1.1 8종 · <span class="tq-em" style="color:#f3e7da">45.13 MB</span></p>
-<p class="tq-ml" style="color:#c0afa0"><span class="tq-sha" style="color:#d6c7b8">SHA-256: e8e8342731b7a219f4c84ef0db45a42f4c21c87be1bd79aac40b4148864b4c28</span></p>
+<p class="tq-ml" style="color:#63504f"><span class="tq-em" style="color:#5c1a14">원작 유지:</span> 판독 불가 벽면 낙서 1장 · 초소형 소품 2장 · 헤더 비표준 2장 · 타이틀 원작 로고</p>
+<p class="tq-ml" style="color:#63504f"><span class="tq-em" style="color:#5c1a14">미확인:</span> 하단 테두리 대사창 3줄+ 세로 여백 · 포럼 개별 글 내부/하위 메뉴 일부 · 후반/DLC 전수 화면 · v1.2.5~1.2.6에서 고친 모드 그림 일부의 실제 게임 화면 · 아주 긴 해설 71개는 첫 줄이 배경과 겹칠 수 있음</p>
+<p class="tq-ml" style="color:#63504f">비공식 팬 패치 · 원본/키 미포함 · SIL OFL 1.1 (전문 18개 동봉) · <span class="tq-em" style="color:#5c1a14">45.13 MB</span></p>
+<p class="tq-ml" style="color:#63504f"><span class="tq-sha" style="color:#63504f">SHA-256: e8e8342731b7a219f4c84ef0db45a42f4c21c87be1bd79aac40b4148864b4c28</span></p>
 </div>
 </div>
 </div>
 <div class="tq-pager">
-<span class="tq-off tq-off-l" style="color:#9d8c7e">&lt; 이전</span>
-<label class="tq-nav tq-l1" style="color:#fff4ea"><input class="tq-chk tq-c1" type="checkbox"><span class="tq-lt-p" style="color:#ede2d7">&lt; 이전</span><span class="tq-lt-n" style="color:#fff4ea">다음 &gt;</span></label>
-<label class="tq-nav tq-l2" style="color:#fff4ea"><input class="tq-chk tq-c2" type="checkbox"><span class="tq-lt-p" style="color:#ede2d7">&lt; 이전</span><span class="tq-lt-n" style="color:#fff4ea">다음 &gt;</span></label>
-<label class="tq-nav tq-l3" style="color:#fff4ea"><input class="tq-chk tq-c3" type="checkbox"><span class="tq-lt-p" style="color:#ede2d7">&lt; 이전</span><span class="tq-lt-n" style="color:#fff4ea">다음 &gt;</span></label>
-<span class="tq-pg" style="color:#e9dfd4">&lt; <span class="tq-pn tq-pn1" style="color:#e9dfd4">1</span><span class="tq-pn tq-pn2" style="color:#e9dfd4">2</span><span class="tq-pn tq-pn3" style="color:#e9dfd4">3</span><span class="tq-pn tq-pn4" style="color:#e9dfd4">4</span> / 4 &gt;</span>
-<span class="tq-off tq-off-r" style="color:#9d8c7e">다음 &gt;</span>
+<span class="tq-nb tq-pv tq-off tq-offp"><span class="tq-bx" style="color:#33262a">‹ 이전</span></span>
+<span class="tq-dot tq-cur tq-e0"><span class="tq-dc tq-dn" style="color:#ffffff">1</span></span>
+<span class="tq-dot tq-cur tq-e1"><span class="tq-dc tq-dn" style="color:#ffffff">2</span></span>
+<span class="tq-dot tq-cur tq-e2"><span class="tq-dc tq-dn" style="color:#ffffff">3</span></span>
+<span class="tq-dot tq-cur tq-e3"><span class="tq-dc tq-dn" style="color:#ffffff">4</span></span>
+<label class="tq-go tq-h1"><input class="tq-ck tq-b1" type="checkbox" tabindex="-1"><span class="tq-nb tq-pv"><span class="tq-bx" style="color:#33262a">‹ 이전<span class="tq-tow"><span class="tq-to tq-q0" style="color:#63504f">01 개요</span><span class="tq-to tq-q1" style="color:#63504f">02 설치</span><span class="tq-to tq-q2" style="color:#63504f">03 갱신·원복</span><span class="tq-to tq-q3" style="color:#63504f">04 수칙·Q&amp;A</span></span></span></span><span class="tq-dot"><span class="tq-dn"><span class="tq-dq tq-q0" style="color:#63504f">1</span><span class="tq-dq tq-q1" style="color:#63504f">2</span><span class="tq-dq tq-q2" style="color:#63504f">3</span><span class="tq-dq tq-q3" style="color:#63504f">4</span></span></span><span class="tq-nb tq-nx"><span class="tq-bx" style="color:#33262a"><span class="tq-tow"><span class="tq-to tq-q0" style="color:#63504f">01 개요</span><span class="tq-to tq-q1" style="color:#63504f">02 설치</span><span class="tq-to tq-q2" style="color:#63504f">03 갱신·원복</span><span class="tq-to tq-q3" style="color:#63504f">04 수칙·Q&amp;A</span></span>다음 ›</span></span></label>
+<label class="tq-go tq-h2"><input class="tq-ck tq-b2" type="checkbox" tabindex="-1"><span class="tq-nb tq-pv"><span class="tq-bx" style="color:#33262a">‹ 이전<span class="tq-tow"><span class="tq-to tq-q0" style="color:#63504f">01 개요</span><span class="tq-to tq-q1" style="color:#63504f">02 설치</span><span class="tq-to tq-q2" style="color:#63504f">03 갱신·원복</span><span class="tq-to tq-q3" style="color:#63504f">04 수칙·Q&amp;A</span></span></span></span><span class="tq-dot"><span class="tq-dn"><span class="tq-dq tq-q0" style="color:#63504f">1</span><span class="tq-dq tq-q1" style="color:#63504f">2</span><span class="tq-dq tq-q2" style="color:#63504f">3</span><span class="tq-dq tq-q3" style="color:#63504f">4</span></span></span><span class="tq-nb tq-nx"><span class="tq-bx" style="color:#33262a"><span class="tq-tow"><span class="tq-to tq-q0" style="color:#63504f">01 개요</span><span class="tq-to tq-q1" style="color:#63504f">02 설치</span><span class="tq-to tq-q2" style="color:#63504f">03 갱신·원복</span><span class="tq-to tq-q3" style="color:#63504f">04 수칙·Q&amp;A</span></span>다음 ›</span></span></label>
+<label class="tq-go tq-h3"><input class="tq-ck tq-b3" type="checkbox" tabindex="-1"><span class="tq-nb tq-pv"><span class="tq-bx" style="color:#33262a">‹ 이전<span class="tq-tow"><span class="tq-to tq-q0" style="color:#63504f">01 개요</span><span class="tq-to tq-q1" style="color:#63504f">02 설치</span><span class="tq-to tq-q2" style="color:#63504f">03 갱신·원복</span><span class="tq-to tq-q3" style="color:#63504f">04 수칙·Q&amp;A</span></span></span></span><span class="tq-dot"><span class="tq-dn"><span class="tq-dq tq-q0" style="color:#63504f">1</span><span class="tq-dq tq-q1" style="color:#63504f">2</span><span class="tq-dq tq-q2" style="color:#63504f">3</span><span class="tq-dq tq-q3" style="color:#63504f">4</span></span></span><span class="tq-nb tq-nx"><span class="tq-bx" style="color:#33262a"><span class="tq-tow"><span class="tq-to tq-q0" style="color:#63504f">01 개요</span><span class="tq-to tq-q1" style="color:#63504f">02 설치</span><span class="tq-to tq-q2" style="color:#63504f">03 갱신·원복</span><span class="tq-to tq-q3" style="color:#63504f">04 수칙·Q&amp;A</span></span>다음 ›</span></span></label>
+<span class="tq-nb tq-nx tq-off tq-offn"><span class="tq-bx" style="color:#33262a">다음 ›</span></span>
 </div>
-<details class="tq-fb"><summary class="tq-fbs" style="color:#d6c4b4">버튼이 안 눌리시나요? 한 번에 펼쳐 보기</summary><div class="tq-fbb">
-<p class="tq-fbp" style="color:#c9b8a8"><span class="tq-em" style="color:#f3e7da">설치:</span> 1) 스팀 頭七(buildid 26153083) 종료 · Python 3.10+ 설치 시 PATH 체크 2) ZIP 압축 풀기(압축 안 실행 금지) 3) install.bat 실행 → 이름 표기 선택(1. 한국 한자 독음 기본 / 2. 중국어 발음) 후 스팀 실행.</p>
-<p class="tq-fbp" style="color:#c9b8a8"><span class="tq-em" style="color:#f3e7da">갱신·원복:</span> play.bat은 이름 선택 유지·자동 갱신 후 스팀 실행(최신이면 즉시 통과). install.bat 재실행으로 언제든 수동 갱신·표기 변경(끄기 --no-update), 복구는 restore.bat 또는 스팀 무결성 검사. backup 폴더 삭제 금지.</p>
-<p class="tq-fbp" style="color:#c9b8a8"><span class="tq-em" style="color:#f3e7da">v1.1.2:</span> $26 8방향 검정 외곽선 셰이더(bitmap.cmgl) 통합 · 이미지 36장 추가(955장) · 족보/주사위 경로 변수 93건 복구 · 하단 잘림 4건 · 한자 독음 병음 혼재 306건 · 개행바이트 3건 정리.</p>
-<p class="tq-fbp" style="color:#c9b8a8"><span class="tq-em" style="color:#f3e7da">Q&amp;A:</span> PC 보호 창 → 추가 정보 → 실행 · Python 없음 → PATH 체크 후 재실행 · 경로/버전 오류 → 댓글 제보. DLC(3장 하) 포함(정식 구매 계정 해금).</p>
-<p class="tq-fbp" style="color:#c9b8a8"><span class="tq-sha" style="color:#d6c7b8">45.13 MB · SIL OFL 1.1 8종 · SHA-256: e8e8342731b7a219f4c84ef0db45a42f4c21c87be1bd79aac40b4148864b4c28</span></p>
+</div>
+<details class="tq-all"><summary class="tq-alls" style="color:#33262a">버튼이 눌리지 않을 때 · 한 번에 펼쳐 보기</summary><div class="tq-allb">
+<p class="tq-ap" style="color:#33262a"><span class="tq-em" style="color:#5c1a14">설치:</span> 1) 스팀 頭七(buildid 26153083) 종료 · Python 3.10+ 설치 시 PATH 체크 2) ZIP 압축 풀기(압축 안 실행 금지) 3) install.bat 실행 → 이름 표기 선택(1. 한국 한자 독음 기본 / 2. 중국어 발음) 후 스팀 실행.</p>
+<p class="tq-ap" style="color:#33262a"><span class="tq-em" style="color:#5c1a14">갱신·원복:</span> play.bat은 이름 선택 유지·자동 갱신 후 스팀 실행(최신이면 즉시 통과). install.bat 재실행으로 언제든 수동 갱신·표기 변경(끄기 --no-update), 복구는 restore.bat 또는 스팀 무결성 검사. backup 폴더 삭제 금지.</p>
+<p class="tq-ap" style="color:#33262a"><span class="tq-em" style="color:#5c1a14">v1.2.6:</span> (모드) 눈알을 원작 모양 그대로 스킨 색으로 바꾸는 옵션 · 메뉴/포럼 홈 꽃 캐릭터와 내 정보 머리 그림 바탕도 스킨 색 · 어두운 스킨 대화 창 머리 그림 묻힘 수정(스킨을 쓰던 분은 모드-설정.bat에서 적용 한 번). v1.2.0~1.2.5: 모드팩 통합(선택 · 모드-설정.bat) · 눈 편한 판/밤 판 · 한글 글꼴 8벌 · 이미지 속 이름도 표기 선택대로(255장) · 끊긴 설치 자동 복구.</p>
+<p class="tq-ap" style="color:#33262a"><span class="tq-em" style="color:#5c1a14">Q&amp;A:</span> PC 보호 창 → 추가 정보 → 실행 · Python 없음 → PATH 체크 후 재실행 · 경로/버전 오류 → 댓글 제보. DLC(3장 하) 포함(정식 구매 계정 해금).</p>
+<p class="tq-ap" style="color:#33262a"><span class="tq-sha" style="color:#63504f">45.13 MB · SIL OFL 1.1 (전문 18개 동봉) · SHA-256: e8e8342731b7a219f4c84ef0db45a42f4c21c87be1bd79aac40b4148864b4c28</span></p>
 </div></details>
-<p class="tq-foot" style="color:#b8a797">「인과응보, 자업자득.」 — 오타·줄바꿈 제보는 댓글로 남겨 주십시오.</p>
-</div></div></div>
+<div class="tq-foot">
+<p class="tq-fp" style="color:#63504f">「인과응보, 자업자득.」 — 오타·줄바꿈 제보는 댓글로 남겨 주십시오.</p>
+<p class="tq-use" style="color:#63504f">깡통 안에서만 써 줘! 깡통 안에서는 수정 · 공유 자유, 언급해 주면 나깡이 기뻐함!</p>
+</div>
+</div></div>
