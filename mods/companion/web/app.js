@@ -369,6 +369,9 @@ async function loadHealth() {
     document.getElementById("cnt-audio").textContent = String(c.bgm ?? 71);
     line.replaceChildren(lamp(""), h.steam_connected ? "게임과 이어졌어요" : "백업에서 읽고 있어요");
   } catch (err) {
+    state.counts = {};
+    state.notesOn = false;   // 끌 스위치를 못 보여 주는 동안은 스포일러도 안 보여요. 고른 값은 남아서 다시 이어지면 돌아와요
+    paintGlossaryBar();
     line.replaceChildren(lamp("warn"), "이어지지 않았어요 ", el("button", { type: "button", class: "chip", text: "다시 연결", onclick: () => location.reload() }));
   }
 }
