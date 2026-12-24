@@ -42,6 +42,46 @@ tests["처음 값: 바깥 창에서 고른 색을 쓰고, 낮밤은 스킨 밝�
   assert.deepStrictEqual(frame(open({ theme: "princess", paused: true }).ui), wants(CASE.picked, "night"), "모드가 쉬면 원작이 보이니 밤이에요");
 };
 
+tests["모드가 쉬는 중(두 번 멈춤)에도 창이 열리고, 밝은 스킨을 고르면 견본과 창이 함께 낮이 돼요"] = () => {
+  const version = buildHarness({}, []).__TOUQI_MODS__.version;
+  const store = { touqi_mod_cfg: JSON.stringify({ theme: "night" }), touqi_mod_boot: JSON.stringify({ n: 2, v: version }) };
+  const ctx = buildHarness(store, DISK.concat(PICTURES));
+  ctx.oaudio.update();
+  assert.strictEqual(ctx.__TOUQI_MODS__.getStatus().safeMode, true);
+  const ui = openTab(ctx);
+  assert.ok(ui.texts().includes("모드 쉬는 중"));
+  assert.deepStrictEqual(frame(ui), wants(CASE.picked, "night"));
+  ui.press("공주풍");
+  assert.deepStrictEqual(frame(ui), wants(CASE.picked, "day"));
+  noErrors(ctx);
+};
+
+tests["이 탭 처음 값으로: 스킨 탭에서만 창 색이 돌아가요"] = () => {
+  const { ctx, ui } = open({ theme: "night", modalHue: "ikki", modalTone: "day" });
+  ui.press("편의").press("이 탭 처음 값으로");
+  assert.deepStrictEqual(frame(ui), wants("ikki", "day"));
+  ui.press("스킨").press("이 탭 처음 값으로");
+  assert.deepStrictEqual(frame(ui), wants(CASE.picked, "night"));
+  noErrors(ctx);
+};
+
+tests["키보드로 고른 자리의 테는 바탕과 구별되는 색이에요(머리띠 위와 종이 위)"] = () => {
+  const ctx = buildHarness({ touqi_mod_cfg: JSON.stringify({ modalHue: "jusa", modalTone: "day" }) }, DISK.concat(PICTURES), null, { before: (c) => { c.OnKeyDown = () => {}; } });
+  ctx.oaudio.update();
+  const ui = openTab(ctx);
+  const tap = (key) => [1, 0].forEach((status) => ctx.OnKeyDown(JSON.stringify({ data: [{ key, status }] })));
+  const c = CASE.hues.jusa.day;
+  const ring = (label) => { // 단추 바로 앞의 둘이 테와 틈이에요
+    const at = kids(ui).findIndex((n) => n._touqiLabel === label);
+    return kids(ui).slice(at - 2, at).map((n) => n._kind === "graphic" && hex(n.color));
+  };
+  tap(265); // 위
+  assert.deepStrictEqual(plain(ring("쓰기")), [c.focus, c.paper]);
+  tap(265);
+  assert.deepStrictEqual(plain(ring("글자")), [c.stripText, c.strip]);
+  noErrors(ctx);
+};
+
 tests["옛 저장본과 모르는 색 이름은 처음 값으로 열려요"] = () => {
   for (const cfg of [{ v: 2, theme: "night" }, { theme: "night", modalHue: "없는색", modalTone: 7 }, { theme: "night", modalHue: null }]) {
     const { ctx, ui } = open(cfg);
@@ -90,7 +130,9 @@ tests["글자가 단추와 제 칸을 넘치지 않아요(색 · 그림 있을 �
         const label = c.childList.find((x) => x.text !== undefined);
         assert.ok(label.x >= 4 && label.x + label.textWidth <= c.width - 4 && label.y >= 0 && label.y + label.textHeight <= c.height, `${where}: ${c._touqiLabel}`);
         const pic = c.childList.find((x) => x.imageUrl);
-        if (pic) assert.ok(pic.x >= 4 && pic.x < label.x, `${where}: ${c._touqiLabel} 앞 그림`);
+        if (pic) assert.ok(pic.x >= 4 && pic.x + 18 <= label.x, `${where}: ${c._touqiLabel} 앞 그림`);
+        const chip = c.childList.find((x) => x._kind === "graphic" && x.rect[3] === 9);
+        if (chip) assert.ok(label.y + label.textHeight <= chip.rect[1] + 2, `${where}: ${c._touqiLabel} 색 띠`);
       } else if (c.text && !c.useBitmapFont && c.y >= 20 + 112 && c.y < 20 + 384 && c.x < 234) {
         assert.ok(c.x + c.textWidth <= 234, `${where}: 줄 이름 ${c.text}`);
       }
@@ -104,6 +146,18 @@ tests["글자가 단추와 제 칸을 넘치지 않아요(색 · 그림 있을 �
       for (let p = 1; p <= (pages ? Number(pages[1]) : 1); p++) {
         if (p > 1) ui.btns("▶").at(-1)._touqiClick();
         check(ui, `${tab} ${p}`);
+      }
+    }
+    // 고르면 도장이 붙어 자리가 좁아져요. 고를 수 있는 것을 하나씩 다 골라 봐요
+    for (const o of ctx.__TOUQI_MODS__.schema.options.filter((x) => ["theme", "modalHue", "modalTone", "font"].includes(x.key))) {
+      ui.press(o.key === "font" ? "글자" : "스킨");
+      const values = o.values.filter((x) => x.ready !== false);
+      ui.pick(o.label, values[0].text); // 그 줄이 있는 쪽으로
+      for (const v of values) {
+        const row = kids(ui).find((c) => c.text === o.label);
+        ui.btns(v.text).find((b) => b.y >= row.y - 20)._touqiClick();
+        assert.strictEqual(ui.sys._touqiModalDraft[o.key], v.value);
+        check(ui, `${o.label} ${v.text}`);
       }
     }
     ui.press("화면").press("스킨 따라");

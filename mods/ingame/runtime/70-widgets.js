@@ -81,7 +81,7 @@
       var plate = function (x, y, w, ph, r, rgb, alpha) {
         btn.addChild(root.SALGraphic(r ? 4 : 0, r ? [x, y, w, ph, r] : [x, y, w, ph], rgbCol(rgb, alpha)));
       };
-      if (inset) plate(0, 0, o.w, o.h, 0, o.fill, 0); // 안 보이는 칸까지 눌려요
+      if (inset) plate(0, 0, o.w, o.h, 0, o.fill, 1); // 안 보이는 칸까지 눌려요(아주 투명하면 엔진이 건너뛸 수 있어서 1 이에요)
       if (o.drop) plate(0, inset + 2, o.w, h, o.r, o.drop);
       if (o.border) plate(0, inset, o.w, h, o.r, o.border);
       var b = o.border ? o.borderW : 0;

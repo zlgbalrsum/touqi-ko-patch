@@ -101,10 +101,10 @@
     return best;
   }
 
-  // 「스킨 따라」: 지금 고른 스킨이 밝으면 낮, 어두우면 밤. 모드가 쉬면 원작(어두움)이 보이니 밤이에요
+  // 「스킨 따라」: 지금 고른 스킨이 밝으면 낮, 어두우면 밤. 모드를 잠깐 끄면 원작(어두움)이 보이니 밤이에요. 견본(renderPreview)과 같은 규칙이에요
   function windowTone(draft) {
     if (draft.modalTone !== "auto") return draft.modalTone;
-    if (draft.paused || safeMode) return "night";
+    if (draft.paused) return "night";
     return lumaOf(paletteOf(partPaletteId(draft, "dialog")).modal.panelBg) > 0.5 ? "day" : "night";
   }
 

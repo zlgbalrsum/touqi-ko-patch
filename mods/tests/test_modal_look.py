@@ -17,6 +17,8 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
+from PIL import Image, ImageChops
+
 HERE = Path(__file__).resolve().parent
 MODS = HERE.parent
 sys.path[:0] = [str(MODS), str(MODS.parent / "tools")]
@@ -75,13 +77,17 @@ def test_one_change_in_look_json_reaches_the_window() -> None:
         raw["hues"][0]["night"]["paper"] = "#123"
         raw["hues"][0]["name"] = "새 이름"
         fp.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
+        settings._schema_json.cache_clear()
         with mock.patch.object(look, "LOOK_DIR", Path(tmp)):
-            assert '"paper":"#112233"' in settings.load_runtime_js() and modal_look.hue_values()[1]["text"] == "새 이름"
+            js = settings.load_runtime_js()
+            assert '"paper":"#112233"' in js and '"text":"새 이름"' in js
             assert icons.fingerprint(icons.jobs()) == json.loads(icons.STATE.read_text(encoding="utf-8"))["source"], "종이 색은 그림과 상관없어요"
             raw["hues"][0]["night"]["stamp"] = "#abcdef"
             fp.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
             assert any("다시 굽지" in p for p in icons.problems())
-    assert '"paper":"#112233"' not in settings.load_runtime_js()
+    settings._schema_json.cache_clear()
+    js = settings.load_runtime_js()
+    assert '"paper":"#112233"' not in js and "새 이름" not in js
 
 
 def test_no_color_is_written_in_the_window_code() -> None:
@@ -110,6 +116,9 @@ def test_baked_pictures_match() -> None:
     assert len(icons.jobs()) == 9 * len(look.source()["hues"])
     code = (settings.RUNTIME_DIR / "70-widgets.js").read_text(encoding="utf-8")
     assert float(re.search(r"LOOK_PICTURE_SCALE = ([\d.]+)", code)[1]) * icons.SCALE == 1
+    for name, job in list(icons.jobs().items())[:9]:  # 굽는 셈이 바뀌었는데 다시 안 구운 것도 잡아요
+        old = Image.open(icons.OUT / name).convert("RGBA")
+        assert ImageChops.difference(old, icons.paint(job)).getchannel("A").getextrema()[1] <= 2, name
     with tempfile.TemporaryDirectory(prefix="touqi_icons_") as tmp:
         shutil.copytree(icons.OUT, tmp, dirs_exist_ok=True)
         first, second, *_ = sorted(Path(tmp).glob("look-*.png"))

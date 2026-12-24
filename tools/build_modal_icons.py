@@ -24,6 +24,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "mods"))
+from ingame import modal_look  # noqa: E402
 from look import look  # noqa: E402
 
 OUT = ROOT / "mods" / "assets" / "preview"
@@ -51,11 +52,11 @@ def jobs() -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for hue in look.source()["hues"]:
         for tone in ("day", "night"):
-            c = look.colors(hue["id"], tone)
+            c = modal_look.colors(hue["id"], tone)
             out[f"look-{hue['id']}-stamp-{tone}.png"] = {"size": 18, "box": 22, "turn": mark_turn, "layers": [["fill", _paths(mark)[0]["d"], c["stamp"], 0]]}
         if any(hue["day"][k] != hue["night"][k] for k in ("strip-text", "strip-icon")):
             raise ValueError(f"look.json: {hue['id']} 의 strip-text · strip-icon 은 낮밤이 같아야 해요(머리띠 그림을 한 장으로 써요)")
-        ink, dot = c["strip-text"], c["strip-icon"]
+        ink, dot = c["stripText"], c["stripIcon"]
         # 七 도장: 획은 뚫어 두면 뒤의 머리띠가 비쳐서 낮밤에 한 장으로 돼요
         out[f"look-{hue['id']}-seal.png"] = {"size": 30, "box": 24, "turn": -3, "layers": [["fill", seal["b"], dot, 0], ["cut", seal["c"], dot, SEAL_STROKE]]}
         for name in ("close", *TABS):
@@ -99,7 +100,10 @@ def _outlines(d: str, box: int, turn: float, px: int) -> list[tuple[Points, bool
 
 def _stroke(draw: Any, pts: Points, closed: bool, width: float) -> None:
     """끝이 반듯하고 모서리가 뾰족한 선(miter)."""
-    line = [p for i, p in enumerate(pts) if not i or math.dist(p, pts[i - 1]) > 1e-6]
+    line: Points = []
+    for p in pts:
+        if not line or math.dist(p, line[-1]) > 1e-6:
+            line.append(p)
     if closed and math.dist(line[0], line[-1]) <= 1e-6:
         line.pop()
     r = width / 2

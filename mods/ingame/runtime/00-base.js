@@ -73,9 +73,9 @@
     return { id: "", colors: {
       drop: modal.headerBg, edge: modal.border, innerLine: modal.divider, paper: modal.panelBg,
       strip: modal.headerBg, stripText: modal.text, stripMuted: modal.muted, stripIcon: modal.border, closeLine: modal.btnBorder, tabOn: modal.headerBg,
-      title: modal.pillActiveText, text: modal.text, muted: modal.muted, line: modal.divider, line2: modal.pillBorder,
+      title: modal.text, text: modal.text, muted: modal.muted, line: modal.divider, line2: modal.pillBorder,
       main: modal.primaryBg, onMain: modal.primaryText, mainIcon: modal.pillActiveBorder, focus: modal.text,
-      sel: modal.pillActiveBg, stamp: modal.pillActiveBorder
+      sel: modal.pillBg, stamp: modal.pillActiveBorder
     } };
   }
 

@@ -44,11 +44,11 @@ def _mix(top: tuple[int, ...], base: tuple[int, ...], share: float) -> str:
 
 
 def solid(color: str, base: str) -> str:
-    """불투명한 `#rrggbb`. 비치는 값이면 바탕 위에 섞어요."""
+    """불투명한 `#rrggbb`. 비치는 값이면 (불투명한) 바탕 위에 섞어요."""
     m = _RGBA.fullmatch(color)
     if not m:
         return _mix(_rgb(color), (0, 0, 0), 1)
-    return _mix(tuple(int(m[i]) for i in (1, 2, 3)), _rgb(solid(base, base)), float(m[4]))
+    return _mix(tuple(int(m[i]) for i in (1, 2, 3)), _rgb(base), float(m[4]))
 
 
 def colors(hue: str, tone: str) -> dict[str, str]:
