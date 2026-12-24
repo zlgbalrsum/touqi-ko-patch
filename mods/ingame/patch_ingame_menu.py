@@ -431,7 +431,9 @@ def deploy_loose_assets(
 
     # 3) 구운 글꼴 묶음과 설정 창 견본 그림 -> `Asset/mod/fonts/<이름표>/` · `Asset/mod/preview/`
     fonts = _load_fonts(mods_path / "assets" / "fonts")
-    faces = {f"{s['text']['face']}hd" for s in shapes.usable().values()} if skins else set()  # 2배 글꼴은 쓰는 꼴이 있을 때만 깔아요
+    # 2배 글꼴은 꼴 그림이 깔릴 때만 함께 깔아요. 한패만 깐 사람에게는 필요 없어요
+    laid = {dst.relative_to(mod_root).parts[0] for _src, dst in copy_plan}
+    faces = {f"{s['text']['face']}hd" for k, s in shapes.usable().items() if skins and (f"shape_{k}" in laid or (mod_root / f"shape_{k}").is_dir())}
     fonts = {k: v for k, v in fonts.items() if not k.endswith("hd") or k in faces}
     for font_id, files in fonts.items():
         for fp in files:

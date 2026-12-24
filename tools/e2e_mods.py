@@ -39,6 +39,7 @@ OLD_ARGS = (
     "--theme princess --ribbon auto --replace-eyes --horror-calm soft --timeout-mult 2 --caution-hints "
     "--cute-particles sparkle --cheek-blush --mini-mascot fox --speaker-symbol --cute-audio cute"
 ).split()
+ART = ("Asset/mod/skin_", "Asset/mod/eyes_", "Asset/mod/shape_")  # 모드를 켜야 깔리는 그림(색 스킨 · 눈알 · 꼴 스킨)
 CACHES = ("skins/cache", "assets/cutout")
 OLD_CACHES = (*CACHES, "ribbon/cache", "cute/cache", "assets/cutout_v2", "assets/cute_cutout")
 # 옛 판의 진짜 업데이트 코드로 새 ZIP 을 풀고 넘겨받는 부분을 그대로 불러요(내려받기만 빼요)
@@ -74,8 +75,8 @@ def engine_text(root: Path, game: Path) -> tuple[str, str, list]:
 
 
 def skin_files(files: dict) -> list[str]:
-    """모드가 풀어 둔 스킨 · 눈알 그림과 고른 값. 게임 안 설정 화면의 글꼴 · 견본은 한패의 것이라 안 세요."""
-    return [k for k in files if k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_")) or k == "Asset/save/touqi_mod_cfg"]
+    """모드가 풀어 둔 스킨 · 눈알 · 꼴 그림과 고른 값. 게임 안 설정 화면의 글꼴 · 견본은 한패의 것이라 안 세요."""
+    return [k for k in files if k.startswith(ART) or k == "Asset/save/touqi_mod_cfg"]
 
 
 def main() -> int:
@@ -226,6 +227,13 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     skins = sum(k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_")) for k in modded)
     expect("[가] 스킨 그림이 깔리고 없앤 꾸미기는 안 깔려요", skins > 800 and not decor(game), (skins, len(decor(game))))
     expect("[가] 상태는 한패 백업 안에 있어요", (root / "backup/mods/active-mods.json").is_file() and not (root / "mods/backups").exists())
+    mods = root / "mods"
+    looks = [p["id"] for p in json.loads((mods / "ingame/palettes.json").read_text(encoding="utf-8"))["palettes"] if p["status"] == "ready"]
+    shapes = [p.parent.name for p in mods.glob("skins/*/skin.json") if json.loads(p.read_text(encoding="utf-8"))["status"] == "ready"]
+    want = {f"Asset/mod/shape_{s}/{look}" for s in shapes for look in looks}
+    have = {k.rsplit("/", 1)[0] for k in modded if k.startswith("Asset/mod/shape_")}
+    expect("[가] 꼴 스킨 그림이 꼴마다 · 색마다 깔려요", shapes and have == want, f"꼴 {len(shapes)} × 색 {len(looks)} · {sorted(have ^ want)[:4]}")
+    expect("[가] 꼴 스킨을 깔아도 처음 꼴은 원작이에요", eng[2]["shape"] == "original", eng[2]["shape"])
     index = game / "Asset/mod/mod-index.json"
     first = index.read_bytes()
     py(mm, "apply", "--game-dir", game, *MOD_ARGS)

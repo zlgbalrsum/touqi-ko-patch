@@ -1,0 +1,18 @@
+"""시험에 쓰는 재료(원본 백업 · 번역 원고)를 갖춘 폴더를 찾아요. 재료는 저장소에 안 올려서 git 작업 사본(worktree)에는 없어요."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def use_main_checkout() -> None:
+    """작업 사본에서 그대로 돌려도 되게, 재료가 있는 원래 폴더를 `TOUQI_KO_DIR` 에 적어요. 이미 적혀 있거나 재료가 곁에 있으면 그대로 둬요."""
+    git = ROOT / ".git"
+    if os.environ.get("TOUQI_KO_DIR") or (ROOT / "backups" / "manifest.json").is_file() or not git.is_file():
+        return
+    main = Path(git.read_text(encoding="utf-8").split("gitdir:", 1)[1].strip()).parents[2]
+    if (main / "backups" / "manifest.json").is_file():
+        os.environ["TOUQI_KO_DIR"] = str(main)

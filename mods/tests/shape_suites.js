@@ -266,6 +266,25 @@ tests["줄을 이어 붙이다 만 낱말 하나짜리 줄이 안 남아요"] = 
   }
 };
 
+tests["글꼴을 따로 고른 긴 대사는 줄을 붙이기 전에 원작 자리로 물러나거나 줄을 이어서 줄 사이를 벌려요"] = () => {
+  const lines = [
+    ["\"……여동생은 제 품에 누워 어리광을 부리며 이야기를 \\n들려 달라고 조르곤 했어요. 그런데 그 뒤엔……\"", 160, 460],
+    ["\"계단 선생, 남에게 속는 게 얼마나 괴로운지 알아요. 하지만 계속 \\n과거의 고통 속에 살면 버섯 선생의 음모만 이루어질 뿐이에요.\"", 95, 460],
+  ];
+  for (const id of READY) {
+    const m = open({ shape: id }, { have: [...HAVE, "shape_" + id] }).ctx.__TOUQI_MODS__;
+    const { dialog: box, text: t } = JSON.parse(process.env.SHAPES).shapes[id];
+    const plan = (text, x0, y0) => m.planDialog(text, { x0, y0, ...m.dialogStart(box, x0, y0), look: { face: null, size: 26, spacing: 0 }, step: t.line, right: box.right, top: box.top, bottom: box.bottom, limit: 952, reflow: false, boxed: true });
+    for (const line of lines) {
+      const p = plan(...line);
+      assert.ok(p.step >= 30 && p.lines <= 4, `${id} ${p.step} ${p.lines}줄 ${line[0]}`);
+    }
+    // 물러나도 나아지지 않으면 시작 자리와 자간이 한 답에서 나온 값이어야 해요
+    const p = plan("즈처와 화이윈칭은 다른 얼굴로 바꿔 쓰고 \\n기차에 몰래 탔다. 뒤이어 남들 눈을 피해 익숙한 \\n모습으로 돌아온 채, 가는 내내 당신 옆에 서서 \\n옆자리 사람의 해바라기씨를 까먹었다.", 195, 395);
+    assert.ok(p.spacing === 0 && p.at[0][0] === m.dialogStart(box, 195, 395).back, `${id} ${p.spacing} ${p.at[0]}`);
+  }
+};
+
 tests["설정 화면이 글꼴 높이를 바꿔 놓은 채로 꼴을 바꿔도 대사 줄 간격이 그대로예요"] = () => {
   const gaps = (r) => { const y = rows(Array.from(r.msg().bitMapFontArr)); return y.slice(1).map((v, i) => v - y[i]); };
   const three = "첫 줄이에요. \\n둘째 줄이에요. \\n셋째 줄이에요."; // 문장마다 끝나서 이어 붙지 않는 줄
@@ -458,8 +477,58 @@ function everyLine() {
   return out;
 }
 
+// ---- 원작 이야기의 제한 시간 선택지를 엔진이 받는 그대로(1010 은 setupChoiceEX, 1011 은 setupChoiceEX2) 놓아 봐요 ----
+function everyTimed() {
+  const events = JSON.parse(fs.readFileSync(process.env.ALL_TIMED, "utf8"));
+  const shapes = JSON.parse(process.env.SHAPES).shapes;
+  const play = (r, [op, a]) => {
+    const own = op === 1011;
+    const at = a[1] === "1" ? [-2001, -2001] : [parseInt(a[2], 10), parseInt(a[3], 10)];
+    const list = [];
+    for (let row = 0, i = own ? 15 : 9; i < a.length; row++, i += own ? 3 : 2) {
+      if (!a[i]) continue;
+      if (a[i].includes("ORGTIMEOVER|")) break;
+      list.push(own ? { text: a[i], index: row, needIcon: false, args: a[14] === "1" ? a[i + 2] : null } : { text: a[i], index: row, needIcon: false });
+    }
+    r.ctx.__a = { a, list, at };
+    r.run("for (var k = 0; k < 400; k++) if (!tv.data.System.Buttons[k]) tv.data.System.Buttons[k] = tv.data.System.Buttons[0];");
+    r.run(own ? 'tv.canvas.TextChoice.setupChoiceEX2(__a.list, __a.at[0], __a.at[1], __a.a[9] == "1" ? __a.a[10] : "", parseInt(__a.a[11]), parseInt(__a.a[12]))' : "tv.canvas.TextChoice.setupChoiceEX(__a.list, __a.at[0], __a.at[1])");
+    r.run("tv.canvas.TextChoice.setupTimeBar(__a.a[5], __a.a[6], 60, 60, parseInt(__a.a[7]), parseInt(__a.a[8]))");
+    const tc = r.ctx.tv.canvas.TextChoice;
+    const items = Array.from(tc.usedList);
+    return { fixed: items.filter((i) => i.btnPos).length, count: items.length, btns: items.map((i) => [i.btn.x, i.btn.y, i.btn.width, i.btn.height]), kids: tc.sp.element.kids.map((c) => [c.x, c.y]) };
+  };
+  const bars = (r) => JSON.stringify(r.ctx.tv.canvas.TextChoice.sp.element.kids.map((c) => [c.x, c.y]));
+  const out = { events: events.length, fixed: 0, free: 0, shapes: READY };
+  const bad = [];
+  const bare = open({}, { runtime: false });
+  const still = open({});
+  for (const ev of events) if (JSON.stringify(play(bare, ev)) !== JSON.stringify(play(still, ev))) bad.push(["원작 꼴인데 모드가 없을 때와 달라요", ev]);
+  for (const id of READY) {
+    const r = open({ shape: id }, { have: [...HAVE, "shape_" + id] });
+    events.forEach((ev, n) => {
+      const got = play(r, ev);
+      const told = [parseInt(ev[1][7], 10), parseInt(ev[1][8], 10)];
+      const fixed = got.fixed > 0;
+      if (fixed && got.fixed !== got.count) bad.push(["자리가 섞였어요", id, ev]);
+      if (id === READY[0]) out[fixed ? "fixed" : "free"]++;
+      const spot = fixed ? told : shapes[id].choice.timebar || told;
+      const right = () => bars(r).includes(JSON.stringify(spot));
+      if (!right()) bad.push(["막대 자리", id, spot, bars(r), ev]);
+      if (got.btns.some(([x, y, w, h]) => x < spot[0] + 284 && x + w > spot[0] && y < spot[1] + 36 && y + h > spot[1])) bad.push(["막대가 단추를 덮어요", id, spot, got.btns, ev]);
+      if (n % 8) return;
+      apply(r, { shape: "original" });
+      apply(r, { shape: id });
+      if (!right()) bad.push(["꼴을 바꿨다 되돌린 뒤 막대 자리", id, spot, bars(r), ev]);
+    });
+    errors(r);
+  }
+  assert.deepStrictEqual(bad.slice(0, 4), [], `${bad.length}건`);
+  return out;
+}
+
 let failed = 0;
-const wanted = process.env.ALL_LINES ? {} : tests;
+const wanted = process.env.ALL_LINES || process.env.ALL_TIMED ? {} : tests;
 for (const [name, fn] of Object.entries(wanted)) {
   try {
     fn();
@@ -469,4 +538,4 @@ for (const [name, fn] of Object.entries(wanted)) {
   }
 }
 if (failed) process.exit(1);
-console.log(JSON.stringify(process.env.ALL_LINES ? everyLine() : { tests: Object.keys(tests).length }));
+console.log(JSON.stringify(process.env.ALL_LINES ? everyLine() : process.env.ALL_TIMED ? everyTimed() : { tests: Object.keys(tests).length }));

@@ -19,15 +19,20 @@ from pathlib import Path
 from PIL import Image
 
 MODS_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(MODS_DIR))
+sys.path[:0] = [str(MODS_DIR), str(MODS_DIR / "tests")]
+from materials import use_main_checkout  # noqa: E402
+
+use_main_checkout()
 import ko_patch  # noqa: E402
 
 TOUQI_DIR = ko_patch.discover_touqi_dir()
 ORIG_DIR = TOUQI_DIR / "backups" / "original"
 
-for p in (str(MODS_DIR), str(TOUQI_DIR / "tools")):
-    if p not in sys.path:
-        sys.path.insert(0, p)
+# 재료(원본 백업 · 번역)만 TOUQI_DIR 에서 읽고, 도구는 늘 이 저장소 것을 써요. 다른 폴더의 옛 도구로 시험하면 안 돼요
+for p in (str(TOUQI_DIR / "tools"), str(MODS_DIR.parent / "tools")):
+    if p in sys.path:
+        sys.path.remove(p)
+    sys.path.insert(0, p)
 
 import apply_translations as at  # type: ignore
 import build_font as bf  # type: ignore
@@ -36,6 +41,7 @@ import mod_manager
 from check_batches import load_speaker_glossary  # type: ignore
 from orgdat import OrgDat  # type: ignore
 from pack import GAME_BIN_PATH, extract_logical_file  # type: ignore
+import mods_link  # type: ignore
 from qol.font_preset import BITMAP_FONT_FILES, build_font_preset
 from qol.patch_qol import (
     CAUTION_SUFFIX,
@@ -515,6 +521,7 @@ def test_ingame_menu_dry_run() -> None:
 
 
 def main() -> int:
+    assert Path(mods_link.__file__).parent == MODS_DIR.parent / "tools", mods_link.__file__
     orig_game_raw, _, _ = extract_logical_file(GAME_BIN_PATH, ORIG_DIR)
     speaker_map, dlg_map, ch_map, dyn_map = mod_manager._load_ko_translations(TOUQI_DIR, "hanja")
     maps = (speaker_map, dlg_map, ch_map, dyn_map)

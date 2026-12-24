@@ -200,21 +200,47 @@
         if (got && !got.fits && sp > -4) got = null;
         if (!got && sp <= Math.min(-2, want)) break;
       }
-      // 꼴의 창에 네 줄이 안 들어가면 줄을 글자 높이까지 붙여요. 안 그러면 첫 줄이 이름표를 덮어요
+      // 꼴의 창에 네 줄이 안 들어가면 줄을 글자 높이까지 붙여요. 안 그러면 첫 줄이 이름표를 덮어요.
+      // 다음 낱말이 안 들어가서 넘긴 줄을 이었을 때 줄 사이가 더 벌어지면 그쪽을 써요
       if (!got && o.boxed) {
         bottom = Math.max(bottom, BOX_BOTTOM);
-        for (var near = want; !got && near >= Math.min(want, -4); near--) got = attempt(near, o.look.size, true);
+        got = squeeze();
+        var given = base;
+        base = joinSoftLines(lines);
+        var joined = base.length < given.length ? squeeze() : null;
+        base = given;
+        if (joined && joined.fits && (!got || joined.step > got.step)) got = joined;
+        if (got) got.tight = true;
       }
       return got;
     }
 
+    function squeeze() {
+      var got = null;
+      for (var near = want; !got && near >= Math.min(want, -4); near--) got = attempt(near, o.look.size, true);
+      return got;
+    }
+
+    // 자리를 옮겨 다시 풀어요. 나아지지 않으면 시작 자리와 폭도 앞의 답에 맞게 되돌려요
+    function retry(start) {
+      var was = [x, room, bottom];
+      var next = solve(start);
+      var wider = next && got && (next.step - got.step || next.look.spacing - got.look.spacing) > 0;
+      if (next && (!got || !got.tight || !got.fits || (next.fits && wider))) got = next;
+      else {
+        x = was[0];
+        room = was[1];
+        bottom = was[2];
+      }
+    }
+
     var got = solve(o.x);
     if (o.boxed) {
-      // 이름 줄에 맞춰 들여 놓은 글이 그대로 안 들어가면 원작 자리로, 그래도 안 되면 창의 왼쪽 끝까지 당겨요
-      var own = o.back < o.x && !(got && got.fits && got.look.size === o.look.size && got.look.spacing === want) ? solve(o.back) : null;
-      if (own) got = own;
+      // 이름 줄에 맞춰 들여 놓은 글이 그대로 안 들어가거나 줄을 붙여야 하면 원작 자리로, 그래도 안 되면 창의 왼쪽 끝까지 당겨요
+      var well = function () { return got && got.fits && !got.tight; };
+      if (o.back < o.x && !(well() && got.look.size === o.look.size && got.look.spacing === want)) retry(o.back);
       [o.right - wasWide, o.left].forEach(function (start) {
-        if (!(got && got.fits) && start >= o.left && start < x) got = solve(start) || got;
+        if (!well() && start >= o.left && start < x) retry(start);
       });
       if (!got) x = Math.max(o.left, Math.min(x, o.right - wasWide));
     }

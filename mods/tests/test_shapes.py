@@ -20,7 +20,10 @@ os.environ["TOUQI_SHAPE_SAMPLES"] = "1"  # 설정 창에는 안 나오는 본보
 HERE = Path(__file__).resolve().parent
 MODS_DIR = HERE.parent
 TR_DIR = MODS_DIR.parent / "translations"
-sys.path[:0] = [str(MODS_DIR), str(MODS_DIR.parent / "tools")]
+sys.path[:0] = [str(HERE), str(MODS_DIR), str(MODS_DIR.parent / "tools")]
+from materials import use_main_checkout  # noqa: E402
+
+use_main_checkout()
 
 from ingame import settings, xor_codec  # noqa: E402
 from skins import shapes  # noqa: E402
@@ -51,7 +54,7 @@ def _run(script: str, more: dict[str, str] | None = None) -> dict | None:
 
 def test_runtime_on_the_real_engine() -> None:
     got = _run("shape_suites.js")
-    assert got is None or got["tests"] >= 17
+    assert got is None or got["tests"] >= 18
 
 
 def _all_lines() -> dict:
@@ -101,6 +104,27 @@ def test_every_line_of_the_game() -> None:
         got = _run("shape_suites.js", {"ALL_LINES": str(path)})
     print(f"  서로 다른 대사 {got['lines']:,}줄 × {got['runs']}가지 · 이름 {got['names']}개 · 선택지 {got['choices']}개 · 저절로 줄인 것 {got['squeezed']:,}번")
     assert got["lines"] > 40000 and got["runs"] == 9 + 6 * len(got["shapes"])
+
+
+def test_every_timed_choice_of_the_game() -> None:
+    """원작 이야기의 제한 시간 선택지를 전부 원래 인자로 열어, 남은 시간 막대의 자리와 겹침을 봐요."""
+    if not (ORIGINALS / "filemap.bin").is_file():
+        print("[SKIP] 원본 백업이 없어 제한 시간 선택지는 건너뛰었어요")
+        return
+    from orgdat import OrgDat
+    from pack import GAME_BIN_PATH, extract_logical_file
+
+    doc = OrgDat.from_bytes(extract_logical_file(GAME_BIN_PATH, ORIGINALS)[0])
+    events = [
+        (ev.opcode, list(ev.args)) for story in doc.stories for ev in story.events
+        if ev.opcode in (1010, 1011) and len(ev.args) > 8 and (ev.args[5] or ev.args[6]) and ev.args[4] not in ("", "0")
+    ]
+    with tempfile.TemporaryDirectory(prefix="touqi_timed_") as tmp:
+        path = Path(tmp) / "timed.json"
+        path.write_text(json.dumps(events, ensure_ascii=False), encoding="utf-8")
+        got = _run("shape_suites.js", {"ALL_TIMED": str(path)})
+    print(f"  제한 시간 선택지 {got['events']}건(이야기가 자리를 정한 것 {got['fixed']} · 스킨이 놓는 것 {got['free']}) × 꼴 {len(got['shapes'])}가지")
+    assert (got["events"], got["fixed"], got["free"]) == (196, 190, 6), got
 
 
 def test_original_is_the_default_and_samples_stay_hidden() -> None:
@@ -156,6 +180,11 @@ def test_deploy_only_what_can_be_picked() -> None:
                 assert not list((empty / "Asset").rglob("shape_*")) and not list((empty / "Asset").rglob("notosanshd"))
         finally:
             os.environ["TOUQI_SHAPE_SAMPLES"] = "1"
+        shutil.rmtree(mods / "skins" / "cache")  # 꼴 그림을 만든 적이 없는 PC(한패만 깐 사람)
+        for name, sharp in (("plain", False), ("game", True)):  # 이미 꼴이 깔린 게임에 한패를 덮어 깔면 글꼴도 이어져요
+            (root / name / "Asset").mkdir(parents=True, exist_ok=True)
+            have = pim.deploy_loose_assets(root, root / name, mods)["compact_index"]["have"]
+            assert (root / name / "Asset" / "mod" / "fonts" / "notosanshd").is_dir() == ("fonts/notosanshd" in have) == sharp, (name, have)
 
 
 def test_wrong_skin_json_is_told_in_words() -> None:

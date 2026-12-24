@@ -497,7 +497,7 @@ def mods_off_keeps_menu(w: World) -> None:
     code, out = w.mods("restore", "--target", "ko")
     now = w.snap()
     expect("모드만 빼도 게임 안 설정 화면은 남아요", code == 0 and "Asset/mod/mod-index.json" in now, (code, out[-400:]))
-    expect("스킨 그림과 고른 값은 함께 빠져요", not [k for k in now if k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_"))]
+    expect("스킨 그림과 고른 값은 함께 빠져요", not [k for k in now if k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_", "Asset/mod/shape_"))]
            and "Asset/save/touqi_mod_cfg" not in now, [k for k in now if k.startswith("Asset/mod/skin_")][:2])
     d = {k for k in ko.keys() | now.keys() if ko.get(k) != now.get(k)} - {
         "Asset/mod/mod-index.json", "Asset/script/engine.cg", "Asset/data/data04.bin", "Asset/data/data05.bin",
