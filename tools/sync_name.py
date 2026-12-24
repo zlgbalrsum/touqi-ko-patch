@@ -4,6 +4,7 @@
   python tools/sync_name.py --check  # 바꾸지 않고, 어긋났거나 버린 이름이 남았으면 실패
 
 `stamped` 는 지금 파일들에 들어가 있는 이름이에요. 이 도구가 적으니 손으로 고치지 않아요.
+여러 제품의 이름표를 함께 두는 작업 폴더에서는 그쪽 검사도 이어 불러요. 없으면 `gone` 만 봐요.
 게임 속 글자처럼 그대로 둘 자리는 까닭과 함께 `config/brand-allow.json` 에 적어요.
 """
 
@@ -24,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BRAND, ALLOW = "config/brand.json", "config/brand-allow.json"
-TEXT_EXTS = {".py", ".json", ".txt", ".md", ".bat", ".cmd", ".js", ".css", ".html", ".svg", ""}
+TEXT_EXTS = {".py", ".json", ".txt", ".md", ".bat", ".cmd", ".js", ".css", ".html", ".svg", ".xml", ".yml", ".yaml", ""}
 ART = "docs/play-on-phone/"
 # 사람이 이름을 보는 자리. 다른 이름이 손으로 들어오면 여기서 걸려요
 SHOWN = {
@@ -72,17 +73,37 @@ def _josa(name: str, tail: str) -> str:
     return close + tail
 
 
-def rename(line: str, old: str, new: str) -> str:
-    """새 이름 안에 옛 이름이 들어 있어도 두 번 바뀌지 않게, 긴 쪽부터 찾아요."""
-    rx, out = re.compile("|".join(map(re.escape, sorted({old, new}, key=len, reverse=True)))), ""
+def rename(line: str, old: str, new: str, gone: tuple[str, ...] = ()) -> str:
+    """새 이름 안에 옛 이름이 들어 있어도 두 번 바뀌지 않게, 긴 쪽부터 찾아요. 옛 이름을 품은 버린 이름은 반만 바꾸지 않고 검사에 남겨요."""
+    rx, out = re.compile("|".join(map(re.escape, sorted({old, new, *gone}, key=len, reverse=True)))), ""
     while m := rx.search(line):
-        out += line[:m.start()] + new
+        out += line[:m.start()] + (new if m[0] in (old, new) else m[0])
         line = _josa(new, line[m.end():]) if m[0] == old else line[m.end():]
     return out + line
 
 
 def _word(word: str) -> str:
     return rf"(?<![가-힣]){re.escape(word)}" if re.search("[가-힣]", word) else rf"(?<![A-Za-z0-9_-]){re.escape(word)}(?![A-Za-z0-9_-])"
+
+
+def _shared_check() -> Path | None:
+    """작업 폴더의 공용 이름 검사. 저장소만 받은 PC 에는 없어요."""
+    git = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    told = os.environ.get("WORK_HUB")
+    hubs = [Path(told)] if told else [p / "hub" for p in (*ROOT.parents, *(Path(git).parents if git else ()))]
+    return next((f for h in hubs if (f := h / "tools/names/old-names.mjs").is_file()), None)
+
+
+def _shared_problems(root: Path) -> list[str]:
+    """띄어쓰기 · 대소문자가 다른 꼴과 다른 제품의 버린 이름까지 공용 검사에 맡겨요."""
+    tool = _shared_check()
+    if not tool:
+        return []
+    try:
+        r = subprocess.run(["node", str(tool), "--path", str(root)], capture_output=True, text=True, encoding="utf-8", timeout=120, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return [f"공용 이름 검사를 못 돌렸어요: {exc}"]
+    return [] if r.returncode == 0 else (r.stdout + r.stderr).strip().splitlines() or [f"공용 이름 검사가 {r.returncode} 로 끝났어요"]
 
 
 def problems(root: Path = ROOT) -> list[str]:
@@ -95,15 +116,16 @@ def problems(root: Path = ROOT) -> list[str]:
             out.append(f"{rel}: 「{shape.format(name)}」이 없어요")
     gone = [w for w in {*brand["gone"], brand["stamped"]} if w not in (name, brand["name"], brand["short"])]
     if gone:
-        rx = re.compile("|".join(map(_word, sorted(gone, key=len, reverse=True))))
+        # 지금 이름도 함께 찾아 건너뛰어요. 먼저 지우면 지금 이름을 품은 버린 이름을 놓쳐요
+        rx = re.compile("|".join(re.escape(w) if w == name else _word(w) for w in sorted({*gone, name}, key=len, reverse=True)))
         for rel in _files(root):
             if rel in (BRAND, ALLOW):
                 continue
             for no, line in enumerate((root / rel).read_bytes().decode("utf-8", "replace").split("\n"), 1):
-                m = rx.search(line.replace(name, ""))
-                if m and not kept(rel, line):
-                    out.append(f"{rel}:{no}: 버린 이름 「{m[0]}」이 남았어요")
-    return out
+                word = next((m[0] for m in rx.finditer(line) if m[0] != name), None)
+                if word and not kept(rel, line):
+                    out.append(f"{rel}:{no}: 버린 이름 「{word}」이 남았어요")
+    return out + _shared_problems(root)
 
 
 def _browser() -> str | None:
@@ -145,6 +167,7 @@ def sync(root: Path = ROOT) -> list[str]:
     old, new = brand["stamped"], brand["nameKo"]
     if old == new:
         return []
+    gone = tuple(w for w in brand["gone"] if w not in (old, new))
     for rel in _files(root):
         if rel in (BRAND, ALLOW):
             continue
@@ -152,7 +175,7 @@ def sync(root: Path = ROOT) -> list[str]:
         if old.encode("utf-8") not in raw:
             continue
         lines = raw.decode("utf-8").split("\n")
-        fresh = "\n".join(x if kept(rel, x) else rename(x, old, new) for x in lines).encode("utf-8")
+        fresh = "\n".join(x if kept(rel, x) else rename(x, old, new, gone) for x in lines).encode("utf-8")
         if fresh != raw:
             (root / rel).write_bytes(fresh)
             touched.append(rel)
@@ -168,7 +191,9 @@ def sync(root: Path = ROOT) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description="제품 이름 맞추기")
     ap.add_argument("--check", action="store_true", help="바꾸지 않고 검사만 해요")
-    if not ap.parse_args().check:
+    check = ap.parse_args().check
+    sys.stdout.reconfigure(errors="replace")  # type: ignore[union-attr]  # 콘솔이 못 찍는 글자가 섞인 줄에서도 멈추지 않게
+    if not check:
         print(f"고친 파일: {sync() or '없음'}")
     bad = problems()
     print("\n".join(bad) or "이름이 모두 원본과 같아요.")

@@ -1,15 +1,16 @@
 {
-  "_about": "제품 이름이 바뀌어도 그대로 두는 자리예요. file 은 파일(끝의 * 는 앞부분만 맞추기) · line 은 그 줄에 맞는 정규식이에요.",
+  "_about": "제품 이름이 바뀌어도 그대로 두는 자리예요. file 은 파일(끝의 * 는 앞부분만 맞추기) · line 은 그 줄에서 이름까지 덮는 정규식이에요.",
   "allow": [
     {"file": "translations*", "why": "게임 본문 번역이에요. 게임 속 이름은 원작을 따라요"},
     {"file": "tools/apply_translations.py", "why": "게임 파일의 제목 칸이라 6바이트로 고정이에요"},
     {"file": "tools/verify.py", "why": "게임 파일의 제목 칸을 견주는 검사예요"},
     {"file": "tools/check_glyphs.py", "why": "게임 파일의 제목 칸에 쓰는 글자예요"},
     {"file": "tools/patch_poc.py", "why": "게임 제목 칸을 바꿔 보던 실험이에요"},
-    {"file": "tools/e2e_install.py", "line": "doc\\.title", "why": "게임 파일의 제목 칸을 견줘요"},
-    {"file": "mods/qol/font_preset.py", "line": "for text in \\(", "why": "글꼴 폭을 재는 견본 글자예요"},
+    {"file": "tools/e2e_install.py", "line": "doc\\.title == \"[^\"]*\"", "why": "게임 파일의 제목 칸을 견줘요"},
+    {"file": "mods/qol/font_preset.py", "line": "for text in \\(\"[^\"]*\"", "why": "글꼴 폭을 재는 견본 글자예요"},
     {"file": "*", "line": "두칠 포럼", "why": "게임 속 포럼의 이름이에요"},
-    {"file": "*", "line": "Touqi\\.exe|Touqi UI|gameName", "why": "게임 실행 파일 · 게임 설정 값 · 글꼴의 속 이름이에요"},
+    {"file": "*", "line": "Touqi\\.exe|Touqi UI|.*gameName.*", "why": "게임 실행 파일 · 게임 설정 값 · 글꼴의 속 이름이에요"},
+    {"file": "config/brand.json", "why": "지금 이름과 버린 이름을 적어 두는 곳이에요"},
     {"file": "tools/sync_name.py", "why": "이름을 바꾸는 도구 자신이에요"},
     {"file": "mods/tests/test_name.py", "why": "이름 도구의 시험이에요"}
   ]

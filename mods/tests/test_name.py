@@ -7,9 +7,11 @@ import sys
 sys.dont_write_bytecode = True
 
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -29,6 +31,29 @@ def test_particles_follow_the_name() -> None:
     assert go(go("두칠 · 두칠을", "두칠", "두칠새"), "두칠", "두칠새") == "두칠새 · 두칠새를", "두 번 돌려도 같아야 해요"
 
 
+def test_gone_name_around_the_current_name_is_caught() -> None:
+    """지금 이름을 품은 버린 이름(두칠괴담)과, 공용 이름 검사가 찾은 것까지 막아요."""
+    with tempfile.TemporaryDirectory(prefix="touqi-gone-", ignore_cleanup_errors=True) as tmp:
+        box = Path(tmp)
+        for n in (sync_name.BRAND, sync_name.ALLOW, *sync_name.SHOWN):
+            (box / n).parent.mkdir(parents=True, exist_ok=True)
+            (box / n).write_bytes((ROOT / n).read_bytes())
+        subprocess.run(["git", "init", "-q", str(box)], check=True)
+        assert sync_name.problems(box) == []
+        late = box / "docs/late.yml"
+        late.write_bytes("두칠 한국어 패치\n두칠괴담 한국어 패치\n".encode("utf-8"))
+        assert any("late.yml:2" in x for x in sync_name.problems(box))
+        assert not any("late.yml:1:" in x for x in sync_name.problems(box))
+        assert sync_name.rename("두칠괴담 · 두칠을", "두칠", "초하루", ("두칠괴담",)) == "두칠괴담 · 초하루를"
+        late.unlink()
+        # 공용 검사가 있으면 그쪽이 찾은 것도 어긋난 자리로 쳐요
+        tool = box / "hub/tools/names/old-names.mjs"
+        tool.parent.mkdir(parents=True)
+        tool.write_text("console.log('late.md:1 · 남은 이름'); process.exitCode = 1;", encoding="utf-8")
+        with mock.patch.dict(os.environ, WORK_HUB=str(box / "hub")):
+            assert sync_name.problems(box) == ["late.md:1 · 남은 이름"]
+
+
 def test_one_change_reaches_everything() -> None:
     """원본의 이름 하나를 바꾸면 전부 따라오고, 되돌리면 처음과 같아요. 사본에서만 해요."""
     with tempfile.TemporaryDirectory(prefix="touqi-name-", ignore_cleanup_errors=True) as tmp:
@@ -45,7 +70,7 @@ def test_one_change_reaches_everything() -> None:
             now = json.loads((box / sync_name.BRAND).read_bytes()) | {"nameKo": new, "short": new, "gone": gone}
             (box / sync_name.BRAND).write_bytes((json.dumps(now, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
             assert sync_name.problems(box), "안 맞춘 채로 통과하면 안 돼요"
-            r = subprocess.run([sys.executable, "-B", str(box / "tools" / "sync_name.py")], capture_output=True, text=True, encoding="utf-8")
+            r = subprocess.run([sys.executable, "-B", "-X", "utf8", str(box / "tools" / "sync_name.py")], capture_output=True, text=True, encoding="utf-8")
             assert r.returncode == 0, r.stdout + r.stderr
 
         switch("초하루", [brand["nameKo"]])
