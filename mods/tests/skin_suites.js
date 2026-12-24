@@ -475,7 +475,7 @@ tests["켠 채 스킨을 바꾸면 쪽지 말풍선도 새 그림으로 다시 �
 
 tests["글꼴 견본 그림은 밝은 글자라, 어느 스킨에서든 어두운 바탕 위에 놓여요"] = () => {
   const disk = DISK.concat("Asset/mod/preview/font-pixel.png");
-  for (const theme of ["original", "princess", "daylight", "pastel", "eyeease", "night"]) {
+  for (const theme of ["original", "jusa", "jijeon", "ikki", "princess", "daylight", "pastel", "eyeease", "night"]) {
     const ctx = buildHarness(save({ theme }), disk, { ...INDEX, have: ["preview"] });
     const { sys } = openTab(ctx, "글자");
     const flat = (list) => list.flatMap((n) => [n, ...(n.childList ? flat(n.childList) : [])]);

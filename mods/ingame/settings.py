@@ -1,4 +1,4 @@
-"""설정값의 원본(`options/*.json` · `palettes.json`)과 화면 코드(`runtime/*.js`)를 읽는 한 곳.
+"""설정값의 원본(`options/*.json` · `palettes.json` · 색은 `look/look.json` 도)과 화면 코드(`runtime/*.js`)를 읽는 한 곳.
 
 새 항목은 `options/` 에 한 덩어리 더하면 끝나요. 게임 안 화면 · 저장 검사 · 처음 값이 모두 이 원본에서 나와요.
 같은 검사가 `runtime/10-settings.js` 에도 있어요. 둘이 어긋나면 `mods/tests/test_settings.py` 가 알려 줘요.
@@ -13,6 +13,8 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+from look import look
 
 HERE = Path(__file__).resolve().parent
 OPTIONS_DIR = HERE / "options"
@@ -42,9 +44,40 @@ def _read(path: Path) -> dict[str, Any]:
     return obj
 
 
+def _fill_from_look(raw: dict[str, Any]) -> None:
+    """`look` 이 적힌 판의 이름과 색을 `look/look.json` 에서 채워요. 게임 밖 창과 같은 원본이라 거기 한 값을 바꾸면 스킨도 따라와요."""
+    raw.pop("look_설명", None)
+    pairs = raw.pop("look", None)
+    names = {h["id"]: h["name"] for h in look.source()["hues"]}
+    for p in raw["palettes"]:
+        if "look" not in p:
+            continue
+        written = {"label", "colors", "modal", "flash"} & p.keys()
+        if written:
+            raise ValueError(f"palettes.json: {p['id']} 의 색과 이름은 look.json 에서 받아요. {sorted(written)} 을 지워 주세요.")
+        if pairs is None or p["look"] not in names:
+            raise ValueError(f"palettes.json: {p['id']} 이 가리키는 색이 look.json 에 없어요: {p['look']}")
+        src = look.colors(p["look"], pairs["tone"])
+
+        def pick(name: str) -> str:
+            color = str(src.get(name)).lower()
+            if re.fullmatch(r"#[0-9a-f]{3}", color):
+                color = "#" + "".join(c * 2 for c in color[1:])
+            if not _HEX.fullmatch(color):
+                raise ValueError(f"palettes.json: look.json 의 {name} 은 불투명한 색이 아니라서 스킨에 못 써요: {src.get(name)}")
+            return color
+
+        p["label"] = names[p["look"]]
+        for group in ("colors", "modal"):
+            p[group] = {k: pick(v) for k, v in pairs[group].items()}
+        flash = pick(pairs["flash"])
+        p["flash"] = ",".join(str(int(flash[i : i + 2], 16)) for i in (1, 3, 5))
+
+
 @lru_cache(maxsize=None)
 def _palettes_json() -> str:
     raw = _read(PALETTES_PATH)
+    _fill_from_look(raw)
     base = raw["palettes"][0]
     if base["id"] != "original":
         raise ValueError("palettes.json: 첫 판은 original 이어야 해요.")
@@ -68,6 +101,11 @@ def _palettes_json() -> str:
 
 def palettes() -> dict[str, Any]:
     return json.loads(_palettes_json())
+
+
+def calm_themes() -> tuple[str, ...]:
+    """원작 그림의 모양은 두고 색만 바꾸는 판. 바탕 색(`paperBg`)까지 적힌 판이에요(`runtime/56-skin-text.js` 와 같은 기준)."""
+    return tuple(p["id"] for p in palettes()["palettes"] if p["status"] == "ready" and "paperBg" in p["colors"])
 
 
 def _palette_values(auto: bool) -> list[dict[str, Any]]:

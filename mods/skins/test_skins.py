@@ -27,6 +27,7 @@ MODS_ROOT = Path(__file__).resolve().parent.parent
 if str(MODS_ROOT) not in sys.path:
     sys.path.insert(0, str(MODS_ROOT))
 
+from skins import calm_skins
 from skins.build_skins import (
     CUTE_THEMES,
     THEMES,
@@ -142,7 +143,7 @@ def test_no_ribbon_on_dialogs() -> None:
 
 
 def test_avatar_discs() -> None:
-    """머리 그림의 귀 · 눈 · 코 · 입은 검은 선이라, 뒤의 원판이 어두우면 안 보여요. 다섯 판 모두 강조 색이어야 해요."""
+    """머리 그림의 귀 · 눈 · 코 · 입은 검은 선이라, 뒤의 원판이 어두우면 안 보여요. 모든 판이 강조 색이어야 해요."""
     for theme in THEMES:
         folder = CACHE_DIR / theme
         overrides = json.loads((folder / "cache_manifest.json").read_text(encoding="utf-8"))["overrides"]
@@ -151,7 +152,7 @@ def test_avatar_discs() -> None:
             px = np.array(Image.open(folder / overrides[lp]).convert("RGBA")).astype(int)
             mid = px[63:103:10, 43:123:10].reshape(-1, 4)
             assert np.abs(mid[:, :3] - accent).max() <= 1 and (mid[:, 3] == 255).all(), f"{theme}: 머리 그림 원판이 강조 색이 아니에요: {lp}"
-    print("[PASS] 머리 그림 원판: 다섯 판 모두 강조 색(검은 선이 보여요)")
+    print("[PASS] 머리 그림 원판: 모든 판이 강조 색(검은 선이 보여요)")
 
 
 def test_skins_all_themes() -> None:
@@ -493,6 +494,85 @@ def test_recolor_legibility() -> None:
         )
 
 
+def test_look_skins_on_real_art() -> None:
+    """주사 · 지전 금빛 · 이끼 초록: 원작 그림을 칠한 결과에서 글자가 읽히고, 12-24 에 고친 흠이 다시 안 나와요."""
+    ko_img_dir = TOUQI_DIR / "images" / "all"
+    ko_manifest = json.loads((ko_img_dir / "manifest.json").read_text(encoding="utf-8"))
+    pack, search_dirs, by_url, me_by_path = _load_pack_index()
+
+    def orig(lp: str) -> np.ndarray:
+        if lp in ko_manifest and (ko_img_dir / ko_manifest[lp]).is_file():
+            return np.array(Image.open(ko_img_dir / ko_manifest[lp]).convert("RGBA")).astype(int)
+        raw = _read_entry_bytes_multi(pack, by_url[pack.shareres_url(me_by_path[lp].hash_str)], search_dirs)
+        return np.array(Image.open(io.BytesIO(raw)).convert("RGBA")).astype(int)
+
+    for theme in [p["id"] for p in calm_skins.settings.palettes()["palettes"] if "look" in p]:
+        ov = build_skin_overrides(theme, TOUQI_DIR, STEAM_DIR, CACHE_DIR, replace_eyes=True, force=False)
+        col = calm_skins.calm_colors(theme)
+        assert not [lp for lp in ov if lp.startswith(calm_skins.DOT_PREFIXES)], f"{theme}: 배경 사본을 만들었어요"
+
+        def new(lp: str) -> np.ndarray:
+            return np.array(Image.open(ov[lp]).convert("RGBA")).astype(int)
+
+        def ratio(img: np.ndarray, fg: np.ndarray, bg: np.ndarray) -> float:
+            assert fg.sum() > 20 and bg.sum() > 100, f"{theme}: 잴 자리를 못 찾았어요"
+            return _wcag_contrast(tuple(np.median(img[fg][:, :3], axis=0)), tuple(np.median(img[bg][:, :3], axis=0)))
+
+        got: dict[str, float] = {}
+        # 붉은 단추 위 검은 글자였던 것 전부
+        buttons = [lp for lp in ov if lp.startswith("Graphics/Button/菜单") and lp.endswith("A.png") and "小花" not in lp]
+        for lp in [*buttons, "Graphics/Button/退出1.png", "Graphics/Button/操作说明A.png", "Graphics/Button/一键领取.png", "Graphics/Button/商场购买.png"]:
+            o = orig(lp)
+            fill = float(np.median(o[..., 0][(o[..., 0] > 60) & (o[..., 3] > 200)]))
+            got[lp[16:]] = ratio(new(lp), (o[..., 0] < fill * 0.2) & (o[..., 3] > 200), (o[..., 0] > fill * 0.95) & (o[..., 3] > 200))
+        # 마우스를 올린 표시(화살표)
+        o, n = orig("Graphics/Button/菜单存档B.png"), new("Graphics/Button/菜单存档B.png")
+        got["화살표"] = ratio(n, (o[..., :3].min(axis=2) > 200) & (o[..., 3] > 200), (o[..., 0] > 60) & (o[..., 1] < 40) & (o[..., 3] > 200))
+        # 저장 제목: 획이 전부 같은 색이에요
+        o, n = orig("Graphics/UI/档案.png"), new("Graphics/UI/档案.png")
+        x0, y0, x1, y1 = calm_skins.TITLE_RECTS["Graphics/UI/档案.png"]
+        box = np.zeros(o.shape[:2], bool)
+        box[y0 + 3 : y1 - 3, x0 + 12 : x1 - 12] = True
+        word = box & (o[..., 0] > 115)
+        assert word.sum() > 100 and np.abs(n[word][:, :3] - col["accentText"]).max() <= 24, f"{theme}: 저장 제목의 획 색이 달라요"
+        got["저장 제목"] = ratio(n, word, box & (o[..., 0] < 10))
+        # 설정: 음량 점과 꽃 단추는 원작의 검정 대신 본문 색이에요. 판 위에서 보여야 해요
+        for name in ("UI/滚动条A", "UI/滚动条B", "Button/设置选中A", "Button/设置选中B", "Button/设置返回", "Button/返回标题"):
+            n = new(f"Graphics/{name}.png")
+            ink = n[n[..., 3] >= n[..., 3].max() * 0.9]
+            seen = ink[:, :3].mean(axis=0) + (col["paperBg"] - ink[:, :3].mean(axis=0)) * (1 - ink[:, 3].mean() / 255)  # 비치는 그림은 판에 얹힌 색으로
+            ink = ink[:, :3]
+            assert np.abs(np.median(ink, axis=0) - col["dialogText"]).max() <= 12, f"{theme}: {name} 이 본문 색이 아니에요"
+            got[name] = _wcag_contrast(tuple(seen), tuple(col["paperBg"]))
+        # 쪽지: 아래 띠의 쪽 번호와 말풍선 속 글은 게임이 본문 색으로 적어요(56-skin-text.js)
+        n, o = new(DM_FRAME_PATH), orig(DM_FRAME_PATH)
+        band = np.zeros(o.shape[:2], bool)
+        band[495:525, 130:230] = o[495:525, 130:230, 0] > 60
+        got["쪽 번호"] = _wcag_contrast(tuple(col["dialogText"]), tuple(np.median(n[band][:, :3], axis=0)))
+        got["말풍선"] = _wcag_contrast(tuple(col["dialogText"]), tuple(new("Graphics/UI/气泡.png")[10, 10, :3]))
+        # 포럼 탭
+        o, n = orig("Graphics/Background/论坛主页.jpg"), new("Graphics/Background/论坛主页.jpg")
+        for name, (x, y, w, h) in {"홈": (157, 209, 94, 25), "인기": (287, 210, 94, 24), "생방송": (425, 210, 94, 24), "내 정보": (556, 210, 94, 24)}.items():
+            box = np.zeros(o.shape[:2], bool)
+            box[y + 3 : y + h - 3, x + 3 : x + w - 3] = True
+            got[f"포럼 {name}"] = ratio(n, box & (o[..., 0] > 190), box & (o[..., 0] > 85) & (o[..., 0] < 125))
+        low = min(got, key=got.get)
+        assert got[low] >= 4.5, f"{theme}: 글자가 덜 읽혀요: {low} {got[low]:.2f}:1"
+        # 이름표 · 대사 자리에 가는 줄이 안 지나가요. 이름은 칸 위에서 20px 부터 26px, 세 줄 대사의 첫 줄은 63px 부터예요
+        rule = next(p for p in calm_skins.settings.palettes()["palettes"] if p["id"] == theme)["rule"]
+        for i, top in ((1, 0), (2, 0), (3, 360)) if rule else ():
+            lp = f"Graphics/Half/对话框{i}.png"
+            o = orig(lp)
+            plain = np.array(calm_skins._render(lp, Image.fromarray(o.astype(np.uint8)), theme)).astype(int)
+            line = np.abs(new(lp) - plain).max(axis=2) > 6
+            tab = np.nonzero((o[top + 28, :, 0] > 60) & (o[top + 28, :, 3] > 200))[0]
+            tab = tab[np.r_[0, np.nonzero(np.diff(tab) > 3)[0] + 1][-1] :]  # 머리 그림 원판 말고 오른쪽의 이름표만
+            assert line.any() and len(tab) > 60, (theme, lp)
+            assert not line[top + 20 : top + 46, tab.min() + 16 : tab.max() - 14].any(), f"{theme}: 이름에 줄이 닿아요: {lp}"
+            assert not line[top + 63 : top + 180, 260:806].any(), f"{theme}: 대사에 줄이 닿아요: {lp}"
+        print(f"[PASS] 스킨 '{theme}': 글자 {len(got)}곳, 가장 낮은 곳 {low} {got[low]:.1f}:1 · 저장 제목 한 색 · 음량 점 · 쪽 번호")
+
+
 def test_qa_outputs() -> None:
     sheet = MODS_ROOT / "skins" / "qa_skins_sheet.png"
     fix_sheet = MODS_ROOT / "skins" / "qa_fix_contrast.png"
@@ -524,6 +604,7 @@ def main() -> int:
     test_contrast_and_dm_stretch()
     test_cache_follows_ko_patch_images()
     test_recolor_legibility()
+    test_look_skins_on_real_art()
     test_shaders_compile_and_roundtrip()
     test_qa_outputs()
     print("\n[ALL PASS] 멀티 UI/UX 스킨 3종 + 셰이더 보정 전체 검증을 통과했습니다.")

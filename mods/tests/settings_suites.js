@@ -8,6 +8,8 @@ const CFG = "touqi_mod_cfg";
 const BOOT = "touqi_mod_boot";
 const stored = (ctx, key = CFG) => JSON.parse(ctx.__storage[key]);
 const save = (obj) => ({ [CFG]: typeof obj === "string" ? obj : JSON.stringify(obj) });
+// 스킨 목록에서 오른쪽으로 한 칸 옮겨 가면 닿는 셋째 스킨. 차례는 palettes.json 이 정해요
+const THIRD_SKIN = require("../ingame/palettes.json").palettes[2].id;
 const tests = {};
 
 tests["탭 다섯이 나오고, 고르기만 해서는 게임도 저장본도 안 바뀌어요"] = () => {
@@ -300,7 +302,7 @@ tests["키보드: 누름 번호가 0 이든 1 이든 한 번에 하나씩 가고
     const ui = openTab(ctx, "스킨");
     ctx.tap("down", first); // 첫 키는 자리만 보여 줘요
     ctx.tap("down", first).tap("right", first).tap("enter", first);
-    assert.strictEqual(draftOf(ui).theme, "night", `누름 ${first}`);
+    assert.strictEqual(draftOf(ui).theme, THIRD_SKIN, `누름 ${first}`);
     ctx.tap("tab", first);
     assert.strictEqual(ui.sys._touqiModalTab, "text");
     ctx.key("esc", first);
@@ -346,9 +348,9 @@ tests["패드: 바뀔 때만 알려 줘도, 매 장면 알려 줘도 한 번 누
       ctx.tick(3);
     };
     for (const b of ["DPAD_DOWN", "DPAD_DOWN", "DPAD_RIGHT", "A"]) press(b);
-    assert.strictEqual(draftOf(ui).theme, "night", `매 장면 ${every}`);
+    assert.strictEqual(draftOf(ui).theme, THIRD_SKIN, `매 장면 ${every}`);
     press("X");
-    assert.strictEqual(stored(ctx).theme, "night");
+    assert.strictEqual(stored(ctx).theme, THIRD_SKIN);
     press("RIGHT_BUMPER");
     assert.strictEqual(ui.sys._touqiModalTab, "text");
     ctx.pad({ B: true });

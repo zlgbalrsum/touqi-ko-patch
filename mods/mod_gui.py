@@ -139,9 +139,10 @@ GUI_DIR = MODS_DIR / "gui"
 
 
 def _skin_cards() -> str:
-    """스킨 고르는 카드. 이름과 눈 편한 판 · 밤 판의 견본 색은 게임 안 메뉴와 같은 palettes.json 에서 가져와요."""
+    """스킨 고르는 카드. 이름과 색만 바꾸는 판의 견본 색은 게임 안 메뉴와 같은 palettes.json 에서, 주사 · 지전 · 이끼의 설명은 look.json 에서 가져와요."""
     palettes = {p["id"]: p for p in mod_manager.settings.palettes()["palettes"]}
     cards = json.loads((GUI_DIR / "skins.json").read_text(encoding="utf-8"))
+    cards |= {p["id"]: {"help": h["help"]} for p in palettes.values() for h in look.source()["hues"] if h["id"] == p.get("look")}
     out = []
     for theme in mod_manager.VALID_THEMES:
         c = palettes[theme]["colors"]

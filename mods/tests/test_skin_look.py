@@ -1,4 +1,4 @@
-"""눈 편한 판 · 밤 판과 색 필터 시험. 원작 그림 없이 지어낸 그림으로만 봐요.
+"""색만 바꾸는 판(눈 편한 판 · 밤 판 · 주사 · 지전 금빛 · 이끼 초록)과 색 필터 시험. 원작 그림 없이 지어낸 그림으로만 봐요.
 
     python -B mods/tests/test_skin_look.py
 """
@@ -48,7 +48,7 @@ def test_dots_get_softer_but_the_picture_stays() -> None:
     rgb = np.repeat(dots[..., None], 3, axis=2)
     before = calm_skins.neighbor_noise(dots)
     left = []
-    for theme in calm_skins.CALM_THEMES:
+    for theme in calm_skins.DOT_LEVELS:
         out = np.asarray(calm_skins.soften_dots(Image.fromarray(rgb), theme))
         assert out.shape == rgb.shape
         left.append(calm_skins.neighbor_noise(out[..., 0]))

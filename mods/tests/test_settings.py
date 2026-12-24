@@ -116,8 +116,9 @@ def test_runtime_files_fit_together() -> None:
 
 def test_palette_contrast() -> None:
     pal = {p["id"]: p for p in settings.palettes()["palettes"]}
-    assert {"eyeease", "night", "cheonji"} <= pal.keys()
-    for pid in ("eyeease", "night", "cheonji"):
+    calm = ("jusa", "jijeon", "ikki", "eyeease", "night", "cheonji")
+    assert set(calm) <= pal.keys()
+    for pid in calm:
         c, m = pal[pid]["colors"], pal[pid]["modal"]
         assert contrast(c["dialogText"], c["dialogBg"]) >= 7, pid
         assert contrast(c["accentText"], c.get("inkBg", c["dialogBg"])) >= 4.5, pid

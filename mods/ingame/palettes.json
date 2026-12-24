@@ -1,5 +1,12 @@
 {
   "parts": ["dialog", "name", "menu", "choice", "mark"],
+  "look_설명": "look 이 적힌 스킨은 색을 여기 적지 않아요. mods/look/look.json 의 그 색(이름표 = look) 밤 값에서 아래 짝대로 받아요. 이름도 거기서 와요. rule = 대화 창 · 이름표 · 선택지 안쪽의 가는 줄을 긋는지",
+  "look": {
+    "tone": "night",
+    "colors": {"dialogBg": "soft", "dialogText": "text", "nameBg": "sel", "nameText": "text", "pickBg": "sel", "pickText": "text", "inkBg": "desk", "paperBg": "paper", "accentText": "main-text", "line": "sw-on", "eye": "sw-on", "pair": "pair"},
+    "modal": {"panelBg": "desk", "headerBg": "strip", "border": "edge", "divider": "soft", "text": "text", "muted": "muted", "pillBg": "paper", "pillBorder": "edge", "pillActiveBg": "main", "pillActiveBorder": "pair", "pillActiveText": "on-main", "btnBg": "soft", "btnBorder": "edge", "btnText": "text", "primaryBg": "main", "primaryBorder": "pair", "primaryText": "on-main"},
+    "flash": "tint"
+  },
   "palettes": [
     {
       "id": "original",
@@ -10,6 +17,9 @@
       "colors": {"dialogBg": "#7b0600", "dialogText": "#d4aea8"},
       "modal": {"panelBg": "#1e2028", "headerBg": "#2c2f3c", "border": "#686e86", "divider": "#44485a", "text": "#f2f3f8", "muted": "#b0b6c8", "pillBg": "#303340", "pillBorder": "#545a70", "pillActiveBg": "#c2485c", "pillActiveBorder": "#f5a8b4", "pillActiveText": "#ffffff", "btnBg": "#343848", "btnBorder": "#828aa6", "btnText": "#f6f6fc", "primaryBg": "#c2485c", "primaryBorder": "#f8b8c2", "primaryText": "#ffffff"}
     },
+    {"id": "jusa", "look": "jusa", "status": "ready", "outline": [255, 254], "rule": true},
+    {"id": "jijeon", "look": "jijeon", "status": "ready", "outline": [255, 254], "rule": true},
+    {"id": "ikki", "look": "ikki", "status": "ready", "outline": [255, 254], "rule": true},
     {
       "id": "eyeease",
       "label": "눈 편한 판",
