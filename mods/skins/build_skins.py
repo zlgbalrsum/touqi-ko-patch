@@ -32,7 +32,7 @@ from skins import calm_skins, eye_tint  # noqa: E402
 
 CUTE_THEMES = ("princess", "daylight", "pastel")
 THEMES = CUTE_THEMES + calm_skins.CALM_THEMES
-CACHE_SCHEMA_VERSION = 9  # 9: 눈알은 장미 대신 스킨 색 눈알, 메뉴의 꽃 캐릭터도 바꿈(2026-12-23)
+CACHE_SCHEMA_VERSION = 10  # 10: 이름표 칸을 원작 높이로(글자가 테두리에 걸리던 것 · 2026-12-24)
 
 # 어두운 판(저장·상점) 위에 얹히는 붉은 조각. 단추 공통 색(짙은 잉크)으로는 벨벳에 묻혀서 따로 칠해요
 SAVE_SLOT_PATH = "Graphics/Button/档案按钮.png"
@@ -1495,16 +1495,16 @@ def _render_single_asset(
     if lpath == "Graphics/Half/对话框0.png":
         return _render_dialog_box(size, (124, 36, 835, 179), pal, ornaments)
     if lpath == "Graphics/Half/对话框1.png":
-        return _render_dialog_box(size, (124, 36, 835, 179), pal, ornaments, tab_rect=(230, 5, 386, 38))
+        return _render_dialog_box(size, (124, 36, 835, 179), pal, ornaments, tab_rect=(230, 5, 386, 62))
     if lpath == "Graphics/Half/对话框2.png":
-        return _render_dialog_box(size, (124, 36, 835, 179), pal, ornaments, tab_rect=(573, 5, 729, 38))
+        return _render_dialog_box(size, (124, 36, 835, 179), pal, ornaments, tab_rect=(573, 5, 729, 62))
     if lpath == "Graphics/Half/对话框3.png":
         return _render_dialog_box(
             size,
             (124, 396, 835, 539),
             pal,
             ornaments,
-            tab_rect=(230, 365, 386, 398),
+            tab_rect=(230, 365, 386, 422),
             portrait_center_r=(183, 383, 83),
         )
     if lpath == "Graphics/UI/对话框.png":
