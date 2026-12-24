@@ -7,9 +7,9 @@
 Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)을 한국어로 즐기게 해 주는 팬 패치입니다. 본편과 DLC 《頭七-樱桃小姐》(3장 하)를 한 번에 번역합니다. 화면을 화사하게 꾸미고 공포 연출을 줄이는 **모드팩**도 같은 파일에 들어 있습니다. 모드는 쓰고 싶을 때만 켜면 됩니다.
 
 <p align="center">
-<a href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-download-dark.png"><img src="docs/readme/button-download-light.png" alt="최신 패치 받기" width="172"></picture></a>
+<a href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-download-dark.png"><img src="docs/readme/button-download-light.png" alt="최신 패치 받기" width="156"></picture></a>
 &nbsp;
-<a href="docs/play-on-phone.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-phone-dark.png"><img src="docs/readme/button-phone-light.png" alt="폰으로 하기" width="150"></picture></a>
+<a href="docs/play-on-phone.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-phone-dark.png"><img src="docs/readme/button-phone-light.png" alt="폰으로 하기" width="136"></picture></a>
 </p>
 
 <p align="center">
@@ -19,12 +19,12 @@ Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)을 �
 </p>
 
 <p align="center">
-<a href="#01-개요"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-01-dark.png"><img src="docs/readme/tab-01-light.png" alt="01 개요" width="112"></picture></a>
-<a href="#02-설치"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-02-dark.png"><img src="docs/readme/tab-02-light.png" alt="02 설치" width="112"></picture></a>
-<a href="#03-모드"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-03-dark.png"><img src="docs/readme/tab-03-light.png" alt="03 모드" width="112"></picture></a>
-<a href="#04-갱신--원복"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-04-dark.png"><img src="docs/readme/tab-04-light.png" alt="04 갱신 · 원복" width="112"></picture></a>
-<a href="#05-수칙--qa"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-05-dark.png"><img src="docs/readme/tab-05-light.png" alt="05 수칙 · Q&A" width="112"></picture></a>
-<a href="#06-이용-안내"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-06-dark.png"><img src="docs/readme/tab-06-light.png" alt="06 이용 안내" width="112"></picture></a>
+<a href="#01-개요"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-01-dark.png"><img src="docs/readme/tab-01-light.png" alt="01 개요" width="102"></picture></a>
+<a href="#02-설치"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-02-dark.png"><img src="docs/readme/tab-02-light.png" alt="02 설치" width="102"></picture></a>
+<a href="#03-모드"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-03-dark.png"><img src="docs/readme/tab-03-light.png" alt="03 모드" width="102"></picture></a>
+<a href="#04-갱신--원복"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-04-dark.png"><img src="docs/readme/tab-04-light.png" alt="04 갱신 · 원복" width="102"></picture></a>
+<a href="#05-수칙--qa"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-05-dark.png"><img src="docs/readme/tab-05-light.png" alt="05 수칙 · Q&A" width="102"></picture></a>
+<a href="#06-이용-안내"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-06-dark.png"><img src="docs/readme/tab-06-light.png" alt="06 이용 안내" width="102"></picture></a>
 </p>
 
 - **받을 파일** — `Assets`에서 `touqi-ko-patch-v1.2.6.zip` 하나만 받아 주십시오. (`latest.json`은 자동 업데이트용입니다.)
