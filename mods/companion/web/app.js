@@ -202,7 +202,7 @@ function applySpoilerShield(on) {
   localStorage.setItem(STORAGE_KEYS.spoiler, state.spoilerShield ? "1" : "0");
   const btn = document.getElementById("btn-spoiler");
   mark(btn, state.spoilerShield);
-  btn.replaceChildren(Look.icon(state.spoilerShield ? "blind" : "eye"));
+  Look.swap(btn, state.spoilerShield ? "blind" : "eye");
   btn.title = state.spoilerShield ? "뒤쪽 이야기를 가려 뒀어요 · 누르면 보여요" : "다 보여 주고 있어요 · 누르면 가려요";
   document.getElementById("codex-spoiler-hint").textContent = state.spoilerShield
     ? "뒤쪽 이야기는 가려 뒀어요. 가려진 카드를 누르면 그것만 보여요."
@@ -1619,14 +1619,14 @@ function updatePlayerUI() {
     ? `${track.title_zh || track.path} (${state.playIndex + 1}/${state.playlist.length})`
     : "";
   const play = document.getElementById("player-play");
-  play.replaceChildren(Look.icon(isPlaying ? "pause" : "play"));
+  Look.swap(play, isPlaying ? "pause" : "play");
   play.title = isPlaying ? "멈추기" : "틀기";
   play.setAttribute("aria-label", play.title);
   document.getElementById("audio-player").hidden = !track;   // 곡을 틀 때만 나와요
   syncLayoutOffsets();
   mark(document.getElementById("player-shuffle"), state.shuffle);
   const loopBtn = document.getElementById("player-loop");
-  loopBtn.replaceChildren(Look.icon(state.loopMode === "one" ? "loop1" : "loop"));
+  Look.swap(loopBtn, state.loopMode === "one" ? "loop1" : "loop");
   loopBtn.title = state.loopMode === "one" ? "한 곡 반복 중" : "전체 연속 재생 중";
 }
 
@@ -1853,12 +1853,12 @@ function bindEvents() {
   vol.addEventListener("input", () => {
     audioEl.volume = parseFloat(vol.value);
     audioEl.muted = audioEl.volume === 0;
-    muteBtn.replaceChildren(Look.icon(audioEl.muted ? "mute" : "sound"));
+    Look.swap(muteBtn, audioEl.muted ? "mute" : "sound");
     mark(muteBtn, audioEl.muted);
   });
   muteBtn.addEventListener("click", () => {
     audioEl.muted = !audioEl.muted;
-    muteBtn.replaceChildren(Look.icon(audioEl.muted ? "mute" : "sound"));
+    Look.swap(muteBtn, audioEl.muted ? "mute" : "sound");
     mark(muteBtn, audioEl.muted);
   });
 

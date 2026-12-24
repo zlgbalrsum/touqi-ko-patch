@@ -365,7 +365,7 @@ $("#btn-companion").addEventListener("click", async () => {
   try { const { url } = await post("/api/companion", {}); hint.textContent = "새 탭으로 열었어요 · 이 PC 에서만 보여요"; if (page) page.location = url; else location.href = url; } catch (e) { page?.close(); hint.textContent = e.message; }
   $("#btn-companion").disabled = false;
 });
-$("#btn-look").addEventListener("click", () => Look.dialog("색과 낮밤", [...Look.lookPicker(), Look.make("p", "hint", "이 창과 컴패니언에 함께 들어가요. 게임 안 색은 「모드」의 스킨으로 골라요.")]));
+$("#btn-look").addEventListener("click", () => Look.dialog("보기 설정", [...Look.lookPicker(), Look.make("p", "hint", "이 창과 컴패니언에 함께 들어가요. 게임 안 색은 「모드」의 스킨으로 골라요.")]));
 $("#btn-close-job").addEventListener("click", () => { $("#job").hidden = true; });
 $("#btn-copy-log").addEventListener("click", async e => {
   const st = status || {}, hide = t => t.replace(/([A-Za-z]:[\\/]Users[\\/])[^\\/\n"']+/gi, "$1(가림)");

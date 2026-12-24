@@ -1,0 +1,62 @@
+/* 두칠 아이콘 「등롱과 향불」의 꼴과 움직임. 그림은 icons.json, 불씨색 · 금빛은 look.json(ember)에 있어요.
+   누르면 그 단추가 하는 일을 한 번 보여 주고 처음 그림으로 돌아와요. 가만히 둘 때와 「움직임 줄이기」에서는 멈춰 있어요. */
+.app svg.ic{ --icon-depth:var(--ember); --icon-light:var(--ember-gold); width:var(--sk-icon); height:var(--sk-icon); flex:none; display:block; overflow:visible; fill:none; stroke-width:var(--sk-icon-stroke); stroke-linecap:round; stroke-linejoin:round }
+.app svg.ic.s,.tab svg.ic{ width:20px; height:20px }
+.ic .l{ stroke:currentColor } .ic .f{ fill:currentColor }
+.ic .d{ fill:var(--icon-depth); fill-rule:evenodd } .ic .dl{ stroke:var(--icon-depth) }
+.ic .g{ fill:var(--icon-light) } .ic .gl{ stroke:var(--icon-light) }
+.ic [data-t]{ opacity:0 }
+/* 자리마다의 조각 색 — 짙은 머리띠 · 색을 채운 단추 · 알림 글 */
+.row > svg.ic{ color:var(--icon) }
+.app .tq-top svg.ic{ --icon-depth:var(--strip-ember); --icon-light:var(--strip-ember-gold) }
+.app .btn:is(.pri,.danger) svg.ic{ --icon-depth:currentColor; --icon-light:currentColor }
+.app .btn.risk svg.ic{ --icon-depth:var(--bad) }
+.app .notice svg.ic{ color:var(--bad); --icon-depth:currentColor; --icon-light:currentColor } .app .notice.warn svg.ic{ color:var(--warn) } .app .notice.info svg.ic{ color:var(--icon); --icon-depth:var(--ember) }
+@media (forced-colors:active){ .app svg.ic.ic.ic{ --icon-depth:currentColor; --icon-light:currentColor } }
+
+/* 세기: 많음 760ms + 늦춤 140 = 900ms 안 · 적음 340ms + 140 = 480ms 안 · 마우스를 올리면(.peek) 누를 때의 40% 만 */
+.ic{ --ms:760ms; --ease:cubic-bezier(.4,0,.3,1); --k:1 }
+[data-motion=soft] .ic,.ic.peek{ --ms:340ms; --ease:cubic-bezier(.3,.1,.35,1) } .ic.peek{ --k:.4 }
+.ic.go [data-m],.ic.peek [data-m]:not([data-x],[data-t]){ animation:var(--ms) var(--ease) var(--dl,0ms) both var(--an) }
+[data-motion=soft] .ic.go [data-x],[data-motion=none] .ic,[data-motion=none] .ic *{ animation:none !important }
+.ic:is(.go,.peek) [data-m=draw],.ic.go [data-m=sketch]{ stroke-dasharray:1 }
+/* 켜짐 · 꺼짐이 바뀔 때: 새 그림에 불이 붙듯 한 번 */
+.ic.lit{ animation:ic-lit 200ms cubic-bezier(.3,.1,.35,1) } @keyframes ic-lit{ 0%{ scale:.72; opacity:.3 } 60%{ scale:1.1; opacity:1 } 100%{ scale:1 } }
+
+.ic [data-m=beat]{ --an:ic-beat } @keyframes ic-beat{ 0%,100%{ scale:1 } 30%{ scale:calc(1 - .14*var(--k)) } 62%{ scale:calc(1 + .07*var(--k)) } }
+.ic [data-m=blink]{ --an:ic-blink } @keyframes ic-blink{ 0%,100%{ scale:1 1 } 34%,48%{ scale:1 calc(1 - .92*var(--k)) } }
+.ic [data-m=come]{ --an:ic-come } @keyframes ic-come{ 0%,100%{ translate:0 0; opacity:1 } 20%,24%{ translate:calc(var(--dx)*var(--k)) calc(var(--dy)*var(--k)); opacity:calc(1 - .65*var(--k)) } 44%{ opacity:1 } 78%{ translate:calc(var(--dx)*-.12*var(--k)) calc(var(--dy)*-.12*var(--k)); opacity:1 } }
+.ic [data-m=dash]{ --an:ic-dash } @keyframes ic-dash{ 0%,100%{ translate:0 0; opacity:1 } 30%{ translate:calc(var(--dx)*var(--k)) calc(var(--dy)*var(--k)); opacity:calc(1 - var(--k)) } 31%{ translate:calc(var(--dx)*-.8*var(--k)) calc(var(--dy)*-.8*var(--k)); opacity:calc(1 - var(--k)) } 56%{ opacity:1 } 80%{ translate:calc(var(--dx)*.08*var(--k)) calc(var(--dy)*.08*var(--k)) } }
+.ic [data-m=dim]{ --an:ic-dim } @keyframes ic-dim{ 0%,100%{ scale:1; opacity:1 } 36%,58%{ scale:calc(1 - .3*var(--k)) calc(1 - .62*var(--k)); opacity:calc(1 - .3*var(--k)) } 82%{ scale:1 calc(1 + .1*var(--k)) } }
+.ic [data-m=draw]{ --an:ic-draw } @keyframes ic-draw{ 0%{ stroke-dashoffset:0; opacity:1 } 10%{ stroke-dashoffset:-.9; opacity:1 } 10.1%{ stroke-dashoffset:.9; opacity:1 } 76%,100%{ stroke-dashoffset:0; opacity:1 } }
+.ic [data-m=drop]{ --an:ic-drop } @keyframes ic-drop{ 0%{ translate:var(--dx) var(--dy); rotate:-12deg; opacity:0 } 14%{ opacity:1 } 34%{ translate:0 0; rotate:0deg; opacity:1 } 46%{ translate:0 2.6px; opacity:1 } 56%,100%{ translate:0 5px; opacity:0 } }
+.ic [data-m=fall]{ --an:ic-fall } @keyframes ic-fall{ 0%,100%{ translate:0 0; opacity:1 } 30%{ translate:calc(var(--dx,0px)*var(--k)) calc(var(--dy)*var(--k)); opacity:calc(1 - var(--k)) } 31%{ translate:0 calc(-3px*var(--k)); opacity:calc(1 - var(--k)) } 52%{ opacity:1 } 78%{ translate:0 calc(.5px*var(--k)) } }
+.ic [data-m=flare]{ --an:ic-flare } @keyframes ic-flare{ 0%,100%{ scale:1; rotate:0deg } 22%{ scale:calc(1 + .08*var(--k)) calc(1 - .3*var(--k)) } 48%{ scale:calc(1 + .1*var(--k)) calc(1 + .42*var(--k)); rotate:calc(-5deg*var(--k)) } 66%{ scale:1 calc(1 + .18*var(--k)); rotate:calc(5deg*var(--k)) } 84%{ scale:1 calc(1 - .06*var(--k)) } }
+.ic [data-m=flick]{ --an:ic-flick } @keyframes ic-flick{ 0%,100%{ scale:1 1; rotate:0deg } 18%{ scale:calc(1 - .14*var(--k)) calc(1 + .32*var(--k)); rotate:calc(-5deg*var(--k)) } 40%{ scale:calc(1 + .1*var(--k)) calc(1 - .12*var(--k)); rotate:calc(4deg*var(--k)) } 62%{ scale:calc(1 - .08*var(--k)) calc(1 + .2*var(--k)); rotate:calc(-3deg*var(--k)) } 82%{ scale:calc(1 + .04*var(--k)) calc(1 - .05*var(--k)) } }
+.ic [data-m=fly]{ --an:ic-fly } @keyframes ic-fly{ 0%{ translate:0 0; scale:.5; opacity:0 } 14%{ opacity:1 } 44%{ translate:var(--dx) var(--dy); scale:1; opacity:1 } 52%,100%{ translate:var(--dx) var(--dy); scale:.4; opacity:0 } }
+.ic [data-m=from]{ --an:ic-from } @keyframes ic-from{ 0%,100%{ translate:0 0 } 26%,40%{ translate:calc(var(--dx)*var(--k)) calc(var(--dy)*var(--k)) } 72%{ translate:calc(var(--dx)*-.1*var(--k)) calc(var(--dy)*-.1*var(--k)) } 86%{ translate:calc(var(--dx)*.03*var(--k)) calc(var(--dy)*.03*var(--k)) } }
+.ic [data-m=hide]{ --an:ic-hide } @keyframes ic-hide{ 0%,100%{ opacity:1 } 30%,62%{ opacity:0 } }
+.ic [data-m=hop]{ --an:ic-hop } @keyframes ic-hop{ 0%,100%{ translate:0 0 } 12%{ translate:0 calc(.5px*var(--k)) } 34%{ translate:0 calc(var(--dy)*var(--k)) } 56%{ translate:0 0 } 72%{ translate:0 calc(var(--dy)*.4*var(--k)) } 88%{ translate:0 0 } }
+.ic [data-m=land]{ --an:ic-land } @keyframes ic-land{ 0%,100%{ translate:0 0; opacity:1 } 18%{ translate:0 calc(var(--dy)*var(--k)); opacity:calc(1 - var(--k)) } 19%{ translate:0 calc(-4.6px*var(--k)); opacity:calc(1 - var(--k)) } 30%{ opacity:1 } 64%{ translate:0 calc(var(--dy)*.5*var(--k)) } 82%{ translate:0 calc(-.4px*var(--k)) } }
+.ic [data-m=light]{ --an:ic-light } @keyframes ic-light{ 0%,100%{ scale:1; opacity:1 } 16%{ scale:calc(1 - .8*var(--k)); opacity:calc(1 - var(--k)) } 34%{ scale:calc(1 - .8*var(--k)); opacity:calc(1 - var(--k)) } 62%{ scale:calc(1 + .12*var(--k)) calc(1 + .3*var(--k)); opacity:1 } 80%{ scale:1 calc(1 - .08*var(--k)) } }
+.ic [data-m=move]{ --an:ic-move } @keyframes ic-move{ 0%,100%{ translate:0 0 } 32%{ translate:calc(var(--dx)*var(--k)*1.1) calc(var(--dy)*var(--k)*1.1) } 42%,60%{ translate:calc(var(--dx)*var(--k)) calc(var(--dy)*var(--k)) } 86%{ translate:calc(var(--dx)*var(--k)*-.1) calc(var(--dy)*var(--k)*-.1) } }
+.ic [data-m=page]{ --an:ic-page } @keyframes ic-page{ 0%{ scale:1 1; opacity:1 } 50%{ scale:.04 1.14; opacity:1 } 92%{ scale:-1 1; opacity:1 } 100%{ scale:-1 1; opacity:0 } }
+.ic [data-m=pop]{ --an:ic-pop } @keyframes ic-pop{ 0%,100%{ scale:1 } 28%{ scale:calc(1 - .55*var(--k)) } 62%{ scale:calc(1 + .4*var(--k)) } 82%{ scale:calc(1 - .06*var(--k)) } }
+.ic [data-m=puff]{ --an:ic-puff } @keyframes ic-puff{ 0%{ scale:1; opacity:0 } 8%{ opacity:1 } 40%{ scale:.3 .15; opacity:0 } 100%{ scale:.3 .15; opacity:0 } }
+.ic [data-m=ring]{ --an:ic-ring } @keyframes ic-ring{ 0%{ scale:.7; opacity:0 } 35%{ opacity:.9 } 100%{ scale:1.3; opacity:0 } }
+.ic [data-m=rise]{ --an:ic-rise } @keyframes ic-rise{ 0%{ translate:0 0; opacity:0 } 30%{ opacity:1 } 100%{ translate:var(--dx,0) var(--dy); opacity:0 } }
+.ic [data-m=rise2]{ --an:ic-rise2 } @keyframes ic-rise2{ 0%,100%{ translate:0 0; opacity:1 } 48%{ translate:0 calc(var(--dy)*var(--k)); opacity:calc(1 - var(--k)) } 49%{ translate:0 calc(2px*var(--k)); opacity:calc(1 - var(--k)) } }
+.ic [data-m=scan]{ --an:ic-scan } @keyframes ic-scan{ 0%,100%{ translate:0 0 } 22%{ translate:calc(-1.8px*var(--k)) calc(-.9px*var(--k)) } 50%{ translate:calc(1.9px*var(--k)) calc(-.5px*var(--k)) } 76%{ translate:calc(-.7px*var(--k)) calc(1.1px*var(--k)) } }
+.ic [data-m=shut]{ --an:ic-shut } @keyframes ic-shut{ 0%,100%{ scale:1; rotate:0deg } 34%,46%{ scale:calc(1 - .34*var(--k)); rotate:calc(14deg*var(--k)) } 76%{ scale:calc(1 + .05*var(--k)); rotate:calc(-3deg*var(--k)) } }
+.ic [data-m=sketch]{ --an:ic-sketch } @keyframes ic-sketch{ 0%{ stroke-dashoffset:1; opacity:1 } 60%{ stroke-dashoffset:0; opacity:1 } 100%{ stroke-dashoffset:0; opacity:0 } }
+.ic [data-m=spark]{ --an:ic-spark } @keyframes ic-spark{ 0%{ scale:.3; opacity:0 } 45%{ scale:1.3; opacity:1 } 75%{ scale:1; opacity:1 } 100%{ scale:1; opacity:0 } }
+.ic [data-m=spin]{ --an:ic-spin } @keyframes ic-spin{ 0%{ rotate:0deg; scale:1 } 45%{ scale:.84 } 82%{ rotate:calc(var(--deg) + 6deg); scale:1 } 100%{ rotate:var(--deg); scale:1 } }
+.ic [data-m=squash]{ --an:ic-squash } @keyframes ic-squash{ 0%,100%{ scale:1 1 } 40%{ scale:calc(1 + .07*var(--k)) calc(1 - .12*var(--k)) } 70%{ scale:calc(1 - .03*var(--k)) calc(1 + .05*var(--k)) } }
+.ic [data-m=stamp]{ --an:ic-stamp } @keyframes ic-stamp{ 0%,100%{ scale:1; opacity:1 } 14%{ scale:1.7; opacity:0 } 44%{ scale:1.7; opacity:0 } 70%{ scale:.86; opacity:1 } 86%{ scale:1.05 } }
+.ic [data-m=stretchx]{ --an:ic-stretchx } @keyframes ic-stretchx{ 0%,100%{ scale:1 1 } 32%{ scale:calc(1 + (var(--s) - 1)*var(--k)*1.08) 1 } 42%,60%{ scale:calc(1 + (var(--s) - 1)*var(--k)) 1 } 86%{ scale:calc(1 - (var(--s) - 1)*var(--k)*.1) 1 } }
+.ic [data-m=swap]{ --an:ic-swap } @keyframes ic-swap{ 0%,100%{ translate:0 0 } 40%,58%{ translate:0 calc(var(--dy)*var(--k)) } }
+.ic [data-m=sway]{ --an:ic-sway } @keyframes ic-sway{ 0%,100%{ rotate:0deg } 20%{ rotate:calc(var(--deg,12deg)*var(--k)*-1) } 45%{ rotate:calc(var(--deg,12deg)*var(--k)*.75) } 68%{ rotate:calc(var(--deg,12deg)*var(--k)*-.4) } 86%{ rotate:calc(var(--deg,12deg)*var(--k)*.15) } }
+.ic [data-m=tip]{ --an:ic-tip } @keyframes ic-tip{ 0%,100%{ rotate:0deg } 32%{ rotate:calc(var(--deg)*var(--k)*1.06) } 42%,62%{ rotate:calc(var(--deg)*var(--k)) } 90%{ rotate:calc(var(--deg)*var(--k)*-.06) } }
+.ic [data-m=wave]{ --an:ic-wave } @keyframes ic-wave{ 0%,100%{ opacity:1; scale:1 } 25%{ opacity:0; scale:.8 } 60%{ opacity:1; scale:calc(1 + .08*var(--k)) } }
+/* 마우스를 올릴 때는 한 바퀴 돌지 않고 살짝 까딱여요 */
+.ic.peek [data-m=spin]{ --an:ic-sway; --deg:20deg !important }

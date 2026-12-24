@@ -1,5 +1,5 @@
 /* 두칠 화면의 공용 부품 — 모드 창과 컴패니언이 함께 써요.
-   색은 여기 적지 않아요. look.json 한 곳에서 만든 이름(--main · --paper …)만 써요. 뼈대 숫자(--sk-*)는 공용 디자인 뼈대와 같은 값이에요.
+   아이콘의 꼴과 움직임은 icons.css 에 있어요. 색은 여기 적지 않아요. look.json 한 곳에서 만든 이름(--main · --paper …)만 써요. 뼈대 숫자(--sk-*)는 공용 디자인 뼈대와 같은 값이에요.
    `.app.app` 은 뒤에 오는 부품 규칙보다 앞서게 하려고 겹쳐 쓴 거예요. */
 html{ height:100% } body.app{ margin:0; min-height:100dvh; display:flex; flex-direction:column }
 .app{ --sk-tap:44px; --sk-control:34px; --sk-chip:34px; --sk-row:4px; --sk-block:8px; --sk-xs:4px; --sk-sm:6px; --sk-md:8px; --sk-gap:10px; --sk-card:14px; --sk-page:14px; --sk-r-control:8px; --sk-r-card:10px; --sk-r-window:11px; --sk-r-sheet:16px; --sk-hair:1px; --sk-focus:2px; --sk-win-line:1.5px; --sk-win-head:44px; --sk-drop-x:2px; --sk-drop-y:3px; --sk-fs:16px; --sk-fs-small:13px; --sk-fs-tiny:12px; --sk-fs-win:16px; --sk-fs-head:21px; --sk-w:400; --sk-w-bold:700; --sk-lh:1.5; --sk-lh-tight:1.2; --sk-track:-.05em; --sk-icon:24px; --sk-icon-stroke:1.9; --sk-check:20px; --sk-sw-w:44px; --sk-sw-h:22px; --sk-sw-knob:16px; --sk-press:80ms; --sk-lift:160ms; --sk-move:220ms; --sk-off:.5; --sk-who:20px; --sk-lining:calc((var(--sk-tap) - var(--sk-control)) / 2); --sk-chip-lining:calc((var(--sk-tap) - var(--sk-chip)) / 2); --sk-in:0px; --sk-out:var(--sk-row); }
@@ -151,16 +151,6 @@ details.more[open] summary::before,.fold[open] > summary::before{ rotate:90deg }
 .tip{ position:fixed; z-index:8; width:max-content; max-width:min(300px,calc(100% - 2 * var(--sk-page))); padding:var(--sk-md) var(--sk-gap); border:var(--sk-win-line) solid var(--edge); border-radius:var(--sk-r-card); background:var(--paper); color:var(--text); font-size:var(--sk-fs-small); line-height:1.4; box-shadow:0 4px 14px rgba(0,0,0,.28); pointer-events:none }
 .tip b{ display:block; color:var(--title); font-size:var(--sk-fs) }
 /* ───────── 두칠만의 것 ───────── */
-/* 아이콘 — 모서리는 부적 종이처럼 비스듬히 자르고, 인주 한 점(.k)만 두칠 색으로 채워요 */
-.app svg.ic{ width:var(--sk-icon); height:var(--sk-icon); flex:none; display:block; fill:none; stroke:currentColor; stroke-width:var(--sk-icon-stroke); stroke-linecap:butt; stroke-linejoin:miter }
-.app svg.ic .k{ fill:var(--ic-p,var(--main-icon)); stroke:none }
-.app svg.ic .l{ stroke:var(--ic-p,var(--main-icon)); stroke-width:2.4 }
-.app svg.ic.s,.tab svg.ic{ width:20px; height:20px }
-.row > svg.ic{ color:var(--icon) }
-.app .btn.pri svg.ic,.app .btn.danger svg.ic{ --ic-p:currentColor }
-.app .btn.risk svg.ic{ --ic-p:var(--bad) }
-.app.app .tq-top .tab svg.ic{ --ic-p:var(--strip-icon) }
-.app .notice svg.ic{ color:var(--bad); --ic-p:var(--bad) } .app .notice.warn svg.ic{ color:var(--warn); --ic-p:var(--warn) } .app .notice.info svg.ic{ color:var(--icon); --ic-p:var(--main-icon) }
 /* 인장 — 우리가 새로 새긴 「七」 도장(원작 로고가 아니에요) */
 .seal{ width:30px; height:30px; flex:none; display:block; rotate:-3deg }
 .seal .b{ fill:var(--strip-icon) } .seal .c{ fill:none; stroke:var(--strip); stroke-width:2.6; stroke-linejoin:miter }

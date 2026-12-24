@@ -12,6 +12,7 @@ import re
 import subprocess
 import tempfile
 import threading
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 MODS_DIR = Path(__file__).resolve().parents[1]
@@ -24,7 +25,7 @@ from companion import server as companion  # noqa: E402
 from look import look  # noqa: E402
 
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]")
-SCREENS = [MODS_DIR / p for p in ("gui/index.html", "gui/gui.js", "gui/gui.css", "gui/skins.json", "look/base.css", "look/look.js", "look/icons.json",
+SCREENS = [MODS_DIR / p for p in ("gui/index.html", "gui/gui.js", "gui/gui.css", "gui/skins.json", "look/base.css", "look/look.js", "look/icons.json", "look/icons.css",
                                   "companion/web/index.html", "companion/web/app.js", "companion/web/style.css")]
 
 
@@ -99,11 +100,57 @@ def test_every_color_is_readable() -> None:
 def test_own_icons_and_no_emoji() -> None:
     icons = look.icons()
     text = {fp: fp.read_text(encoding="utf-8") for fp in SCREENS}
-    used = {n for t in text.values() for n in re.findall(r'data-ic="(\w+)"|Look\.icon\("(\w+)"|\bicon: "(\w+)"|\["(?:bad|warn|info)", "(\w+)"', t) for n in n if n}
+    used = {n for t in text.values() for n in re.findall(r'data-ic="(\w+)"|Look\.icon\("(\w+)"|Look\.swap\([^\n]*?"(\w+)"(?: : "(\w+)")?\)|\bicon: "(\w+)"|\["(?:bad|warn|info)", "(\w+)"', t) for n in n if n}
     assert used and used <= set(icons), used - set(icons)
     for fp, t in text.items():
         assert not EMOJI.search(t), (fp.name, EMOJI.search(t))
     assert not re.search(r"\b(confirm|alert)\(", text[MODS_DIR / "gui/gui.js"]), "브라우저 기본 창은 쓰지 않아요"
+
+
+def test_every_icon_follows_the_house_rules() -> None:
+    """그림마다: 읽히는 SVG · 정한 class 만 · 조각은 색 둘까지 · 움직임이 있고 정해 둔 이름 · 늦춤 140ms 까지."""
+    css = (look.LOOK_DIR / "icons.css").read_text(encoding="utf-8")
+    moves = set(re.findall(r"@keyframes ic-(\w+)", css)) - {"lit"}
+    used = set()
+    assert len(look.icons()) == 46
+    for name, svg in look.icons().items():
+        nodes = list(ET.fromstring(f"<svg>{svg}</svg>").iter())[1:]
+        assert {n.tag for n in nodes} <= {"g", "path"}, name
+        kinds = {n.get("class") for n in nodes if n.tag == "path"}
+        assert kinds <= {"l", "f", "d", "dl", "g", "gl"} and kinds & {"l", "f"}, (name, kinds)
+        mine = {n.get("data-m") for n in nodes} - {None}
+        assert mine, f"{name}: 누르면 움직이는 부분이 있어야 해요"
+        used |= mine
+        for n in nodes:
+            assert n.get("data-m") or not {"data-x", "data-t"} & set(n.attrib), name
+            assert all(int(v) <= 140 for v in re.findall(r"--dl:(\d+)ms", n.get("style", ""))), name
+        assert any("data-x" not in n.attrib for n in nodes if n.get("data-m")), f"{name}: 「적음」에서도 하나는 움직여야 해요"
+    assert used == moves, used ^ moves
+    assert [int(v) for v in re.findall(r"--ms:(\d+)ms", css)] == [760, 340], "늦춤 140 을 더해 많음 900 · 적음 480ms 안이에요"
+    assert "prefers-reduced-motion:reduce" in (look.LOOK_DIR / "base.css").read_text(encoding="utf-8")
+
+
+def test_embers_stay_red_and_visible() -> None:
+    red = look.source()["ember"]
+    for h in look.source()["hues"]:
+        for t in ("day", "night"):
+            c = look.colors(h["id"], t)
+            assert c["ember"] == look.colors(red, t)["main-icon"], "불씨색은 어느 색을 골라도 같아요"
+            for icon, faces in (("ember", ("paper", "soft", "sel", "desk", "field", "tint", "warn-face")), ("ember-gold", ("paper", "soft", "sel", "desk")),
+                                ("strip-ember", ("strip",)), ("strip-ember-gold", ("strip",))):
+                for face in faces:
+                    assert contrast(c[icon], c[face]) >= 3, (h["id"], t, icon, face, round(contrast(c[icon], c[face]), 2))
+
+
+def test_icon_motion_is_picked_and_kept() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        state = Path(tmp)
+        assert look.read(state)["motion"] == "rich"
+        (state / "look.json").write_text('{"hue": "ikki", "tone": "night"}', encoding="utf-8")
+        assert look.read(state) == {"hue": "ikki", "tone": "night", "motion": "rich"}, "앞 판에서 고른 색은 그대로예요"
+        look.save(state, {"motion": "soft"})
+        assert look.save(state, {"motion": "빙글빙글"})["motion"] == "rich" and look.save(state, {"motion": "none"})["hue"] == "ikki"
+        assert 'data-motion="none"' in look.render('<html lang="ko"><head><!--look--></head>', state)
 
 
 def test_files_made_from_the_colors_are_fresh() -> None:

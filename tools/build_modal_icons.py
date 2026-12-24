@@ -3,8 +3,8 @@
   python -B tools/build_modal_icons.py          # mods/assets/preview/look-<색>-<이름>.png 를 다시 만들어요
   python -B tools/build_modal_icons.py --check  # 바꾸지 않고, 원본과 어긋났거나 그림이 빠졌으면 실패
 
-재료는 게임 밖 창과 같아요: 색 `mods/look/look.json` · 아이콘 `icons.json` · 七 도장 `look.SEAL` · 고른 표시 `base.css` 의 `--m-stamp`.
-이 넷을 바꾸면 한 번 돌려요. 원작 그림은 쓰지 않아요. 굽기에만 fonttools · Pillow 가 필요하고, 구운 그림은 커밋해요.
+재료는 게임 밖 창과 같아요: 색 `mods/look/look.json` · 아이콘 `icons.json`(움직일 때만 보이는 조각은 빼요) · 七 도장 `look.SEAL` · 고른 표시 `base.css` 의 `--m-stamp`.
+어느 탭에 어느 아이콘을 다는지는 게임 안 창 코드(`80-modal.js` 의 TAB_ICONS)에서 읽어요. 이 다섯을 바꾸면 한 번 돌려요. 원작 그림은 쓰지 않아요. 굽기에만 fonttools · Pillow 가 필요하고, 구운 그림은 커밋해요.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import json
 import math
 import re
 import urllib.parse
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -31,9 +32,9 @@ OUT = ROOT / "mods" / "assets" / "preview"
 STATE = ROOT / "tools" / "modal-icons.json"  # 구울 때의 재료 지문과 그림 해시
 SCALE = 2        # 화면에 놓을 크기의 몇 배로 구울지. 런타임의 LOOK_PICTURE_SCALE 과 짝이에요
 FINE = 8         # 이만큼 크게 그려 줄여요
-RECIPE = 1       # 굽는 셈을 바꾸면 올려요
-ICON_STROKE, MARK_STROKE, SEAL_STROKE = 1.9, 2.4, 2.6  # base.css 와 같은 값
-TABS = ("brush", "book", "blind", "lantern", "incense")
+RECIPE = 2       # 굽는 셈을 바꾸면 올려요
+ICON_STROKE, SEAL_STROKE = 1.9, 2.6  # base.css 와 같은 값
+MODAL_JS = ROOT / "mods" / "ingame" / "runtime" / "80-modal.js"
 
 Points = list[tuple[float, float]]
 
@@ -42,8 +43,29 @@ def _paths(svg: str) -> list[dict[str, str]]:
     return [{k: v for k, v in re.findall(r"([\w-]+)=[\"']([^\"']*)[\"']", tag)} for tag in re.findall(r"<path ([^>]*)/>", svg)]
 
 
+def tab_icons() -> list[str]:
+    found = re.search(r"TAB_ICONS = \{([^}]*)\}", MODAL_JS.read_text(encoding="utf-8"))
+    return re.findall(r':\s*"(\w+)"', found[1]) if found else []
+
+
+def still(svg: str) -> list[tuple[str, str]]:
+    """가만히 있을 때 보이는 획들: (종류, 길)."""
+    out: list[tuple[str, str]] = []
+
+    def walk(node: ET.Element) -> None:
+        if "data-t" in node.attrib:
+            return
+        if node.tag == "path":
+            out.append((node.attrib["class"], node.attrib["d"]))
+        for child in node:
+            walk(child)
+
+    walk(ET.fromstring(f"<svg>{svg}</svg>"))
+    return out
+
+
 def jobs() -> dict[str, dict[str, Any]]:
-    """그림 이름 → 그릴 것. 층은 [무엇(fill · line · cut), 길, 색, 선 굵기]."""
+    """그림 이름 → 그릴 것. 층은 [무엇(fill · line(반듯한 끝) · round(둥근 끝) · cut), 길, 색, 선 굵기]."""
     icons = look.icons()
     seal = {p["class"]: p["d"] for p in _paths(look.SEAL)}
     css = (look.LOOK_DIR / "base.css").read_text(encoding="utf-8")
@@ -54,14 +76,16 @@ def jobs() -> dict[str, dict[str, Any]]:
         for tone in ("day", "night"):
             c = modal_look.colors(hue["id"], tone)
             out[f"look-{hue['id']}-stamp-{tone}.png"] = {"size": 18, "box": 22, "turn": mark_turn, "layers": [["fill", _paths(mark)[0]["d"], c["stamp"], 0]]}
-        if any(hue["day"][k] != hue["night"][k] for k in ("strip-text", "strip-icon")):
-            raise ValueError(f"look.json: {hue['id']} 의 strip-text · strip-icon 은 낮밤이 같아야 해요(머리띠 그림을 한 장으로 써요)")
+        if any(hue["day"][k] != hue["night"][k] for k in ("strip-text", "strip-icon", "strip-pair")):
+            raise ValueError(f"look.json: {hue['id']} 의 strip-text · strip-icon · strip-pair 는 낮밤이 같아야 해요(머리띠 그림을 한 장으로 써요)")
         ink, dot = c["stripText"], c["stripIcon"]
         # 七 도장: 획은 뚫어 두면 뒤의 머리띠가 비쳐서 낮밤에 한 장으로 돼요
         out[f"look-{hue['id']}-seal.png"] = {"size": 30, "box": 24, "turn": -3, "layers": [["fill", seal["b"], dot, 0], ["cut", seal["c"], dot, SEAL_STROKE]]}
-        for name in ("close", *TABS):
-            layers = [["fill", p["d"], dot, 0] if p.get("class") == "k" else ["line", p["d"], dot if p.get("class") == "l" else ink,
-                      MARK_STROKE if p.get("class") == "l" else ICON_STROKE] for p in _paths(icons[name])]
+        raw = look.colors(hue["id"], "day")
+        ember, gold = (modal_look.solid(raw[k], raw["strip"]) for k in ("strip-ember", "strip-ember-gold"))
+        kinds = {"l": ("round", ink), "f": ("fill", ink), "d": ("fill", ember), "dl": ("round", ember), "g": ("fill", gold), "gl": ("round", gold)}  # icons.json 의 class
+        for name in ("close", *tab_icons()):
+            layers = [[kinds[c][0], d, kinds[c][1], ICON_STROKE if kinds[c][0] == "round" else 0] for c, d in still(icons[name])]
             out[f"look-{hue['id']}-{'close' if name == 'close' else 'tab-' + name}.png"] = {"size": 20, "box": 24, "turn": 0, "layers": layers}
     return out
 
@@ -126,6 +150,17 @@ def _stroke(draw: Any, pts: Points, closed: bool, width: float) -> None:
         draw.polygon(corner, fill=255)
 
 
+def _round_stroke(draw: Any, pts: Points, closed: bool, width: float) -> None:
+    """끝과 이음이 둥근 선."""
+    r = width / 2
+    for a, b in zip(pts, pts[1:] + pts[:1] if closed else pts[1:]):
+        if (long := math.dist(a, b)) > 1e-6:
+            nx, ny = -(b[1] - a[1]) / long * r, (b[0] - a[0]) / long * r
+            draw.polygon([(a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny), (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)], fill=255)
+    for x, y in pts:
+        draw.ellipse((x - r, y - r, x + r, y + r), fill=255)
+
+
 def paint(job: dict[str, Any]) -> Any:
     from PIL import Image, ImageChops, ImageDraw
 
@@ -141,7 +176,7 @@ def paint(job: dict[str, Any]) -> Any:
                 ImageDraw.Draw(one).polygon(pts, fill=255)
                 mask = ImageChops.difference(mask, one)
             else:
-                _stroke(ImageDraw.Draw(mask), pts, closed, width * big / job["box"])
+                (_round_stroke if kind == "round" else _stroke)(ImageDraw.Draw(mask), pts, closed, width * big / job["box"])
         mask = mask.resize((size, size), Image.Resampling.BOX)
         if img is None:
             img = Image.new("RGBA", (size, size), (*rgb, 0))  # 비치는 가장자리에 검은 때가 안 끼게 같은 색으로 깔아요

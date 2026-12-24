@@ -61,10 +61,14 @@ def test_contrast_in_all_six() -> None:
     texts = [("text", "paper"), ("muted", "paper"), ("title", "paper"), ("title", "sel"), ("onMain", "main"),
              ("stripText", "strip"), ("stripMuted", "strip"), ("stripText", "tabOn")]
     marks = [("stamp", "sel"), ("mainIcon", "paper"), ("mainIcon", "sel"), ("focus", "paper"), ("stripIcon", "strip"), ("stripIcon", "tabOn")]
+    embers = ("strip-ember", "strip-ember-gold")  # 구운 아이콘의 조각 색
     for hue in modal_look.window_source()["hues"]:
         for tone in modal_look.TONES:
             c = modal_look.colors(hue, tone)
             assert all(re.fullmatch(r"#[0-9a-f]{6}", v) for v in c.values()), (hue, tone)
+            for name in embers:
+                for bg in ("strip", "tabOn"):
+                    assert contrast(look.colors(hue, tone)[name], c[bg]) >= 3, (hue, tone, name, bg)
             for need, pairs in ((4.5, texts), (3, marks)):
                 for fg, bg in pairs:
                     assert contrast(c[fg], c[bg]) >= need, (hue, tone, fg, bg, round(contrast(c[fg], c[bg]), 2))
@@ -114,6 +118,16 @@ def test_picked_hue_is_read_when_applying() -> None:
     out = pim.inject_mod_runtime("var a=1;", window_hue="ikki")
     assert 'var WINDOW_HUE = "ikki";' in out and pim.inject_mod_runtime(out, window_hue="ikki") == out
     assert "var WINDOW_HUE = /*__TOUQI_MOD_WINDOW_HUE__*/null;" in pim.inject_mod_runtime(out)
+
+
+def test_baked_icons_are_the_still_ones() -> None:
+    """움직일 때만 잠깐 보이는 조각은 굽지 않고, 탭 다섯의 아이콘은 창 코드에서 읽어요."""
+    assert icons.still("<g data-m='a'><path class='l' d='M1 1'/></g><path class='gl' d='M2 2' data-t=''/>") == [("l", "M1 1")]
+    assert len(icons.tab_icons()) == len(settings.TABS) and set(icons.tab_icons()) <= set(look.icons())
+    for name in ("close", *icons.tab_icons()):
+        for hue in look.source()["hues"]:
+            job = icons.jobs()[f"look-{hue['id']}-{'close' if name == 'close' else 'tab-' + name}.png"]
+            assert len(job["layers"]) == len(icons.still(look.icons()[name])) and all(layer[0] in ("round", "fill") for layer in job["layers"])
 
 
 def test_baked_pictures_match() -> None:

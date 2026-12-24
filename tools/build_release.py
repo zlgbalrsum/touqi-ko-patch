@@ -55,7 +55,7 @@ MODS_REQUIRED = (
     "companion/server.py", "companion/build_data.py", "companion/web/index.html",
     "ingame/patch_ingame_menu.py", "ingame/settings.py", "ingame/modal_look.py", "assets/preview/look-jusa-seal.png", "ingame/horror_sounds.py",
     "ingame/palettes.json", "ingame/options/10-skin.json", "ingame/runtime/00-base.js", "ingame/runtime/90-bridge.js",
-    "look/look.py", "look/look.json", "look/icons.json", "look/base.css", "look/look.js", "look/font-400.woff2", "look/font-700.woff2",
+    "look/look.py", "look/look.json", "look/icons.json", "look/icons.css", "look/base.css", "look/look.js", "look/font-400.woff2", "look/font-700.woff2",
     "gui/index.html", "gui/gui.js", "gui/gui.css", "gui/skins.json",
     "assets/find-python.cmd", "assets/fonts/fonts.json", "assets/preview/font-pixel.png", "assets/audio/silence.mp3",
     "qol/patch_qol.py", "qol/font_preset.py", "skins/build_skins.py", "skins/calm_skins.py",

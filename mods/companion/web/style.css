@@ -24,7 +24,7 @@ input[type=search]::-webkit-search-cancel-button{ display:none }
 .tree-chapter-divider{ padding:var(--sk-md) var(--sk-md) var(--sk-xs); font-size:var(--sk-fs-small); font-weight:var(--sk-w-bold); color:var(--main-text) }
 .tags{ display:flex; flex-wrap:wrap; gap:var(--sk-xs) }
 .tag-pill{ display:inline-flex; align-items:center; gap:3px; padding:0 6px; border-radius:4px; background:var(--soft); color:var(--muted); font-size:var(--sk-fs-tiny); line-height:19px }
-.app .tag-pill svg.ic{ width:14px; height:14px } .tag-pill.live{ background:var(--tint); color:var(--title); font-weight:var(--sk-w-bold) } .tag-pill.gold{ background:var(--warn-face); color:var(--warn) }
+.app .tag-pill svg.ic{ width:16px; height:16px } .tag-pill.live{ background:var(--tint); color:var(--title); font-weight:var(--sk-w-bold) } .tag-pill.gold{ background:var(--warn-face); color:var(--warn) }
 .is-selected .tag-pill:not(.live,.gold){ background:var(--paper) }
 .detail-pane{ min-height:50vh; padding:var(--sk-card); overflow:hidden }
 .empty-state{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--sk-gap); min-height:240px; color:var(--muted); text-align:center } .app .empty-state svg.ic{ width:48px; height:48px }

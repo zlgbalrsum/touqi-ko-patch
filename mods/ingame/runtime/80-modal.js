@@ -8,7 +8,7 @@
   var MODAL = { w: 900, h: 500, rows: 5, rowTop: 112, rowStep: 56, btnH: 48, labelX: 26, ctrlX: 204, ctrlW: 380, sideX: 602, sideW: 272 };
   var NEED_FILES = "모드-설정.bat 에서 적용을 한 번 누르면 켜져요";
   var SAFE_NOTE = "켜지다 두 번 멈춰서 모드를 쉬게 했어요. 적용을 누르면 다시 켜져요";
-  var TAB_ICONS = { skin: "brush", text: "book", screen: "blind", effect: "lantern", ease: "incense" };
+  var TAB_ICONS = { skin: "brush", text: "book", screen: "eye", effect: "lantern", ease: "incense" };
   var STAMP = { size: 18, gap: 4 };
   var TILES = { theme: 3, font: 3 }; // 다 펼쳐 보일 항목과 한 줄에 놓을 수
   var LIST_COLS = 3;

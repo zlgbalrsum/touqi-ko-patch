@@ -1,14 +1,14 @@
-// 두칠 화면의 공용 동작 — 색 · 낮밤 고르기, 설명 풍선, 우리 확인 창. 모드 창과 컴패니언이 함께 써요.
+// 두칠 화면의 공용 동작 — 아이콘과 그 움직임, 색 · 낮밤 고르기, 설명 풍선, 우리 확인 창. 모드 창과 컴패니언이 함께 써요.
 "use strict";
 const Look = (() => {
   const data = "__LOOK_DATA__";
-  const root = document.documentElement, dark = matchMedia("(prefers-color-scheme: dark)");
+  const root = document.documentElement, dark = matchMedia("(prefers-color-scheme: dark)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
   // 아이콘: 이름만 받아요. 모르는 이름이면 빈 그림이에요
   function icon(name, cls = "") {
     const box = document.createElement("template");
-    box.innerHTML = `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${Object.hasOwn(data.icons, name) ? data.icons[name] : ""}</svg>`;
+    box.innerHTML = `<svg class="ic ${cls}" data-ic="${name}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${Object.hasOwn(data.icons, name) ? data.icons[name] : ""}</svg>`;
     return box.content.firstChild;
   }
   // 이름표가 붙은 단추 · 글자 앞에 아이콘을 넣어요. 글은 늘 글자로만 넣어서 안전해요
@@ -17,6 +17,40 @@ const Look = (() => {
     if (text) node.append(text);
     return node;
   }
+  // 켜짐 · 꺼짐이 바뀌는 단추의 아이콘. 같은 그림이면 그대로 두고, 바뀌면 새 그림에 불이 붙듯 한 번 움직여요
+  function swap(node, name) {
+    const old = $("svg.ic", node);
+    if (old?.dataset.ic === name) return;
+    const now = icon(name);
+    node.replaceChildren(now);
+    if (old && navigator.userActivation?.hasBeenActive !== false) stir(now, "lit");
+  }
+
+  // ── 아이콘 움직임 ── 누르면 그 단추가 하는 일을 한 번(go), 마우스를 올리면 살짝(peek). 꼴과 길이는 icons.css 에 있어요
+  const resting = new WeakMap();
+  function stir(svg, how = "go") {
+    if (calm.matches || look.motion === "none" || (how === "peek" && svg.matches(".go,.lit"))) return;
+    svg.classList.remove("go", "peek", "lit");
+    svg.getBoundingClientRect();   // 도는 중에 또 눌러도 처음부터 다시 돌아요
+    svg.classList.add(how);
+    clearTimeout(resting.get(svg));
+    resting.set(svg, setTimeout(() => svg.classList.remove(how), 960));   // 가장 긴 움직임 900ms 뒤에 표시를 걷어요
+  }
+  function stirIn(target, how) {
+    const b = target.closest?.("button,a[href],summary");
+    if (!b || b.disabled) return;
+    let all = $$("svg.ic", b);
+    if (!all.length) all = $$(":scope > svg.ic", b.closest(".row,.notice") || b);   // 글자만 있는 단추는 그 줄의 아이콘이 움직여요
+    for (const svg of all.slice(0, 4)) stir(svg, how);
+  }
+  document.addEventListener("pointerdown", e => { if (!e.button) stirIn(e.target); });
+  document.addEventListener("keydown", e => { if (!e.repeat && (e.key === "Enter" || e.key === " ")) stirIn(e.target); });
+  document.addEventListener("pointerover", e => {
+    if (e.pointerType !== "mouse" || e.buttons) return;
+    const b = e.target.closest?.("button,a[href],summary");
+    if (b && !b.contains(e.relatedTarget)) stirIn(b, "peek");
+  });
+
   function make(tag, cls, text) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -25,13 +59,15 @@ const Look = (() => {
   }
 
   // ── 색 · 낮밤 ──
-  let look = { hue: root.dataset.hue, tone: root.dataset.toneSet || "auto" };
+  let look = { hue: root.dataset.hue, tone: root.dataset.toneSet || "auto", motion: root.dataset.motion };
   function paint() {
     root.dataset.hue = look.hue;
     root.dataset.toneSet = look.tone;
+    root.dataset.motion = look.motion;
     root.dataset.tone = look.tone === "auto" ? (dark.matches ? "night" : "day") : look.tone;
     for (const b of $$("[data-look-hue]")) b.setAttribute("aria-checked", b.dataset.lookHue === look.hue);
     for (const b of $$("[data-look-tone]")) b.setAttribute("aria-pressed", b.dataset.lookTone === look.tone);
+    for (const b of $$("[data-look-motion]")) b.setAttribute("aria-pressed", b.dataset.lookMotion === look.motion);
     for (const s of $$(".swatch[data-hue]")) {
       const colors = data.hues.find(h => h.id === s.dataset.hue)[root.dataset.tone];
       s.replaceChildren(...colors.map(c => { const i = document.createElement("i"); i.style.background = c; return i; }));
@@ -52,7 +88,7 @@ const Look = (() => {
     await sending;
     try {
       const now = await (await fetch("/api/look")).json();
-      if (at === picks && now.hue && (now.hue !== look.hue || now.tone !== look.tone)) { look = now; paint(); }
+      if (at === picks && now.hue && (now.hue !== look.hue || now.tone !== look.tone || now.motion !== look.motion)) { look = now; paint(); }
     } catch (e) { /* 서버가 꺼졌으면 지금 색 그대로 */ }
   });
 
@@ -79,17 +115,27 @@ const Look = (() => {
       b.addEventListener("click", () => pick({ hue: h.id }));
       hues.append(b);
     }
-    const tones = make("div", "chips");
-    tones.setAttribute("role", "group");
-    tones.setAttribute("aria-label", "낮과 밤");
-    for (const [id, name] of Object.entries(data.tones)) {
-      const b = make("button", "chip", name);
-      b.type = "button";
-      b.dataset.lookTone = id;
-      b.addEventListener("click", () => pick({ tone: id }));
-      tones.append(b);
-    }
-    return [group("색", hues), group("낮과 밤", tones)];
+    const chips = (title, names, key, dress) => {
+      const box = make("div", "chips");
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", title);
+      for (const [id, name] of Object.entries(names)) {
+        const b = make("button", "chip", name);
+        b.type = "button";
+        b.dataset["look" + key[0].toUpperCase() + key.slice(1)] = id;
+        b.addEventListener("click", () => pick({ [key]: id }));
+        dress?.(b);
+        box.append(b);
+      }
+      return group(title, box);
+    };
+    const motion = chips("아이콘 움직임", data.motions, "motion", b => {   // 고르면 그 세기로 바로 보여 줘요
+      const svg = icon("lantern", "s");
+      b.prepend(svg);
+      b.addEventListener("click", () => stir(svg));
+    });
+    if (calm.matches) motion.append(make("p", "hint", "이 기기에서 움직임을 줄이도록 골라 두셔서 지금은 멈춰 있어요."));
+    return [group("색", hues), chips("낮과 밤", data.tones, "tone"), motion];
   }
 
   // ── 창 ── 브라우저 기본 확인 창 대신 써요
@@ -183,5 +229,5 @@ const Look = (() => {
     e.preventDefault();
   });
   addEventListener("DOMContentLoaded", paint);
-  return { icon, label, make, dialog, ask, lookPicker, group, paint, hideTip, $, $$ };
+  return { icon, label, swap, make, dialog, ask, lookPicker, group, paint, hideTip, $, $$ };
 })();

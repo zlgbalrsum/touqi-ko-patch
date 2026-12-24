@@ -2,8 +2,17 @@
   "_설명": "두칠 화면 색의 원본이에요. 여기 한 값을 바꾸면 모드 창 · 컴패니언 · 폰 안내 · 머리 그림이 함께 바뀌어요(뒤의 둘은 tools/build_look.py 를 돌려요).",
   "default": {
     "hue": "jusa",
-    "tone": "auto"
+    "tone": "auto",
+    "motion": "rich"
   },
+  "motions_설명": "아이콘을 눌렀을 때 움직이는 세기예요. 처음 값은 default 의 motion",
+  "motions": {
+    "none": "없음",
+    "soft": "적음",
+    "rich": "많음"
+  },
+  "ember_설명": "아이콘의 불씨색 · 금빛은 어느 색을 골라도 늘 이 색의 것을 써요(초록 불씨는 잎처럼 보여서요)",
+  "ember": "jusa",
   "tones": {
     "auto": "PC 설정 따라",
     "day": "낮",
