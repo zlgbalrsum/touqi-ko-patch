@@ -51,9 +51,9 @@ def solid(color: str, base: str) -> str:
     return _mix(tuple(int(m[i]) for i in (1, 2, 3)), _rgb(base), float(m[4]))
 
 
-def veil(tone: str) -> dict[str, Any]:
+def veil(hue: str, tone: str) -> dict[str, Any]:
     """창 뒤를 덮는 막. 뒤의 게임 화면이 비쳐야 해서 섞지 않고 색과 진하기(0~255)로 나눠 넘겨요."""
-    m = _RGBA.fullmatch(look.source()["common"][tone]["veil"])
+    m = _RGBA.fullmatch(look.colors(hue, tone)["veil"])
     if not m:
         raise ValueError(f"look.json: {tone} 의 veil 은 rgba() 로 적어요.")
     return {"veil": "#" + "".join(f"{int(m[i]):02x}" for i in (1, 2, 3)), "veilAlpha": int(float(m[4]) * 255 + .5)}
@@ -69,7 +69,7 @@ def colors(hue: str, tone: str) -> dict[str, str]:
 def window_source() -> dict[str, Any]:
     """게임에 끼워 넣는 색 여섯 벌: `{default, hues: {색: {day, night}}}`."""
     src = look.source()
-    return {"default": src["default"]["hue"], "hues": {h["id"]: {t: {**colors(h["id"], t), **veil(t)} for t in TONES} for h in src["hues"]}}
+    return {"default": src["default"]["hue"], "hues": {h["id"]: {t: {**colors(h["id"], t), **veil(h["id"], t)} for t in TONES} for h in src["hues"]}}
 
 
 def hue_values() -> list[dict[str, str]]:

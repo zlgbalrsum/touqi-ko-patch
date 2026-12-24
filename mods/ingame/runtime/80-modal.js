@@ -55,10 +55,12 @@
     var room = MODAL.ctrlW - 6 * (cols - 1);
     var even = values.map(function () { return Math.floor(room / cols); });
     if (values.length > cols) return even; // 여러 줄이면 세로 줄을 맞춰요
-    var needs = values.map(function (v) { return Math.ceil(guessTextWidth(v.text, 16)) + STAMP.size + STAMP.gap + 10; });
+    var fixed = STAMP.size + STAMP.gap + 10;
+    var needs = values.map(function (v) { return Math.ceil(guessTextWidth(v.text, 16)) + fixed; });
     if (needs.every(function (n) { return n <= even[0]; })) return even;
     var sum = needs.reduce(function (a, b) { return a + b; }, 0);
-    return needs.map(function (n) { return sum > room ? Math.floor(n * room / sum) : n + Math.floor((room - sum) / cols); });
+    var squeeze = Math.min(1, (room - fixed * cols) / (sum - fixed * cols)); // 다 안 들어가면 글자 자리만 고르게 줄여요
+    return needs.map(function (n) { return fixed + Math.floor((n - fixed) * squeeze) + Math.max(0, Math.floor((room - sum) / cols)); });
   }
 
   // withNext 인 항목은 다음 줄과 같은 쪽에 둬요(쪽이 갈리면 짝을 찾기 어려워서요)

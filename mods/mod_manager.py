@@ -85,7 +85,7 @@ EXPECTED_MSYH_SHA256 = "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e
 
 # 고를 수 있는 스킨의 원본은 mods/ingame/palettes.json(판) · options/10-skin.json(옛 이름)이에요
 VALID_THEMES: tuple[str, ...] = tuple(p["id"] for p in settings.palettes()["palettes"] if p["status"] == "ready")
-DEFAULT_THEME = "eyeease"  # 처음 고르는 스킨. 설정 화면 · 명령 · 적용 함수가 모두 이것을 봐요
+DEFAULT_THEME = settings.default_cfg()["theme"]  # 처음 고르는 스킨 = 게임 안의 처음 값(원작). 설정 화면 · 명령 · 적용 함수가 모두 이것을 봐요
 THEME_ALIASES: dict[str, str] = {t: t for t in VALID_THEMES} | next(
     o["aliases"] for o in settings.schema()["options"] if o["key"] == "theme"
 )

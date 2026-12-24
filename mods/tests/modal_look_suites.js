@@ -178,11 +178,15 @@ tests["글자가 단추와 제 칸을 넘치지 않아요(색 · 그림 있을 �
   }
 };
 
-tests["골라서 도장이 붙어도 글자가 안 줄어요(스킨 · 창 색 · 창 낮밤 · 글꼴)"] = () => {
+tests["골라서 도장이 붙어도 글자가 안 줄어요(단추를 펼쳐 보이는 모든 항목)"] = () => {
   const { ctx, ui } = open({ theme: "night" });
   const small = [];
-  for (const o of ctx.__TOUQI_MODS__.schema.options.filter((x) => ["theme", "modalHue", "modalTone", "font"].includes(x.key))) {
-    ui.press(o.key === "font" ? "글자" : "스킨");
+  const schema = ctx.__TOUQI_MODS__.schema;
+  const count = (o) => (o.values || []).filter((x) => x.ready !== false).length;
+  const rows = schema.options.filter((o) => o.type === "choice" && o.ready !== false && (count(o) <= 4 || ["theme", "font"].includes(o.key)));
+  assert.ok(rows.length >= 12);
+  for (const o of rows) {
+    ui.press(schema.tabs.find((t) => t.id === o.tab).label);
     const values = o.values.filter((x) => x.ready !== false);
     ui.pick(o.label, values[0].text);
     for (const v of values) {
@@ -192,7 +196,7 @@ tests["골라서 도장이 붙어도 글자가 안 줄어요(스킨 · 창 색 �
       const btn = ui.btns(v.text).find((b) => b.y >= again.y - 20);
       assert.ok(btn.childList.some((c) => String(c.imageUrl || "").includes("-stamp-")), v.text);
       const size = btn.childList.find((c) => c.text !== undefined).size;
-      if (size < (o.key === "font" ? 13 : 16)) small.push(`${o.label} ${v.text} ${size}`); // 글꼴 이름은 길어서 13 까지 봐줘요
+      if (size < ({ font: 13, softDots: 14 }[o.key] || 16)) small.push(`${o.label} ${v.text} ${size}`); // 글꼴 이름과 「더 부드럽게」 줄은 길어서 조금 봐줘요
     }
   }
   assert.deepStrictEqual(small, []);

@@ -370,9 +370,6 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     expect("[바] 그 뒤 복구해도 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
 
     # ---- 사. 바로 앞 판에서 모드를 쓰던 사용자
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "mods"))
-    from ingame import settings
-
     game, prev = new_game("prev"), unzip(a.prev_zip, box / "prev" / "touqi-ko-patch")
     base = snapshot(game)
     bat(prev / "install.bat", *quiet_for(game))
@@ -387,21 +384,24 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     here = prev / "updates" / f"v{version}"
     text, _, cfg1 = engine_text(here, game)
     added = {k: v for k, v in cfg1.items() if k not in cfg0}
-    first = settings.default_cfg()
-    kept = lambda cfg: all(cfg.get(k) == v for k, v in cfg0.items())  # noqa: E731
-    expect("[사] 업데이트해도 고른 값은 그대로이고, 새 항목은 처음 값이에요", kept(cfg1) and all(first[k] == v for k, v in added.items()), added)
+    code = "import json, sys; sys.path.insert(0, sys.argv[1]); from ingame import settings; print(json.dumps(settings.default_cfg()))"
+    first = json.loads(run(sys.executable, "-B", "-X", "utf8", "-c", code, here / "mods").strip().splitlines()[-1])
+    kept = lambda cfg: cfg == {**{k: v for k, v in first.items() if k not in cfg0}, **cfg0}  # noqa: E731
+    expect("[사] 업데이트해도 고른 값은 그대로이고, 새 항목은 처음 값이에요", kept(cfg1), added)
     act1 = active()
     expect("[사] 업데이트해도 고른 옵션과 깔린 스킨 그림이 그대로예요", act1["mode"] == "modded" and act1["options"] == act0["options"] and art() == art0)
     expect("[사] 바깥 창에서 고른 색이 게임 안 창으로 이어져요", 'var WINDOW_HUE = "ikki";' in text)
-    pictures = [k for k in snapshot(game) if k.startswith("Asset/mod/preview/look-")]
+    looks_of = lambda: {k: v for k, v in snapshot(game).items() if k.startswith("Asset/mod/preview/look-")}  # noqa: E731
+    pictures = looks_of()
     expect("[사] 게임 안 창의 도장 · 아이콘 그림이 깔려요", len(pictures) == 27, len(pictures))
     copy_caches(box / "fresh" / f"touqi-ko-patch-v{version}" / "mods", here / "mods")
     py(here / "mods/mod_manager.py", "apply", "--game-dir", game, *MOD_ARGS)
-    expect("[사] 새 판에서 다시 적용해도 고른 스킨이 안 바뀌어요", kept(engine_text(here, game)[2]))
+    text, _, cfg2 = engine_text(here, game)
+    expect("[사] 새 판에서 다시 적용해도 고른 스킨 · 창 색 · 도장 그림이 그대로예요", kept(cfg2) and 'var WINDOW_HUE = "ikki";' in text and looks_of() == pictures)
     print(f"       스킨 · 눈알 그림: {len(art0):,}개 → {len(art()):,}개 · Asset/mod {size():,}B")
     py(here / "mods/mod_manager.py", "apply", "--game-dir", game, "--theme", "jusa", "--replace-eyes")
     expect("[사] 새 스킨 「주사」를 고르면 그 그림이 깔려요", engine_text(here, game)[2]["theme"] == "jusa"
-           and any(k.startswith("Asset/mod/skin_jusa/") for k in art()))
+           and sum(k.startswith("Asset/mod/skin_jusa/") for k in art()) > 150)
     bat(prev / "restore.bat", "--game-dir", game)
     d = diff(base, snapshot(game))
     expect("[사] 원작 복구 뒤 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")

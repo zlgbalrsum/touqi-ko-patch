@@ -103,7 +103,7 @@ def test_older_skins_are_not_remade() -> None:
 
 def test_nobody_is_switched_to_a_new_skin() -> None:
     """새 스킨은 고르는 것이에요. 처음 값도, 이미 고른 값도 안 바뀌어요(2026-12-24 사용자 결정)."""
-    assert settings.normalize({})["theme"] == "original" and mod_manager.DEFAULT_THEME not in LOOKS
+    assert settings.normalize({})["theme"] == "original" and mod_manager.DEFAULT_THEME == "original"
     for old in mod_manager.VALID_THEMES:
         assert settings.normalize({"theme": old})["theme"] == old
 

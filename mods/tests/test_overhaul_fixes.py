@@ -1784,10 +1784,10 @@ def test_67_gui_has_no_dead_ends() -> None:
         th.join(timeout=2)
     assert "touqi/backups" not in page and "서버와 통신하지 못했어요" not in page
     assert re.search(r'id="link-skins" style="display:none"', page)
-    # 처음 고른 스킨은 눈 편한 판이고, 카드는 고를 수 있는 스킨과 같아요
+    # 처음 고른 스킨은 게임 안처럼 원작이고, 카드는 고를 수 있는 스킨과 같아요
     import mod_manager
 
-    assert 'theme: "eyeease"' in page and mod_manager.DEFAULT_THEME == "eyeease" and "__" not in re.sub(r"__TOUQI\w*", "", page)
+    assert 'theme: "original"' in page and mod_manager.DEFAULT_THEME == "original" and "__" not in re.sub(r"__TOUQI\w*", "", page)
     assert set(re.findall(r'data-theme="(\w+)"', page)) == set(mod_manager.VALID_THEMES)
 
 
