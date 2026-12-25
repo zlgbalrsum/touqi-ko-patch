@@ -20,11 +20,16 @@
     }
     function pass(name, args) { return sal[name].apply(root, args); }
 
-    function sendScale(el, st) {
+    function scaleRatio(st) {
       var m = st.meta;
-      var kx = m ? (st.size && !st.nine ? st.size[0] / m.w : 1) / m.d : 1;
-      var ky = m ? (st.size && !st.nine ? st.size[1] / m.h : 1) / m.d : 1;
-      sal.SAL_setElementScale(el, st.sx * kx, st.sy * ky);
+      return [
+        m ? (st.size && !st.nine ? st.size[0] / m.w : 1) / m.d : 1,
+        m ? (st.size && !st.nine ? st.size[1] / m.h : 1) / m.d : 1
+      ];
+    }
+    function sendScale(el, st) {
+      var k = scaleRatio(st);
+      sal.SAL_setElementScale(el, st.sx * k[0], st.sy * k[1]);
     }
     function sendPlace(el, st) {
       if (sal.SAL_setPosition) sal.SAL_setPosition(el, st.x + (st.meta ? st.meta.at[0] : 0), st.y + (st.meta ? st.meta.at[1] : 0));
@@ -36,6 +41,20 @@
     function sendClip(el, st) {
       var d = st.meta ? st.meta.d : 1;
       sal.SAL_setElementClip.apply(root, [el].concat(st.clip.map(function (v) { return v * d; })));
+    }
+    function sendMask(el, st) {
+      if (!st.mask || !sal.SAL_setMask) return;
+      var args = st.mask.slice();
+      var copy = cloneObj(args[1]);
+      var k = scaleRatio(st);
+      if (typeof copy.zoomX === "number") copy.zoomX *= k[0];
+      if (typeof copy.zoomY === "number") copy.zoomY *= k[1];
+      if (st.meta) {
+        if (typeof copy.offsetX === "number") copy.offsetX += st.meta.at[0];
+        if (typeof copy.offsetY === "number") copy.offsetY += st.meta.at[1];
+      }
+      args[1] = copy;
+      return pass("SAL_setMask", [el].concat(args));
     }
 
     // 조각에 든 그림이 바뀔 때마다 불러요
@@ -61,6 +80,7 @@
       sendPlace(el, st);
       if (st.clip) sendClip(el, st);
       if (st.font && sal.SAL_setTextFontSize) sal.SAL_setTextFontSize(el, st.font * (meta ? meta.d : 1));
+      if (st.mask) sendMask(el, st);
     }
 
     ["SALSprite", "SALButton"].forEach(function (name) {
@@ -68,7 +88,7 @@
       if (typeof orig !== "function") return;
       root[name] = function (url) {
         var el = orig.apply(this, arguments);
-        density.set(el, { meta: null, x: 0, y: 0, sx: 1, sy: 1, size: null, nine: null, clip: null, font: 0 });
+        density.set(el, { meta: null, x: 0, y: 0, sx: 1, sy: 1, size: null, nine: null, clip: null, font: 0, mask: null });
         mark(el, url);
         return el;
       };
@@ -95,14 +115,19 @@
     over("SAL_setElementSize", function (st, a) {
       st.size = [Number(a[1]), Number(a[2])];
       st.nine = null;
-      return st.meta ? sendScale(a[0], st) : pass("SAL_setElementSize", a);
+      if (!st.meta) return pass("SAL_setElementSize", a);
+      var ret = sendScale(a[0], st);
+      if (st.mask) sendMask(a[0], st);
+      return ret;
     });
     over("SAL_ninePartDivide", function (st, a) {
       st.nine = Array.prototype.slice.call(a[1]);
       st.size = [Number(a[2]), Number(a[3])];
       if (!st.meta) return pass("SAL_ninePartDivide", a);
       sendNine(a[0], st);
-      return sendScale(a[0], st);
+      var ret = sendScale(a[0], st);
+      if (st.mask) sendMask(a[0], st);
+      return ret;
     });
     over("SAL_setElementClip", function (st, a) {
       st.clip = Array.prototype.slice.call(a, 1).map(function (v) { return Number(v) || 0; });
@@ -129,12 +154,12 @@
     // 이야기가 색 효과를 걸 때 배율과 자리를 같이 넘겨요
     over("SAL_setMask", function (st, a) {
       var mat = a[2];
-      if (!st.meta || !mat || typeof mat !== "object") return pass("SAL_setMask", a);
-      var copy = cloneObj(mat);
-      ["zoomX", "zoomY"].forEach(function (k) { if (typeof copy[k] === "number") copy[k] /= st.meta.d; });
-      if (typeof copy.offsetX === "number") copy.offsetX += st.meta.at[0];
-      if (typeof copy.offsetY === "number") copy.offsetY += st.meta.at[1];
-      return pass("SAL_setMask", [a[0], a[1], copy].concat(Array.prototype.slice.call(a, 3)));
+      if (!mat || typeof mat !== "object") {
+        st.mask = null;
+        return pass("SAL_setMask", a);
+      }
+      st.mask = [a[1], cloneObj(mat)].concat(Array.prototype.slice.call(a, 3));
+      return st.meta ? sendMask(a[0], st) : pass("SAL_setMask", a);
     });
 
     // 움직임. 커지고 옮겨 가는 끝 값에도 배율과 옮길 만큼을 먹여요(묶음 · 차례 안쪽까지)

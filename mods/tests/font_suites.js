@@ -79,10 +79,11 @@ const REAL_MESSAGE = `
 `;
 
 const before = (ctx) => vm.runInContext(REAL_MESSAGE, ctx);
-function say(cfg, text, { y, roll, index } = {}) {
+function say(cfg, text, { y, roll, index, face } = {}) {
   const ctx = buildHarness(cfg ? save(cfg) : {}, [], index, { before });
   const cm = new ctx.CMessage();
   const talk = ["이름", "", text];
+  if (face) talk[3] = face;
   if (roll) talk[17] = "1";
   cm.Talk(talk, y);
   cm.updateMessage();
@@ -245,6 +246,16 @@ tests["굴러가는 글은 자리 · 너비 · 그림자를 안 건드려요"] =
   assert.deepStrictEqual(pos(glyphs), [[0, 0], [39, 0], [0, 39]]);
   assert.strictEqual(cm._touqiShadows.length, 0);
   assert.deepStrictEqual(rgb(glyphs[0]), [206, 246, 226]);
+};
+
+tests["얼굴 그림이 붙은 대사에도 자간 · 줄 간격이 먹고 빈칸 폭이 되돌아와요"] = () => {
+  const { ctx, cm, glyphs } = say({ letterSpacing: -2, lineHeight: 44 }, "가a 나\\n다", { face: "face.png" });
+  assert.strictEqual(cm._touqiStyle.plan, null);
+  assert.deepStrictEqual(pos(glyphs), [[120, 410], [144, 410], [168, 410], [120, 454]]);
+  assert.strictEqual(ctx.SAL_getTextSize(glyphs[0])[0], 26);
+  assert.strictEqual(vm.runInContext("BitmapFont.getInstance().blankSpaceW", ctx), 13);
+  const plainFace = say(null, "가 나\\n다", { face: "face.png" });
+  assert.strictEqual(plainFace.cm._touqiStyle, null);
 };
 
 tests["그리다 고장 나도 너비가 좁아진 채 남지 않아요"] = () => {

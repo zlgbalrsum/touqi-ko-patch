@@ -1361,12 +1361,22 @@ def _installed_version(backup_root: Path) -> str | None:
 
 
 def new_skins(game_dir: Path | None) -> list[str]:
-    """스킨 그림을 깔아 쓰는 게임에 아직 없는 스킨의 이름들. 스킨을 하나도 안 깔았으면(모드를 안 켬 · 굽는 방식) 빈 목록이에요."""
+    """스킨 그림을 깔아 쓰는 게임에 아직 없는 색 스킨 · 꼴 스킨의 이름들. 스킨을 하나도 안 깔았으면(모드를 안 켬 · 굽는 방식) 빈 목록이에요."""
     root = Path(game_dir) / "Asset" / "mod" if game_dir else None
-    if root is None or not any(d.is_dir() for d in root.glob("skin_*")):
+    if root is None or not any(d.is_dir() for d in (*root.glob("skin_*"), *root.glob("shape_*"))):
         return []
-    return [p["label"] for p in settings.palettes()["palettes"]
-            if p["status"] == "ready" and p["id"] != "original" and not (root / f"skin_{p['id']}").is_dir()]
+    missing = [
+        p["label"]
+        for p in settings.palettes()["palettes"]
+        if p["status"] == "ready" and p["id"] != "original" and not (root / f"skin_{p['id']}").is_dir()
+    ]
+    shapes_mod = _optional_import("skins.shapes")
+    if shapes_mod is not None:
+        for sid, shape in shapes_mod.usable().items():
+            sdir = root / f"shape_{sid}"
+            if not sdir.is_dir() or not any(sdir.glob("*/*.png")):
+                missing.append(shape["name"])
+    return missing
 
 
 def get_status(
@@ -1484,7 +1494,15 @@ def _ensure_ingame_loose_caches(
     shapes_mod = _optional_import("skins.shapes")
     if shapes_mod is not None and shapes_mod.usable():
         log("  -> 꼴 스킨 그림 확인 중")
-        shapes_mod.build(skins_cache_dir)
+        try:
+            shapes_mod.build(skins_cache_dir)
+        except ImportError as exc:
+            log(
+                f"  -> [안내] 그림 부품({exc.name or exc})이 없어 꼴 스킨 그림은 건너뛰어요. "
+                "「모드-설정.bat」에서 부품을 받으면 꼴 스킨도 쓸 수 있어요."
+            )
+        except ValueError as exc:
+            log(f"  -> [안내] 꼴 스킨 그림을 만들지 못해 건너뛰어요: {exc}")
 
 
 def _read_ingame_save_cfg(game_dir: Path | None) -> dict[str, Any] | None:

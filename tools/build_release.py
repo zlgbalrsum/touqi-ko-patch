@@ -18,13 +18,16 @@ import datetime
 import hashlib
 import io
 import json
+import math
 import os
 import re
+import struct
 import subprocess
 import time
 import urllib.request
 import zipfile
 from pathlib import Path
+from typing import Callable
 
 from apply_translations import BITMAP_FONT_FILES, HEADER_TITLE_KO
 from check_batches import load_done_items, load_speaker_glossary
@@ -54,10 +57,14 @@ MODS_REQUIRED = (
     "LICENSE", "requirements.txt", "ko_patch.py", "mod_manager.py", "mod_gui.py", "safe_io.py",
     "companion/server.py", "companion/build_data.py", "companion/web/index.html",
     "ingame/patch_ingame_menu.py", "ingame/settings.py", "ingame/modal_look.py", "assets/preview/look-jusa-seal.png", "ingame/horror_sounds.py",
-    "ingame/palettes.json", "ingame/options/10-skin.json", "ingame/runtime/00-base.js", "ingame/runtime/90-bridge.js",
+    "ingame/palettes.json", "ingame/options/10-skin.json",
+    "ingame/runtime/00-base.js", "ingame/runtime/21-shape.js", "ingame/runtime/22-density.js",
+    "ingame/runtime/44-face.js", "ingame/runtime/47-dialog-plan.js", "ingame/runtime/48-shape-layout.js", "ingame/runtime/90-bridge.js",
     "look/look.py", "look/look.json", "look/icons.json", "look/base.css", "look/look.js", "look/font-400.woff2", "look/font-700.woff2",
     "gui/index.html", "gui/gui.js", "gui/gui.css", "gui/skins.json",
     "assets/find-python.cmd", "assets/fonts/fonts.json", "assets/preview/font-pixel.png", "assets/audio/silence.mp3",
+    "assets/fonts/notosanshd/52.xfi", "assets/fonts/notosanshd/LICENSE.txt",
+    "assets/fonts/notoserifhd/52.xfi", "assets/fonts/notoserifhd/LICENSE.txt",
     "qol/patch_qol.py", "qol/font_preset.py", "skins/build_skins.py", "skins/calm_skins.py", "skins/shapes.py",
 )
 
@@ -151,6 +158,74 @@ def _check_ready(work_dir: Path, version: str) -> None:
             raise RuntimeError(f"{name} 이 v{found} 자료예요 — python tools/build_hanja_delta.py --verify 를 먼저 돌려 주세요.")
 
 
+def _shapes_module():
+    mods_dir = str(Path(__file__).resolve().parent.parent / "mods")
+    if mods_dir not in sys.path:
+        sys.path.append(mods_dir)
+    from skins import shapes
+
+    return shapes
+
+
+def _check_shape_bundle(
+    available: set[str],
+    read_bytes: Callable[[str], bytes],
+    *,
+    expected_ready: set[str] | None = None,
+) -> None:
+    """꼴 스킨 `skins/*/skin.json` · 각 겹의 `art/*.png` · 쓰는 2배(`*hd`) 글꼴이 빠짐없이 들어 있는지 검사해요."""
+    shapes = _shapes_module()
+    skin_files = sorted(n for n in available if re.fullmatch(r"skins/[^/]+/skin\.json", n))
+    ready: dict[str, dict] = {}
+    for rel in skin_files:
+        sid = rel.split("/")[1]
+        parsed = shapes.check(sid, json.loads(read_bytes(rel).decode("utf-8-sig")))
+        if parsed["status"] == "ready":
+            ready[sid] = parsed
+    missing: list[str] = []
+    if expected_ready is not None:
+        for sid in sorted(expected_ready - set(ready)):
+            missing.append(f"skins/{sid}/skin.json")
+    if not ready and not missing:
+        raise ValueError("꼴 스킨(status=ready) skin.json 이 하나도 없어요.")
+    seen_fonts: set[str] = set()
+    for sid, shape in ready.items():
+        d = shape["density"]
+        for art in shape["art"].values():
+            for layer in art["layers"]:
+                if layer["draw"] == "mask":
+                    rel = f"skins/{sid}/art/{layer['file']}"
+                elif layer["draw"] == "text":
+                    rel = f"skins/{sid}/art/{shapes.text_file(layer, d)}"
+                else:
+                    continue
+                if rel not in available:
+                    missing.append(rel)
+        face = shape["text"]["face"]
+        if face and face not in seen_fonts:
+            seen_fonts.add(face)
+            hd = f"{face}hd"
+            xfi_rel = f"assets/fonts/{hd}/52.xfi"
+            lic_rel = f"assets/fonts/{hd}/LICENSE.txt"
+            for rel in (xfi_rel, lic_rel):
+                if rel not in available:
+                    missing.append(rel)
+            if xfi_rel in available:
+                buf = read_bytes(xfi_rel)
+                if len(buf) < 20:
+                    raise ValueError(f"꼴 글꼴 헤더가 너무 짧아요: {xfi_rel}")
+                cols, rows, cell, _, count = struct.unpack_from("<5i", buf, 0)
+                if cell != 52 or cols <= 0 or rows <= 0 or count <= 0 or len(buf) != 20 + 14 * count:
+                    raise ValueError(f"꼴 글꼴 52.xfi 형식이 올바르지 않아요: {xfi_rel}")
+                pages = math.ceil(count / (cols * rows))
+                for i in range(1, pages + 1):
+                    page_rel = f"assets/fonts/{hd}/52-{i}.png"
+                    if page_rel not in available:
+                        missing.append(page_rel)
+    if missing:
+        raise ValueError(f"꼴 스킨 필수 파일 누락: {sorted(set(missing))}")
+
+
 def _mod_files(work_dir: Path) -> dict[str, Path]:
     """ZIP 에 넣을 모드팩 파일. 내려받는 사람 PC 에서 만드는 캐시 · 백업은 .gitignore 가 걸러 줘요."""
     mods = work_dir / "mods"
@@ -162,6 +237,9 @@ def _mod_files(work_dir: Path) -> dict[str, Path]:
     missing = [n for n in MODS_REQUIRED if n not in files]
     if missing or not any(n.endswith(".bat") for n in files) or not any(n.startswith("assets/raw/") for n in files):
         raise RuntimeError(f"모드팩에 빠진 파일이 있어요: {missing or '실행 파일 또는 그림'}")
+    shapes = _shapes_module()
+    expected_ready = {sid for sid, s in shapes.load(mods / "skins", strict=True).items() if s["status"] == "ready"}
+    _check_shape_bundle(set(files), lambda rel: files[rel].read_bytes(), expected_ready=expected_ready)
     return files
 
 
@@ -681,6 +759,11 @@ def _audit_zip(zip_path: Path, expect_fonts: bool) -> dict:
                 raise ValueError(f"{folder} 목록에는 있는데 ZIP 에 없는 그림: {lost[:5]}")
         if bool(meta_obj.get("bitmap_shader_included")) != ("scripts/patch_bitmap_shader.py" in name_set):
             raise ValueError("ZIP 내 meta.json bitmap_shader_included와 scripts/patch_bitmap_shader.py가 일치하지 않습니다.")
+        edges_obj = json.loads(zf.read("patch-data/portrait-edges.json").decode("utf-8"))
+        if not isinstance(edges_obj.get("edges"), dict) or not edges_obj["edges"]:
+            raise ValueError("ZIP 내 patch-data/portrait-edges.json 의 edges 가 비어 있습니다.")
+        mod_names = {n[5:] for n in name_set if n.startswith("mods/")}
+        _check_shape_bundle(mod_names, lambda rel: zf.read(f"mods/{rel}"))
     return {"entries": len(names), "zip_bytes": zip_path.stat().st_size}
 
 

@@ -250,6 +250,112 @@ tests["촘촘한 그림: 배율 · 자리 · 9조각 · 잘라 내기 · 움직�
   assert.deepStrictEqual([n.nine, n.sx, r.ctx.SAL_getElementWidth(n)], [[[20, 20, 20, 20], 1200, 160], 0.5, 600]);
 };
 
+tests["얼굴 그림 · 206/211 제어문자 · plan.dead 대사에서도 자간 · 줄 간격 · 꼴 자리 보정이 유지돼요"] = () => {
+  const sayFace = (r, text, a16 = "") => {
+    r.ctx.__args = ["", "", text, "face.png", "0", "0", "0", "0", "", "", "", "", "", "", "", "", a16, ""];
+    r.run("tv.canvas.message[0].Talk(__args, false); for (var i = 0; i < 4 && (i === 0 || tv.canvas.message[0].isTalking()); i++) { tv.canvas.message[0].drawSpeed = 0; onTouchLong = true; tv.canvas.message[0].updateMessage(true); } onTouchLong = false;");
+    return Array.from(r.ctx.tv.canvas.message[0].bitMapFontArr);
+  };
+  // 1) _touqiHasFace 대사(plan=null): 자간 · 빈칸 · 줄 간격 복원
+  const rFace = open({ letterSpacing: 5, lineHeight: 46 });
+  const blankBefore = rFace.run("BitmapFont.getInstance().blankSpaceW");
+  const gFace = sayFace(rFace, "가 나\\n다 라").filter(Boolean);
+  assert.strictEqual(rFace.msg()._touqiStyle.plan, null);
+  assert.strictEqual(gFace[1].x - gFace[0].x, 31 + Math.max(1, blankBefore + Math.round(5 * blankBefore / 26)), JSON.stringify(seen(gFace)));
+  assert.strictEqual(gFace[2].y - gFace[0].y, 46);
+  assert.strictEqual(rFace.run("BitmapFont.getInstance().blankSpaceW"), blankBefore);
+  assert.strictEqual(open({}).msg()._touqiStyle, undefined);
+  const rFaceDefault = open({});
+  sayFace(rFaceDefault, "가 나\\n다 라");
+  assert.strictEqual(rFaceDefault.msg()._touqiStyle, null);
+
+  // 2) 꼴 스킨 + _touqiHasFace: 2배 글자 자간 · 창 자리 보정(shift) · 줄 간격
+  const rShapeFace = open({ shape: "sample", theme: "princess", letterSpacing: 4 });
+  rShapeFace.run(WINDOW);
+  const gShapeFace = sayFace(rShapeFace, "가나\\n다라", NAME16).filter(Boolean);
+  const rShapeFace0 = open({ shape: "sample", theme: "princess", letterSpacing: 0 });
+  rShapeFace0.run(WINDOW);
+  const gShapeFace0 = sayFace(rShapeFace0, "가나\\n다라", NAME16).filter(Boolean);
+  assert.strictEqual(rShapeFace.msg()._touqiStyle.plan, null);
+  assert.ok((gShapeFace[1].x - gShapeFace[0].x) > (gShapeFace0[1].x - gShapeFace0[0].x) + 3, `${gShapeFace[1].x - gShapeFace[0].x} vs ${gShapeFace0[1].x - gShapeFace0[0].x}`);
+  assert.strictEqual(gShapeFace[2].y - gShapeFace[0].y, 38);
+  assert.strictEqual(gShapeFace[0].y, 454); // 450 + sample dialog.shift[1](4)
+
+  // 3) 211(\k[n]) 제어문자 대사(plan=null): 자간 · 줄 간격 유지
+  const r211 = open({ letterSpacing: 5, lineHeight: 46 });
+  const g211 = r211.say("", "가나\\k[2]다라\\n마바").filter(Boolean);
+  assert.strictEqual(r211.msg()._touqiStyle.plan, null);
+  assert.strictEqual(g211.map((e) => e.text).join(""), "가나□□마바");
+  assert.strictEqual(g211[1].x - g211[0].x, 31);
+  assert.strictEqual(g211[3].x - g211[2].x, 31);
+  assert.strictEqual(g211[4].y - g211[0].y, 46);
+  assert.strictEqual(r211.run("BitmapFont.getInstance().blankSpaceW"), blankBefore);
+
+  // 4) 206(\>) 제어문자 대사(plan=null): 206 직전 글자까지 자간 · 줄 간격 유지
+  const r206 = open({ letterSpacing: 5, lineHeight: 46 });
+  r206.ctx.__args = ["", "", "가나\\n다라\\>마", "", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", ""];
+  r206.run("tv.canvas.message[0].Talk(__args, false); tv.canvas.message[0].updateMessage(false);");
+  assert.strictEqual(r206.msg()._touqiStyle.plan, null);
+  for (let step = 0; step < 4; step++) r206.run("tv.canvas.message[0].drawSpeed = 0; tv.canvas.message[0].updateMessage(false);");
+  const g206 = Array.from(r206.msg().bitMapFontArr).filter(Boolean);
+  assert.strictEqual(g206.map((e) => e.text).join(""), "가나다라");
+  assert.strictEqual(g206[1].x - g206[0].x, 31);
+  assert.strictEqual(g206[2].y - g206[0].y, 46);
+  assert.strictEqual(g206[3].x - g206[2].x, 31);
+
+  // 5) 도중에 변수가 바뀌어 plan.dead 가 돼도 남은 글자에 자간 · 줄 간격 유지
+  const rDead = open({ letterSpacing: 5, lineHeight: 46 });
+  rDead.ctx.__args = ["", "", "가\\v[1]나\\n다라", "", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", ""];
+  rDead.run("tv.canvas.message[0].Talk(__args, false); tv.canvas.message[0].updateMessage(false);");
+  assert.ok(rDead.msg()._touqiStyle.plan && !rDead.msg()._touqiStyle.plan.dead);
+  rDead.run("tv.system.vars.getVar = function () { return 9; }; for (var i = 0; i < 3 && tv.canvas.message[0].isTalking(); i++) { tv.canvas.message[0].drawSpeed = 0; onTouchLong = true; tv.canvas.message[0].updateMessage(true); } onTouchLong = false;");
+  const gDead = Array.from(rDead.msg().bitMapFontArr).filter(Boolean);
+  assert.strictEqual(rDead.msg()._touqiStyle.plan.dead, true);
+  assert.strictEqual(gDead.map((e) => e.text).join(""), "가9나다라");
+  assert.strictEqual(gDead[1].x - gDead[0].x, 31);
+  assert.strictEqual(gDead[3].y - gDead[0].y, 46);
+  assert.strictEqual(gDead[4].x - gDead[3].x, 31);
+  assert.strictEqual(rDead.run("BitmapFont.getInstance().blankSpaceW"), blankBefore);
+  errors(rFace);
+  errors(rShapeFace);
+  errors(r211);
+  errors(r206);
+  errors(rDead);
+};
+
+tests["색 효과가 걸린 그림은 꼴 전환 · 크기 변경 · 원작 복귀 때 마스크 배율과 오프셋이 복구돼요"] = () => {
+  const r = open(SAMPLE, {
+    edit: (src) => src.replace(
+      '"graphics/button/选项框a.png":{"file":"choice.png","part":"choice","w":450,"h":52,"at":[0,0]}',
+      '"graphics/button/选项框a.png":{"file":"choice.png","part":"choice","w":450,"h":52,"at":[3,4]}'
+    ),
+  });
+  const shapeUrl = r.run('fileListFato("Graphics/Button/选项框A.png")');
+  const origUrl = "https://cdn.orig/graphics/ui/姓名框.png";
+  r.ctx.__su = shapeUrl;
+  r.ctx.__ou = origUrl;
+  // 원작 그림에 마스크를 건 뒤 꼴 그림으로 교체 -> 꼴 배율(1/2)과 오프셋(+3, +4) 적용
+  const e = r.run('var __m = SALSprite(__ou, function () {}); SAL_setMask(__m, "mask.png", { type: 19, zoomX: 1, zoomY: 1, offsetX: 10, offsetY: 20 }); __m');
+  assert.deepStrictEqual([e.mask.zoomX, e.mask.zoomY, e.mask.offsetX, e.mask.offsetY], [1, 1, 10, 20]);
+  r.run("SAL_resetElement(__m, __su)");
+  assert.deepStrictEqual([e.mask.zoomX, e.mask.zoomY, e.mask.offsetX, e.mask.offsetY], [0.5, 0.5, 13, 24]);
+  // 크기를 따로 바꾼 그림(2배 크기 -> scaleRatio = 1)에도 마스크 배율이 따라가요
+  r.run("SAL_setElementSize(__m, 900, 104)");
+  assert.deepStrictEqual([e.mask.zoomX, e.mask.zoomY, e.mask.offsetX, e.mask.offsetY], [1, 1, 13, 24]);
+  // 원작 그림으로 되돌리면 원래 마스크 배율 · 오프셋으로 복구돼요
+  r.run("SAL_resetElement(__m, __ou)");
+  assert.deepStrictEqual([e.mask.zoomX, e.mask.zoomY, e.mask.offsetX, e.mask.offsetY], [1, 1, 10, 20]);
+  // 꼴 그림 상태에서 마스크를 새로 걸고 원작으로 되돌려도 복구돼요
+  const e2 = r.run('var __m2 = SALSprite(__su, function () {}); SAL_setMask(__m2, "mask.png", { type: 19, zoomX: 2, zoomY: 2, offsetX: 5, offsetY: 6 }); __m2');
+  assert.deepStrictEqual([e2.mask.zoomX, e2.mask.zoomY, e2.mask.offsetX, e2.mask.offsetY], [1, 1, 8, 10]);
+  r.run("SAL_resetElement(__m2, __ou)");
+  assert.deepStrictEqual([e2.mask.zoomX, e2.mask.zoomY, e2.mask.offsetX, e2.mask.offsetY], [2, 2, 5, 6]);
+  // 마스크를 지운 뒤 교체하면 다시 살아나지 않아요
+  r.run('SAL_setMask(__m2, "", null); SAL_resetElement(__m2, __su);');
+  assert.strictEqual(e2.mask, null);
+  errors(r);
+};
+
 const READY = Object.keys(JSON.parse(process.env.SHAPES).shapes).filter((id) => id !== "sample");
 
 tests["줄을 이어 붙이다 만 낱말 하나짜리 줄이 안 남아요"] = () => {

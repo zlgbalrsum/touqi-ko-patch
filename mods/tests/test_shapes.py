@@ -218,6 +218,140 @@ def test_same_art_at_two_places_gets_two_files() -> None:
     assert len({shapes._file_of(one), shapes._file_of(one | {"at": [3, 0]}), shapes._file_of(one | {"roles": {"paper": "soft"}})}) == 3
 
 
+def test_load_handles_bom_and_isolates_broken_json() -> None:
+    """T3: UTF-8 BOM skin.json 은 정상으로 읽고, 깨진 skin.json 하나는 경고만 남기고 건너뛰어 전체 불러오기를 깨지 않아요."""
+    import contextlib
+    import io
+
+    # 실제 저장소의 skin.json 은 엄격 검사를 모두 통과해야 해요
+    assert shapes.load(strict=True)
+    good = json.loads((MODS_DIR / "skins" / "sample" / "skin.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(prefix="touqi_shape_bom_") as tmp:
+        root = Path(tmp)
+        (root / "goodbom").mkdir()
+        (root / "goodbom" / "skin.json").write_bytes(b"\xef\xbb\xbf" + json.dumps(good, ensure_ascii=False).encode("utf-8"))
+        (root / "brokenjson").mkdir()
+        (root / "brokenjson" / "skin.json").write_text("{ broken", encoding="utf-8")
+        (root / "badschema").mkdir()
+        (root / "badschema" / "skin.json").write_text(json.dumps({"name": "틀림", "status": "ready", "density": 9}), encoding="utf-8")
+        (root / "nondict").mkdir()
+        (root / "nondict" / "skin.json").write_text("[1, 2, 3]", encoding="utf-8")
+        (root / "badbytes").mkdir()
+        (root / "badbytes" / "skin.json").write_bytes(b"\xff\xfe\x00")
+
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            loaded = shapes.load(root)
+        assert list(loaded) == ["goodbom"], loaded
+        warn = err.getvalue()
+        for bad in ("brokenjson", "badschema", "nondict", "badbytes"):
+            assert bad in warn, (bad, warn)
+        try:
+            shapes.load(root, strict=True)
+            raise AssertionError("strict=True 는 깨진 skin.json 에서 멈춰야 해요")
+        except (OSError, ValueError, TypeError):
+            pass
+
+
+def test_loose_cache_survives_missing_pil_or_value_error() -> None:
+    """T4: skin_* 캐시가 이미 있어 continue 로 넘어온 뒤에도 PIL/numpy 부재 · ValueError 로 적용이 멈추지 않아요."""
+    import mod_manager
+
+    with tempfile.TemporaryDirectory(prefix="touqi_shape_nopil_") as tmp:
+        root = Path(tmp)
+        skins = root / "skins" / "cache"
+        for theme in mod_manager.VALID_THEMES[1:]:
+            (skins / theme).mkdir(parents=True, exist_ok=True)
+            (skins / theme / "cache_manifest.json").write_text('{"schema_version": 9, "overrides": {}}', encoding="utf-8")
+
+        # 1) PIL/numpy 가 아예 없는 환경에서 _ensure_ingame_loose_caches 실행: 예외 없이 안내 로그 + 빈 폴더 미생성
+        code = (
+            "import sys\n"
+            "from pathlib import Path\n"
+            "for m in ('PIL', 'numpy'): sys.modules[m] = None\n"
+            f"sys.path[:0] = [{str(MODS_DIR)!r}, {str(MODS_DIR.parent / 'tools')!r}]\n"
+            "import mod_manager as mm\n"
+            "logs = []\n"
+            f"mm._ensure_ingame_loose_caches(touqi_dir=Path({str(root)!r}), resolved_game=Path({str(root)!r}), skins_cache_dir=Path({str(skins)!r}), log=logs.append)\n"
+            "assert any('그림 부품' in m and '건너뛰어요' in m for m in logs), logs\n"
+            f"assert not list(Path({str(skins)!r}).glob('shape_*')), list(Path({str(skins)!r}).glob('shape_*'))\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-B", "-c", code], capture_output=True, text=True, encoding="utf-8",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+
+        # 2) shapes.build() 에서 ValueError 가 나도 꼴만 건너뛰고 로그를 남겨요
+        logs: list[str] = []
+        saved_import = mod_manager._optional_import
+
+        class BrokenShapes:
+            @staticmethod
+            def usable():
+                return {"fake": {"name": "가짜"}}
+
+            @staticmethod
+            def build(_cache_dir):
+                raise ValueError("그림이 없어요: missing.png")
+
+        mod_manager._optional_import = lambda name: BrokenShapes if name == "skins.shapes" else None  # type: ignore[assignment]
+        try:
+            mod_manager._ensure_ingame_loose_caches(touqi_dir=root, resolved_game=root, skins_cache_dir=skins, log=logs.append)
+        finally:
+            mod_manager._optional_import = saved_import  # type: ignore[assignment]
+        assert any("건너뛰어요" in m and "missing.png" in m for m in logs), logs
+
+
+def test_build_release_checks_shape_assets_and_zip_edges() -> None:
+    """T2: 릴리스 검사가 skins/*/skin.json · art/*.png · hd 글꼴 누락을 잡고, ZIP 배치(patch-data)에서도 인물 표를 읽어요."""
+    import build_release
+
+    repo = MODS_DIR.parent
+    files = build_release._mod_files(repo)
+    avail = set(files)
+    read_bytes = lambda rel: files[rel].read_bytes()  # noqa: E731
+    ready = {sid for sid, s in shapes.load(MODS_DIR / "skins", strict=True).items() if s["status"] == "ready"}
+    build_release._check_shape_bundle(avail, read_bytes, expected_ready=ready)
+
+    def must_fail(drop: set[str], *, expected: set[str] | None = None) -> None:
+        try:
+            build_release._check_shape_bundle(avail - drop, read_bytes, expected_ready=expected)
+        except ValueError:
+            return
+        raise AssertionError(f"누락을 못 잡았어요: {sorted(drop)[:4]}")
+
+    must_fail({"skins/realga/skin.json"}, expected=ready)
+    must_fail({f"skins/{sid}/skin.json" for sid in ready})
+    mask_png = next(n for n in avail if n.startswith("skins/realga/art/") and not Path(n).name.startswith("text-"))
+    text_png = next(n for n in avail if n.startswith("skins/realga/art/text-"))
+    must_fail({mask_png})
+    must_fail({text_png})
+    must_fail({"assets/fonts/notosanshd/52.xfi"})
+    must_fail({"assets/fonts/notosanshd/LICENSE.txt"})
+    must_fail({"assets/fonts/notosanshd/52-2.png"})
+    must_fail({"assets/fonts/notoserifhd/52-3.png"})
+
+    # 배포 ZIP 배치(patch-data/portrait-edges.json)에서도 runtime_source() 가 인물 표를 읽어요
+    edges_src = (repo / "translations" / "portrait-edges.json").read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory(prefix="touqi_zip_edges_") as tmp:
+        fake_root = Path(tmp)
+        (fake_root / "patch-data").mkdir()
+        (fake_root / "patch-data" / "portrait-edges.json").write_text(edges_src, encoding="utf-8")
+        fake_here = fake_root / "mods" / "skins"
+        fake_here.mkdir(parents=True)
+        saved_here = shapes.HERE
+        saved_usable = shapes.usable
+        shapes.HERE = fake_here
+        shapes.usable = lambda root=saved_here: saved_usable(saved_here)  # type: ignore[assignment]
+        try:
+            src = shapes.runtime_source()
+        finally:
+            shapes.HERE = saved_here
+            shapes.usable = saved_usable
+        assert len(src["edges"]) > 10, len(src["edges"])
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

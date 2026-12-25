@@ -174,7 +174,7 @@ def test_picks_are_never_lost_in_the_window() -> None:
             now = wait("() => document.querySelector('#chg-n').textContent.includes('옛 판')")
             assert now["apply"], now
             status["old_skin_art"] = False
-            for new in (["주사"], []):  # 새 판에서 스킨이 늘었으면 그대로 [적용]을 눌러 그림만 더 깔 수 있어요
+            for new in (["주사"], ["또렷하게"], []):  # 새 판에서 색 스킨 · 꼴 스킨이 늘었으면 그대로 [적용]을 눌러 그림만 더 깔 수 있어요
                 status["new_skins"] = new
                 page.goto("about:blank")
                 page.goto(url)
@@ -191,16 +191,28 @@ def test_picks_are_never_lost_in_the_window() -> None:
 
 def test_new_skins_are_noticed() -> None:
     import mod_manager
+    from skins import shapes
 
     ready = [t for t in mod_manager.VALID_THEMES if t != "original"]
+    usable_shapes = shapes.usable()
     with tempfile.TemporaryDirectory(prefix="touqi_new_skin_") as tmp:
         root = Path(tmp) / "Asset" / "mod"
         root.mkdir(parents=True)
         assert mod_manager.new_skins(None) == mod_manager.new_skins(Path(tmp)) == [], "스킨을 안 깔았으면 알리지 않아요"
         for t in ready[1:]:
             (root / f"skin_{t}").mkdir()
-        assert len(mod_manager.new_skins(Path(tmp))) == 1
+        # 꼴 스킨이 하나도 안 깔렸으면 색 스킨 1개 + 꼴 스킨 전부가 잡혀요
+        assert len(mod_manager.new_skins(Path(tmp))) == 1 + len(usable_shapes)
         (root / f"skin_{ready[0]}").mkdir()
+        assert set(mod_manager.new_skins(Path(tmp))) == {s["name"] for s in usable_shapes.values()}
+        # 꼴 폴더가 비어 있거나 그림 파일이 없어도 빠진 것으로 잡아요
+        shape_ids = list(usable_shapes)
+        for sid in shape_ids[1:]:
+            (root / f"shape_{sid}" / "original").mkdir(parents=True)
+            (root / f"shape_{sid}" / "original" / "a.png").write_bytes(b"x")
+        (root / f"shape_{shape_ids[0]}" / "original").mkdir(parents=True)
+        assert mod_manager.new_skins(Path(tmp)) == [usable_shapes[shape_ids[0]]["name"]]
+        (root / f"shape_{shape_ids[0]}" / "original" / "a.png").write_bytes(b"x")
         assert mod_manager.new_skins(Path(tmp)) == []
 
 

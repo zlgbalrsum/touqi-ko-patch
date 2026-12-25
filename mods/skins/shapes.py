@@ -65,6 +65,8 @@ def _numbers(value: Any, count: int) -> bool:
 
 
 def _check_layer(where: str, layer: dict[str, Any]) -> None:
+    if not isinstance(layer, dict):
+        _bad(where, "겹은 { } 꼴이어야 해요")
     kind = layer.get("draw")
     if kind not in _DRAW:
         _bad(where, f"모르는 그리기예요: {kind}")
@@ -83,14 +85,39 @@ def _check_layer(where: str, layer: dict[str, Any]) -> None:
         _bad(where, "text 에는 text · center · font(notosans 나 notoserif)가 있어야 해요")
 
 
+def _warn(msg: str) -> None:
+    stream = sys.stderr
+    if stream is None:
+        return
+    enc = getattr(stream, "encoding", None) or "utf-8"
+    try:
+        stream.write(msg + "\n")
+    except UnicodeEncodeError:
+        stream.write(msg.encode(enc, errors="backslashreplace").decode(enc) + "\n")
+    except OSError:
+        pass
+
+
 def check(shape_id: str, raw: dict[str, Any]) -> dict[str, Any]:
     """skin.json 한 장을 검사하고 빈칸을 처음 값으로 채워 돌려줘요."""
     if not _ID.fullmatch(shape_id) or shape_id == "original":
         _bad(shape_id, "폴더 이름은 영문 소문자만 돼요(original 은 원작 자리예요)")
+    if not isinstance(raw, dict):
+        _bad(shape_id, "맨 바깥이 { } 꼴이어야 해요")
     out = {"about": "", "status": "making", "order": 99, "density": 2, "art": {}, "images": {}, "motion": {}, "screens": {}, **raw}
     for group, keys in _KEYS.items():
-        rows = list(out[group].values()) if group in ("art", "images") else [out if not group else out.get(group) or {}]
+        if group in ("art", "images"):
+            if not isinstance(out[group], dict):
+                _bad(shape_id, f"{group} 는 {{ }} 꼴이어야 해요")
+            rows = list(out[group].values())
+        else:
+            val = out if not group else out.get(group)
+            if val is not None and not isinstance(val, dict):
+                _bad(shape_id, f"{group} 는 {{ }} 꼴이어야 해요")
+            rows = [val or {}]
         for row in rows:
+            if not isinstance(row, dict):
+                _bad(shape_id, f"{group or 'skin.json'} 의 항목이 {{ }} 꼴이 아니에요")
             extra = set(row) - keys
             if extra:
                 _bad(shape_id, f"{group or 'skin.json'} 에 없는 칸이에요: {sorted(extra)}")
@@ -153,9 +180,18 @@ def check(shape_id: str, raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def load(root: Path = HERE) -> dict[str, dict[str, Any]]:
-    """모든 꼴. 순서(order)대로예요."""
-    found = {fp.parent.name: check(fp.parent.name, json.loads(fp.read_text(encoding="utf-8"))) for fp in sorted(root.glob("*/skin.json"))}
+def load(root: Path = HERE, *, strict: bool = False) -> dict[str, dict[str, Any]]:
+    """모든 꼴. 순서(order)대로예요. `strict=False` 면 깨진 skin.json 하나만 경고하고 건너뛰어요."""
+    found: dict[str, dict[str, Any]] = {}
+    for fp in sorted(root.glob("*/skin.json")):
+        shape_id = fp.parent.name
+        try:
+            raw = json.loads(fp.read_text(encoding="utf-8-sig"))
+            found[shape_id] = check(shape_id, raw)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            if strict:
+                raise
+            _warn(f"[경고] 꼴 스킨 '{shape_id}' 을 읽지 못해 건너뛰었어요: {exc}")
     return dict(sorted(found.items(), key=lambda kv: (kv[1]["order"], kv[0])))
 
 
@@ -378,8 +414,6 @@ def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None) -> 
             out = cache_dir / f"shape_{shape_id}" / pal["id"]
             stamp = out / "made.txt"
             if not (stamp.is_file() and stamp.read_text(encoding="ascii") == mark and all((out / n).is_file() for n in files)):
-                out.mkdir(parents=True, exist_ok=True)
-                stamp.unlink(missing_ok=True)
                 stale.append((out, tone, mark))
             made[shape_id].update({f"shape_{shape_id}/{pal['id']}/{n}": out / n for n in files})
         same: dict[str, list[str]] = {}  # 자리만 다른 그림은 한 번만 그려서 베껴요
@@ -395,6 +429,12 @@ def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None) -> 
                     shutil.copyfile(out / names[0], out / other)
 
         if stale:
+            import numpy  # noqa: F401
+            from PIL import Image  # noqa: F401
+
+            for out, _, _ in stale:
+                out.mkdir(parents=True, exist_ok=True)
+                (out / "made.txt").unlink(missing_ok=True)
             with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:  # 화면만 한 그림이 많아서 넷씩 나눠 구워요
                 list(pool.map(paint, same.values()))
         for out, _, mark in stale:
@@ -424,15 +464,17 @@ def runtime_source() -> dict[str, Any]:
                             **{k: s[k] for k in ("text", "dialog", "name_tag", "choice", "log", "motion", "screens")}}
     if not shapes:
         return {"shapes": {}, "colors": {}, "edges": {}}
-    edges_fp = HERE.parent.parent / "translations" / "portrait-edges.json"
-    edges = json.loads(edges_fp.read_text(encoding="utf-8"))["edges"] if edges_fp.is_file() else {}
+    import ko_patch
+
+    edges_fp = ko_patch.translations_dir(HERE.parent.parent) / "portrait-edges.json"
+    edges = json.loads(edges_fp.read_text(encoding="utf-8-sig"))["edges"] if edges_fp.is_file() else {}
     return {"shapes": shapes, "colors": {p["id"]: colors(p) for p in _palettes()},
             "edges": {k[2:10]: v for k, v in edges.items()}}
 
 
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(errors="backslashreplace")
-    shapes = load()
+    shapes = load(strict=True)
     for k, s in shapes.items():
         print(f"  {k}: {s['name']} · {s['status']} · 그림 {len(s['images'])}장 · {s['density']}배")
     if argv[:1] == ["--sheet"]:
