@@ -279,20 +279,19 @@ tests["글자 탭의 견본은 밑그림 위에 그려지고 고른 글꼴 그�
   const ui = openTab(ctx, "글자");
   const pics = () => plain(ui.sys._touqiModal.childList.filter((c) => c && c.imageUrl).map((c) => c.imageUrl));
   assert.deepStrictEqual(pics(), ["Asset/mod/preview/font-pixel.png"]);
-  const at = (t) => ui.texts().indexOf(t);
-  assert.ok(at("견본") >= 0);
+  assert.ok(ui.texts().some((t) => t.includes("도트")), ui.texts().join("|"));
   const draft = ui.sys._touqiModalDraft;
   draft.font = "jua";
   draft.fontWeight = "bold";
   ui.press("글자");
   assert.deepStrictEqual(pics(), ["Asset/mod/preview/font-jua-bold.png"]);
+  assert.ok(ui.texts().some((t) => t.includes("주아")), ui.texts().join("|"));
   assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getStatus().errors), []);
 };
 
 tests["큰 글자 묶음은 한 번에 켜지고 한 번에 풀려요"] = () => {
   const ctx = buildHarness({}, []);
   const ui = openTab(ctx, "글자");
-  while (!ui.btn("★ 폰으로 볼 때 큰 글자")) ui.btns("▶").at(-1)._touqiClick();
   const factory = plain(ctx.__TOUQI_MODS__.getCfg());
   ui.press("★ 폰으로 볼 때 큰 글자").press("적용");
   const big = ctx.__TOUQI_MODS__.getCfg();

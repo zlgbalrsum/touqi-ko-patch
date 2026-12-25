@@ -42,23 +42,23 @@ tests["적용하면 저장되고 떠 있는 그림까지 바로 바뀌어요"] =
   assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getStatus().errors), []);
 };
 
-tests["이 탭 처음 값으로는 이 탭만 저장하고, 다른 탭에서 고르다 만 것은 저장하지 않아요"] = () => {
+tests["이 탭 초기화는 이 탭만 저장하고, 다른 탭에서 고르다 만 것은 저장하지 않아요"] = () => {
   const ctx = buildHarness(save({ theme: "pastel", replaceEyes: true, 새항목: 7 }), FULL_DISK);
-  const ui = openTab(ctx, "스킨").press("햇살").press("편의").press("이 탭 처음 값으로");
+  const ui = openTab(ctx, "스킨").press("햇살").press("편의").press("이 탭 초기화");
   assert.strictEqual(stored(ctx).replaceEyes, false);
   assert.strictEqual(stored(ctx).theme, "pastel", "고르다 만 햇살이 저장되면 안 돼요");
   assert.strictEqual(ui.sys._touqiModalDraft.theme, "daylight", "고르던 것은 창에 남아요");
   assert.strictEqual(stored(ctx).새항목, 7);
 };
 
-tests["전부 처음 값으로는 한 번 더 물어보고, 내 판과 모르는 이름은 남겨요"] = () => {
+tests["전체 초기화는 한 번 더 물어보고, 내 판과 모르는 이름은 남겨요"] = () => {
   const mine1 = { dialog: "night", name: "original", menu: "original", choice: "original", mark: "original" };
   const ctx = buildHarness(save({ theme: "pastel", replaceEyes: true, mine1, 새항목: [1] }), FULL_DISK);
-  const ui = openTab(ctx).press("전부 처음 값으로");
+  const ui = openTab(ctx).press("전체 초기화");
   assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().theme, "pastel");
-  ui.press("스킨").press("전부 처음 값으로"); // 다른 단추를 누르면 물음이 풀려요
+  ui.press("스킨").press("전체 초기화"); // 다른 단추를 누르면 물음이 풀려요
   assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().theme, "pastel");
-  ui.press("한 번 더 누르면 돌아가요");
+  ui.press("한 번 더 누르면 초기화");
   const s = stored(ctx);
   assert.strictEqual(s.theme, "original");
   assert.strictEqual(s.replaceEyes, false);
@@ -216,7 +216,7 @@ tests["창의 모든 조각이 화면 안에 있어요"] = () => {
     for (const c of ui.sys._touqiModal.childList) {
       const [x, y, w, h] = c.rect || [c.x, c.y, c.width || 0, c.height || 0];
       assert.ok(x >= 0 && y >= 0 && x + w <= 960 && y + h <= 540, `${tab}: ${c._touqiLabel || c.text || "도형"} ${[x, y, w, h]}`);
-      if (c._touqiLabel && c._touqiLabel !== "닫기") assert.ok(h >= 44, `${c._touqiLabel} 단추가 작아요: ${h}`);
+      if (c._touqiLabel) assert.ok(h >= 22, `${c._touqiLabel} 단추가 너무 작아요: ${h}`);
     }
   }
 };
@@ -262,9 +262,9 @@ function stage(storage, opts = {}) {
 }
 const noErrors = (ctx) => assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getStatus().errors), []);
 const draftOf = (ui) => ui.sys._touqiModalDraft;
-const pageText = (ui) => ui.texts().find((t) => /^\d+ \/ \d+$/.test(t));
+const subtabText = (ui) => ui.texts().find((t) => /\(\d+ \/ \d+\)/.test(t)) || "";
 
-tests["준비 중인 항목까지 다 켜도 모든 탭 · 쪽 · 펼친 목록이 화면 안이고 단추가 커요"] = () => {
+tests["준비 중인 항목까지 다 켜도 4탭 1쪽 완결 · 색·효과 2단 소탭 · 펼친 목록이 화면 안이고 겹침 0이에요"] = () => {
   const ctx = stage({}, { all: true });
   const ui = openTab(ctx);
   const seen = new Set();
@@ -272,7 +272,7 @@ tests["준비 중인 항목까지 다 켜도 모든 탭 · 쪽 · 펼친 목록�
     for (const c of ui.sys._touqiModal.childList) {
       const [x, y, w, h] = c.rect || [c.x, c.y, c.textWidth || c.width || 0, c.textHeight || c.height || 0];
       assert.ok(x >= 0 && y >= 0 && x + w <= 960 && y + h <= 540, `${where}: ${c._touqiLabel || c.text || "도형"} ${[x, y, w, h]}`);
-      if (c._touqiLabel) assert.ok(h >= 44 && w >= 60, `${where}: ${c._touqiLabel} 단추가 작아요 ${w}×${h}`);
+      if (c._touqiLabel) assert.ok(h >= 22 && w >= 26, `${where}: ${c._touqiLabel} 단추가 작아요 ${w}×${h}`);
       if (c.text) seen.add(c.text);
     }
     const b = ui.sys._touqiModal.childList.filter((c) => c._touqiLabel);
@@ -281,10 +281,15 @@ tests["준비 중인 항목까지 다 켜도 모든 탭 · 쪽 · 펼친 목록�
   };
   for (const tab of TAB_NAMES) {
     ui.press(tab);
-    const n = Number((pageText(ui) || "1 / 1").split(" / ")[1]);
-    for (let i = 0; i < n; i++) {
-      check(`${tab} ${i + 1}쪽`);
-      if (i < n - 1) ui.btns("▶").at(-1)._touqiClick();
+    if (tab === "색·효과") {
+      assert.ok(ui.btn("공포·속도") && ui.btn("밝기·색조"), "색·효과에 2단 소탭이 있어야 해요");
+      check("색·효과 공포·속도");
+      ui.press("밝기·색조");
+      check("색·효과 밝기·색조");
+      ui.press("공포·속도");
+    } else {
+      assert.ok(!ui.btn("공포·속도"), `${tab}은 1쪽 완결이어야 해요`);
+      check(tab);
     }
   }
   for (const o of ctx.__TOUQI_MODS__.schema.options) if (o.type !== "parts") assert.ok(seen.has(o.label), `${o.label} 줄이 안 보여요`);
@@ -324,10 +329,11 @@ tests["키보드: 누르고 있으면 방향만 되풀이해요. 게임 키는 �
   ctx.key("down", 1);
   assert.strictEqual(ctx.__passed.length, 1);
   const ui = openTab(ctx, "색·효과");
-  ctx.tap("pgdn").tap("down");
-  while (draftOf(ui).dim === 0) ctx.tap("right").tap("down");
+  ctx.tap("pgdn").tap("down").tap("down").tap("right");
+  // dim 슬라이더 트랙 포커스 후 좌우 조절
+  for (let i = 0; i < 6 && draftOf(ui).dim === 0; i++) ctx.tap("right");
   const before = draftOf(ui).dim;
-  ctx.tap("up").key("left", 1);
+  ctx.key("left", 1);
   ctx.key("left", 2);
   ctx.key("left", 2);
   assert.ok(draftOf(ui).dim <= before);
@@ -399,19 +405,19 @@ tests["설정 화면에서 M 키나 RB 로 창을 열어요"] = () => {
   }
 };
 
-tests["휠: 쪽만 넘기고 끝에서 멈춰요. 닫으면 손을 떼요"] = () => {
+tests["휠: 색·효과 2단 소탭을 넘기고 끝에서 멈춰요. 닫으면 손을 떼요"] = () => {
   const ctx = stage();
-  const ui = openTab(ctx, "글자");
+  const ui = openTab(ctx, "색·효과");
   const wheel = (e) => { ctx.__wheels.forEach((f) => f(e)); ctx.tick(); };
   wheel(JSON.stringify({ wheelDelta: 120 }));
-  assert.strictEqual(pageText(ui), "1 / 3");
+  assert.ok(subtabText(ui).includes("(1 / 2)"), subtabText(ui));
   wheel({ wheelDelta: -120 });
-  assert.strictEqual(pageText(ui), "2 / 3");
+  assert.ok(subtabText(ui).includes("(2 / 2)"), subtabText(ui));
   wheel({ detail: 3 });
   wheel({ wheelDelta: -9999 });
-  assert.strictEqual(pageText(ui), "3 / 3");
+  assert.ok(subtabText(ui).includes("(2 / 2)"), subtabText(ui));
   wheel({ wheelDelta: 0 });
-  assert.strictEqual(pageText(ui), "3 / 3");
+  assert.ok(subtabText(ui).includes("(2 / 2)"), subtabText(ui));
   ui.press("닫기");
   assert.strictEqual(ctx.__wheels.length, 0);
   const two = openTab(ctx);
@@ -428,7 +434,7 @@ tests["대화 창 진하기: 창에서 골라 적용하면 떠 있는 대화 창
   ctx.tv.canvas.GamePictrue[10] = box;
   const ui = openTab(ctx, "화면");
   const row = ui.sys._touqiModal.childList.find((c) => c.text === "대화 창 진하기");
-  const less = () => ui.btns("◀").find((b) => Math.abs(b.y - row.y) < 30)._touqiClick();
+  const less = () => ui.btns("-").find((b) => Math.abs(b.y - row.y) < 30)._touqiClick();
   for (let i = 0; i < 8; i++) less();
   assert.strictEqual(draftOf(ui).dialogOpacity, 60);
   ctx.tick();
@@ -442,27 +448,27 @@ tests["대화 창 진하기: 창에서 골라 적용하면 떠 있는 대화 창
   noErrors(ctx);
 };
 
-tests["터치: 막대를 끌면 값이 따라오고, 옆으로 쓸면 쪽을 넘겨요"] = () => {
+tests["터치: 막대를 끌면 값이 따라오고, 색·효과에서 옆으로 쓸면 소탭을 넘겨요"] = () => {
   const ctx = stage({}, { all: true });
   const ui = openTab(ctx, "화면");
   const row = ui.sys._touqiModal.childList.find((c) => c.text === "대화 창 진하기");
   const y = row.y + 10;
   const opt = ctx.__TOUQI_MODS__.schema.options.find((o) => o.key === "dialogOpacity");
   const kids = ui.sys._touqiModal.childList;
-  const barAt = kids.filter((c) => c.rect && Math.abs(c.rect[1] - y) < 30 && c.rect[2] > 200 && c.rect[2] < 380)[0].rect;
+  const barAt = kids.filter((c) => c.rect && Math.abs(c.rect[1] - y) < 30 && c.rect[2] > 140 && c.rect[2] < 260 && c.rect[3] >= 26)[0].rect;
   ctx.drag(ui, [[barAt[0] + barAt[2] / 2, y], [barAt[0] + barAt[2], y], [barAt[0] - 300, y]]);
   assert.strictEqual(draftOf(ui).dialogOpacity, opt.min);
   ctx.drag(ui, [[barAt[0] + barAt[2] / 2, y], [959, y]]);
   assert.strictEqual(draftOf(ui).dialogOpacity, opt.max);
   ctx.tick();
-  ui.press("글자");
-  ctx.drag(ui, [[560, 440], [500, 440], [300, 445]]);
+  ui.press("색·효과");
+  ctx.drag(ui, [[700, 440], [500, 440], [300, 445]]);
   ctx.tick();
-  assert.strictEqual(pageText(ui), "2 / 3");
+  assert.ok(subtabText(ui).includes("(2 / 2)"), subtabText(ui));
   ctx.drag(ui, [[300, 440], [360, 440]]); // 조금 흔들린 것
   ctx.drag(ui, [[300, 200], [600, 440]]); // 비스듬한 것
   ctx.tick();
-  assert.strictEqual(pageText(ui), "2 / 3");
+  assert.ok(subtabText(ui).includes("(2 / 2)"), subtabText(ui));
   assert.strictEqual(ctx.__storage[CFG], undefined);
   noErrors(ctx);
 };
@@ -491,7 +497,7 @@ tests["키보드로 고르다 마우스나 휠을 쓰면, 다음 첫 키는 자�
   ctx.tick();
   ctx.tap("enter");
   assert.strictEqual(draftOf(ui).theme, "original");
-  ui.press("글자");
+  ui.press("색·효과");
   ctx.tap("down");
   ctx.__wheels[0]({ wheelDelta: -120 });
   ctx.tick();
@@ -502,13 +508,13 @@ tests["키보드로 고르다 마우스나 휠을 쓰면, 다음 첫 키는 자�
 
 tests["터치가 끊기면 쪽을 넘기지 않아요. 창을 열다 틀어지면 화면을 막아 두지 않아요"] = () => {
   const ctx = stage();
-  const ui = openTab(ctx, "글자");
+  const ui = openTab(ctx, "색·효과");
   const el = ui.sys._touqiModal.element;
-  el.touchDowns.forEach((f) => f({ x: 600, y: 440 }));
+  el.touchDowns.forEach((f) => f({ x: 700, y: 440 }));
   el.touchMoves.forEach((f) => f({ x: 300, y: 440 }));
   el.touchCancels.forEach((f) => f({ x: 300, y: 440 }));
   ctx.tick();
-  assert.strictEqual(pageText(ui), "1 / 3");
+  assert.ok(subtabText(ui).includes("(1 / 2)"), subtabText(ui));
   const bad = stage();
   bad.SAL_mouseWheel = () => { throw new Error("휠 없음"); };
   const sys = new bad.SSystem(false);
@@ -535,7 +541,7 @@ tests["내 판: 담으면 그 자리만 저장하고, 불러오면 적용해야 
   assert.strictEqual(again.__TOUQI_MODS__.getActiveCfg().theme, "original");
   ui.press("적용");
   assert.strictEqual(stored(again).textSpeed, "fast");
-  ui.press("전부 처음 값으로").press("한 번 더 누르면 돌아가요");
+  ui.press("전체 초기화").press("한 번 더 누르면 초기화");
   assert.strictEqual(stored(again).looks["2"].theme, "princess", "처음 값으로 돌려도 내 판은 남아요");
   noErrors(again);
 };
@@ -545,7 +551,7 @@ tests["내 판: 덮어쓸 때 한 번 더 묻고, 망가진 자리는 빈 자리
   const ui = openTab(ctx, "스킨");
   ui.pick("내 판 1", "지금 모습 담기");
   assert.strictEqual(stored(ctx).looks["1"].theme, "princess");
-  ui.press("◀").press("파스텔").press("▶"); // 다른 단추를 누르면 물음이 풀려요
+  ui.press("파스텔"); // 다른 단추를 누르면 물음이 풀려요
   assert.ok(!ui.btn("덮어쓸까요? 한 번 더"));
   ui.pick("내 판 1", "불러오기");
   assert.deepStrictEqual([draftOf(ui).theme, draftOf(ui).textSpeed, draftOf(ui).dim], ["princess", "original", 0]);
@@ -571,9 +577,9 @@ tests["내 판: 재료가 없는 판은 지금 것을 두고 알려요. 저장�
 tests["바꾼 것이 몇 가지인지 알려 주고, 견본은 고른 값을 바로 보여 줘요"] = () => {
   const ctx = stage({}, { all: true });
   const ui = openTab(ctx, "색·효과").pick("대사 속도", "느리게");
-  assert.ok(ui.texts().includes("견본"));
+  assert.ok(ui.texts().includes("서봉 편집장·풍"));
   ui.press("편의");
-  assert.ok(ui.texts().some((t) => t.startsWith("바꾼 것 1가지")), ui.texts().join("|"));
+  assert.ok(ui.texts().some((t) => t.startsWith("바뀐 설정 1가지")), ui.texts().join("|"));
   const shown = () => ui.sys._touqiModal.childList.filter((c) => c.useBitmapFont && c.visible).length;
   ui.press("색·효과");
   ctx.tick(2);
@@ -615,7 +621,6 @@ tests["묶음: 재료가 없는 글꼴은 빼고 나머지만 골라요"] = () =
   const none = { v: 2, eyes: {}, skin: {}, audio: null, have: [] };
   const ctx = buildHarness({}, [], none, { before: (c) => { c.OnKeyDown = () => {}; } });
   const ui = openTab(ctx, "글자");
-  while (!ui.btn("★ 폰으로 볼 때 큰 글자")) ui.btns("▶").at(-1)._touqiClick();
   ui.press("★ 폰으로 볼 때 큰 글자");
   assert.strictEqual(ui.sys._touqiModalDraft.font, "pixel");
   assert.strictEqual(ui.sys._touqiModalDraft.fontSize, "large");
@@ -724,7 +729,7 @@ tests["움직임 줄이기: 되풀이 그림은 멈추고 빠른 미끄러짐은
   anim.buildAnimation();
   ctx.tv.canvas.GamePictrue.push(anim, null);
   assert.deepStrictEqual([plain(ctx.__plays), move(500)], [[], ["원작500"]]);
-  const ui = openTab(ctx, "색·효과").press("▶").pick("움직임 줄이기", "켜짐").press("적용");
+  const ui = openTab(ctx, "색·효과").pick("움직임 줄이기", "켜짐").press("적용");
   assert.deepStrictEqual(plain(ctx.__plays), [["되풀이", false]]);
   assert.deepStrictEqual(plain(move(500)).map((d) => d[0]), ["setPosition", "setScale", "setMirror", "fadeTo"]);
   assert.deepStrictEqual([move(3000), move(0)], [["원작3000"], ["원작0"]]);
@@ -740,11 +745,82 @@ tests["글자 탭의 글자 색 · 그림자 · 자간 · 줄 간격은 적용 �
     assert.strictEqual(byKey[key].apply, "now", key);
   }
   const ui = openTab(ctx, "글자");
-  const n = Number((pageText(ui) || "1 / 1").split(" / ")[1]);
-  for (let i = 0; i < n; i++) {
-    assert.ok(!ui.texts().includes("다음 장면부터"), `${i + 1}쪽: ${ui.texts().join("|")}`);
-    if (i < n - 1) ui.btns("▶").at(-1)._touqiClick();
+  assert.ok(!ui.texts().includes("다음 장면부터"), ui.texts().join("|"));
+  noErrors(ctx);
+};
+
+tests["진입 버튼 4꼴(realda · realna · realga · original) 자리 · 크기 · 꽃 마스코트 비겹침"] = () => {
+  const expected = {
+    original: [730, 412, 170, 44],
+    realda: [730, 180, 170, 46],
+    realna: [728, 190, 176, 52],
+    realga: [728, 190, 176, 52],
+  };
+  const have = ["shape_realda", "shape_realna", "shape_realga"];
+  for (const [sid, box] of Object.entries(expected)) {
+    const idx = { v: 2, eyes: {}, skin: {}, audio: null, have };
+    const ctx = buildHarness(save({ shape: sid, theme: "original" }), FULL_DISK, idx);
+    const sys = new ctx.SSystem(false);
+    const btn = sys._touqiModBtn;
+    assert.ok(btn, sid);
+    assert.strictEqual(btn._touqiEntryShape, sid);
+    assert.deepStrictEqual([btn.x, btn.y, btn.width, btn.height], box, sid);
+    // 모든 꼴은 직각(r=0)이어야 해요
+    assert.ok(btn.childList.filter((g) => g._kind === "graphic").every((g) => g.shape === 0), sid);
+    if (sid === "original") {
+      // 원작 꽃 마스코트 [755..920, 180..376] 과 겹침 0
+      assert.ok(btn.y >= 388, `원작 설정 틀/꽃 마스코트 아래에 있어야 해요: y=${btn.y}`);
+    }
+    noErrors(ctx);
   }
+};
+
+tests["안 B 글자 탭 실시간 미리보기: 자간 -4/-3 구별 · 자동 줄바꿈 · 줄 간격 32~60 무클램프"] = () => {
+  const sampleOf = (cfg) => {
+    const ctx = stage(save(cfg));
+    const ui = openTab(ctx, "글자");
+    const glyphs = ui.sys._touqiModal.childList.filter((c) => c && c.useBitmapFont && c.text && c.text !== " ");
+    const ys = [...new Set(glyphs.map((g) => g.y))].sort((a, b) => a - b);
+    const row0 = glyphs.filter((g) => g.y === ys[0]).sort((a, b) => a.x - b.x);
+    return { width: row0.at(-1).x - row0[0].x, ys, count: glyphs.length };
+  };
+  const m4 = sampleOf({ letterSpacing: -4, lineHeight: 39 });
+  const m3 = sampleOf({ letterSpacing: -3, lineHeight: 39 });
+  const p8 = sampleOf({ letterSpacing: 8, lineHeight: 39 });
+  const g32 = sampleOf({ letterSpacing: 0, lineHeight: 32 });
+  const g60 = sampleOf({ letterSpacing: 0, lineHeight: 60 });
+  assert.ok(m4.width < m3.width, `-4(${m4.width}) 와 -3(${m3.width}) 이 구별되어야 해요`);
+  assert.ok(p8.ys.length >= 3, `자간 +8 에서 자동 줄바꿈이 일어나야 해요: ${JSON.stringify(p8.ys)}`);
+  assert.strictEqual(g32.ys[1] - g32.ys[0], 32);
+  assert.strictEqual(g60.ys[1] - g60.ys[0], 60, "줄 간격 60 이 클램프 없이 그대로 보여야 해요");
+};
+
+tests["안 B 색·효과 & 편의 탭 실시간 미리보기: 흔들림 · 페이드 · 움직임 정지 · QTE · [신중] · 퍼즐 · 눈알 · 소리"] = () => {
+  const ctx = stage({}, { all: true });
+  const ui = openTab(ctx, "색·효과");
+  // 흔들림 시연 0.5초(30프레임) + 움직임 줄이기 즉시 정지
+  ui.pick("화면 흔들림", "부드럽게");
+  ctx.tick(3);
+  assert.ok(ui.texts().some((t) => t.includes("흔들림: 부드럽게")));
+  ui.pick("움직임 줄이기", "켜짐");
+  assert.ok(ui.texts().includes("움직임 정지됨"));
+  // 메뉴 나타나기 페이드인 시연
+  ui.pick("메뉴 나타나기", "천천히");
+  ctx.tick(5);
+  assert.ok(ui.texts().some((t) => t.includes("천천히(450ms)")));
+  // 밝기·색조 소탭 전환 후 번쩍임 옅게
+  ui.press("밝기·색조");
+  assert.ok(ui.texts().includes("번쩍임 옅게") && ui.texts().includes("배경 채도 줄이기"));
+
+  // 편의 탭 5항목 실시간 미리보기
+  ui.press("편의");
+  assert.ok(!ui.texts().includes("[신중]"));
+  assert.ok(ui.texts().includes("5 / 5") && ui.texts().includes("원작 재생"));
+  ui.pick("제한 시간", "무제한").pick("위험한 선택지 [신중]", "켜짐").pick("퍼즐 여유 (5회→9회)", "켜짐").pick("무서운 소리", "공포음 무음");
+  assert.ok(ui.texts().some((t) => t.includes("무제한")), ui.texts().join("|"));
+  assert.ok(ui.texts().includes("[신중]"), "위험한 선택지 [신중] 배지가 즉시 보여야 해요");
+  assert.ok(ui.texts().includes("9 / 9") && ui.texts().includes("+4회 여유"));
+  assert.ok(ui.texts().includes("공포음 무음"));
   noErrors(ctx);
 };
 

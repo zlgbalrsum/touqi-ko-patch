@@ -31,7 +31,8 @@ const fs = require("fs");
 const { buildHarness, openTab } = require(process.env.HARNESS);
 const none = { v: 2, eyes: {}, skin: {}, audio: null, have: [] };
 const before = (c) => { c.OnKeyDown = () => {}; };
-const ctx = buildHarness({ touqi_mod_cfg: process.env.WINDOW_CFG }, process.env.NO_ASSETS ? [] : JSON.parse(process.env.WINDOW_DISK), process.env.NO_ASSETS ? none : null, { before });
+const diskList = process.env.NO_ASSETS ? [] : JSON.parse(fs.readFileSync(process.env.WINDOW_DISK_FILE, "utf8"));
+const ctx = buildHarness({ touqi_mod_cfg: process.env.WINDOW_CFG }, diskList, process.env.NO_ASSETS ? none : null, { before });
 if (process.env.SHOW_ALL) {
   for (const o of ctx.__TOUQI_MODS__.schema.options) {
     delete o.ready;
@@ -43,13 +44,15 @@ const CODE = { up: 265, down: 264, left: 263, right: 262, ok: 257 };
 const tap = (name) => { for (const status of [1, 0]) ctx.OnKeyDown(JSON.stringify({ data: [{ key: CODE[name], status }] })); };
 ctx.oaudio.update(); // 재료 자리(Asset/mod)는 첫 장면에 찾아요
 const ui = openTab(ctx);
-const flat = (list, dx, dy) => list.filter((c) => c.visible !== false).flatMap((c) => {
+const flat = (list, dx, dy, alpha = 1) => list.filter((c) => c.visible !== false).flatMap((c) => {
+  const ca = alpha * (c.alpha === undefined ? 1 : c.alpha);
   if (c._kind === "graphic") {
-    const now = c.url ? { rect: c.url.info, shape: c.url.type, color: c.url.color } : c; // 막대처럼 자리만 고쳐 그린 것
-    return [{ rect: [now.rect[0] + dx, now.rect[1] + dy, now.rect[2], now.rect[3]], r: now.shape === 4 ? now.rect[4] : 0, color: now.color }];
+    const now = c.url ? { rect: c.url.info, shape: c.url.type, color: c.url.color } : c;
+    const col = { r: now.color.r, g: now.color.g, b: now.color.b, a: Math.round(now.color.a * ca) };
+    return [{ rect: [now.rect[0] + dx, now.rect[1] + dy, now.rect[2], now.rect[3]], r: now.shape === 4 ? now.rect[4] : 0, color: col }];
   }
-  if (c.childList) return flat(c.childList, dx + c.x, dy + c.y);
-  if (c.text !== undefined) return [{ text: c.text, x: c.x + dx, y: c.y + dy, size: c.size, color: c.element.color }];
+  if (c.childList) return flat(c.childList, dx + c.x, dy + c.y, ca);
+  if (c.text !== undefined) return [{ text: c.text, x: c.x + dx, y: c.y + dy, size: c.size, color: c.element.color, a: ca }];
   return c.imageUrl ? [{ image: c.imageUrl, x: c.x + dx, y: c.y + dy, scale: c.scale_x }] : [];
 });
 const out = {};
@@ -57,10 +60,19 @@ for (const t of ctx.__TOUQI_MODS__.schema.tabs) {
   ui.press(t.label);
   (process.env.WINDOW_KEYS || "").split(",").filter(Boolean).forEach(tap);
   for (let i = 0; i < 40; i++) ctx.oaudio.update();
-  const pages = ui.texts().map((s) => /^1 \/ (\d+)$/.exec(s)).find(Boolean);
-  for (let p = 1; p <= (pages ? Number(pages[1]) : 1); p++) {
-    if (p > 1) ui.btns("▶").at(-1)._touqiClick();
-    out[`${t.id}-${p}`] = flat(ui.sys._touqiModal.childList, 0, 0);
+  const subtabs = ["공포·속도", "밝기·색조"].filter((lbl) => ui.btn(lbl));
+  if (subtabs.length > 1) {
+    subtabs.forEach((lbl, idx) => {
+      ui.press(lbl);
+      for (let i = 0; i < 40; i++) ctx.oaudio.update();
+      out[`${t.id}-${idx + 1}`] = flat(ui.sys._touqiModal.childList, 0, 0);
+    });
+  } else {
+    const pages = ui.texts().map((s) => /^1 \/ (\d+)$/.exec(s)).find(Boolean);
+    for (let p = 1; p <= (pages ? Number(pages[1]) : 1); p++) {
+      if (p > 1) ui.btns("▶").at(-1)._touqiClick();
+      out[`${t.id}-${p}`] = flat(ui.sys._touqiModal.childList, 0, 0);
+    }
   }
 }
 const errors = ctx.__TOUQI_MODS__.getStatus().errors;
@@ -94,11 +106,12 @@ def main() -> int:
         pretend_skins(a.skins)
     a.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="touqi_draw_") as tmp:
-        js, dump = Path(tmp) / "dump.js", Path(tmp) / "dump.json"
+        js, dump, disk_fp = Path(tmp) / "dump.js", Path(tmp) / "dump.json", Path(tmp) / "disk.json"
         made = shapes.build(Path(tmp) / "cache")  # TOUQI_SHAPE_SAMPLES=1 이면 견본 꼴까지
         art = {n: Image.open(p).convert("RGBA") for m in made.values() for n, p in m.items()}
         js.write_text(DUMP, encoding="utf-8")
-        os.environ["WINDOW_DISK"] = json.dumps([f"Asset/mod/preview/{p.name}" for p in PREVIEWS.glob("*.png")] + sorted({f"Asset/mod/{n}" for m in made.values() for n in m}))
+        disk_fp.write_text(json.dumps([f"Asset/mod/preview/{p.name}" for p in PREVIEWS.glob("*.png")] + sorted({f"Asset/mod/{n}" for m in made.values() for n in m})), encoding="utf-8")
+        os.environ["WINDOW_DISK_FILE"] = str(disk_fp)
         os.environ.update(HARNESS=str(Path(__file__).with_name("engine_harness.js")), WINDOW_CFG=a.cfg, WINDOW_OUT=str(dump),
                           NO_ASSETS="1" if a.no_assets else "", SHOW_ALL="1" if a.all else "", WINDOW_KEYS=a.keys)
         run_node_suite(js)

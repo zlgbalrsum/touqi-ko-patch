@@ -58,9 +58,11 @@ def test_window_follows_source_and_picked_hue() -> None:
 
 
 def test_contrast_in_all_six() -> None:
-    texts = [("text", "paper"), ("muted", "paper"), ("title", "paper"), ("title", "sel"), ("onMain", "main"),
+    texts = [("text", "paper"), ("muted", "paper"), ("title", "paper"), ("title", "sel"), ("text", "field"),
+             ("muted", "field"), ("text", "desk"), ("muted", "desk"), ("onMain", "main"), ("warn", "warnFace"),
              ("stripText", "strip"), ("stripMuted", "strip"), ("stripText", "tabOn")]
-    marks = [("stamp", "sel"), ("mainIcon", "paper"), ("mainIcon", "sel"), ("focus", "paper"), ("stripIcon", "strip"), ("stripIcon", "tabOn")]
+    marks = [("stamp", "sel"), ("mainIcon", "paper"), ("mainIcon", "sel"), ("focus", "paper"), ("stripIcon", "strip"),
+             ("stripIcon", "tabOn"), ("knob", "swOn")]
     for hue in modal_look.window_source()["hues"]:
         for tone in modal_look.TONES:
             c = modal_look.colors(hue, tone)

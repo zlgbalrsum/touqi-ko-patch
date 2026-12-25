@@ -17,7 +17,7 @@
       "flash": "120,105,115",
       "colors": {"dialogBg": "#7b0600", "dialogText": "#d4aea8"},
       "shape": {"paper": "#1a0d0d", "soft": "#3a1010", "desk": "#0d0707", "line": "#8c2a22", "text": "#ecdcd4", "muted": "#b9a09a", "accent": "#8f1d16", "onAccent": "#ffffff", "pair": "#c98a5a", "accentText": "#f0958a"},
-      "modal": {"panelBg": "#1e2028", "headerBg": "#2c2f3c", "border": "#686e86", "divider": "#44485a", "text": "#f2f3f8", "muted": "#b0b6c8", "pillBg": "#303340", "pillBorder": "#545a70", "pillActiveBg": "#c2485c", "pillActiveBorder": "#f5a8b4", "pillActiveText": "#ffffff", "btnBg": "#343848", "btnBorder": "#828aa6", "btnText": "#f6f6fc", "primaryBg": "#c2485c", "primaryBorder": "#f8b8c2", "primaryText": "#ffffff"}
+      "modal": {"panelBg": "#1a0d0d", "headerBg": "#2a1010", "border": "#8c2a22", "divider": "#4a1c19", "text": "#ecdcd4", "muted": "#c0a69e", "pillBg": "#2b1212", "pillBorder": "#6e2620", "pillActiveBg": "#8f1d16", "pillActiveBorder": "#f0958a", "pillActiveText": "#ffffff", "btnBg": "#3a1010", "btnBorder": "#8c2a22", "btnText": "#ecdcd4", "primaryBg": "#8f1d16", "primaryBorder": "#f0958a", "primaryText": "#ffffff"}
     },
     {"id": "jusa", "look": "jusa", "status": "ready", "outline": [255, 254], "rule": true},
     {"id": "jijeon", "look": "jijeon", "status": "ready", "outline": [255, 254], "rule": true},

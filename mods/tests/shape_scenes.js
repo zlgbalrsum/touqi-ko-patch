@@ -17,6 +17,9 @@ function flat(roots, hover) {
       const url = Array.isArray(e.url) ? e.url[hover && e === hover ? 1 : 0] : e.url;
       if (url) out.push({ k: "img", url: String(url), x, y, sx, sy, w: e.w, h: e.h, clip: e.clip || null, a, label: e.kind === "button" ? e.text || "" : "" });
     }
+    if (e.kind === "graphic" && e.rect && e.color) {
+      out.push({ k: "graphic", shape: e.shape || 0, x: x + e.rect[0] * sx, y: y + e.rect[1] * sy, w: e.rect[2] * sx, h: e.rect[3] * sy, r: e.shape === 4 ? (e.rect[4] || 0) : 0, c: e.color, a });
+    }
     if (e.kind === "text" && e.text) out.push({ k: "text", text: e.text, x, y, sx, sy, face: e.font && e.font.glyphs ? String(e.font.pages[0]) : "", size: e.size, c: e.color || { r: 255, g: 255, b: 255, a: 255 }, a });
     [...(e.kids || [])].map((v, i) => [v, i]).sort((p, q) => (p[0].z || 0) - (q[0].z || 0) || p[1] - q[1]).forEach(([v]) => walk(v, x, y, sx, sy, a));
   };

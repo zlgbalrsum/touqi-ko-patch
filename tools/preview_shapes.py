@@ -147,6 +147,7 @@ class Painter:
             d.rectangle((26, 30, 936, 509), fill=dark), d.rectangle((26, 30, 936, 89), fill=wall)
         elif name == "设置.png":
             d.rectangle((31, 27, 932, 388), fill=dark), d.rectangle((47, 40, 916, 376), fill=wall)
+            d.ellipse((755, 180, 920, 352), outline=(210, 170, 160, 210), width=2)
         elif name == "回顾.png":
             d.rectangle((240, 31, 714, 508), fill=wall), d.rectangle((253, 47, 700, 492), fill=dark)
         elif "档案按钮" in name:
@@ -188,6 +189,16 @@ class Painter:
         for it in got["parts"]:
             if it["k"] == "text":
                 self.words(canvas, it, box)
+            elif it["k"] == "graphic":
+                gw, gh = max(1, round(it["w"])), max(1, round(it["h"]))
+                col = it["c"]
+                ga = round(col.get("a", 255) * it["a"])
+                gim = Image.new("RGBA", (gw, gh), 0)
+                if it.get("r", 0) > 0:
+                    ImageDraw.Draw(gim).rounded_rectangle((0, 0, gw - 1, gh - 1), radius=it["r"], fill=(col["r"], col["g"], col["b"], ga))
+                else:
+                    ImageDraw.Draw(gim).rectangle((0, 0, gw - 1, gh - 1), fill=(col["r"], col["g"], col["b"], ga))
+                self.put(canvas, gim, it["x"], it["y"], 1, 1, 1.0, box)
             elif "shape_" in it["url"]:
                 pic = Image.open(self.files[it["url"].split("Asset/mod/")[-1]]).convert("RGBA")
                 if it.get("clip"):

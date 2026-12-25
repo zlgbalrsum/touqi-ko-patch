@@ -16,11 +16,17 @@ FOLLOW = "auto"  # 「바깥 창」 — 모드-설정 창에서 고른 색을 �
 TONES = ("day", "night")
 # 창이 쓰는 이름 → (look.json 이름, 섞을 바탕). 바탕은 비치는 값일 때만 먹어요
 PLAIN: dict[str, tuple[str, str]] = {
-    "drop": ("drop", "paper"), "edge": ("edge", "paper"), "paper": ("paper", "paper"),
-    "strip": ("strip", "strip"), "stripText": ("strip-text", "strip"), "stripMuted": ("strip-muted", "strip"), "stripIcon": ("strip-icon", "strip"),
-    "title": ("title", "paper"), "text": ("text", "paper"), "muted": ("muted", "paper"), "line": ("line", "paper"), "line2": ("line2", "paper"),
+    "drop": ("drop", "paper"), "edge": ("edge", "paper"), "desk": ("desk", "desk"), "paper": ("paper", "paper"),
+    "soft": ("soft", "paper"), "field": ("field", "paper"), "tint": ("tint", "paper"),
+    "strip": ("strip", "strip"), "stripText": ("strip-text", "strip"), "stripMuted": ("strip-muted", "strip"),
+    "stripIcon": ("strip-icon", "strip"), "stripPair": ("strip-pair", "strip"),
+    "title": ("title", "paper"), "text": ("text", "paper"), "muted": ("muted", "paper"),
+    "line": ("line", "paper"), "line2": ("line2", "paper"),
     "main": ("main", "paper"), "onMain": ("on-main", "main"), "mainIcon": ("main-icon", "paper"), "focus": ("main-text", "paper"),
-    "sel": ("sel", "paper"), "stamp": ("stamp", "sel"),
+    "sel": ("sel", "paper"), "stamp": ("stamp", "sel"), "pair": ("pair", "paper"), "pairText": ("pair-text", "paper"),
+    "swOn": ("sw-on", "paper"), "knob": ("knob", "sw-on"), "icon": ("icon", "paper"),
+    "warn": ("warn", "warn-face"), "warnFace": ("warn-face", "paper"), "warnLine": ("warn-line", "paper"),
+    "bad": ("bad", "paper"), "ok": ("ok", "paper"),
 }
 # 두 색을 섞은 것: 이름 → (위, 바탕, 위 색의 몫 — look.json 의 mix 이름)
 MIXED: dict[str, tuple[str, str, str]] = {

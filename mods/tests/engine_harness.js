@@ -483,15 +483,35 @@ function openTab(ctx, tabLabel) {
       return ui;
     },
     texts: () => kids().map((c) => c && c.text).filter(Boolean),
-    // 이름표가 label 인 줄에서 value 단추를 눌러요
+    // 이름표가 label 인 줄에서 value 단추를 눌러요(2열 그리드 · 토글 스위치 · 2단 소탭 지원)
     pick(label, value) {
-      const find = () => kids().find((c) => c && c.text === label);
+      const find = () => kids().find((c) => c && c.text === label && c.y >= 260) || kids().find((c) => c && c.text === label);
       let row = find();
-      // 다른 쪽에 있으면 첫 쪽부터 넘겨 가며 찾아요
+      // 색·효과 2단 소탭 또는 쪽 넘김 탐색
+      if (!row) {
+        for (const st of ["공포·속도", "밝기·색조"]) {
+          if (ui.btn(st)) {
+            ui.btn(st)._touqiClick();
+            if ((row = find())) break;
+          }
+        }
+      }
       for (let i = 0; !row && ui.btns("◀").length && i < 9; i++) ui.btns("◀").at(-1)._touqiClick();
       for (let i = 0; !(row = find()) && ui.btns("▶").length && i < 9; i++) ui.btns("▶").at(-1)._touqiClick();
       if (!row) throw new Error(`줄이 없어요: ${label} / ${ui.texts()}`);
-      const b = ui.btns(value).find((c) => Math.abs(c.y - row.y) < 30);
+      const colLeft = row.x < 460;
+      const inCol = (c) => (colLeft ? c.x < 480 : c.x >= 460);
+      const nearY = (c) => Math.abs(c.y - row.y) < 32;
+      // 토글 스위치인 경우 원하는 상태("켜짐"/"꺼짐")로 맞춤
+      const toggle = kids().find((c) => c && c._touqiToggle && inCol(c) && nearY(c));
+      if (toggle && (value === "켜짐" || value === "꺼짐")) {
+        const wantOn = value === "켜짐";
+        if (toggle._touqiOn !== wantOn) toggle._touqiClick();
+        return ui;
+      }
+      let b = ui.btns(value).find((c) => inCol(c) && nearY(c));
+      if (!b) b = ui.btns(value).find((c) => nearY(c));
+      if (!b) b = ui.btns(value).find((c) => inCol(c) && c.y >= row.y - 20 && c.y <= row.y + 90);
       if (!b) throw new Error(`${label} 줄에 ${value} 단추가 없어요`);
       b._touqiClick();
       return ui;

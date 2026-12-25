@@ -72,11 +72,15 @@
     }
     return { id: "", veilAlpha: 160, colors: {
       veil: modal.headerBg,
-      drop: modal.headerBg, edge: modal.border, innerLine: modal.divider, paper: modal.panelBg,
-      strip: modal.headerBg, stripText: modal.text, stripMuted: modal.muted, stripIcon: modal.border, closeLine: modal.btnBorder, tabOn: modal.headerBg,
+      drop: modal.headerBg, edge: modal.border, innerLine: modal.divider, desk: modal.panelBg, paper: modal.panelBg,
+      soft: modal.pillBg, field: modal.pillBg, tint: modal.pillBg,
+      strip: modal.headerBg, stripText: modal.text, stripMuted: modal.muted, stripIcon: modal.pillActiveBorder, stripPair: modal.primaryBorder,
+      closeLine: modal.btnBorder, tabOn: modal.headerBg,
       title: modal.text, text: modal.text, muted: modal.muted, line: modal.divider, line2: modal.pillBorder,
       main: modal.primaryBg, onMain: modal.primaryText, mainIcon: modal.pillActiveBorder, focus: modal.text,
-      sel: modal.pillBg, stamp: modal.pillActiveBorder
+      sel: modal.pillBg, stamp: modal.pillActiveBorder, pair: modal.primaryBorder, pairText: modal.pillActiveBorder,
+      swOn: modal.primaryBg, knob: modal.primaryText, icon: modal.text,
+      warn: modal.text, warnFace: modal.pillBg, warnLine: modal.pillActiveBorder, bad: modal.pillActiveBorder, ok: modal.text
     } };
   }
 
