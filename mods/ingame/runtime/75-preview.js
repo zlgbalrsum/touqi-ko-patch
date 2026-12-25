@@ -89,7 +89,9 @@
   }
 
   function previewSpacing(c) {
-    return spacingFor(c, c.font, c.fontSize);
+    var fid = faceIdOf(c);
+    var useFace = Boolean(fid && (!faces[fid] || faces[fid].state !== "bad"));
+    return effectiveSpacing(c, c.font, c.fontSize, useFace);
   }
 
   // 게임 기준 26px 글자로 한 줄 폭과 자동 줄바꿈(wrapLine)을 셈해요(-4 == -3 양자화 버그 없음)
@@ -401,15 +403,15 @@
       var fMeta = c.font === "pixel"
         ? "도트 · 굵기·크기 고정"
         : fName + " · " + (c.fontWeight === "bold" ? "굵게" : "보통") + (c.fontSize === "large" ? "·크게" : "");
-      label(fMeta, 12, [242, 166, 152], sx + 26, sy + 16, 134);
+      label(fMeta, 12, readableOn(look.stripIcon, stripBg, 4.5), sx + 26, sy + 16, 134);
       var fontPic = fontSamplePath(c);
       if (fontPic) {
         drawSampleImage(box, fontPic, sx + 166, sy + 11, 221, 26);
       } else {
-        label("어두운 밤길 12시!", 16, [238, 226, 218], sx + 168, sy + 14, 215);
+        label("어두운 밤길 12시!", 16, readableOn(look.stripText, stripBg, 4.5), sx + 168, sy + 14, 215);
       }
       var statStr = "자간 " + c.letterSpacing + " · 줄 " + c.lineHeight;
-      label(statStr, 11, [198, 178, 170], sx + 394, sy + 17, 92);
+      label(statStr, 11, readableOn(look.stripMuted, stripBg, 4.5), sx + 394, sy + 17, 92);
 
       // 우상단 선택지 미리보기(자간/그림자/색 반영)
       var tcPal = partPal("choice").modal;
@@ -421,8 +423,8 @@
       rect(sx + 566, sy + 8, 3, 32, tcAccent);
       label("복도 끝의 불빛을 확인한다", 14, tcFg, sx + 580, sy + 15, 278);
 
-      // 하단 실제 게임 비율 전체 폭 대화창(size=26 기준, 줄 간격 32~60 무클램프, 자동 줄바꿈)
-      drawDialogBox(sx + 14, sy + 68, sw - 28, 114, "서봉 편집장·풍", PREVIEW_TEXT_LINES, { fontSize: GAME_CELL, maxLines: 3 });
+      // 하단 실제 게임 비율 전체 폭 대화창(size=26 기준, 2줄 고정으로 줄 간격 32~60 무클램프 · 자동 줄바꿈)
+      drawDialogBox(sx + 14, sy + 68, sw - 28, 114, "서봉 편집장·풍", PREVIEW_TEXT_LINES, { fontSize: GAME_CELL, maxLines: 2 });
     }
 
     // ---- 탭 3: 화면 --------------------------------------------------------
@@ -559,7 +561,16 @@
 
       // 하단 대화창 + 대사 속도(textSpeed) 실시간 타이핑
       var cells = drawDialogBox(sx + 14, sy + 86, sw - 28, 94, "서봉 편집장·풍", PREVIEW_SHORT_LINES, { fontSize: 21, maxLines: 2 });
-      typing = { cells: cells, speed: c.textSpeed, at: 0 };
+      var startAt = box.prevTyping && box.prevTyping.speed === c.textSpeed ? box.prevTyping.at : 0;
+      typing = { cells: cells, speed: c.textSpeed, at: startAt };
+      if (startAt > 0) {
+        var spdNow = FX_SPEED[typing.speed];
+        var perNow = !spdNow ? 1 : spdNow.type === 1 ? typing.cells.length : spdNow.gap ? 1 / (spdNow.gap + 1) : 1 + spdNow.extra;
+        var visNow = Math.floor(startAt * perNow);
+        typing.cells.forEach(function (cell, i) {
+          cell.forEach(function (node) { setNodeVisible(node, i < visNow); });
+        });
+      }
 
       // 번쩍임 무대 전체 은은한 시연 막(flashCalm != zero)
       if (c.flashCalm !== "zero") {
@@ -730,12 +741,13 @@
   }
   onTick(tickPreviewAnimations);
 
-  function renderPreview(add, x, y, w, h, tab, draft, look, trigger) {
+  function renderPreview(add, x, y, w, h, tab, draft, look, trigger, prevTyping) {
     var shown = draft.paused ? FACTORY : draft;
     var box = {
       x: x, y: y, w: w, h: h, tab: tab, draft: shown, rawDraft: draft,
       pal: paletteOf(partPaletteId(shown, "dialog")),
       trigger: trigger || null,
+      prevTyping: prevTyping || null,
       add: function (node) {
         add(node);
         return node;

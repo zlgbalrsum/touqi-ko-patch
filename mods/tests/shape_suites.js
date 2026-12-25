@@ -438,11 +438,60 @@ tests["얼굴 그림 · 206/211 제어문자 · plan.dead 대사에서도 자간
   assert.strictEqual(gDead[3].y - gDead[0].y, 46);
   assert.strictEqual(gDead[4].x - gDead[3].x, 31);
   assert.strictEqual(rDead.run("BitmapFont.getInstance().blankSpaceW"), blankBefore);
+
+  // 6) plan 없는 대사의 긴 줄은 넓은 자간에서도 창을 넘지 않게 자간을 줄이고, plan.dead 도 줄인 자간을 유지해요
+  const medFaceText = "가나다라마바사아자차카타파하가";
+  const rMedFace = open({ letterSpacing: 10 });
+  const gMedFace = sayFace(rMedFace, medFaceText).filter(Boolean);
+  assert.strictEqual(rMedFace.msg()._touqiStyle.plan, null);
+  assert.ok(rMedFace.msg()._touqiStyle.spacing > 0 && rMedFace.msg()._touqiStyle.spacing < 10, `얼굴 대사 자간이 창에 맞게 줄어야 해요: ${rMedFace.msg()._touqiStyle.spacing}`);
+  assert.ok(Math.max(...gMedFace.map((e) => e.x + 26)) <= 810, `얼굴 대사 가로 넘침: ${Math.max(...gMedFace.map((e) => e.x + 26))}`);
+
+  const longFaceText = "가나다라마바사아자차카타파하가나다";
+  const rLongFace = open({ letterSpacing: 10 });
+  const gLongFace = sayFace(rLongFace, longFaceText).filter(Boolean);
+  assert.strictEqual(rLongFace.msg()._touqiStyle, null, "아주 긴 얼굴 대사는 자간 0(원작)으로 돌아가야 해요");
+  assert.ok(Math.max(...gLongFace.map((e) => e.x + 26)) <= 810, `얼굴 대사 긴 줄 가로 넘침: ${Math.max(...gLongFace.map((e) => e.x + 26))}`);
+
+  const rLong211 = open({ letterSpacing: 10 });
+  const gLong211 = rLong211.say("", "가나다라마바사아자차카타파하\\k[2]가나다라마").filter(Boolean);
+  assert.ok(!rLong211.msg()._touqiStyle || (rLong211.msg()._touqiStyle.plan === null && rLong211.msg()._touqiStyle.spacing < 10));
+  assert.ok(Math.max(...gLong211.map((e) => e.x + 26)) <= 810, `211 긴 줄 가로 넘침: ${Math.max(...gLong211.map((e) => e.x + 26))}`);
+
+  const rLong206 = open({ letterSpacing: 10 });
+  rLong206.ctx.__args = ["", "", "가나다라마바사아자차카타파하가나다라\\>마", "", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", ""];
+  rLong206.run("tv.canvas.message[0].Talk(__args, false); for (var i = 0; i < 20; i++) { tv.canvas.message[0].drawSpeed = 0; tv.canvas.message[0].updateMessage(false); }");
+  const gLong206 = Array.from(rLong206.msg().bitMapFontArr).filter(Boolean);
+  assert.ok(!rLong206.msg()._touqiStyle || (rLong206.msg()._touqiStyle.plan === null && rLong206.msg()._touqiStyle.spacing < 10));
+  assert.ok(Math.max(...gLong206.map((e) => e.x + 26)) <= 810, `206 긴 줄 가로 넘침: ${Math.max(...gLong206.map((e) => e.x + 26))}`);
+
+  const rLongDead = open({ letterSpacing: 10 });
+  rLongDead.ctx.__args = ["", "", "가\\v[1]나다라마바사아자차카타파하가나다라\\n둘째 줄도 꽤 길어서 창에 맞게요", "", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", ""];
+  rLongDead.run("tv.canvas.message[0].Talk(__args, false); tv.canvas.message[0].updateMessage(false);");
+  const plannedSp = rLongDead.msg()._touqiStyle.plan.spacing;
+  assert.strictEqual(rLongDead.msg()._touqiStyle.spacing, plannedSp, "plan 이 정한 자간이 st.spacing 에 반영돼야 해요");
+  rLongDead.run("tv.system.vars.getVar = function () { return 9; }; for (var i = 0; i < 3 && tv.canvas.message[0].isTalking(); i++) { tv.canvas.message[0].drawSpeed = 0; onTouchLong = true; tv.canvas.message[0].updateMessage(true); } onTouchLong = false;");
+  assert.strictEqual(rLongDead.msg()._touqiStyle.plan.dead, true);
+  assert.strictEqual(rLongDead.msg()._touqiStyle.spacing, plannedSp);
+
+  // 7) countLines() 실패 시 Infinity 로 처리해 넓힌 줄 간격이 원래 간격(extraLine=0)으로 돌아가요
+  const rBadCount = open({ lineHeight: 55 });
+  rBadCount.run("var __origMade = utils.madeString, __madeN = 0; utils.madeString = function () { if (++__madeN > 1) throw new Error('파싱 실패'); return __origMade.apply(this, arguments); };");
+  rBadCount.ctx.__args = ["", "", "가\\n나", "face.png", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", ""];
+  rBadCount.run("tv.canvas.message[0].Talk(__args, false); utils.madeString = __origMade;");
+  assert.strictEqual(rBadCount.msg()._touqiStyle, null, "countLines 실패 시 extraLine 은 0 이어야 해요");
+
   errors(rFace);
   errors(rShapeFace);
   errors(r211);
   errors(r206);
   errors(rDead);
+  errors(rMedFace);
+  errors(rLongFace);
+  errors(rLong211);
+  errors(rLong206);
+  errors(rLongDead);
+  errors(rBadCount);
 };
 
 tests["색 효과가 걸린 그림은 꼴 전환 · 크기 변경 · 원작 복귀 때 마스크 배율과 오프셋이 복구돼요"] = () => {

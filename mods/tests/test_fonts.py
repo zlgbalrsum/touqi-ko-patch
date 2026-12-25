@@ -191,6 +191,23 @@ def test_baked_phone_font_is_what_the_preset_uses() -> None:
         assert fill == next(f.fill for f in bake.FONTS if f.id == font) and variant in VARIANTS
 
 
+def test_pixel_font_negative_spacing_safe_at_minus3() -> None:
+    """도트 글꼴(built-size24)은 -3 에서 모든 한글 · ASCII 잉크가 1px 이상 떨어지고, -4 에서 닿아요."""
+    font_dir = material("fonts/built-size24")
+    if not font_dir.is_dir():
+        print("  (건너뜀) fonts/built-size24 가 없어요")
+        return
+    atlas = bf.load_built_atlas(str(font_dir), 26)
+    hangul = {chr(r.codepoint): atlas.get_cell(r.idx)[:, :, 3] >= 128 for r in atlas.records if 0xAC00 <= r.codepoint <= 0xD7A3}
+    assert hangul
+    min_left = min(int(np.flatnonzero(g.any(axis=0))[0]) for g in hangul.values() if g.any())
+    max_right = max(int(np.flatnonzero(g.any(axis=0))[-1]) for g in hangul.values() if g.any())
+    # -3(step=23): max_right(22) < 23 + min_left(1) - 1 (=23) 이라 외곽선 포함 1px 여백이 남아요
+    assert 23 + min_left - max_right - 1 >= 1, (min_left, max_right)
+    # -4(step=22): 여백이 0px 이 되어 옆 글자와 닿아요
+    assert 22 + min_left - max_right - 1 <= 0, (min_left, max_right)
+
+
 def test_runtime_in_the_fake_engine() -> None:
     os.environ["FONT_FILLS"] = json.dumps({f.id: f.fill for f in bake.FONTS})
     try:

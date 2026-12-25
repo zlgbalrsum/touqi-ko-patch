@@ -168,6 +168,7 @@
         page = 0;
         list = null;
         focus = null;
+        previewTrigger = null;
       }
 
       function turnPage(dir, wrap) {
@@ -175,6 +176,7 @@
         var next = wrap ? (page + dir + pages) % pages : Math.min(Math.max(page + dir, 0), pages - 1);
         if (next === page) return false;
         page = next;
+        previewTrigger = null;
         return true;
       }
 
@@ -220,14 +222,24 @@
       function windowLook() { return lookOf(draft.modalHue, windowTone(draft), paletteOf(draft.theme).modal); }
 
       function drawPreview() {
+        var prevTyping = typing && drag && drag.bar ? { speed: typing.speed, at: typing.at } : null;
         typing = null;
         previewAnim = null;
-        previewNodes.forEach(function (node) { overlay.removeChild(node); });
+        previewNodes.forEach(function (node) {
+          if (node && typeof node.clearChildren === "function") node.clearChildren();
+          overlay.removeChild(node);
+        });
         previewNodes = [];
-        renderPreview(function (node) {
-          overlay.addChild(node);
-          previewNodes.push(node);
-        }, mx + MODAL.pad, my + MODAL.stageY, MODAL.w - MODAL.pad * 2, MODAL.stageH, tab, draft, windowLook().colors, previewTrigger);
+        try {
+          renderPreview(function (node) {
+            overlay.addChild(node);
+            previewNodes.push(node);
+          }, mx + MODAL.pad, my + MODAL.stageY, MODAL.w - MODAL.pad * 2, MODAL.stageH, tab, draft, windowLook().colors, previewTrigger, prevTyping);
+        } catch (err) {
+          typing = null;
+          previewAnim = null;
+          if (hookErrors.length < 20) hookErrors.push("preview: " + String((err && err.message) || err));
+        }
       }
 
       function optSub(opt, fallback) {
@@ -329,7 +341,7 @@
             var lw = labelW || 92;
             var cx = x + lw;
             var cw = w - lw;
-            rowHead(opt.label, subStr != null ? subStr : optSub(opt), x, y, lw - 6, h);
+            rowHead(opt.label, optSub(opt, subStr), x, y, lw - 6, h);
             var gap = 4;
             var each = Math.floor((cw - gap * (values.length - 1)) / values.length);
             values.forEach(function (v, i) {
@@ -345,7 +357,7 @@
           function renderToggleRow(opt, x, y, w, h, subStr) {
             if (!opt || opt.ready === false) return;
             var swW = 104;
-            rowHead(opt.label, subStr != null ? subStr : optSub(opt), x, y, w - swW - 8, h);
+            rowHead(opt.label, optSub(opt, subStr), x, y, w - swW - 8, h);
             var on = Boolean(draft[opt.key]);
             var ready = hasAsset(opt.needs);
             var run = act(function () { toggleBool(opt); });
@@ -369,7 +381,7 @@
             var lw = labelW || 100;
             var cx = x + lw;
             var cw = w - lw;
-            rowHead(opt.label, subStr != null ? subStr : optSub(opt), x, y, lw - 6, h);
+            rowHead(opt.label, optSub(opt, subStr), x, y, lw - 6, h);
 
             var btnW = 28;
             var valW = 50;
@@ -388,7 +400,7 @@
             var midY = y + Math.floor(h / 2);
             rect(bar.x, midY - 2, bar.w, 4, pal.line2);
             bar.fill = rect(bar.x, midY - 2, 1, 4, pal.mainIcon);
-            bar.knob = rect(bar.x, midY - 7, 8, 14, pal.main);
+            bar.knob = rect(bar.x, midY - 7, 8, 14, pal.mainIcon);
 
             button(opt.key + ":plus", "+", plusX, y, btnW, h, 15, "", function () { step(opt, 1); });
             boxFrame(valX, y, valW, h, pal.field, pal.line2);
@@ -400,7 +412,7 @@
               var str = String(now) + (opt.unit || "");
               if (bar.fill) {
                 root.SAL_resetElement(bar.fill, { type: 0, info: [mx + bar.x, my + midY - 2, Math.max(1, at), 4], color: rgbCol(pal.mainIcon, 255) });
-                root.SAL_resetElement(bar.knob, { type: 0, info: [mx + bar.x + at - 4, my + midY - 7, 8, 14], color: rgbCol(pal.main, 255) });
+                root.SAL_resetElement(bar.knob, { type: 0, info: [mx + bar.x + at - 4, my + midY - 7, 8, 14], color: rgbCol(pal.mainIcon, 255) });
               }
               if (typeof bar.label.setText === "function") bar.label.setText(str);
               else bar.label.text = str;
@@ -665,10 +677,10 @@
             boxFrame(MODAL.col2X, MODAL.gridY + 54, MODAL.colW, 88, pal.field, pal.line);
             text("부위별 스킨 따로 고르기", 13, pal.title, MODAL.col2X + 12, MODAL.gridY + 64);
             text("가운데 칸을 누르면 모든 스킨 목록이 펼쳐져요.", 12, pal.muted, MODAL.col2X + 12, MODAL.gridY + 86, MODAL.colW - 24);
-            text("대화 창 · 이름표는 적용 즉시, 메뉴 · 선택지는 다음 화면부터 바뀌어요.", 12, pal.muted, MODAL.col2X + 12, MODAL.gridY + 108, MODAL.colW - 24);
+            text("대화 창 · 이름표 · 선택지는 적용 즉시, 메뉴는 다음 화면부터 바뀌어요.", 12, pal.muted, MODAL.col2X + 12, MODAL.gridY + 108, MODAL.colW - 24);
             button("partsAuto", "네 부위 모두 스킨 따라로 맞추기", MODAL.col2X, MODAL.gridY + 152, MODAL.colW, 30, 13, "", function () {
               partKeys.forEach(function (k) { draft[k] = "auto"; });
-              message = "네 부위를 모두 스킨 따라로 맞췄어요";
+              message = "네 부위를 모두 스킨 따라로 맞췄어요. 적용을 눌러야 먹어요";
             });
           }
 
@@ -811,6 +823,7 @@
           if (name === "back") {
             if (!list) return closeModal();
             asking = message = "";
+            previewTrigger = null;
             list = null;
           } else if (name === "apply") act(applyDraft)();
           else if (name === "tabPrev" || name === "tabNext") {
@@ -870,6 +883,7 @@
         drag = { from: p, last: p, bar: bars.filter(function (b) { return inside(b, p, 12); })[0] || null };
         if (drag.bar) {
           asking = "";
+          previewTrigger = null;
           message = drag.bar.opt.help || "";
           slide(p);
         }

@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -123,6 +124,8 @@ def check(shape_id: str, raw: dict[str, Any]) -> dict[str, Any]:
                 _bad(shape_id, f"{group or 'skin.json'} 에 없는 칸이에요: {sorted(extra)}")
     if not out.get("name") or out["status"] not in STATUS:
         _bad(shape_id, "name 과 status(ready · making · sample)를 적어 주세요")
+    if type(out["order"]) not in (int, float) or not math.isfinite(out["order"]):
+        _bad(shape_id, "order 는 숫자여야 해요")
     if out["density"] not in (1, 2, 3):
         _bad(shape_id, "density 는 1 · 2 · 3 이에요(4 는 가는 선이 끊겨요)")
     text = out["text"] = {"face": "", "size": 26, "spacing": 0, "line": 39, "color": "text", "shadow": None, "reflow": False, **(out.get("text") or {})}
@@ -188,7 +191,7 @@ def load(root: Path = HERE, *, strict: bool = False) -> dict[str, dict[str, Any]
         try:
             raw = json.loads(fp.read_text(encoding="utf-8-sig"))
             found[shape_id] = check(shape_id, raw)
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError) as exc:
             if strict:
                 raise
             _warn(f"[경고] 꼴 스킨 '{shape_id}' 을 읽지 못해 건너뛰었어요: {exc}")
@@ -395,6 +398,25 @@ def _palettes() -> list[dict[str, Any]]:
     return [p for p in settings.palettes()["palettes"] if p["status"] == "ready"]
 
 
+def _swap_dir(src: Path, dst: Path) -> None:
+    """임시 폴더 `src` 를 `dst` 자리로 안전하게 갈아 끼워요. 실패하면 원래 `dst` 를 되살려요."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    backup: Path | None = None
+    if dst.exists():
+        backup = dst.with_name(f".{dst.name}.old.{os.getpid()}.{id(dst)}")
+        if backup.exists():
+            shutil.rmtree(backup)
+        dst.rename(backup)
+    try:
+        src.rename(dst)
+    except BaseException:
+        if backup is not None and backup.exists() and not dst.exists():
+            backup.rename(dst)
+        raise
+    if backup is not None:
+        shutil.rmtree(backup, ignore_errors=True)
+
+
 def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None) -> dict[str, dict[str, Path]]:
     """고를 수 있는 꼴 × 색 그림을 만들어요. `{shape_<꼴>/<색>/<파일>: 만든 파일}` 이에요. 바뀐 것이 없으면 그대로 써요."""
     made: dict[str, dict[str, Path]] = {}
@@ -403,42 +425,54 @@ def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None) -> 
             continue
         folder = root / shape_id
         files = {_file_of(i): i for i in shape["images"].values()}
-        src = hashlib.sha256(json.dumps([VERSION, shape["art"], shape["density"], files], sort_keys=True).encode())
-        for fp in sorted((folder / "art").glob("*.png")) if (folder / "art").is_dir() else []:
-            src.update(fp.name.encode() + fp.read_bytes())
-        made[shape_id] = {}
-        stale: list[tuple[Path, dict[str, str], str]] = []
-        for pal in _palettes():
-            tone = colors(pal)
-            mark = hashlib.sha256((src.hexdigest() + json.dumps(tone, sort_keys=True)).encode()).hexdigest()
-            out = cache_dir / f"shape_{shape_id}" / pal["id"]
-            stamp = out / "made.txt"
-            if not (stamp.is_file() and stamp.read_text(encoding="ascii") == mark and all((out / n).is_file() for n in files)):
-                stale.append((out, tone, mark))
-            made[shape_id].update({f"shape_{shape_id}/{pal['id']}/{n}": out / n for n in files})
-        same: dict[str, list[str]] = {}  # 자리만 다른 그림은 한 번만 그려서 베껴요
-        for name, image in files.items():
-            same.setdefault(json.dumps([image["art"], image.get("roles")], sort_keys=True), []).append(name)
+        try:
+            src = hashlib.sha256(json.dumps([VERSION, shape["art"], shape["density"], files], sort_keys=True).encode())
+            for fp in sorted((folder / "art").glob("*.png")) if (folder / "art").is_dir() else []:
+                src.update(fp.name.encode() + fp.read_bytes())
+            shape_made: dict[str, Path] = {}
+            stale: list[tuple[str, Path, dict[str, str], str]] = []
+            for pal in _palettes():
+                tone = colors(pal)
+                mark = hashlib.sha256((src.hexdigest() + json.dumps(tone, sort_keys=True)).encode()).hexdigest()
+                out = cache_dir / f"shape_{shape_id}" / pal["id"]
+                stamp = out / "made.txt"
+                if not (stamp.is_file() and stamp.read_text(encoding="ascii") == mark and all((out / n).is_file() for n in files)):
+                    stale.append((pal["id"], out, tone, mark))
+                shape_made.update({f"shape_{shape_id}/{pal['id']}/{n}": out / n for n in files})
+            same: dict[str, list[str]] = {}  # 자리만 다른 그림은 한 번만 그려서 베껴요
+            for name, image in files.items():
+                same.setdefault(json.dumps([image["art"], image.get("roles")], sort_keys=True), []).append(name)
 
-        def paint(names: list[str]) -> None:
-            image = files[names[0]]
-            mixed = mix(folder, shape, image["art"])
-            for out, tone, _ in stale:
-                render(folder, shape, image["art"], tone, image.get("roles"), mixed).save(out / names[0], compress_level=6)
-                for other in names[1:]:
-                    shutil.copyfile(out / names[0], out / other)
+            if stale:
+                import numpy  # noqa: F401
+                from PIL import Image  # noqa: F401
 
-        if stale:
-            import numpy  # noqa: F401
-            from PIL import Image  # noqa: F401
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                stage = Path(tempfile.mkdtemp(prefix=f".shape_{shape_id}.tmp.", dir=cache_dir))
+                try:
+                    for pal_id, _, _, _ in stale:
+                        (stage / pal_id).mkdir(parents=True, exist_ok=True)
 
-            for out, _, _ in stale:
-                out.mkdir(parents=True, exist_ok=True)
-                (out / "made.txt").unlink(missing_ok=True)
-            with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:  # 화면만 한 그림이 많아서 넷씩 나눠 구워요
-                list(pool.map(paint, same.values()))
-        for out, _, mark in stale:
-            (out / "made.txt").write_text(mark, encoding="ascii")
+                    def paint(names: list[str]) -> None:
+                        image = files[names[0]]
+                        mixed = mix(folder, shape, image["art"])
+                        for pal_id, _, tone, _ in stale:
+                            dst_dir = stage / pal_id
+                            render(folder, shape, image["art"], tone, image.get("roles"), mixed).save(dst_dir / names[0], compress_level=6)
+                            for other in names[1:]:
+                                shutil.copyfile(dst_dir / names[0], dst_dir / other)
+
+                    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:  # 화면만 한 그림이 많아서 넷씩 나눠 구워요
+                        list(pool.map(paint, same.values()))
+                    for pal_id, _, _, mark in stale:
+                        (stage / pal_id / "made.txt").write_text(mark, encoding="ascii")
+                    for pal_id, out, _, _ in stale:
+                        _swap_dir(stage / pal_id, out)
+                finally:
+                    shutil.rmtree(stage, ignore_errors=True)
+            made[shape_id] = shape_made
+        except (ValueError, OSError) as exc:
+            _warn(f"[경고] 꼴 스킨 '{shape_id}' 그림을 만들지 못해 건너뛰었어요: {exc}")
     return made
 
 

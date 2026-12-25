@@ -43,9 +43,9 @@
     return own ? brightEnough(own) : null;
   }
 
-  // 큰 글자는 칸을 거의 채워서 3 넘게 좁히면 옆 글자에 닿아요
+  // 도트와 큰 글자는 칸을 거의 채워서 3 넘게 좁히면 옆 글자(외곽선)에 닿아요
   function spacingFor(c, font, size) {
-    return Math.max(c.letterSpacing, font !== "pixel" && size === "large" ? -3 : -4);
+    return Math.max(c.letterSpacing, font === "pixel" || size === "large" ? -3 : -4);
   }
 
   function shrinkWidth(w, spacing) {
@@ -55,11 +55,16 @@
 
   var FACE_TIGHTEST = -2; // 제 폭 글꼴(52칸 · 한글 여백 4px)에서 겹치지 않는 한계예요
 
+  // 꼴 자체 글꼴과 일반/도트 글꼴의 실제 자간 환산(게임과 미리보기가 같이 써요)
+  function effectiveSpacing(c, font, size, useFace) {
+    if (useFace) return c.letterSpacing < 0 ? Math.max(FACE_TIGHTEST, c.letterSpacing * (-FACE_TIGHTEST / 4)) : c.letterSpacing;
+    return spacingFor(c, font, size);
+  }
+
   // 사용자가 고른 자간. 지금 화면에 쓰는 글꼴에 맞춰 너무 좁아지지 않게 해요
   function pickedSpacing(c) {
     var loaded = fontPick && fontPick.files && !fontPick.unread["26"];
-    if (readyFace(c)) return c.letterSpacing < 0 ? Math.max(FACE_TIGHTEST, c.letterSpacing * (-FACE_TIGHTEST / 4)) : c.letterSpacing;
-    return spacingFor(c, loaded ? fontPick.font : "pixel", loaded ? fontPick.fontSize : "normal");
+    return effectiveSpacing(c, loaded ? fontPick.font : "pixel", loaded ? fontPick.fontSize : "normal", Boolean(readyFace(c)));
   }
 
   // 글 한 갈래(이름 · 선택지 · 대사 기록)를 만들 때 쓸 모습. 원래대로면 null
@@ -86,15 +91,87 @@
     return { x: x, back: back, y: Math.max(y0 + box.shift[1], box.top) };
   }
 
-  function countLines(text) {
+  function parseLooseLines(text) {
     try {
       var parsed = root.utils.TextAnalysis(root.utils.madeString(text, 0, 210));
       var cut = parsed.indexOf(String.fromCharCode(206));
       if (cut !== -1) parsed = parsed.slice(0, cut);
-      return parsed.split(String.fromCharCode(200)).length;
+      var out = [""];
+      var left = parsed;
+      for (var guard = 0; left.length && guard < 4000; guard++) {
+        var ch = left.charAt(0);
+        var code = ch.charCodeAt(0);
+        left = left.slice(1);
+        if (code === 200) {
+          out.push("");
+        } else if (code >= 201 && code <= 211) {
+          if (code >= 204 && code <= 207) continue;
+          var m = /^\[([0-9, ]+)\]/.exec(left);
+          if (!m) continue;
+          left = left.slice(m[0].length);
+          var n = parseInt(m[1], 10);
+          if (code === 211 && n > 0) {
+            left = left.slice(n);
+            for (var r = 0; r < n; r++) out[out.length - 1] += "□";
+          } else if (code === 208 && root.tv && root.tv.system && root.tv.system.vars) {
+            left = root.tv.system.vars.getVar(n - 1) + left;
+          } else if (code === 209 && root.tv && root.tv.system && root.tv.system.varsEx) {
+            left = root.tv.system.varsEx.getVar(n - 1) + left;
+          } else if (code === 210 && root.tv && root.tv.system && root.tv.system.string) {
+            left = root.utils.madeString(root.tv.system.string.getVar(n - 1), 0, 210) + left;
+          }
+        } else {
+          out[out.length - 1] += ch;
+        }
+      }
+      return out;
     } catch (_e) {
-      return 3; // 모르면 원래 간격으로 둬요
+      return null;
     }
+  }
+
+  function countLines(text) {
+    var lines = parseLooseLines(text);
+    return lines ? lines.length : Infinity; // 모르면 원래 간격으로 둬요
+  }
+
+  function messageFaceWidth(msg) {
+    if (msg && msg._touqiFaceEl && typeof root.SAL_getElementWidth === "function") {
+      var w = Number(root.SAL_getElementWidth(msg._touqiFaceEl)) || 0;
+      if (w > 0) return w;
+    }
+    var kids = msg && msg.view && msg.view.childList;
+    if (!Array.isArray(kids)) return 0;
+    for (var i = 0; i < kids.length; i++) {
+      var ch = kids[i];
+      var url = ch && (ch._touqiLogicalUrl || ch.url);
+      if (ch && ch.visible !== false && typeof url === "string" && /^graphics\/face\//i.test(normLogicalPath(url))) {
+        return Number(ch.width) || 0;
+      }
+    }
+    return 0;
+  }
+
+  // plan 이 없는 대사(얼굴 그림 · \k[n] · \>)가 넓은 자간으로 창을 넘지 않게 가장 긴 줄 기준으로 자간을 줄여요
+  function fitLooseSpacing(lines, startX, right, look, baseSpacing) {
+    if (!lines || look.spacing <= baseSpacing) return look.spacing;
+    var room = right - startX;
+    if (room <= 0) return baseSpacing;
+    var plain = { face: look.face, size: look.size, spacing: baseSpacing };
+    var widestPlain = 0;
+    var rowObjs = lines.map(function (str) {
+      var arr = str.split("").map(function (ch) { return { ch: ch }; });
+      widestPlain = Math.max(widestPlain, lineWidth(arr, plain));
+      return arr;
+    });
+    var allow = Math.max(room, widestPlain);
+    for (var sp = look.spacing; sp > baseSpacing; sp--) {
+      var test = { face: look.face, size: look.size, spacing: sp };
+      var wide = 0;
+      for (var i = 0; i < rowObjs.length; i++) wide = Math.max(wide, lineWidth(rowObjs[i], test));
+      if (wide <= allow + 0.5) return sp;
+    }
+    return baseSpacing;
   }
 
   // 대사 하나가 시작될 때 정해요. 찍히는 도중에 설정이 바뀌어도 한 대사 안에서는 안 섞여요
@@ -151,8 +228,29 @@
           limit: free.right - (spacing > 0 || low ? 8 : 0), reflow: Boolean(spacing || (face && shape.text.reflow))
         });
         // 줄이 많아 창에 안 들어가면 글자를 조금 줄여서 놓아요
-        if (st.plan && st.ink) st.ink = { face: face, size: st.plan.look.size, spacing: 0 };
+        if (st.plan) {
+          st.spacing = st.plan.spacing;
+          if (st.ink) st.ink = { face: face, size: st.plan.look.size, spacing: 0 };
+        }
       } catch (_e) {} // 셈을 못 하면 엔진이 놓는 자리 그대로예요
+    }
+    if (!st.plan && !msg.isRoll && st.spacing > 0) {
+      var baseSp = face ? Math.min(0, shape.text.spacing) : 0;
+      var loose = parseLooseLines(msg._touqiTalkText);
+      if (!loose) {
+        st.spacing = baseSp;
+      } else if (talk) {
+        var freeLoose = portraitLimits();
+        var right = Math.min(low ? shape.dialog.right : PLAN_RIGHT, freeLoose.right - 8);
+        var startX = x0 + st.shiftX;
+        if (msg._touqiHasFace) {
+          var fw = messageFaceWidth(msg);
+          var fs = root.tv && root.tv.data && root.tv.data.System && root.tv.data.System.MessageBox && root.tv.data.System.MessageBox.FaceStyle;
+          if (fw > 0 && msg._touqiFaceSide === "1") right = Math.min(right, 960 - fw);
+          else if (fw > 0 && (!fs || fs === 0)) startX += fw;
+        }
+        st.spacing = fitLooseSpacing(loose, startX, right, { face: face, size: face ? shape.text.size : GAME_CELL, spacing: st.spacing }, baseSp);
+      }
     }
     return st.rgb || st.ink || st.plan || st.spacing || st.extraLine || st.shiftX || st.shiftY || st.shadow || st.ground ? st : null;
   }
@@ -235,10 +333,10 @@
       if (!d || !el || el !== d.glyph || d.msg.isRoll || !size) return size;
       var activePlan = d.style.plan && !d.style.plan.dead ? d.style.plan : null;
       var sp = activePlan ? activePlan.spacing : d.style.spacing;
-      if (!sp) return size;
       if (d.style.ink && faceEls.get(el)) {
         return [glyphAdvance(d.ch, { face: d.style.ink.face, size: d.style.ink.size, spacing: sp }), size[1]];
       }
+      if (!sp) return size;
       return [shrinkWidth(size[0], sp), size[1]];
     };
   }
@@ -293,7 +391,11 @@
     around("Talk", function (t) {
       msg._touqiTalkText = t && t[2];
       msg._touqiHasFace = Boolean(t && t[3]); // 얼굴 그림이 붙는 대사는 엔진이 옆으로 더 밀어요
+      msg._touqiFaceSide = t && t[4] != null ? String(t[4]) : "0";
       msg._touqiOwnWindow = Boolean(t && t[7] == "1");
+    });
+    around("setFacePos", null, function () {
+      if (msg._touqiStyle && !msg._touqiStyle.plan) msg._touqiStyle = styleForMessage(msg, boxX, boxY);
     });
     around("refresh", function () {
       if (drawing && drawing.font) drawing.font.blankSpaceW = drawing.blank;
@@ -350,7 +452,20 @@
   if (typeof root.CMessage === "function") {
     var OrigDialogMessage = root.CMessage;
     root.CMessage = function () {
-      OrigDialogMessage.apply(this, arguments);
+      var faceEl = null;
+      var origIdx = root.SAL_setElementIndex;
+      if (typeof origIdx === "function") {
+        root.SAL_setElementIndex = function (parent, el, z) {
+          if (z === 3 && el) faceEl = el;
+          return origIdx.apply(this, arguments);
+        };
+      }
+      try {
+        OrigDialogMessage.apply(this, arguments);
+      } finally {
+        if (typeof origIdx === "function") root.SAL_setElementIndex = origIdx;
+      }
+      this._touqiFaceEl = faceEl;
       try { patchDialog(this); } catch (_e) {}
     };
     root.CMessage.prototype = OrigDialogMessage.prototype;

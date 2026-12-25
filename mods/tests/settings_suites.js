@@ -775,24 +775,120 @@ tests["진입 버튼 4꼴(realda · realna · realga · original) 자리 · 크�
   }
 };
 
-tests["안 B 글자 탭 실시간 미리보기: 자간 -4/-3 구별 · 자동 줄바꿈 · 줄 간격 32~60 무클램프"] = () => {
-  const sampleOf = (cfg) => {
-    const ctx = stage(save(cfg));
+tests["안 B 글자 탭 실시간 미리보기: 자간 한계 · 꼴 글꼴 환산 · 자동 줄바꿈 · 줄 간격 32~60 무클램프"] = () => {
+  const sampleOf = (cfg, extra = {}) => {
+    const ctx = stage(save(cfg), extra);
     const ui = openTab(ctx, "글자");
     const glyphs = ui.sys._touqiModal.childList.filter((c) => c && c.useBitmapFont && c.text && c.text !== " ");
     const ys = [...new Set(glyphs.map((g) => g.y))].sort((a, b) => a - b);
     const row0 = glyphs.filter((g) => g.y === ys[0]).sort((a, b) => a.x - b.x);
-    return { width: row0.at(-1).x - row0[0].x, ys, count: glyphs.length };
+    return { width: row0.at(-1).x - row0[0].x, ys, row0Text: row0.map((g) => g.text).join(""), count: glyphs.length };
   };
-  const m4 = sampleOf({ letterSpacing: -4, lineHeight: 39 });
-  const m3 = sampleOf({ letterSpacing: -3, lineHeight: 39 });
-  const p8 = sampleOf({ letterSpacing: 8, lineHeight: 39 });
+  // 보통 크기 모드 글꼴은 -4 와 -3 이 구별되고, 도트 글꼴은 외곽선 닿음 방지로 -3 에서 멈춰요
+  const n4 = sampleOf({ font: "notosans", letterSpacing: -4, lineHeight: 39 });
+  const n3 = sampleOf({ font: "notosans", letterSpacing: -3, lineHeight: 39 });
+  const n2 = sampleOf({ font: "notosans", letterSpacing: -2, lineHeight: 39 });
+  const p4 = sampleOf({ font: "pixel", letterSpacing: -4, lineHeight: 39 });
+  const p3 = sampleOf({ font: "pixel", letterSpacing: -3, lineHeight: 39 });
+  const p2 = sampleOf({ font: "pixel", letterSpacing: -2, lineHeight: 39 });
+  assert.ok(n4.width < n3.width && n3.width < n2.width, `보통 글꼴 -4(${n4.width}) < -3(${n3.width}) < -2(${n2.width})`);
+  assert.ok(p4.width === p3.width && p3.width < p2.width, `도트 -4(${p4.width})==-3(${p3.width}) < -2(${p2.width})`);
+  // 꼴 스킨의 자체 글꼴(notosanshd)은 게임처럼 음수 자간을 절반 환산해요(-4 -> -2)
+  const faceIdx = { v: 2, eyes: {}, skin: {}, audio: null, have: ["shape_realda", "fonts/notosanshd"] };
+  const shapeM4 = sampleOf({ shape: "realda", font: "pixel", letterSpacing: -4, lineHeight: 39 }, { index: faceIdx });
+  const shapeM2 = sampleOf({ shape: "realda", font: "pixel", letterSpacing: -2, lineHeight: 39 }, { index: faceIdx });
+  assert.strictEqual(shapeM4.width, n2.width, "꼴 자체 글꼴 -4 미리보기가 게임 환산(-2)과 일치해야 해요");
+  assert.ok(shapeM4.width < shapeM2.width, "꼴 자체 글꼴 -4 와 -2 가 구별돼야 해요");
+
+  // 자간 +8 자동 줄바꿈이 일어나도 maxLines=2 를 유지해 줄 간격 60 이 멈추지 않아요
   const g32 = sampleOf({ letterSpacing: 0, lineHeight: 32 });
   const g60 = sampleOf({ letterSpacing: 0, lineHeight: 60 });
-  assert.ok(m4.width < m3.width, `-4(${m4.width}) 와 -3(${m3.width}) 이 구별되어야 해요`);
-  assert.ok(p8.ys.length >= 3, `자간 +8 에서 자동 줄바꿈이 일어나야 해요: ${JSON.stringify(p8.ys)}`);
+  const wide60 = sampleOf({ letterSpacing: 8, lineHeight: 60 });
   assert.strictEqual(g32.ys[1] - g32.ys[0], 32);
   assert.strictEqual(g60.ys[1] - g60.ys[0], 60, "줄 간격 60 이 클램프 없이 그대로 보여야 해요");
+  assert.ok(wide60.row0Text.length < g60.row0Text.length, `자간 +8 에서 첫 줄이 자동 줄바꿈돼야 해요: ${wide60.row0Text} vs ${g60.row0Text}`);
+  assert.strictEqual(wide60.ys.length, 2, "글자 탭 견본은 2줄 고정이어야 해요");
+  assert.strictEqual(wide60.ys[1] - wide60.ys[0], 60, "자간을 넓혀도 줄 간격 60 미리보기가 35 로 눌리지 않아야 해요");
+};
+
+tests["재시작·재료 안내 복원 · 미리보기 예외 격리 · 슬라이더 손잡이 대비 · 시연 비반복 · 화면 탭 라벨"] = () => {
+  // 1) 굵기 · 크기 변경 시 재시작 필요, 재료 없는 편의 항목에 재료 필요 표시
+  const ctx1 = stage({}, { index: { v: 2, eyes: {}, skin: {}, audio: null, have: [] }, disk: [] });
+  ctx1.tick();
+  const ui1 = openTab(ctx1, "글자");
+  assert.ok(ui1.texts().filter((t) => t === "재시작").length >= 3, "글꼴 · 굵기 · 크기에 재시작 안내가 있어야 해요");
+  ui1.pick("굵기", "굵게").press("적용");
+  assert.ok(ui1.texts().includes("재시작 필요"), "굵기만 바꿔도 재시작 필요가 나와야 해요");
+  ui1.press("편의");
+  assert.ok(ui1.texts().filter((t) => t === "재료 필요").length >= 2, "재료 없는 눈알 · 소리에 재료 필요가 나와야 해요");
+  noErrors(ctx1);
+
+  // 2) 미리보기에서 예외가 나도 옵션 줄과 적용 단추가 유지돼요
+  const ctx2 = stage({}, {
+    engine(c) {
+      const OrigOText = c.OText;
+      c.OText = function (t, b, s) {
+        if (String(t) === "서봉 편집장·풍") throw new Error("미리보기 고장 시험");
+        OrigOText.apply(this, arguments);
+      };
+      c.OText.prototype = OrigOText.prototype;
+    },
+  });
+  const ui2 = openTab(ctx2, "스킨");
+  assert.ok(ui2.btn("공주풍") && ui2.btn("적용"), "미리보기 오류 때도 옵션과 적용 단추가 남아야 해요");
+  ui2.press("공주풍").press("적용");
+  assert.strictEqual(stored(ctx2).theme, "princess");
+  assert.ok(ctx2.__TOUQI_MODS__.getStatus().errors.some((e) => e.startsWith("preview:")));
+
+  // 3) 슬라이더 손잡이 색이 mainIcon 이고, 자간 · 줄 간격 막대 판정이 안 겹쳐요
+  const ctx3 = stage(save({ modalHue: "jusa", modalTone: "night" }));
+  const ui3 = openTab(ctx3, "글자");
+  const knobs = ui3.sys._touqiModal.childList.filter((c) => c._kind === "graphic" && c.rect && c.rect[2] === 8 && c.rect[3] === 14);
+  assert.strictEqual(knobs.length, 2);
+  // jusa night mainIcon = #ec8676 -> [236, 134, 118]
+  knobs.forEach((k) => assert.deepStrictEqual([k.color.r, k.color.g, k.color.b], [236, 134, 118]));
+  const lineKnob = knobs.sort((a, b) => a.rect[1] - b.rect[1])[1];
+  const lineTopY = lineKnob.rect[1] - 7; // 줄 간격 막대 맨 위 경계
+  ctx3.drag(ui3, [[lineKnob.rect[0] + 40, lineTopY], [lineKnob.rect[0] + 60, lineTopY]]);
+  assert.strictEqual(draftOf(ui3).letterSpacing, 0, "줄 간격 막대 맨 위를 눌러도 자간이 잡히면 안 돼요");
+  assert.ok(draftOf(ui3).lineHeight > 39, "줄 간격이 바뀌어야 해요");
+
+  // 4) 소탭 스와이프 전환 시 흔들림 시연이 되풀이되지 않아요
+  const ctx4 = stage({}, { all: true });
+  const ui4 = openTab(ctx4, "색·효과").pick("화면 흔들림", "원작");
+  // 스와이프로 밝기·색조 갔다가 다시 공포·속도로 복귀
+  ctx4.drag(ui4, [[700, 440], [300, 440]]);
+  ctx4.tick();
+  ctx4.drag(ui4, [[300, 440], [700, 440]]);
+  ctx4.tick();
+  const snap = ui4.sys._touqiModal.childList.filter((c) => c.text && c.text.includes("흔들림:")).map((c) => c.x);
+  ctx4.tick(5);
+  const after = ui4.sys._touqiModal.childList.filter((c) => c.text && c.text.includes("흔들림:")).map((c) => c.x);
+  assert.deepStrictEqual(after, snap, "소탭 스와이프 뒤 흔들림 시연이 다시 돌면 안 돼요");
+
+  // 5) 화면 탭 jusa/jijeon/ikki 라벨에 undefined 없음 + 부위 맞추기 문구 + 모든 ready 키가 자기 탭에 존재
+  const ctx5 = stage(save({ partDialog: "jusa", partName: "jijeon", partMenu: "ikki", partChoice: "jusa" }));
+  const ui5 = openTab(ctx5, "화면");
+  assert.ok(!ui5.texts().some((t) => String(t).includes("undefined")), ui5.texts().join("|"));
+  assert.ok(ui5.texts().some((t) => t.includes("주사")) && ui5.texts().some((t) => t.includes("지전 금빛")));
+  ui5.press("네 부위 모두 스킨 따라로 맞추기");
+  assert.ok(ui5.texts().some((t) => t.includes("적용을 눌러야 먹어요")), ui5.texts().join("|"));
+  const byTab = {};
+  for (const t of ctx5.__TOUQI_MODS__.schema.tabs) {
+    ui5.press(t.label);
+    const seen = new Set(ui5.texts());
+    if (t.id === "effect") {
+      ui5.press("밝기·색조");
+      ui5.texts().forEach((s) => seen.add(s));
+      ui5.press("공포·속도");
+    }
+    byTab[t.id] = seen;
+  }
+  for (const opt of ctx5.__TOUQI_MODS__.schema.options) {
+    if (opt.ready === false || opt.type === "parts") continue;
+    assert.ok(byTab[opt.tab].has(opt.label), `${opt.tab} 탭에 ${opt.key}(${opt.label}) 가 빠져 있어요`);
+  }
+  noErrors(ctx5);
 };
 
 tests["안 B 색·효과 & 편의 탭 실시간 미리보기: 흔들림 · 페이드 · 움직임 정지 · QTE · [신중] · 퍼즐 · 눈알 · 소리"] = () => {

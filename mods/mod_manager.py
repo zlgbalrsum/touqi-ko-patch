@@ -1501,7 +1501,7 @@ def _ensure_ingame_loose_caches(
                 f"  -> [안내] 그림 부품({exc.name or exc})이 없어 꼴 스킨 그림은 건너뛰어요. "
                 "「모드-설정.bat」에서 부품을 받으면 꼴 스킨도 쓸 수 있어요."
             )
-        except ValueError as exc:
+        except (ValueError, OSError) as exc:
             log(f"  -> [안내] 꼴 스킨 그림을 만들지 못해 건너뛰어요: {exc}")
 
 

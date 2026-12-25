@@ -238,19 +238,64 @@ def test_load_handles_bom_and_isolates_broken_json() -> None:
         (root / "nondict" / "skin.json").write_text("[1, 2, 3]", encoding="utf-8")
         (root / "badbytes").mkdir()
         (root / "badbytes" / "skin.json").write_bytes(b"\xff\xfe\x00")
+        (root / "badorder").mkdir()
+        (root / "badorder" / "skin.json").write_text(json.dumps({**good, "order": "3"}, ensure_ascii=False), encoding="utf-8")
+        (root / "nullorder").mkdir()
+        (root / "nullorder" / "skin.json").write_text(json.dumps({**good, "order": None}, ensure_ascii=False), encoding="utf-8")
+        (root / "boolorder").mkdir()
+        (root / "boolorder" / "skin.json").write_text(json.dumps({**good, "order": True}, ensure_ascii=False), encoding="utf-8")
 
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             loaded = shapes.load(root)
         assert list(loaded) == ["goodbom"], loaded
         warn = err.getvalue()
-        for bad in ("brokenjson", "badschema", "nondict", "badbytes"):
+        for bad in ("brokenjson", "badschema", "nondict", "badbytes", "badorder", "nullorder", "boolorder"):
             assert bad in warn, (bad, warn)
         try:
             shapes.load(root, strict=True)
             raise AssertionError("strict=True 는 깨진 skin.json 에서 멈춰야 해요")
         except (OSError, ValueError, TypeError):
             pass
+
+
+def test_build_is_atomic_and_isolates_corrupt_shape() -> None:
+    """깨진 PNG 가 있는 꼴은 반쯤 찬 폴더를 남기지 않고 건너뛰며, 뒤 순서의 멀쩡한 꼴은 정상으로 구워요."""
+    import contextlib
+    import io
+    import shutil
+
+    good = json.loads((MODS_DIR / "skins" / "sample" / "skin.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(prefix="touqi_shape_atomic_") as tmp:
+        root = Path(tmp) / "skins"
+        cache = Path(tmp) / "cache"
+        shutil.copytree(MODS_DIR / "skins" / "sample", root / "aaabad")
+        shutil.copytree(MODS_DIR / "skins" / "sample", root / "zzzgood")
+        for sid, order in (("aaabad", 1), ("zzzgood", 2)):
+            (root / sid / "skin.json").write_text(json.dumps({**good, "status": "ready", "order": order}, ensure_ascii=False), encoding="utf-8")
+        # aaabad 의 art PNG 를 실제로 깨뜨려 UnidentifiedImageError(OSError) 를 유발해요
+        png = next((root / "aaabad" / "art").glob("*.png"))
+        png.write_bytes(b"NOT_A_VALID_PNG_IMAGE")
+
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            made = shapes.build(cache, root=root)
+        assert "aaabad" not in made and "zzzgood" in made, list(made)
+        assert "aaabad" in err.getvalue(), err.getvalue()
+        assert not (cache / "shape_aaabad").exists(), "실패한 꼴의 반쯤 찬 폴더가 남으면 안 돼요"
+        assert not list(cache.glob(".shape_*")), f"임시 폴더가 남았어요: {list(cache.glob('.shape_*'))}"
+        assert (cache / "shape_zzzgood" / "original" / "made.txt").is_file()
+
+        # 기존 멀쩡한 캐시가 있는 상태에서 뒤늦게 art PNG 가 깨져도 기존 캐시와 새 파일이 섞이지 않아요
+        ok_png = next((root / "zzzgood" / "art").glob("*.png"))
+        old_stamp = (cache / "shape_zzzgood" / "original" / "made.txt").read_text(encoding="ascii")
+        ok_png.write_bytes(b"CORRUPTED_LATER")
+        err2 = io.StringIO()
+        with contextlib.redirect_stderr(err2):
+            made2 = shapes.build(cache, root=root)
+        assert "zzzgood" not in made2 and "zzzgood" in err2.getvalue()
+        assert (cache / "shape_zzzgood" / "original" / "made.txt").read_text(encoding="ascii") == old_stamp
+        assert not list(cache.glob(".shape_*"))
 
 
 def test_loose_cache_survives_missing_pil_or_value_error() -> None:
@@ -282,25 +327,26 @@ def test_loose_cache_survives_missing_pil_or_value_error() -> None:
         )
         assert proc.returncode == 0, proc.stdout + proc.stderr
 
-        # 2) shapes.build() 에서 ValueError 가 나도 꼴만 건너뛰고 로그를 남겨요
-        logs: list[str] = []
-        saved_import = mod_manager._optional_import
+        # 2) shapes.build() 에서 ValueError / OSError(깨진 PNG · 권한 오류) 가 나도 꼴만 건너뛰고 로그를 남겨요
+        for exc_obj in (ValueError("그림이 없어요: missing.png"), OSError("깨진 그림 파일")):
+            logs: list[str] = []
+            saved_import = mod_manager._optional_import
 
-        class BrokenShapes:
-            @staticmethod
-            def usable():
-                return {"fake": {"name": "가짜"}}
+            class BrokenShapes:
+                @staticmethod
+                def usable():
+                    return {"fake": {"name": "가짜"}}
 
-            @staticmethod
-            def build(_cache_dir):
-                raise ValueError("그림이 없어요: missing.png")
+                @staticmethod
+                def build(_cache_dir, _err=exc_obj):
+                    raise _err
 
-        mod_manager._optional_import = lambda name: BrokenShapes if name == "skins.shapes" else None  # type: ignore[assignment]
-        try:
-            mod_manager._ensure_ingame_loose_caches(touqi_dir=root, resolved_game=root, skins_cache_dir=skins, log=logs.append)
-        finally:
-            mod_manager._optional_import = saved_import  # type: ignore[assignment]
-        assert any("건너뛰어요" in m and "missing.png" in m for m in logs), logs
+            mod_manager._optional_import = lambda name: BrokenShapes if name == "skins.shapes" else None  # type: ignore[assignment]
+            try:
+                mod_manager._ensure_ingame_loose_caches(touqi_dir=root, resolved_game=root, skins_cache_dir=skins, log=logs.append)
+            finally:
+                mod_manager._optional_import = saved_import  # type: ignore[assignment]
+            assert any("건너뛰어요" in m and str(exc_obj) in m for m in logs), logs
 
 
 def test_build_release_checks_shape_assets_and_zip_edges() -> None:

@@ -82,22 +82,20 @@
     elementStores.forEach(function (s) { s.drop(el); });
   }
 
-  if (HAS_SHAPES) {
-    // 새로 만든 조각이 버려진 조각의 번호를 물려받아도 옛 기록이 안 따라오게요
-    ["SALContainer", "SALShowContainer", "SALGraphic", "SALText", "SALAnimation"].forEach(function (name) {
-      var orig = root[name];
-      if (typeof orig !== "function") return;
-      root[name] = function () {
-        var el = orig.apply(this, arguments);
-        if (typeof el !== "object") dropElement(el);
-        return el;
-      };
-    });
-    var shapeOrigDestroy = root.SAL_destroyElement;
-    if (typeof shapeOrigDestroy === "function") {
-      root.SAL_destroyElement = function (el) {
-        dropElement(el);
-        return shapeOrigDestroy.apply(this, arguments);
-      };
-    }
+  // 새로 만든 조각이 버려진 조각의 번호를 물려받아도 옛 기록이 안 따라오게요(꼴 스킨이 없어도 skinUiEls 등 표를 정리해요)
+  ["SALContainer", "SALShowContainer", "SALGraphic", "SALText", "SALAnimation"].forEach(function (name) {
+    var orig = root[name];
+    if (typeof orig !== "function") return;
+    root[name] = function () {
+      var el = orig.apply(this, arguments);
+      if (typeof el !== "object") dropElement(el);
+      return el;
+    };
+  });
+  var shapeOrigDestroy = root.SAL_destroyElement;
+  if (typeof shapeOrigDestroy === "function") {
+    root.SAL_destroyElement = function (el) {
+      dropElement(el);
+      return shapeOrigDestroy.apply(this, arguments);
+    };
   }
