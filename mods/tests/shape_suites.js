@@ -43,9 +43,10 @@ tests["처음 값이면 모드가 없을 때와 한 점도 다르지 않아요"]
 };
 
 tests["자간 · 줄 간격은 세 줄 대사에도 먹고, 넘치면 저절로 줄어요"] = () => {
-  const base = seen(open({}).say("", LINE));
+  const three = "안녕하세요. 여기는 첫 줄이에요. \\n여기는 두 번째 줄이에요. \\n그리고 셋째 줄이에요.";
+  const base = seen(open({}).say("", three));
   const r = open({ letterSpacing: 5, lineHeight: 46 });
-  const g = r.say("", LINE);
+  const g = r.say("", three);
   assert.strictEqual(g[1].x - g[0].x, 31);
   assert.deepStrictEqual(rows(g).map((y, i, a) => (i ? y - a[i - 1] : 0)), [0, 46, 46]);
   assert.strictEqual(g.filter(Boolean).length, base.length);
@@ -53,6 +54,127 @@ tests["자간 · 줄 간격은 세 줄 대사에도 먹고, 넘치면 저절로 
   const last = Math.max(...wide.filter(Boolean).map((e) => e.y));
   assert.ok(last + 26 <= 540 && Math.max(...wide.filter(Boolean).map((e) => e.x + 26)) <= 830, String(last));
   errors(r);
+};
+
+tests["자간 · 줄 간격 · 글자 색 · 그림자 · 잠깐 끄기만 바꿔 적용해도 떠 있는 대사와 선택지가 바로 바뀌어요"] = () => {
+  const finish = "tv.canvas.message.forEach((m) => { for (let i = 0; m && m.view && i < 200; i++) m.updateMessage(true); })";
+  const choiceXs = (r) => {
+    const xs = [];
+    (function walk(e) { if (e.kind === "text" && e.text) xs.push(e.x); e.kids.forEach(walk); })(labels(r.ctx.tv.canvas.TextChoice)[0].element);
+    return xs;
+  };
+  const three = "첫째 줄이에요. \\n둘째 줄이에요. \\n셋째 줄이에요.";
+  const r = open({});
+  r.run(WINDOW);
+  const g0 = r.say("장첩첩", three, NAME16).filter(Boolean);
+  r.run('tv.canvas.TextChoice.setupChoice([{text:"가나다라",index:0},{text:"마바사아",index:1}])');
+  const name0 = r.msg().nameText.textWidth;
+  assert.strictEqual(g0[1].x - g0[0].x, 26);
+  assert.deepStrictEqual(rows(g0).map((y, i, a) => (i ? y - a[i - 1] : 0)), [0, 39, 39]);
+  assert.strictEqual(r.ctx.tv.canvas.TextChoice._touqiApart, false);
+
+  // 자간 · 줄 간격만 바꾸고 적용 -> 떠 있는 대사창과 선택지가 즉시 다시 그려져요
+  const oldMsg = r.msg();
+  apply(r, { letterSpacing: 5, lineHeight: 46 });
+  assert.notStrictEqual(r.msg(), oldMsg, "rebuildMessages 가 호출되어야 해요");
+  r.run(finish);
+  const g1 = Array.from(r.msg().bitMapFontArr).filter(Boolean);
+  assert.strictEqual(g1[1].x - g1[0].x, 31);
+  assert.deepStrictEqual(rows(g1).map((y, i, a) => (i ? y - a[i - 1] : 0)), [0, 46, 46]);
+  assert.strictEqual(r.msg().nameText.textWidth - name0, 15);
+  const c1 = choiceXs(r);
+  assert.strictEqual(c1.length, 4);
+  assert.strictEqual(c1[1] - c1[0], 31, JSON.stringify(c1));
+
+  // 글자 색 · 그림자만 바꾸고 적용 -> 떠 있는 대사에 즉시 반영돼요
+  apply(r, { textColor: "mint", textShadow: "strong" });
+  r.run(finish);
+  const g2 = Array.from(r.msg().bitMapFontArr).filter(Boolean);
+  assert.deepStrictEqual([g2[0].color.r, g2[0].color.g, g2[0].color.b], [206, 246, 226]);
+  assert.ok(r.msg()._touqiShadows.length === g2.length && r.msg()._touqiShadows[0].color.a === 200);
+
+  // 잠깐 끄기 적용 -> 떠 있는 대사와 선택지가 원작 자리로 즉시 돌아가요
+  apply(r, { paused: true });
+  r.run(finish);
+  const g3 = Array.from(r.msg().bitMapFontArr).filter(Boolean);
+  assert.strictEqual(g3[1].x - g3[0].x, 26);
+  assert.deepStrictEqual(rows(g3).map((y, i, a) => (i ? y - a[i - 1] : 0)), [0, 39, 39]);
+  assert.strictEqual(r.msg()._touqiShadows.length, 0);
+  assert.strictEqual(r.ctx.tv.canvas.TextChoice._touqiApart, false);
+
+  // 잠깐 끄기 해제 -> 다시 즉시 적용돼요
+  apply(r, { paused: false });
+  r.run(finish);
+  const g4 = Array.from(r.msg().bitMapFontArr).filter(Boolean);
+  assert.strictEqual(g4[1].x - g4[0].x, 31);
+  assert.strictEqual(choiceXs(r)[1] - choiceXs(r)[0], 31);
+  errors(r);
+};
+
+tests["원작 · 별도 글꼴(presentation)에서 자간 -3 / +4 로 바꾸면 1어절 찌꺼기 줄 없이 다시 나누고 의도적 줄바꿈은 지켜요"] = () => {
+  const byRow = (glyphs) => {
+    const map = {};
+    glyphs.filter(Boolean).forEach((e) => { map[e.y] = (map[e.y] || "") + e.text; });
+    return Object.keys(map).map(Number).sort((a, b) => a - b).map((y) => map[y].trim());
+  };
+  const openPres = (letterSpacing) => {
+    const r = open({ shape: "original", font: "presentation", letterSpacing }, { have: [...HAVE, "fonts/presentation"] });
+    r.run('fileListFato("font/Fusion Pixel monospaced$26.xfi")');
+    return r;
+  };
+  // 1) letterSpacing: 0 원작 기본 상태는 원문 줄바꿈을 100% 보존해요
+  const soft3 = "좋은 생각이에요. 옛날에 이 \\n극단이 급히 철수하느라 짐도 \\n미처 못 챙겨 갔거든요.";
+  const r0 = openPres(0);
+  assert.strictEqual(byRow(r0.say("", soft3)).length, 3);
+
+  // 2) letterSpacing: -3 -> 좁혀진 폭에 맞춰 줄이 자연스럽게 이어져요
+  const rTight = openPres(-3);
+  const gTight = rTight.say("", soft3).filter(Boolean);
+  assert.strictEqual(gTight[1].x - gTight[0].x, 23);
+  const tightLines = byRow(gTight);
+  assert.ok(tightLines.length <= 2, JSON.stringify(tightLines));
+
+  // 3) letterSpacing: +4 -> 원문 \n 에 걸려 1어절 찌꺼기 줄이 남지 않고 문단 단위로 다시 줄바꿈돼요
+  const soft2 = "어젯밤에 복도 끝에서 들려온 이상한 발소리가 아직도 \\n귓가에 생생하게 맴돌아서 도저히 잠을 이룰 수가 없었어요.";
+  const rWide = openPres(4);
+  const gWide = rWide.say("", soft2).filter(Boolean);
+  assert.strictEqual(gWide[1].x - gWide[0].x, 30);
+  const wideLines = byRow(gWide);
+  assert.strictEqual(wideLines.length, 3, JSON.stringify(wideLines));
+  assert.ok(wideLines.every((l) => l.length >= 6) && !wideLines.includes("아직도"), JSON.stringify(wideLines));
+
+  // 4) 의도적 빈 줄 · 목록 · 화자 줄바꿈은 자간이 바뀌어도 보존돼요
+  for (const sp of [-3, 4]) {
+    const r = openPres(sp);
+    const blank = r.say("", "첫 문단이에요. \\n\\n둘째 문단이에요.").filter(Boolean);
+    const ys = rows(blank).sort((a, b) => a - b);
+    assert.strictEqual(ys.length, 2);
+    assert.strictEqual(ys[1] - ys[0], 78, `${sp}: 빈 줄이 사라졌어요 ${ys}`);
+    const list = byRow(r.say("", "안내 사항이에요 \\n- 목록 하나 \\n1. 번호 둘 \\n화자: 대사 셋"));
+    assert.strictEqual(list.length, 4, `${sp}: ${JSON.stringify(list)}`);
+    errors(r);
+  }
+  errors(r0);
+  errors(rTight);
+  errors(rWide);
+};
+
+tests["realda + 도트(HD)에서 자간 -2 · -3 · -4의 출력 폭이 서로 구별되고 글자가 겹치지 않아요"] = () => {
+  const sample = "안녕하세요. 오늘 밤 복도 끝에서 발소리가 들렸어요.";
+  const widths = {};
+  for (const sp of [0, -1, -2, -3, -4]) {
+    const r = open({ shape: "realda", font: "pixel", letterSpacing: sp }, { have: [...HAVE, "shape_realda"] });
+    r.run(WINDOW);
+    const g = r.say("장첩첩", sample, NAME16).filter(Boolean);
+    assert.ok(g.every((e) => e.sx === 24 / 52 && e.font && e.font.glyphs), "notosanshd 가 아니에요");
+    assert.strictEqual(rows(g).length, 1, `한 줄이어야 해요: ${sp}`);
+    widths[sp] = g[g.length - 1].x - g[0].x;
+    for (let i = 1; i < g.length; i++) {
+      assert.ok(g[i].x > g[i - 1].x, `${sp} ${i}: 순서가 겹쳤어요`);
+    }
+    errors(r);
+  }
+  assert.ok(widths[0] > widths[-1] && widths[-1] > widths[-2] && widths[-2] > widths[-3] && widths[-3] > widths[-4], JSON.stringify(widths));
 };
 
 tests["자간은 이름 · 선택지 · 대사 기록에도 먹어요"] = () => {
@@ -436,7 +558,7 @@ tests["이름 줄에 맞춘 긴 대사가 물러날 때 왼쪽에 선 인물 안
 
 tests["설정 화면이 글꼴 높이를 바꿔 놓은 채로 꼴을 바꿔도 대사 줄 간격이 그대로예요"] = () => {
   const gaps = (r) => { const y = rows(Array.from(r.msg().bitMapFontArr)); return y.slice(1).map((v, i) => v - y[i]); };
-  const three = "첫 줄이에요. \\n둘째 줄이에요. \\n셋째 줄이에요."; // 문장마다 끝나서 이어 붙지 않는 줄
+  const three = "첫째 줄이에요. \\n둘째 줄이에요. \\n셋째 줄이에요."; // 문장마다 끝나서 이어 붙지 않는 줄
   const finish = "tv.canvas.message.forEach((m) => { for (let i = 0; m && m.view && i < 200; i++) m.updateMessage(true); })";
   for (const id of READY) {
     const have = { have: [...HAVE, "shape_" + id] };
@@ -554,7 +676,7 @@ function everyLine() {
   const source = JSON.parse(process.env.SHAPES).shapes;
   const looks = [];
   for (const spacing of [-4, 3, 10]) for (const step of [32, 39, 60]) looks.push([null, spacing, step]);
-  for (const id of out.shapes) for (const [spacing, step] of [[null, null], [10, 60], [-1.5, 32]]) looks.push([id, spacing, step]); // 꼴마다 제 값으로
+  for (const id of out.shapes) for (const [spacing, step] of [[null, null], [10, 60], [-2, 32]]) looks.push([id, spacing, step]); // 꼴마다 제 값으로
   for (const id of out.shapes) for (const [spacing, step] of [[0, null], [-3, null], [10, 60]]) looks.push([id, spacing, step, true]); // 글꼴을 따로 고르면 26칸 글자예요
   const real = {};
   for (const id of out.shapes) {
@@ -571,7 +693,7 @@ function everyLine() {
     const where = `${id || "원작"}${plain ? " 26칸 글자" : ""} ${spacing} ${step}`;
     for (const [text, x0, y0, right, left] of all.lines) {
       const boxed = Boolean(id) && m.inShapeWindow(box, x0, y0);
-      const o = { x0, y0, x: x0, y: y0, look: { face: id && !plain ? m.readyFace() : null, size, spacing }, step, right: boxed ? box.right : 806, top: boxed ? box.top : 405, bottom: boxed ? box.bottom : 534, limit: right - (spacing > 0 || id ? 8 : 0), reflow: Boolean(id) && !plain && source[id].text.reflow, boxed };
+      const o = { x0, y0, x: x0, y: y0, look: { face: id && !plain ? m.readyFace() : null, size, spacing }, step, right: boxed ? box.right : 806, top: boxed ? box.top : 405, bottom: boxed ? box.bottom : 534, limit: right - (spacing > 0 || id ? 8 : 0), reflow: Boolean(spacing || (id && !plain && source[id].text.reflow)), boxed };
       if (boxed) Object.assign(o, m.dialogStart(box, x0, y0, left));
       const p = m.planDialog(text, o);
       if (!p) { note(["셈을 못 해요", where], text); continue; }
@@ -686,8 +808,24 @@ function everyTimed() {
   return out;
 }
 
+function realdaOverlapCheck() {
+  const sentences = [
+    "안녕하세요. 오늘 밤 복도 끝에서 발소리가 들렸어요.",
+    "가나다라마바사아자차카타파하",
+    "계단 선생, 남에게 속는 게 얼마나 괴로운지 알아요.",
+  ];
+  const out = {};
+  for (const sp of [-2, -3, -4]) {
+    const r = open({ shape: "realda", font: "pixel", letterSpacing: sp }, { have: [...HAVE, "shape_realda"] });
+    r.run(WINDOW);
+    out[String(sp)] = sentences.map((s) => r.say("장첩첩", s, NAME16).filter(Boolean).map((e) => [e.text, e.x, e.y, e.sx]));
+    errors(r);
+  }
+  return out;
+}
+
 let failed = 0;
-const wanted = process.env.ALL_LINES || process.env.ALL_TIMED ? {} : tests;
+const wanted = process.env.ALL_LINES || process.env.ALL_TIMED || process.env.REALDA_OVERLAP ? {} : tests;
 for (const [name, fn] of Object.entries(wanted)) {
   try {
     fn();
@@ -697,4 +835,4 @@ for (const [name, fn] of Object.entries(wanted)) {
   }
 }
 if (failed) process.exit(1);
-console.log(JSON.stringify(process.env.ALL_LINES ? everyLine() : process.env.ALL_TIMED ? everyTimed() : { tests: Object.keys(tests).length }));
+console.log(JSON.stringify(process.env.ALL_LINES ? everyLine() : process.env.ALL_TIMED ? everyTimed() : process.env.REALDA_OVERLAP ? realdaOverlapCheck() : { tests: Object.keys(tests).length }));

@@ -489,6 +489,59 @@ tests["글꼴 견본 그림은 밝은 글자라, 어느 스킨에서든 어두�
   }
 };
 
+tests["저장된 밤 판 · 눈 편한 판 색이 설정 창 견본의 고른 글자 색을 덮지 않아요"] = () => {
+  const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+  const nightDialog = hex(NIGHT.colors.dialogText);
+  const nightAccent = hex(NIGHT.colors.accentText);
+  const nightMuted = hex(NIGHT.modal.muted);
+  for (const savedTheme of ["night", "eyeease"]) {
+    const ctx = buildHarness(save({ theme: savedTheme }), DISK, { ...INDEX, have: ["preview"] });
+    const ui = openTab(ctx, "스킨");
+    // 저장본은 어두운 스킨인데, 설정 창에서 원작 · 공주풍으로 견본을 바꿀 때 저장본 색으로 덮이면 안 돼요
+    ui.press("원작");
+    const sampleNodes = () => ui.sys._touqiModal.childList.filter((n) => n && n.useBitmapFont);
+    const origRgb = [212, 174, 168]; // palettes.json original.colors.dialogText (#d4aea8)
+    assert.ok(sampleNodes().length > 0);
+    assert.ok(sampleNodes().every((n) => {
+      const c = n.element.color;
+      return c.r === origRgb[0] && c.g === origRgb[1] && c.b === origRgb[2];
+    }), JSON.stringify(sampleNodes().map((n) => n.element.color)));
+
+    // 본문 회색(192) · 어두운 붉은색(160,0,0) · 흐린 회색(100)을 견본 · 창 글자에 써도 저장본 스킨 색으로 덮이지 않아요
+    const ctx2 = buildHarness(save({ theme: savedTheme }), DISK, { ...INDEX, have: ["preview"] });
+    ctx2.tv.data.System.FontUiColor = new ctx2.OColorVal(192, 192, 192, 255);
+    const cm = new ctx2.CMessage();
+    ctx2.tv.canvas.message.push(cm);
+    const glyph = ctx2.BitmapFont.getInstance().findBitmapTxt("글", new ctx2.OColorVal(192, 192, 192, 255));
+    cm.bitMapFontArr.push(glyph);
+    const ui2 = openTab(ctx2, "글자");
+    // 설정 창이 열린 상태에서 창 글자 · 견본 글자의 회색(192) · 붉은색(160,0,0) · 흐린회색(100)은 원색 유지,
+    // 반면 창 안 [적용] 시 게임 대사 글자는 여전히 저장된 스킨 색으로 바뀌어야 해요
+    const uiGray = ui2.sys._touqiModal.childList.find((n) => n && !n.useBitmapFont && n.text);
+    assert.ok(uiGray);
+    ctx2.SAL_setTextColor(uiGray.element, ctx2.SALColor(192, 192, 192, 255));
+    assert.deepStrictEqual([uiGray.element.color.r, uiGray.element.color.g, uiGray.element.color.b], [192, 192, 192]);
+    ctx2.SAL_setTextColor(uiGray.element, ctx2.SALColor(160, 0, 0, 255));
+    assert.deepStrictEqual([uiGray.element.color.r, uiGray.element.color.g, uiGray.element.color.b], [160, 0, 0]);
+    ctx2.SAL_setTextColor(uiGray.element, ctx2.SALColor(100, 100, 100, 255));
+    assert.deepStrictEqual([uiGray.element.color.r, uiGray.element.color.g, uiGray.element.color.b], [100, 100, 100]);
+    // 견본 텍스트(useBitmapFont)도 저장본 밤 판 색으로 덮이지 않아요
+    const uiPreview = ui2.sys._touqiModal.childList.filter((n) => n && n.useBitmapFont)[0];
+    assert.ok(uiPreview);
+    ctx2.SAL_setTextColor(uiPreview.element, ctx2.SALColor(192, 192, 192, 255));
+    assert.deepStrictEqual([uiPreview.element.color.r, uiPreview.element.color.g, uiPreview.element.color.b], [192, 192, 192]);
+    assert.notDeepStrictEqual([uiPreview.element.color.r, uiPreview.element.color.g, uiPreview.element.color.b], nightDialog);
+    assert.notDeepStrictEqual([uiPreview.element.color.r, uiPreview.element.color.g, uiPreview.element.color.b], nightAccent);
+    assert.notDeepStrictEqual([uiPreview.element.color.r, uiPreview.element.color.g, uiPreview.element.color.b], nightMuted);
+    // 창이 열린 채 [적용]을 눌러도 실제 게임 대사 글자는 정상적으로 밤/눈편한 판 색으로 칠해져요
+    ui2.press("적용");
+    const want = savedTheme === "night" ? nightDialog : [232, 221, 213];
+    assert.deepStrictEqual([glyph.color.r, glyph.color.g, glyph.color.b], want, savedTheme);
+    noErrors(ctx);
+    noErrors(ctx2);
+  }
+};
+
 let failed = 0;
 for (const [name, fn] of Object.entries(tests)) {
   try {

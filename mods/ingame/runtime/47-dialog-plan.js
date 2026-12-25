@@ -144,7 +144,8 @@
       var tail = before ? before.map(function (g) { return g.ch; }).join("").replace(/ +$/, "") : "";
       var word = [];
       for (var i = 0; i < line.length && line[i].ch !== " "; i++) word.push(line[i]);
-      var soft = tail && word.length && before[before.length - 1].ch === " " && !/^[-*·•※「『“"]/.test(line[0].ch) && (all || !/[.!?…”」』:]$/.test(tail)) &&
+      var head = word.map(function (g) { return g.ch; }).join("");
+      var soft = tail && word.length && before[before.length - 1].ch === " " && !/^[-*·•※「『“"]/.test(line[0].ch) && !/^\d+[.)]$|:$/.test(head) && (all || !/[.!?…”」』:]$/.test(tail)) &&
         (all || joined || lineWidth(before, plain) + 9 + lineWidth(word, plain) > widest); // 앞줄을 이미 이었으면 그 문장이 끝날 때까지 이어요. 안 그러면 낱말 하나만 남은 줄이 생겨요
       joined = Boolean(soft);
       if (soft) out[out.length - 1] = prev.concat(line);

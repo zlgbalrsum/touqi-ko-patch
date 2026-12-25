@@ -28,24 +28,56 @@
     return null;
   }
 
-  // 모드 창의 글자는 창이 스스로 색을 고르니 건드리지 않아요
+  // 모드 창과 견본의 글자는 창이 스스로 색을 고르니 저장된 스킨 색으로 덮지 않아요
   var skinUiTextNow = false;
-  var skinOrigMakeUiText = makeUiText;
-  makeUiText = function () {
+  var skinUiEls = makeElementStore();
+
+  function withSkinUiText(fn) {
+    var before = skinUiTextNow;
     skinUiTextNow = true;
     try {
-      return skinOrigMakeUiText.apply(this, arguments);
+      return fn();
     } finally {
-      skinUiTextNow = false;
+      skinUiTextNow = before;
     }
+  }
+
+  var skinOrigMakeUiText = makeUiText;
+  makeUiText = function () {
+    var self = this;
+    var args = arguments;
+    return withSkinUiText(function () {
+      var lbl = skinOrigMakeUiText.apply(self, args);
+      if (lbl && lbl.element) skinUiEls.set(lbl.element, true);
+      return lbl;
+    });
   };
+
+  if (typeof renderPreview === "function") {
+    var skinOrigRenderPreview = renderPreview;
+    renderPreview = function () {
+      var self = this;
+      var args = arguments;
+      return withSkinUiText(function () { return skinOrigRenderPreview.apply(self, args); });
+    };
+  }
+
+  if (typeof drawSampleLine === "function") {
+    var skinOrigDrawSampleLine = drawSampleLine;
+    drawSampleLine = function () {
+      var self = this;
+      var args = arguments;
+      return withSkinUiText(function () { return skinOrigDrawSampleLine.apply(self, args); });
+    };
+  }
 
   if (typeof root.SAL_setTextColor === "function") {
     var skinOrigSetTextColor = root.SAL_setTextColor;
     root.SAL_setTextColor = function (el, color) {
       var next = color;
       try {
-        var pal = skinUiTextNow ? null : skinTextPalette(cfg);
+        if (skinUiTextNow) skinUiEls.set(el, true);
+        var pal = skinUiTextNow || skinUiEls.get(el) ? null : skinTextPalette(cfg);
         if (pal) {
           var meta = lookupColorMeta(color);
           var to = meta && skinTextColor(meta, pal);

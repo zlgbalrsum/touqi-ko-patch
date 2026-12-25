@@ -352,6 +352,39 @@ def test_build_release_checks_shape_assets_and_zip_edges() -> None:
         assert len(src["edges"]) > 10, len(src["edges"])
 
 
+def test_realda_pixel_negative_spacing_distinct_and_no_overlap() -> None:
+    """realda + 도트(notosanshd)에서 -2 / -3 / -4 의 실제 출력 폭이 서로 다르고, 실제 구운 글꼴 잉크가 0건 겹쳐요."""
+    got = _run("shape_suites.js", {"REALDA_OVERLAP": "1"})
+    if got is None:
+        return
+    import numpy as np
+    from PIL import Image
+    import build_font as bf
+
+    hd_dir = MODS_DIR / "assets" / "fonts" / "notosanshd"
+    cols, _rows, cell, _ch, recs = bf.parse_xfi_bytes((hd_dir / "52.xfi").read_bytes())
+    pages = sorted(hd_dir.glob("52-*.png"), key=lambda p: int(p.stem.split("-")[1]))
+    alpha = np.vstack([np.asarray(Image.open(p).convert("RGBA"))[:, :, 3] for p in pages])
+    glyphs = {
+        chr(r.codepoint): alpha[r.idx // cols * cell : (r.idx // cols + 1) * cell, r.idx % cols * cell : (r.idx % cols + 1) * cell] >= 200
+        for r in recs
+    }
+    n_sentences = len(got["-2"])
+    for idx in range(n_sentences):
+        widths = {}
+        for sp in ("-2", "-3", "-4"):
+            row = got[sp][idx]
+            widths[sp] = row[-1][1] - row[0][1]
+            for (ch_a, xa, ya, sxa), (ch_b, xb, yb, _sxb) in zip(row, row[1:]):
+                if ya != yb or ch_a == " " or ch_b == " " or ch_a not in glyphs or ch_b not in glyphs:
+                    continue
+                step = round((xb - xa) / sxa)
+                if 0 < step < cell:
+                    ov = bool((glyphs[ch_a][:, step:] & glyphs[ch_b][:, : cell - step]).any())
+                    assert not ov, f"realda pixel sp={sp}에서 {ch_a}{ch_b} 잉크가 겹쳐요 (step={step})"
+        assert widths["-2"] > widths["-3"] > widths["-4"], (idx, widths)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

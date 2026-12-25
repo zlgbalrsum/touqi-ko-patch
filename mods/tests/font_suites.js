@@ -176,20 +176,23 @@ tests["글꼴 파일이 깨졌거나 못 읽으면 원래 글꼴로 켜져요"] 
 tests["자간은 한글 · 반각 · 빈칸이 같은 비율로 좁아지고 그린 뒤에는 원래 너비로 답해요"] = () => {
   const { ctx, glyphs } = say({ letterSpacing: -2 }, "가a 나");
   assert.deepStrictEqual(pos(glyphs).map((p) => p[0]), [120, 144, 168]); // 26→24, 13→12, 빈칸 13→12
+  assert.deepStrictEqual(pos(say({ letterSpacing: -1 }, "가a 나").glyphs).map((p) => p[0]), [120, 145, 169]); // 26→25, 13→12, 빈칸 13→12
+  assert.deepStrictEqual(pos(say({ letterSpacing: -3 }, "가a 나").glyphs).map((p) => p[0]), [120, 143, 165]); // 26→23, 13→11, 빈칸 13→11
+  assert.deepStrictEqual(pos(say({ letterSpacing: -4 }, "가a 나").glyphs).map((p) => p[0]), [120, 142, 164]); // 26→22, 13→11, 빈칸 13→11
   assert.strictEqual(ctx.SAL_getTextSize(glyphs[0])[0], 26);
   assert.strictEqual(vm.runInContext("BitmapFont.getInstance().blankSpaceW", ctx), 13);
 };
 
-tests["도트와 큰 글자는 2 까지, 보통 크기 글꼴은 4 까지 좁아져요"] = () => {
-  assert.strictEqual(say({ letterSpacing: -4 }, "가나").glyphs[1].x, 144);
-  for (const [size, x] of [["normal", 142], ["large", 144]]) {
+tests["도트와 보통 크기 글꼴은 4 까지, 큰 글자는 3 까지 좁아져요"] = () => {
+  assert.deepStrictEqual([-2, -3, -4].map((sp) => say({ letterSpacing: sp }, "가나").glyphs[1].x), [144, 143, 142]);
+  for (const [font, size, sp, x] of [["jua", "normal", -4, 142], ["jua", "large", -3, 143], ["jua", "large", -4, 143], ["presentation", "normal", -3, 143], ["presentation", "normal", -4, 142]]) {
     const variant = size === "large" ? "regular-large" : "regular";
-    const ctx = buildHarness(save({ letterSpacing: -4, font: "jua", fontSize: size }), fontDisk("jua", variant, "sans"), null, { before });
+    const ctx = buildHarness(save({ letterSpacing: sp, font, fontSize: size }), fontDisk(font, variant, "sans"), null, { before });
     ctx.fileListFato(GAME_FONT + "$26.xfi");
     const cm = new ctx.CMessage();
     cm.Talk(["", "", "가나"]);
     cm.updateMessage();
-    assert.strictEqual(cm.bitMapFontArr[1].x, x, size);
+    assert.strictEqual(cm.bitMapFontArr[1].x, x, `${font} ${size} ${sp}`);
   }
 };
 

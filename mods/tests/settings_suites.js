@@ -733,6 +733,21 @@ tests["움직임 줄이기: 되풀이 그림은 멈추고 빠른 미끄러짐은
   noErrors(ctx);
 };
 
+tests["글자 탭의 글자 색 · 그림자 · 자간 · 줄 간격은 적용 즉시 반영(now)이에요"] = () => {
+  const ctx = stage();
+  const byKey = Object.fromEntries(ctx.__TOUQI_MODS__.schema.options.map((o) => [o.key, o]));
+  for (const key of ["textColor", "textShadow", "letterSpacing", "lineHeight"]) {
+    assert.strictEqual(byKey[key].apply, "now", key);
+  }
+  const ui = openTab(ctx, "글자");
+  const n = Number((pageText(ui) || "1 / 1").split(" / ")[1]);
+  for (let i = 0; i < n; i++) {
+    assert.ok(!ui.texts().includes("다음 장면부터"), `${i + 1}쪽: ${ui.texts().join("|")}`);
+    if (i < n - 1) ui.btns("▶").at(-1)._touqiClick();
+  }
+  noErrors(ctx);
+};
+
 // 파이썬 쪽 검사와 한 값도 다르지 않아야 해요
 if (process.env.SETTINGS_CASES) {
   const ctx = buildHarness({}, []);

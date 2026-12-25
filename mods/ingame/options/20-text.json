@@ -73,7 +73,7 @@
         { "value": "mint", "text": "연민트" }
       ],
       "default": "auto",
-      "apply": "next"
+      "apply": "now"
     },
     {
       "key": "textShadow",
@@ -85,7 +85,7 @@
         { "value": "strong", "text": "진하게" }
       ],
       "default": "off",
-      "apply": "next"
+      "apply": "now"
     },
     {
       "key": "letterSpacing",
@@ -96,7 +96,7 @@
       "max": 10,
       "step": 1,
       "default": 0,
-      "apply": "next"
+      "apply": "now"
     },
     {
       "key": "lineHeight",
@@ -107,7 +107,7 @@
       "max": 60,
       "step": 1,
       "default": 39,
-      "apply": "next"
+      "apply": "now"
     }
   ],
   "bundles": [

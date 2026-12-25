@@ -43,21 +43,23 @@
     return own ? brightEnough(own) : null;
   }
 
-  // 큰 글자와 도트는 칸을 거의 채워서 2 넘게 좁히면 옆 글자에 닿아요
+  // 큰 글자는 칸을 거의 채워서 3 넘게 좁히면 옆 글자에 닿아요
   function spacingFor(c, font, size) {
-    return Math.max(c.letterSpacing, font === "pixel" || size === "large" ? -2 : -4);
+    return Math.max(c.letterSpacing, font !== "pixel" && size === "large" ? -3 : -4);
   }
 
   function shrinkWidth(w, spacing) {
-    return Math.max(1, w + Math.round(spacing * w / 26));
+    var d = spacing * w / 26;
+    return Math.max(1, w + (d < 0 ? -Math.round(-d) : Math.round(d)));
   }
 
-  var FACE_TIGHTEST = -1.5; // 제 폭 글꼴은 글자 사이가 이미 좁아서, 이보다 좁히면 옆 글자와 겹쳐요
+  var FACE_TIGHTEST = -2; // 제 폭 글꼴(52칸 · 한글 여백 4px)에서 겹치지 않는 한계예요
 
   // 사용자가 고른 자간. 지금 화면에 쓰는 글꼴에 맞춰 너무 좁아지지 않게 해요
   function pickedSpacing(c) {
     var loaded = fontPick && fontPick.files && !fontPick.unread["26"];
-    return readyFace(c) ? Math.max(c.letterSpacing, FACE_TIGHTEST) : spacingFor(c, loaded ? fontPick.font : "pixel", loaded ? fontPick.fontSize : "normal");
+    if (readyFace(c)) return c.letterSpacing < 0 ? Math.max(FACE_TIGHTEST, c.letterSpacing * (-FACE_TIGHTEST / 4)) : c.letterSpacing;
+    return spacingFor(c, loaded ? fontPick.font : "pixel", loaded ? fontPick.fontSize : "normal");
   }
 
   // 글 한 갈래(이름 · 선택지 · 대사 기록)를 만들 때 쓸 모습. 원래대로면 null
@@ -146,7 +148,7 @@
           x: place.x, y: place.y, back: place.back, boxed: low,
           look: { face: face, size: face ? shape.text.size : GAME_CELL, spacing: spacing }, step: step,
           right: low ? shape.dialog.right : PLAN_RIGHT, top: low ? shape.dialog.top : PLAN_TOP, bottom: low ? shape.dialog.bottom : PLAN_BOTTOM,
-          limit: free.right - (spacing > 0 || low ? 8 : 0), reflow: Boolean(face && shape.text.reflow)
+          limit: free.right - (spacing > 0 || low ? 8 : 0), reflow: Boolean(spacing || (face && shape.text.reflow))
         });
         // 줄이 많아 창에 안 들어가면 글자를 조금 줄여서 놓아요
         if (st.plan && st.ink) st.ink = { face: face, size: st.plan.look.size, spacing: 0 };

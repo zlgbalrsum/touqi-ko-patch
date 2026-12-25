@@ -284,9 +284,14 @@
   onApply(function (c, before) {
     var now = shapeOf(c);
     var changed = now !== shapeOf(before);
-    var recolored = Boolean(now) && partPaletteId(c, "dialog") + partPaletteId(c, "name") !== partPaletteId(before, "dialog") + partPaletteId(before, "name");
-    if (changed || recolored) rebuildMessages();
-    rebuildChoice(changed);
+    var dialogPalChanged = partPaletteId(c, "dialog") + "|" + partPaletteId(c, "name") !== partPaletteId(before, "dialog") + "|" + partPaletteId(before, "name");
+    var recolored = Boolean(now) ? dialogPalChanged : !sameValue(dialogRgb(c, true), dialogRgb(before, true));
+    var textChanged = c.letterSpacing !== before.letterSpacing || c.lineHeight !== before.lineHeight ||
+      c.textColor !== before.textColor || c.textShadow !== before.textShadow;
+    if (changed || recolored || textChanged) rebuildMessages();
+    var choiceChanged = changed || c.letterSpacing !== before.letterSpacing || c.textColor !== before.textColor ||
+      c.textShadow !== before.textShadow || partPaletteId(c, "choice") !== partPaletteId(before, "choice");
+    rebuildChoice(choiceChanged);
   });
 
   // ---- 엔진 화면의 자리 값(저장 · 대사 기록 · 메뉴) ----
