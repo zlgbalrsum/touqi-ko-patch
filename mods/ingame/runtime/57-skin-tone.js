@@ -21,11 +21,15 @@
   }
 
   function skinSetTone(node, tone) {
-    var key = tone ? tone.gray + "/" + tone.down + "/" + tone.alpha : "";
+    var x = node.x || 0, y = node.y || 0, mirror = node.mirror || 0;
+    var sx = node.scale_x == null ? 1 : node.scale_x;
+    var sy = node.scale_y == null ? 1 : node.scale_y;
+    // 색조 재질도 그림과 같은 자리와 배율로 움직여요. 0배로 숨기는 경우도 있어요.
+    var key = tone ? [tone.gray, tone.down, tone.alpha, x, y, sx, sy, mirror].join("/") : "";
     if ((node._skinTone || "") === key) return;
     var mat = tone && {
-      type: 19, name: "Hue", duration: -1, offsetX: node.x || 0, offsetY: node.y || 0,
-      zoomX: node.scale_x || 1, zoomY: node.scale_y || 1, alpha: tone.alpha, mirror: node.mirror || 0,
+      type: 19, name: "Hue", duration: -1, offsetX: x, offsetY: y,
+      zoomX: sx, zoomY: sy, alpha: tone.alpha, mirror: mirror,
       r: -tone.down, g: -tone.down, b: -tone.down, gray: tone.gray, hue: 0,
       isLoop: false, strength: -1, durationCount: -1, deltaTime: 0.2, showLayer: 1
     };
@@ -47,6 +51,8 @@
 
   function skinToneNode(node, c) {
     if (!node || !node.element || node.element.disposed) return;
+    // 페이드 시작 때 엔진은 목표값을 먼저 적어요. 끝나기 전에 그 값으로 색을 바꾸지 않아요.
+    if (node._fadeRun) return;
     var busy = node.materialData || node.maskImg || (node.alpha !== undefined && node.alpha < 1) || (node.sizeGrid && node.sizeGrid.length);
     var tone = busy ? null : skinToneOf(node, c);
     if (!tone && !node._skinTone) return;
@@ -59,25 +65,29 @@
     if (tone && skinToned.indexOf(node) === -1) skinToned.push(node);
   }
 
-  function skinToneTree(node, c, depth) {
-    if (!node || depth > 6) return;
-    skinToneNode(node, c);
-    var kids = node.childList;
-    if (Array.isArray(kids)) for (var i = 0; i < kids.length; i++) skinToneTree(kids[i], c, depth + 1);
+  // 장면 갱신과 같은 순회 규칙을 써요. 한 그림이 두 곳에 있어도 한 번만 다뤄요.
+  function visitScenePictures(visit, seen) {
+    seen = seen || liveTreeSeen();
+    var canvas = root.tv && root.tv.canvas;
+    try { walkLivePictures(canvas && canvas.GamePictrue, visit, seen); } catch (_e) {}
+    for (var m = 0; m < activeMessages.length; m++) {
+      try {
+        if (isLiveMessage(activeMessages[m])) walkLiveTree(activeMessages[m].view, visit, seen);
+      } catch (_e) {}
+    }
+    return seen;
   }
 
   onTick(function (c) {
     var on = c.desat > 0 || c.redCalm > 0;
     if ((!on && !skinToned.length) || typeof root.SAL_setMask !== "function") return;
-    var canvas = root.tv && root.tv.canvas;
-    if (on && canvas) {
-      var pics = canvas.GamePictrue || [];
-      for (var k in pics) if (hasOwn(pics, k)) skinToneNode(pics[k], c);
-      for (var m = 0; m < activeMessages.length; m++) skinToneTree(activeMessages[m] && activeMessages[m].view, c, 0);
-    }
+    var seen = on && visitScenePictures(function (node) { skinToneNode(node, c); });
     // 끄거나 그림이 바뀐 것은 되돌리고 명단에서 빼요
     skinToned = skinToned.filter(function (node) {
-      skinToneNode(node, c);
-      return Boolean(node._skinTone) && node.element && !node.element.disposed;
+      try {
+        var shown = seen && (Array.isArray(seen) ? seen.indexOf(node) !== -1 : seen.has(node));
+        if (!shown) skinToneNode(node, c);
+        return Boolean(node._skinTone) && node.element && !node.element.disposed;
+      } catch (_e) { return false; }
     });
   });

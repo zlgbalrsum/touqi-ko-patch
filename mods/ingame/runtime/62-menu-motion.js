@@ -8,9 +8,19 @@
   function fxFadeIn(scene) {
     var ms = FX_MENU_MS[cfg.menuMotion];
     var node = scene.mask || scene.container || scene;
-    if (!ms || !node.element || typeof node.fadeTo !== "function") return;
-    node.setAlpha(0);
-    node.fadeTo(1, ms);
+    if (!ms || !node.element || node.element.disposed || scene._touqiMenuShown ||
+        typeof node.setAlpha !== "function" || typeof node.fadeTo !== "function") return;
+    var target = node.alpha == null ? node.element.alpha : node.alpha;
+    if (typeof target !== "number" || !isFinite(target) || target > 1) target = 1;
+    if (target <= 0) return;
+    scene._touqiMenuShown = true;
+    try {
+      node.setAlpha(0);
+      node.fadeTo(target, ms);
+    } catch (_e) {
+      // 효과가 실패해도 메뉴는 바로 보여요.
+      node.setAlpha(target);
+    }
   }
 
   function fxIsStoryScreen(name, args) {
@@ -32,7 +42,7 @@
         if (typeof origInit !== "function") return;
         this.init = function () {
           var res = origInit.apply(this, arguments);
-          fxFadeIn(this);
+          try { fxFadeIn(this); } catch (_e) {}
           return res;
         };
       } catch (_e) {}

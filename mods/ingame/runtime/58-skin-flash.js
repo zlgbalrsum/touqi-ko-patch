@@ -12,9 +12,13 @@
       var keep = 1 - (Number(cfg.flashLimit) || 0) / 100;
       var setOpacity = root.SAL_setElementOpacity;
       if (keep >= 1 || typeof setOpacity !== "function") return orig.apply(this, arguments);
-      var sprite = this.flashSprite;
+      var owner = this;
       root.SAL_setElementOpacity = function (el, a) {
-        return setOpacity.call(this, el, el === sprite ? a * keep : a);
+        // 첫 부름 안에서 그림을 만들거나 바꾸는 판도 있어요.
+        if (el == null || el !== owner.flashSprite) return setOpacity.apply(this, arguments);
+        var args = Array.prototype.slice.call(arguments);
+        args[1] = a * keep;
+        return setOpacity.apply(this, args);
       };
       try {
         return orig.apply(this, arguments);

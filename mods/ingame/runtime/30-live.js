@@ -3,8 +3,25 @@
   // =========================================================================
   var activeMessages = [];
 
+  // 장면이 닫히면 껍데기만 남거나 내부 요소를 읽을 때 예외가 날 수 있어요.
+  function isLiveNode(node) {
+    try {
+      if (!node || node.disposed) return false;
+      var el = node.element;
+      return !el || !el.disposed;
+    } catch (_e) { return false; }
+  }
+
+  function isLiveMessage(msg) {
+    try {
+      if (!isLiveNode(msg)) return false;
+      var view = msg.view;
+      return view === undefined || isLiveNode(view);
+    } catch (_e) { return false; }
+  }
+
   function trackActiveMessage(msg) {
-    if (!msg) return;
+    if (!isLiveMessage(msg)) return;
     if (activeMessages.indexOf(msg) === -1) {
       activeMessages.push(msg);
       if (activeMessages.length > 16) {
@@ -15,7 +32,7 @@
 
   function reloadBitmapInstance(bmp) {
     try {
-      if (!bmp || !bmp.element) return false;
+      if (!isLiveNode(bmp) || !bmp.element) return false;
       var logical = bmp._touqiLogicalUrl || bmp.url;
       if (!logical || typeof logical !== "string") return false;
       if (logical.toLowerCase().indexOf("graphics/") === -1) return false;
@@ -23,13 +40,21 @@
 
       var nextObj = root.fileListFatoObj(logical);
       var nextImgUrl = nextObj && typeof nextObj.url === "function" ? nextObj.url() : "";
-      if (nextImgUrl && nextImgUrl !== bmp.imageUrl) {
+      if (nextImgUrl && nextImgUrl !== bmp.imageUrl && typeof root.SAL_resetElement === "function") {
+        // 그림을 읽는 중 바로 불린 크기 계산에도 새 주소가 보여야 해요.
+        var beforeObj = bmp.pathObj, beforeUrl = bmp.imageUrl, applied = false;
         bmp.pathObj = nextObj;
         bmp.imageUrl = nextImgUrl;
-        if (typeof root.SAL_resetElement === "function") {
-          root.SAL_resetElement(bmp.element, nextImgUrl);
+        try {
+          applied = root.SAL_resetElement(bmp.element, nextImgUrl) !== false;
+        } finally {
+          // 실패했으면 다음번에 다시 시도해요. 그새 다른 그림을 골랐다면 그대로 둬요.
+          if (!applied && bmp.pathObj === nextObj && bmp.imageUrl === nextImgUrl) {
+            bmp.pathObj = beforeObj;
+            bmp.imageUrl = beforeUrl;
+          }
         }
-        return true;
+        return applied;
       }
     } catch (_e) {}
     return false;
@@ -37,7 +62,7 @@
 
   function reloadButtonInstance(btn) {
     try {
-      if (!btn || typeof btn.setInfo !== "function") return false;
+      if (!isLiveNode(btn) || typeof btn.setInfo !== "function") return false;
       if (!btn._touqiUpLogical && !btn._touqiDownLogical) return false;
       btn.setInfo(btn._touqiUpLogical || "", btn._touqiDownLogical || "", btn._touqiBtnText);
       return true;
@@ -96,21 +121,32 @@
   // 막대 그림(설정 화면의 음량 점 등)은 OBitmap 을 안 쓰고 엔진이 그림 조각을 바로 만들어요. 만들 때 조각을 적어 뒀다가 새 주소를 넣어요
   function reloadScrollBarInstance(bar) {
     var changed = false;
-    bar._touqiParts.forEach(function (part) {
-      var next = root.fileListFato(part.logical);
-      if (!next || next === part.url) return;
-      part.url = next;
-      root.SAL_resetElement(part.el, next);
-      changed = true;
-    });
-    if (changed && typeof bar.moveBar === "function") {
-      // 값이 그대로면 엔진이 자르기를 건너뛰어서, 한 번 다른 값으로 갔다 와요
-      var value = bar.value;
-      bar.value = value ? 0 : bar.max;
-      bar.moveBar();
-      bar.value = value;
-      bar.moveBar();
-    }
+    try {
+      if (!isLiveNode(bar) || !Array.isArray(bar._touqiParts)) return false;
+      bar._touqiParts.forEach(function (part) {
+        try {
+          if (!part || !isLiveNode(part.el)) return;
+          var next = root.fileListFato(part.logical);
+          if (!next || next === part.url) return;
+          if (root.SAL_resetElement(part.el, next) === false) return;
+          part.url = next;
+          changed = true;
+        } catch (_e) {} // 이 조각만 다음 갱신 때 다시 시도해요.
+      });
+      if (changed) bar._touqiClipPending = true;
+      if (bar._touqiClipPending && typeof bar.moveBar === "function") {
+        // 엔진은 값이 같으면 자르기를 건너뛰어요. 실패해도 임시 값을 남기지 않아요.
+        var value = bar.value;
+        try {
+          bar.value = value ? 0 : bar.max;
+          bar.moveBar();
+        } finally {
+          bar.value = value;
+          bar.moveBar();
+        }
+        bar._touqiClipPending = false;
+      }
+    } catch (_e) {}
     return changed;
   }
 
@@ -146,8 +182,13 @@
   // 쪽지 말풍선. 아홉 조각으로 늘린 그림이라 엔진 함수로 다시 입혀야 크기가 안 깨져요
   var chatItems = [];
 
+  function isLiveBubble(item) {
+    try { return isLiveNode(item) && isLiveNode(item.bubbleViewport); }
+    catch (_e) { return false; }
+  }
+
   function refreshChatItems() {
-    chatItems = chatItems.filter(function (item) { return item.bubbleViewport; }); // 엔진이 버린 말풍선은 빠져요
+    chatItems = chatItems.filter(isLiveBubble);
     chatItems.forEach(function (item) {
       // 엔진의 setUrl 은 같은 주소면 아무것도 안 해요. 새 그림을 먼저 올리고 늘려요
       try {
@@ -161,7 +202,7 @@
     var OrigCChatItem = root.CChatItem;
     var WrappedCChatItem = function () {
       OrigCChatItem.apply(this, arguments);
-      chatItems = chatItems.filter(function (item) { return item.bubbleViewport; });
+      chatItems = chatItems.filter(isLiveBubble);
       chatItems.push(this);
     };
     WrappedCChatItem.prototype = OrigCChatItem.prototype;
@@ -182,8 +223,13 @@
   }
 
   function refreshFloatItems(box) {
-    (box && box._touqiItems ? box._touqiItems() : []).forEach(function (item) {
+    var items;
+    try { items = isLiveNode(box) && box._touqiItems && box._touqiItems(); }
+    catch (_e) { return; }
+    if (!Array.isArray(items)) return;
+    items.forEach(function (item) {
       try { // 하나가 이미 버려진 것이어도 나머지는 칠해요
+        if (!isLiveNode(item)) return;
         if (typeof item._touqiReload === "function") item._touqiReload();
         else if (item.url) reloadBitmapInstance(item);
         else if (item.tag && item.tag.color && typeof item.setColor === "function") paintingFloat(function () { item.setColor(item.tag.color); });
@@ -199,8 +245,8 @@
       var items = [];
       var setIndex = null;
       function note(node) {
-        items = items.filter(function (n) { return n !== node && n.element && !n.element.disposed; });
-        if (node && node.element) items.push(node);
+        items = items.filter(function (n) { return n !== node && isLiveNode(n) && n.element; });
+        if (isLiveNode(node) && node.element) items.push(node);
       }
       // 엔진은 생성자 안에서 항목까지 다 만들어요. 자식을 올리는 함수가 붙는 순간 감싸요
       Object.defineProperty(self, "setChildIndex", {

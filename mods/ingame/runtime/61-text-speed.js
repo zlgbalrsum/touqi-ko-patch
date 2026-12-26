@@ -34,22 +34,37 @@
       var origUpdate = this.update;
       var rolling = false;
       var talkFlag;
+      var savedGap;
+      var gapChanged = false;
+      function fitGap(speed) {
+        if (!speed) {
+          if (gapChanged) self.drawSpeed = savedGap;
+          gapChanged = false;
+          return;
+        }
+        if (!gapChanged) savedGap = self.drawSpeed;
+        gapChanged = true;
+        self.drawSpeed = speed.gap;
+      }
       if (typeof origTalk !== "function" || typeof origUpdate !== "function") return;
       this.Talk = function (talk, flag) {
         var args = arguments;
         var speed = FX_SPEED[cfg.textSpeed];
         talkFlag = flag;
+        fitGap(null);
         rolling = Boolean(talk && parseInt(talk[17], 10));
         if (!speed || rolling) return origTalk.apply(self, args);
         var res = fxWithSpeed(speed.type, function () { return origTalk.apply(self, args); });
-        if (speed.gap) self.drawSpeed = speed.gap;
+        fitGap(speed);
         return res;
       };
       this.update = function () {
         var args = arguments;
         var speed = FX_SPEED[cfg.textSpeed];
+        if (!rolling) fitGap(speed);
         if (!speed || rolling) return origUpdate.apply(self, args);
         var res = fxWithSpeed(speed.type, function () { return origUpdate.apply(self, args); });
+        if (typeof self.isTalking !== "function" || typeof self.updateMessage !== "function") return res;
         // 누른 장면에서는 더 찍지 않아요. 한 번 누른 것이 두 번으로 먹지 않게요
         for (var i = 0; i < speed.extra && !root.onTouchClick && !root.keyDownToSkipText && self.isTalking(); i++) {
           fxWithSpeed(speed.type, function () { self.updateMessage(talkFlag); });

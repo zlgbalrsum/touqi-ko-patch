@@ -109,8 +109,12 @@
     var end = line.length;
     while (end && line[end - 1].ch === " ") end--;
     var sum = 0;
-    for (var i = 0; i < end; i++) sum += glyphAdvance(line[i].ch, look);
-    return end ? sum - (look.spacing > 0 ? look.spacing * look.size / GAME_CELL : 0) : 0; // 마지막 글자 뒤의 자간은 안 보여요
+    for (var i = 0; i < end; i++) {
+      // 뒤에 글자가 없는 마지막 한 칸은 자간이 아닌 실제 글자 폭만 써요.
+      var last = i === end - 1 && look.spacing;
+      sum += glyphAdvance(line[i].ch, last ? { face: look.face, size: look.size, spacing: 0 } : look);
+    }
+    return sum;
   }
 
   // 한 줄을 room 에 맞게 띄어쓰기에서 나눠요. 낱말 하나가 room 보다 길면 글자에서 나눠요
@@ -192,6 +196,8 @@
       bottom = o.boxed ? o.bottom : Math.max(o.bottom, Math.min(540, wasBottom));
       var got = null;
       if (o.look.face) {
+        var originalRows = base;
+        if (all) base = joinSoftLines(lines, true);
         var tight = Math.min(want, FACE_TIGHTEST);
         for (var size = o.look.size; !got && size >= Math.min(o.look.size, PLAN_SMALLEST); size--) {
           for (var t = want; !got; t = Math.max(tight, t - 1)) {
@@ -200,34 +206,35 @@
             if (t <= tight) break;
           }
         }
+        base = originalRows;
         return got;
       }
       var cell = small || o.look.size;
       got = narrow(cell);
       // 꼴의 창에 네 줄이 안 들어가면, 다음 낱말이 안 들어가서 넘긴 줄을 이어요(all 이면 문장이 끝난 줄도).
       // 그래도 안 되면 줄을 글자 높이까지 붙여요. 안 그러면 첫 줄이 이름표를 덮어요
-      if (!got && o.boxed) {
+      if ((!got || !got.fits) && o.boxed) {
         bottom = Math.max(bottom, BOX_BOTTOM);
         var given = base;
         base = joinSoftLines(lines, all);
         if (base.length < given.length) got = narrow(cell);
-        base = given;
         if (!got || !got.fits) {
-          got = null;
-          for (var near = want; !got && near >= Math.min(want, -4); near--) got = attempt(near, cell, true);
-          if (got) got.tight = true;
+          got = narrow(cell, true);
+          if (got) got.tight = got.step < got.look.size + LINE_AIR;
         }
+        base = given;
       }
       return got;
     }
 
     // 자간을 조금씩 좁혀 가며 줄을 붙이지 않고 들어가는 모습을 찾아요
-    function narrow(size) {
+    function narrow(size, tight) {
       var got = null;
+      var floor = Math.min(tight ? -4 : -2, want);
       for (var sp = want; !got; sp--) {
-        got = attempt(sp, size);
-        if (got && !got.fits && sp > -4) got = null;
-        if (!got && sp <= Math.min(-2, want)) break;
+        got = attempt(sp, size, tight);
+        if (got && !got.fits && sp > floor) got = null;
+        if (!got && sp <= floor) break;
       }
       return got;
     }
@@ -237,8 +244,10 @@
       var was = [x, room, bottom];
       var next = solve(start, all, small);
       var air = function (g) { return g.step - g.look.size; };
-      var wider = next && got && (air(next) - air(got) || next.look.spacing - got.look.spacing) > 0;
-      if (next && (!got || !got.tight || !got.fits || (next.fits && wider))) got = next;
+      // 줄 사이 여유가 충분하면 글자 크기부터 지켜요. 똑같으면 처음 자리에 남아요.
+      var wider = next && got && (Math.min(air(next), LINE_AIR) - Math.min(air(got), LINE_AIR) ||
+        next.look.size - got.look.size || next.look.spacing - got.look.spacing || next.step - got.step) > 0;
+      if (next && (!got || (next.fits && (!got.fits || wider)))) got = next;
       else {
         x = was[0];
         room = was[1];
@@ -253,11 +262,29 @@
       var well = function () { return got && got.fits && !got.tight; };
       var asked = function () { return well() && got.look.size === o.look.size && got.look.spacing === want; };
       if (o.back < o.x && !asked()) retry(o.back);
-      if (!well() && !o.look.face) {
+      if (!well()) {
         retry(o.x, true);
         if (o.back < o.x && !asked()) retry(o.back, true);
         // 원작 자리 안에 정말 안 들어가는 긴 글이에요. 글자를 조금씩 줄여서 줄 사이를 벌려요
-        for (var small = o.look.size - 1; got && got.step < got.look.size + LINE_AIR && small >= PLAN_SMALLEST; small--) retry(o.back, true, small);
+        for (var small = o.look.size - 1; !o.look.face && !well() && small >= PLAN_SMALLEST; small--) {
+          retry(o.x, true, small);
+          if (o.back < o.x && (!well() || got.look.spacing < want)) retry(o.back, true, small);
+        }
+      }
+      // 강제로 나눈 다섯 줄이 최소 크기로도 안 들어갈 때만 아래쪽 여백까지 써요.
+      if (!got && o.look.face) {
+        bottom = 540;
+        for (var pass = 0; !got && pass < 2; pass++) {
+          if (pass) {
+            if (!(o.back < x)) break;
+            room += x - o.back;
+            x = o.back;
+          }
+          for (var gap = want; !got && gap >= Math.min(want, FACE_TIGHTEST); gap--) {
+            got = attempt(gap, Math.min(o.look.size, PLAN_SMALLEST));
+            if (got && !got.fits) got = null;
+          }
+        }
       }
       if (!got) x = Math.max(o.back, Math.min(x, o.right - wasWide));
     }

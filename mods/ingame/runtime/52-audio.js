@@ -1,16 +1,11 @@
   // =========================================================================
   // 52. `OAudio` 후킹: 프레임 루프(`oaudio.update`) + 공포음 무음 · 큰 충격음 줄이기(`playSE`, `playBGS`, `fadeSE`, `fadeBGS`)
   // =========================================================================
-  function calmVolume(pathOrUrl, vol, isBgs) {
-    if (cfg.cuteAudio === "off") return vol;
+  function calmVolume(vol, muted, impact) {
+    if (muted) return 0;
+    if (!impact || vol == null) return vol;
     var v = Number(vol);
-    if (!isFinite(v)) return vol;
-    if (typeof pathOrUrl !== "string" || !pathOrUrl) return v;
-    if (pathOrUrl.indexOf("silence.mp3") !== -1) return 0;
-    var norm = normLogicalPath(pathOrUrl);
-    var sets = ensureAudioLookup();
-    if (isBgs) return sets.hb[norm] ? 0 : v;
-    return impactResolvedUrls[pathOrUrl] || sets.im[norm] ? Math.round(v * 0.25) : v;
+    return isFinite(v) ? Math.round(v * 0.25) : vol;
   }
 
   function patchOAudioInstance(inst) {
@@ -26,35 +21,53 @@
           return res;
         };
       }
-      if (typeof inst.playSE === "function") {
-        var origPlaySE = inst.playSE;
-        inst.playSE = function (t, e) {
-          var nextVol = calmVolume(t, e, false);
-          return origPlaySE.call(this, t, nextVol);
+      var fading = null;
+      var horrorBgs = false;
+      function wrapSound(name, bgs, fade) {
+        var original = inst[name];
+        if (typeof original !== "function") return;
+        inst[name] = function (path) {
+          var sets = ensureAudioLookup();
+          var norm = typeof path === "string" ? audioResolvedPaths[path] || normLogicalPath(path) : "";
+          // 페이드가 같은 소리를 일반 재생에 넘길 때 두 번 줄이지 않아요.
+          if (!bgs && !fade && fading && fading.path === norm && !fading.bgs) return original.apply(this, arguments);
+          var horror = hasOwn(bgs ? sets.hb : sets.hs, norm);
+          var enabled = cfg.cuteAudio !== "off";
+          var muted = enabled && (horror || /^(?:asset\/)?mod\/audio\/silence\.mp3$/.test(norm));
+          var impact = enabled && !bgs && hasOwn(sets.im, norm);
+          var args = arguments;
+          if (muted || impact) {
+            args = Array.prototype.slice.call(arguments);
+            args[1] = calmVolume(args[1], muted, impact);
+            if (fade) args[2] = calmVolume(args[2], muted, impact);
+          }
+          var previous = fading;
+          if (fade) fading = { path: norm, bgs: bgs };
+          try {
+            var result = original.apply(this, args);
+            if (bgs && result !== false) {
+              var audible = Number(args[1]) !== 0 || (fade && Number(args[2]) !== 0);
+              horrorBgs = horror && !muted && audible;
+            }
+            return result;
+          } finally {
+            fading = previous;
+          }
         };
       }
-      if (typeof inst.fadeSE === "function") {
-        var origFadeSE = inst.fadeSE;
-        inst.fadeSE = function (t, e, i, s) {
-          var v1 = calmVolume(t, e, false);
-          var v2 = calmVolume(t, i, false);
-          return origFadeSE.call(this, t, v1, v2, s);
+      wrapSound("playSE", false, false);
+      wrapSound("fadeSE", false, true);
+      wrapSound("playBGS", true, false);
+      wrapSound("fadeBGS", true, true);
+
+      if (typeof inst.stopBGS === "function") {
+        var stopBgs = inst.stopBGS;
+        inst.stopBGS = function () {
+          var result = stopBgs.apply(this, arguments);
+          if (result !== false) horrorBgs = false;
+          return result;
         };
-      }
-      if (typeof inst.playBGS === "function") {
-        var origPlayBGS = inst.playBGS;
-        inst.playBGS = function (t, e) {
-          var nextVol = calmVolume(t, e, true);
-          return origPlayBGS.call(this, t, nextVol);
-        };
-      }
-      if (typeof inst.fadeBGS === "function") {
-        var origFadeBGS = inst.fadeBGS;
-        inst.fadeBGS = function (t, e, i, s) {
-          var v1 = calmVolume(t, e, true);
-          var v2 = calmVolume(t, i, true);
-          return origFadeBGS.call(this, t, v1, v2, s);
-        };
+        inst._touqiMuteHorrorBgs = function () { if (horrorBgs) inst.stopBGS(); };
       }
     } catch (_e) {}
   }
@@ -71,3 +84,9 @@
   if (root.oaudio) {
     patchOAudioInstance(root.oaudio);
   }
+  onApply(function (current, before) {
+    var audio = root.oaudio;
+    if (current.cuteAudio !== "off" && before.cuteAudio === "off" && audio && audio._touqiMuteHorrorBgs) {
+      audio._touqiMuteHorrorBgs();
+    }
+  });

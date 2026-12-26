@@ -156,6 +156,27 @@
     return cloned;
   }
 
+  function stopCurrentShake() {
+    var canvas = root.tv && root.tv.canvas;
+    if (canvas && typeof canvas.stopShack === "function") canvas.stopShack();
+  }
+
+  onApply(function (now, before) {
+    if (now.shakeCalm === "zero" && before.shakeCalm !== "zero") stopCurrentShake();
+  });
+
+  function isPuzzleLimit(ev) {
+    var a = ev && ev.Argv;
+    return Array.isArray(a) && a[0] === "812" && a[1] === "0" && a[2] === "0" && (a[3] === "5" || a[3] === "9");
+  }
+
+  function withPuzzleLimit(ev, value) {
+    if (ev.Argv[3] === value) return ev;
+    var args = ev.Argv.slice();
+    args[3] = value;
+    return cloneEventWithArgv(ev, args);
+  }
+
   function wrapEventConstructors(target) {
     if (!target || target._touqiEventWrapped) return;
     target._touqiEventWrapped = true;
@@ -167,9 +188,7 @@
         try {
           if (cfg.shakeCalm === "zero") {
             try {
-              if (root.tv && root.tv.canvas && typeof root.tv.canvas.stopShack === "function") {
-                root.tv.canvas.stopShack();
-              }
+              stopCurrentShake();
             } catch (_e) {}
             return makeNoopEvent();
           }
@@ -283,25 +302,27 @@
       };
     }
 
-    // 7) IVar (op=207): 오장 퍼즐 vars[812] 5 <-> 9
+    // 7) 시작할 때의 한도를 같은 퍼즐의 판정에만 써요. 남은 횟수나 저장본은 손대지 않아요.
+    var puzzleLimit, puzzleOwner;
+    function puzzleSession() {
+      return (root.tv && root.tv.system && root.tv.system.vars) || target;
+    }
     if (typeof target.IVar === "function") {
       var OrigIVar = target.IVar;
       target.IVar = function (n, t) {
-        try {
-          if (n && Array.isArray(n.Argv) && n.Argv[0] === "812" && n.Argv[1] === "0" && n.Argv[2] === "0") {
-            if (cfg.puzzleMoves && n.Argv[3] === "5") {
-              var aOn = n.Argv.slice();
-              aOn[3] = "9";
-              return new OrigIVar(cloneEventWithArgv(n, aOn), t);
-            }
-            if (!cfg.puzzleMoves && n.Argv[3] === "9") {
-              var aOff = n.Argv.slice();
-              aOff[3] = "5";
-              return new OrigIVar(cloneEventWithArgv(n, aOff), t);
-            }
-          }
-        } catch (_e) {}
-        return new OrigIVar(n, t);
+        if (!isPuzzleLimit(n)) return new OrigIVar(n, t);
+        var value = cfg.puzzleMoves ? "9" : "5";
+        var event = new OrigIVar(withPuzzleLimit(n, value), t);
+        var init = event.init;
+        if (typeof init === "function") {
+          event.init = function () {
+            var result = init.apply(this, arguments);
+            puzzleOwner = puzzleSession();
+            puzzleLimit = value;
+            return result;
+          };
+        }
+        return event;
       };
     }
 
@@ -309,21 +330,9 @@
     if (typeof target.IIF === "function") {
       var OrigIIF = target.IIF;
       target.IIF = function (o, h) {
-        try {
-          if (o && Array.isArray(o.Argv) && o.Argv[0] === "812" && o.Argv[1] === "0" && o.Argv[2] === "0") {
-            if (cfg.puzzleMoves && o.Argv[3] === "5") {
-              var bOn = o.Argv.slice();
-              bOn[3] = "9";
-              return new OrigIIF(cloneEventWithArgv(o, bOn), h);
-            }
-            if (!cfg.puzzleMoves && o.Argv[3] === "9") {
-              var bOff = o.Argv.slice();
-              bOff[3] = "5";
-              return new OrigIIF(cloneEventWithArgv(o, bOff), h);
-            }
-          }
-        } catch (_e) {}
-        return new OrigIIF(o, h);
+        if (!isPuzzleLimit(o)) return new OrigIIF(o, h);
+        var value = puzzleOwner === puzzleSession() ? puzzleLimit : (cfg.puzzleMoves ? "9" : "5");
+        return new OrigIIF(withPuzzleLimit(o, value), h);
       };
     }
   }

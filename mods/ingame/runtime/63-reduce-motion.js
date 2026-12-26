@@ -7,9 +7,13 @@
   var FX_LOOP = 1; // 엔진의 그림 놀리기 갈래: 0 한 번 · 1 되풀이 · 2 말할 때만
 
   function fxPlayLoops(anim, on) {
-    if (!anim || !Array.isArray(anim.typeList) || !Array.isArray(anim.animationList)) return;
+    if (!anim || (anim.element && anim.element.disposed) || !Array.isArray(anim.typeList) || !Array.isArray(anim.animationList)) return;
     for (var i = 0; i < anim.animationList.length; i++) {
-      if (anim.typeList[i] === FX_LOOP) root.SAL_setAnimationPlay(anim.animationList[i].animation, on);
+      if (anim.typeList[i] !== FX_LOOP) continue;
+      try {
+        var el = anim.animationList[i] && anim.animationList[i].animation;
+        if (el != null && !el.disposed) root.SAL_setAnimationPlay(el, on);
+      } catch (_e) {}
     }
   }
 
@@ -30,21 +34,37 @@
 
     onApply(function (now, before) {
       if (now.reduceMotion === before.reduceMotion) return;
-      var pics = (root.tv && root.tv.canvas && root.tv.canvas.GamePictrue) || [];
-      for (var i = 0; i < pics.length; i++) fxPlayLoops(pics[i], !now.reduceMotion);
+      var visit = function (node) { fxPlayLoops(node, !now.reduceMotion); };
+      var seen = visitScenePictures(visit);
+      var scene = root.tv && root.tv.scene;
+      var box = root.tv && root.tv.canvas && root.tv.canvas.sFloatButton;
+      if (scene) {
+        try { walkLiveTree(scene.container, visit, seen); } catch (_e) {}
+        try { walkLiveTree(scene.mask, visit, seen); } catch (_e) {}
+      }
+      if (box) {
+        walkLiveTree(box, visit, seen);
+        try {
+          eachLiveItem(typeof box._touqiItems === "function" && box._touqiItems(), function (item) {
+            walkLiveTree(item, visit, seen);
+          });
+        } catch (_e) {}
+      }
     });
   }
 
   function fxWrapMovePic(maker) {
     var OrigMove = maker.IMovePic;
-    if (typeof OrigMove !== "function") return;
+    if (typeof OrigMove !== "function" || OrigMove._touqiMove) return;
     maker.IMovePic = function (ev, interp) {
       var inst = new OrigMove(ev, interp);
       var origLayer = inst.moveLayer;
       if (typeof origLayer !== "function") return inst;
       inst.moveLayer = function (pic, to) {
         var skipping = root.onTouchLong || (root.tv && root.tv.system && root.tv.system.quickRun);
-        if (!cfg.reduceMotion || skipping || !(to.frames > 0) || to.frames > FX_LONG_MOVE_MS) return origLayer.apply(this, arguments);
+        if (!cfg.reduceMotion || skipping || !to || !(to.frames > 0) || to.frames > FX_LONG_MOVE_MS ||
+            !pic || typeof pic.setPosition !== "function" || typeof pic.setScale !== "function" ||
+            typeof pic.setMirror !== "function" || typeof pic.fadeTo !== "function") return origLayer.apply(this, arguments);
         pic.setPosition(to.x, to.y);
         pic.setScale(to.zoom_x, to.zoom_y);
         pic.setMirror(to.mirror);
@@ -52,8 +72,11 @@
       };
       return inst;
     };
+    maker.IMovePic.prototype = OrigMove.prototype;
+    maker.IMovePic._touqiMove = true;
   }
 
+  fxWrapMovePic(root);
   if (typeof root.IEventMaker === "function") {
     var FxOrigEventMaker = root.IEventMaker;
     var FxEventMaker = function () {
