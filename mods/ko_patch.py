@@ -86,7 +86,7 @@ def companion_source_sha(touqi_dir: Path) -> str:
 
 def install_root(touqi_dir: Path) -> Path:
     """`updates/vX.Y.Z` 안에서 실행 중이면 사용자가 압축을 푼 바깥 폴더를 돌려줘요."""
-    d = Path(touqi_dir)
+    d = Path(os.path.abspath(touqi_dir))
     return d.parent.parent if d.parent.name == "updates" else d
 
 

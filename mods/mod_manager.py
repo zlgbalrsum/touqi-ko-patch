@@ -48,6 +48,7 @@ from ingame import settings  # noqa: E402
 from safe_io import (  # noqa: E402
     atomic_copy2 as _atomic_copy2,
     atomic_write_bytes as _atomic_write_bytes,
+    check_child,
     copy_writable,
     is_same_path,
     keep_copy,
@@ -55,9 +56,6 @@ from safe_io import (  # noqa: E402
     remove_file,
     replace_file,
 )
-
-STEAM_APPID = 3686930
-
 
 # 한패 자료의 자리는 전부 ko_patch 한 곳에서 정해요
 _env_path = ko_patch.env_path
@@ -81,7 +79,12 @@ CACHE_DIR = MODS_DIR / "cache"
 
 GAME_FOLDER_NAME = "\u982d\u4e03"
 DEFAULT_STEAM_GAME = Path(r"C:\Program Files (x86)\Steam\steamapps\common") / GAME_FOLDER_NAME
-EXPECTED_MSYH_SHA256 = "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f"
+ko_patch.ensure_tools_on_path(TOUQI_DIR)
+try:
+    from mods_link import EXPECTED_MSYH_SHA256, STEAM_APPID  # type: ignore
+except ImportError:  # 공용 원본이 없는 v1.1.x 설치기 옆에 모드팩만 둔 옛 배치예요.
+    STEAM_APPID = 3686930
+    EXPECTED_MSYH_SHA256 = "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f"
 
 # 고를 수 있는 스킨의 원본은 mods/ingame/palettes.json(판) · options/10-skin.json(옛 이름)이에요
 VALID_THEMES: tuple[str, ...] = tuple(p["id"] for p in settings.palettes()["palettes"] if p["status"] == "ready")
@@ -160,6 +163,19 @@ LogFn = Callable[[str], None]
 
 _SWAP_JOURNAL_PREFIX = ".touqi-swap."
 _SWAP_LEFTOVER_RE = re.compile(r"^\.(?P<name>.+)\.(?P<kind>new|prev|tmp)\.(?P<tag>\d+\.\d+)$")
+_PACK_TARGETS = frozenset(f"Asset/data/{name}" for name in ALL_DATA_PACKS)
+
+
+def _is_game_target(rel: str) -> bool:
+    """설치 기록과 원복이 공통으로 쓰는 게임 파일 범위예요. 저장 자료는 포함하지 않아요."""
+    link = _mods_link()
+    if hasattr(link, "is_game_target"):
+        return link.is_game_target(rel)
+    # 설치기와 모드팩을 따로 받은 옛 판에서는 공용 도구가 없을 수 있어요.
+    if any(not part or part.endswith((".", " ")) or ":" in part for part in rel.split("/")):
+        return False
+    return (rel in _PACK_TARGETS or rel in ("Asset/font/msyh.ttc", "Asset/script/engine.cg")
+            or rel.startswith("Asset/shader/") and rel.endswith(".cmgl"))
 
 STEAM_VERIFY_HELP = ko_patch.STEAM_VERIFY
 
@@ -257,9 +273,17 @@ class _PackSwap:
         self.failed: list[tuple[Path, str]] = []  # rollback()이 못 되돌린 (대상, 까닭)
 
     def stage(self, plan: list[tuple[Path, Path]]) -> None:
+        destinations = {os.path.normcase(os.path.realpath(dst)) for _, dst in self._staged}
         for src, dst in plan:
+            if self._root is not None:
+                check_child(self._root, dst)
             if is_same_path(src, dst):
                 raise ValueError(f"원본과 대상 경로가 같습니다(자기 덮어쓰기 차단): {dst}")
+            key = os.path.normcase(os.path.realpath(dst))
+            if key in destinations:
+                raise ValueError(f"같은 파일을 한 번에 두 번 교체할 수 없어요: {dst}")
+            destinations.add(key)
+        for src, dst in plan:
             dst.parent.mkdir(parents=True, exist_ok=True)
             tmp = dst.parent / f".{dst.name}.new.{self._tag}"
             self._staged.append((tmp, dst))
@@ -282,6 +306,16 @@ class _PackSwap:
             )
         before = _sha256_file(filemap) if filemap.is_file() else ""
         _atomic_write_json(self._journal, {"schema_version": 1, "files": files, "filemap_before": before})
+
+    def protect(self, dst: Path) -> None:
+        """바로 교체할 파일만 옆에 챙겨요. 처음 생긴 파일은 실패하면 다시 걷어요."""
+        if dst.is_symlink():
+            raise ValueError(f"바로 가기는 바꿀 수 없어요: {dst}")
+        prev = None
+        if dst.exists():
+            prev = dst.parent / f".{dst.name}.prev.{self._tag}"
+            keep_copy(dst, prev)
+        self._swapped.append((dst, prev))
 
     def swap(self) -> None:
         self._staged.sort(key=lambda item: item[1].name == "filemap.bin")
@@ -327,9 +361,11 @@ class _PackSwap:
 
     def commit(self) -> None:
         if self._journal is not None and not remove_file(self._journal):
-            # 못 지우면 끝났다고 적어요. 그것도 안 되면 아래에서 이전 파일을 지워서, 다음 실행이 되돌릴 것이 없게 해요
-            with contextlib.suppress(OSError):
+            # 지난 파일까지 잠긴 경우에도 확정한 교체를 다음 실행이 되돌리지 않도록 옆에 표시해요.
+            try:
                 _atomic_write_json(self._journal, {"schema_version": 1, "done": True, "files": []})
+            except OSError:
+                _atomic_write_bytes(self._journal.with_suffix(".done"), b'{"done":true}')
         # 이 순간부터 「끝난 교체」예요
         for _dst, prev in self._swapped:
             if prev is not None:
@@ -362,29 +398,57 @@ def recover_interrupted_swap(game_dir: Path, log: LogFn) -> None:
     game_dir = Path(game_dir)
     asset = game_dir / "Asset"
     folders = [asset / "data", asset / "script", asset / "font", asset / "shader"]
+    for folder in folders:
+        check_child(game_dir, folder)
     folders += [p for p in (asset / "shader").rglob("*") if p.is_dir()]
     prevs: dict[str, dict[Path, Path]] = {}  # 교체 번호 -> {대상: 이전 파일}
     junk: list[Path] = []
     for folder in folders:
         if not folder.is_dir():
             continue
+        check_child(game_dir, folder)
         for fp in folder.iterdir():
             m = _SWAP_LEFTOVER_RE.match(fp.name)
-            if m is None or not fp.is_file():
+            if m is None or not fp.is_file() or fp.is_symlink():
                 continue
+            target = folder / m.group("name")
+            if not _is_game_target(target.relative_to(game_dir).as_posix()):
+                continue
+            check_child(game_dir, target)
             if m.group("kind") == "prev":
-                prevs.setdefault(m.group("tag"), {})[folder / m.group("name")] = fp
+                prevs.setdefault(m.group("tag"), {})[target] = fp
             else:
                 junk.append(fp)
 
     restored: list[str] = []
     for journal in sorted((asset / "data").glob(f"{_SWAP_JOURNAL_PREFIX}*.json")):
-        mine = prevs.pop(journal.name[len(_SWAP_JOURNAL_PREFIX) : -len(".json")], {})
-        record = _load_json_object(journal, "교체 기록")
-        if record.get("done"):
-            junk += [*mine.values(), journal]
+        tag = journal.name[len(_SWAP_JOURNAL_PREFIX) : -len(".json")]
+        if not re.fullmatch(r"\d+\.\d+", tag) or journal.is_symlink():
             continue
-        placed = {game_dir / str(e["path"]): e for e in record.get("files") or []}
+        mine = prevs.pop(tag, {})
+        marker = journal.with_suffix(".done")
+        try:
+            confirmed = marker.is_file() and not marker.is_symlink() and _load_json_object(marker, "교체 완료 표시").get("done") is True
+            record = {"done": True} if confirmed else _load_json_object(journal, "교체 기록")
+        except RuntimeError as exc:
+            raise RuntimeError(f"교체 기록을 보존했어요. {STEAM_VERIFY_HELP}를 확인해 주세요. {exc}") from exc
+        if record.get("done") is True:
+            junk += list(mine.values())
+            if remove_file(journal) and confirmed:
+                remove_file(marker)
+            continue
+        placed: dict[Path, dict[str, Any]] = {}
+        if not isinstance(record.get("files"), list):
+            raise RuntimeError(f"교체 기록에 파일 목록이 없어요. {STEAM_VERIFY_HELP}를 확인해 주세요.")
+        for entry in record["files"]:
+            if (not isinstance(entry, dict) or not isinstance(entry.get("path"), str)
+                    or not _is_game_target(entry["path"]) or (game_dir / entry["path"]) in placed
+                    or type(entry.get("size")) is not int or type(entry.get("mtime_ns")) is not int
+                    or not isinstance(entry.get("existed"), bool)):
+                raise RuntimeError(f"교체 기록에 잘못된 파일이 있어요. {STEAM_VERIFY_HELP}를 확인해 주세요.")
+            dst = game_dir / entry["path"]
+            check_child(game_dir, dst)
+            placed[dst] = entry
 
         def is_ours(dst: Path) -> bool:
             st, entry = dst.stat(), placed.get(dst)
@@ -418,8 +482,8 @@ def recover_interrupted_swap(game_dir: Path, log: LogFn) -> None:
                 replace_file(prev, dst)
                 restored.append(dst.name)
             for dst, entry in placed.items():
-                if not entry["existed"] and dst.is_file() and is_ours(dst):
-                    remove_file(dst)
+                if not entry["existed"] and dst.is_file() and is_ours(dst) and not remove_file(dst):
+                    raise RuntimeError(f"{dst.name}이 잠겨 교체 기록을 남겼어요. 다른 창을 닫고 다시 시도해 주세요.")
         junk.append(journal)
     for mine in prevs.values():
         for dst, prev in mine.items():
@@ -437,7 +501,7 @@ def recover_interrupted_swap(game_dir: Path, log: LogFn) -> None:
 
 
 _WRITE_LOCK_GUARD = threading.Lock()
-_WRITE_LOCK_STATE: dict[str, Any] = {"owner": None, "depth": 0, "held": None}
+_WRITE_LOCK_STATE: dict[str, Any] = {"owner": None, "depth": 0, "held": None, "paths": set()}
 _BUSY_MESSAGE = (
     "다른 모드 적용·복구 작업이 이미 진행 중이에요. 그 작업이 끝난 뒤 다시 실행해 주세요 "
     "(모드 설정 창이나 원복 창을 두 개 띄웠는지 확인해 주세요)."
@@ -453,17 +517,18 @@ def _game_write_lock(mod_backups_dir: Path, game_dir: Path | None = None) -> Ite
     """
     me = threading.get_ident()
     st = _WRITE_LOCK_STATE
+    folders = [Path(mod_backups_dir), *([Path(game_dir)] if game_dir else [])]
+    paths = {os.path.normcase(os.path.realpath(f)) for f in folders}
     with _WRITE_LOCK_GUARD:
         if st["depth"] > 0:
-            if st["owner"] != me:
+            if st["owner"] != me or not paths.issubset(st["paths"]):
                 raise RuntimeError(_BUSY_MESSAGE)
             st["depth"] += 1
         else:
             link = _mods_link()
-            folders = [Path(mod_backups_dir), *([Path(game_dir)] if game_dir else [])]
             held = link.write_lock(*folders) if link is not None else lock_folders(*folders)
             held.__enter__()
-            st.update(owner=me, depth=1, held=held)
+            st.update(owner=me, depth=1, held=held, paths=paths)
     try:
         yield
     finally:
@@ -471,7 +536,7 @@ def _game_write_lock(mod_backups_dir: Path, game_dir: Path | None = None) -> Ite
             st["depth"] -= 1
             if st["depth"] <= 0:
                 held = st["held"]
-                st.update(owner=None, depth=0, held=None)
+                st.update(owner=None, depth=0, held=None, paths=set())
                 held.__exit__(None, None, None)
 
 
@@ -490,7 +555,7 @@ def _locked_when_writing(fn: Callable[..., Any]) -> Callable[..., Any]:
 
 
 # 「모드만 빼기」가 부른 적용인지. 끊겼을 때 무엇을 마저 해야 하는지 적는 데 써요
-_REMOVING: contextvars.ContextVar[bool] = contextvars.ContextVar("removing", default=False)
+_REMOVING: contextvars.ContextVar[str] = contextvars.ContextVar("removing", default="")
 
 
 def _mark_begin(mod_backups_dir: Path, what: str) -> bool:
@@ -573,7 +638,7 @@ def discover_steam_game_dir(explicit: Path | str | None = None) -> Path | None:
 
 def read_steam_buildid(game_dir: Path | str, appid: int = STEAM_APPID) -> str | None:
     """게임 폴더 옆 `steamapps/appmanifest_<appid>.acf`에서 지금 설치된 Steam 빌드 번호를 읽습니다."""
-    acf = Path(game_dir).parent.parent / f"appmanifest_{appid}.acf"
+    acf = Path(game_dir).resolve().parent.parent / f"appmanifest_{appid}.acf"
     try:
         txt = acf.read_text(encoding="utf-8", errors="ignore")
     except OSError:
@@ -592,20 +657,33 @@ def check_steam_build(
     Steam 업데이트로 원본이 바뀌었는데 옛 백업으로 팩을 다시 구우면 새 실행 파일에 옛 데이터가 깔려요.
     """
     backup_build: str | None = None
-    appid = STEAM_APPID
     mf_path = _touqi_backups_dir(Path(touqi_dir)) / "manifest.json"
     try:
         mf = json.loads(mf_path.read_text(encoding="utf-8-sig"))
         if isinstance(mf, dict):
-            raw_build = str(mf.get("buildid") or "").strip()
+            raw_build = str(mf.get("buildid") or mf.get("steam_buildid") or "").strip()
             backup_build = raw_build or None
-            appid = int(mf.get("steam_appid") or STEAM_APPID)
     except (OSError, ValueError, TypeError):
         backup_build = None
-    game_build = read_steam_buildid(game_dir, appid)
+    game_build = read_steam_buildid(game_dir, STEAM_APPID)
     if backup_build is None or game_build is None:
         return None, backup_build, game_build
     return backup_build == game_build, backup_build, game_build
+
+
+def _filemap_signature(game_dir: Path) -> str | None:
+    link = _mods_link()
+    if hasattr(link, "filemap_signature"):
+        return link.filemap_signature(game_dir)
+    fp = game_dir / "Asset" / "data" / "filemap.bin"
+    check_child(game_dir, fp)
+    return _sha256_file(fp) if fp.is_file() else None
+
+
+def _check_prepared_game(game_dir: Path, touqi_dir: Path, expected: tuple[str | None, str | None, str | None]) -> None:
+    _, backup_build, game_build = check_steam_build(game_dir, touqi_dir)
+    if expected != (backup_build, game_build, _filemap_signature(game_dir)):
+        raise RuntimeError("준비하는 동안 원본 판이나 게임 위치표가 달라졌어요. Steam 업데이트가 끝난 뒤 다시 시도해 주세요.")
 
 
 def _steam_build_mismatch_message(backup_build: str | None, game_build: str | None) -> str:
@@ -738,7 +816,7 @@ def _read_installed_ko_name_mode(touqi_dir: Path = TOUQI_DIR) -> str:
     fp = _touqi_backups_dir(touqi_dir) / "installed-version.json"
     if fp.is_file():
         try:
-            obj = json.loads(fp.read_text(encoding="utf-8"))
+            obj = json.loads(fp.read_text(encoding="utf-8-sig"))
             mode = str(obj.get("name_mode") or "").strip().lower()
             if mode in VALID_NAME_MODES:
                 return mode
@@ -755,7 +833,8 @@ def _save_ko_name_mode(touqi_dir: Path, name_mode: str, log: LogFn = print) -> N
     try:
         record = _load_json_object(fp, "설치 기록")
     except RuntimeError:
-        return  # 못 읽는 기록은 설치기가 새로 써요
+        log("[경고] 설치 기록을 읽을 수 없어 선택한 이름 표기를 저장하지 못했어요. 기존 파일은 보존했어요.")
+        return
     if record.get("name_mode") != name_mode:
         try:
             _atomic_write_json(fp, {**record, "name_mode": name_mode})
@@ -763,48 +842,60 @@ def _save_ko_name_mode(touqi_dir: Path, name_mode: str, log: LogFn = print) -> N
             log(f"[경고] 고른 이름 표기를 설치 기록에 적지 못했어요. 다음 업데이트 때 표기가 돌아가면 다시 골라 주세요: {exc}")
 
 
+def _mod_build(manifest: dict) -> str:
+    """설치기와 같은 기준을 써요. 도구가 없는 옛 설치는 적힌 판만 인정해요."""
+    link = _mods_link()
+    if hasattr(link, "recorded_mod_build"):
+        return link.recorded_mod_build(manifest)
+    return str(manifest.get("buildid") or "").strip() or str(manifest.get("steam_buildid") or "").strip()
+
+
+def _verified_files(root: Path, *, mod: bool) -> dict[str, dict[str, Any]]:
+    """복구할 파일의 위치와 원본을 대조해요. 처음 설치할 때는 모드 목록이 없을 수 있어요."""
+    mf_path = root / "manifest.json"
+    if mod and not mf_path.exists() and not mf_path.is_symlink():
+        return {}
+    label = "모드" if mod else "한패"
+    try:
+        _ensure_import_paths()
+        from restore import resolve_safe_rel  # type: ignore
+
+        manifest = _load_json_object(resolve_safe_rel(root, "manifest.json"), label + " 원본 백업")
+        files = manifest.get("files")
+        if not isinstance(files, list) or not files:
+            raise ValueError("목록이 비었거나 읽을 수 없어요.")
+        if mod and (root.parent / "manifest.json").is_file():
+            mod_build = _mod_build(manifest)
+            main = _load_json_object(resolve_safe_rel(root.parent, "manifest.json"), "한패 원본 백업")
+            main_build = str(main.get("buildid") or "").strip() or str(main.get("steam_buildid") or "").strip()
+            if main_build and main_build != mod_build:
+                raise ValueError("한패와 모드가 같은 게임 판의 원본인지 확인할 수 없어요.")
+        by_rel: dict[str, dict[str, Any]] = {}
+        names: set[str] = set()
+        for entry in files:
+            if not isinstance(entry, dict) or not isinstance(entry.get("game_rel_path"), str):
+                raise ValueError("설치 위치가 빠졌어요.")
+            rel = entry["game_rel_path"].replace("\\", "/")
+            if rel.casefold() in names or not _is_game_target(rel):
+                raise ValueError("복구할 위치가 맞지 않거나 겹쳐요.")
+            names.add(rel.casefold())
+            fp = resolve_safe_rel(root, entry.get("backup_rel_path"), "모드 원본" if mod else "한패 원본")
+            if (not fp.is_file() or type(entry.get("size")) is not int or fp.stat().st_size != entry["size"]
+                    or _sha256_file(fp) != entry.get("sha256")):
+                raise ValueError(f"{rel} 원본이 없거나 내용이 달라요.")
+            by_rel[rel] = {**entry, "abs_backup": fp}
+        return by_rel
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise RuntimeError(f"{label} 원본 백업 manifest.json 확인에 실패했어요. {exc}\n"
+                           f"백업 폴더를 보관하고 {STEAM_VERIFY_HELP}를 확인해 주세요.") from exc
+
+
 def _verify_touqi_backups(touqi_dir: Path) -> dict[str, dict[str, Any]]:
-    """`touqi/backups/manifest.json`(또는 `backup/manifest.json`) 무결성을 읽기 전용으로 검증하고 파일 메타 맵을 반환합니다."""
-    bk_root = _touqi_backups_dir(touqi_dir)
-    mf_path = bk_root / "manifest.json"
-    if not mf_path.is_file():
-        raise FileNotFoundError(f"한패 원본 백업 manifest.json을 찾을 수 없습니다: {mf_path}")
-    manifest = json.loads(mf_path.read_text(encoding="utf-8"))
-    by_rel: dict[str, dict[str, Any]] = {}
-    for entry in manifest.get("files", []):
-        fp = bk_root / entry["backup_rel_path"]
-        if not fp.is_file() or fp.stat().st_size != entry["size"] or _sha256_file(fp) != entry["sha256"]:
-            raise RuntimeError(f"한패 원본 백업이 손상되었습니다: {entry['name']}")
-        rel = str(entry["game_rel_path"]).replace("\\", "/")
-        by_rel[rel] = {**entry, "abs_backup": fp}
-    return by_rel
+    return _verified_files(_touqi_backups_dir(touqi_dir), mod=False)
 
 
 def _verify_mod_manifest(mod_backups_dir: Path) -> dict[str, dict[str, Any]]:
-    """`<모드 상태 폴더>/manifest.json`의 기존 항목 무결성을 검증합니다."""
-    mf_path = mod_backups_dir / "manifest.json"
-    if not mf_path.is_file():
-        return {}
-    manifest = _load_json_object(mf_path, "모드 원본 백업 manifest.json")
-    files = manifest.get("files", [])
-    if not isinstance(files, list):
-        raise RuntimeError(f"모드 원본 백업 manifest.json 의 files 항목이 목록이 아닙니다: {mf_path}")
-    by_rel: dict[str, dict[str, Any]] = {}
-    for entry in files:
-        try:
-            g_rel_raw = str(entry["game_rel_path"])
-            fp = mod_backups_dir / str(entry["backup_rel_path"])
-            exp_size = int(entry["size"])
-            exp_sha = str(entry["sha256"])
-        except (KeyError, TypeError, ValueError) as exc:
-            raise RuntimeError(
-                f"모드 원본 백업 manifest.json 항목이 올바르지 않습니다({exc!r}): {mf_path}"
-            ) from exc
-        if not fp.is_file() or fp.stat().st_size != exp_size or _sha256_file(fp) != exp_sha:
-            raise RuntimeError(f"모드 원본 백업이 손상되었습니다: {g_rel_raw}")
-        rel = g_rel_raw.replace("\\", "/")
-        by_rel[rel] = {**entry, "abs_backup": fp}
-    return by_rel
+    return _verified_files(mod_backups_dir, mod=True)
 
 
 def _known_mod_shader_variant(rel_under_shader: str, data: bytes) -> str | None:
@@ -813,9 +904,11 @@ def _known_mod_shader_variant(rel_under_shader: str, data: bytes) -> str | None:
     테마 `normal.cmgl` 3종과 공포 완화 `effect/*.cmgl`(soft/zero)은 원본과 무관한 고정 출력이라
     정확히 가려낼 수 있어요. 이런 파일을 「원본」으로 백업하면 원복해도 모드 셰이더가 되살아나요.
     """
+    if rel_under_shader != "normal.cmgl" and not rel_under_shader.startswith("effect/"):
+        return None
     shader_mod = _optional_import("skins.patch_shaders")
     if shader_mod is None:
-        return None
+        raise RuntimeError("셰이더를 확인할 도구가 없어요. 같은 판의 모드팩을 모두 풀고 다시 시도해 주세요.")
     try:
         if rel_under_shader == "normal.cmgl":
             for theme in getattr(shader_mod, "THEMES", ()):
@@ -825,8 +918,8 @@ def _known_mod_shader_variant(rel_under_shader: str, data: bytes) -> str | None:
             for level in getattr(shader_mod, "HORROR_CALM_LEVELS", ()):
                 if level != "off" and shader_mod.build_effect_shader(rel_under_shader, b"", level) == data:
                     return f"공포 완화 {level}"
-    except Exception:
-        return None
+    except Exception as exc:
+        raise RuntimeError(f"셰이더 원본을 확인하지 못했어요. {rel_under_shader} 파일을 보존하고 멈췄어요.") from exc
     return None
 
 
@@ -861,6 +954,7 @@ def _drop_poisoned_shader_copies(mod_backups_dir: Path) -> None:
     ]
     if bad:
         for fp in (root / "manifest.json", *bad):
+            check_child(mod_backups_dir, fp)
             remove_file(fp)
 
 
@@ -881,6 +975,9 @@ def ensure_mod_backups(
     import patch_bitmap_shader as pbs  # type: ignore
 
     emit = log or (lambda _msg: None)
+    build_ok, main_build, game_build = check_steam_build(game_dir, touqi_dir)
+    if build_ok is False or (game_build and not main_build):
+        raise RuntimeError("한패 원본과 현재 게임 판이 달라 백업을 바꾸지 않았어요. 설치기로 먼저 확인해 주세요.")
     touqi_map = _verify_touqi_backups(touqi_dir)
     existing_map = _verify_mod_manifest(mod_backups_dir)
 
@@ -888,6 +985,13 @@ def ensure_mod_backups(
     manifest: dict[str, Any]
     if mf_path.is_file():
         manifest = _load_json_object(mf_path, "모드 원본 백업 manifest.json")
+        recorded = _mod_build(manifest)
+        expected_build = game_build or main_build
+        if expected_build and expected_build != recorded:
+            raise RuntimeError("기존 모드 백업이 현재 게임과 같은 판인지 확인할 수 없어 보존했어요.")
+        # 구판의 전체 원본 목록으로 확인한 판은 파일 추가 후에도 새 목록에 함께 남겨요.
+        if recorded and not any(str(manifest.get(k) or "").strip() for k in ("buildid", "steam_buildid")):
+            manifest["steam_buildid"] = recorded
         if not isinstance(manifest.get("files"), list):
             manifest["files"] = []
     else:
@@ -896,7 +1000,7 @@ def ensure_mod_backups(
             "game_title": "頭七",
             "created_at_utc": _utc_now(),
             # 어느 게임 빌드의 원본인지 적어 둬요. 게임이 업데이트된 뒤 옛 파일로 덮지 않으려고요
-            "steam_buildid": read_steam_buildid(game_dir) or "",
+            "steam_buildid": game_build or main_build or "",
             "files": [],
         }
 
@@ -949,86 +1053,128 @@ def ensure_mod_backups(
             if why:
                 raise RuntimeError(
                     f"모드 원본 백업 {pname} 이 지금 한패 원본 색인과 맞지 않아요({why}).\n"
-                    f"  Steam 업데이트로 원본이 바뀌었다면 {mod_backups_dir} 폴더를 다른 이름으로 옮긴 뒤 다시 적용해 주세요."
+                    f"  기존 백업을 보존하고 {STEAM_VERIFY_HELP}를 확인한 뒤 한패 설치기를 다시 실행해 주세요."
                 )
 
     # (나) 새로 백업할 파일이 이미 모드 적용본이면 아무것도 저장하지 않고 멈춰요(백업 오염 방지)
+    def suspect(rel: str, path: Path) -> str | None:
+        if rel.startswith("Asset/data/"):
+            return _pack_mismatch(Path(rel).name, path)
+        if rel == "Asset/shader/bitmap.cmgl":
+            return None if _sha256_file(path) == pbs.ORIGINAL_SHA256 else "원본 글자 셰이더와 내용이 달라요"
+        return _shader_file_variant(rel, path)
+
+    sources = {rel: src for _, rel, src in targets}
+    source_digests = {rel: _sha256_file(src) for rel, src in sources.items() if rel not in existing_map}
+    prior_digests: dict[str, str] = {}
     contaminated: list[str] = []
     reseed: set[str] = set()
-    for g_rel, info in existing_map.items():
-        variant = _shader_file_variant(g_rel, info["abs_backup"])
+    for rel, item in existing_map.items():
+        variant = suspect(rel, item["abs_backup"])
         if variant:
-            cur = game_dir / g_rel
-            if cur.is_file() and _shader_file_variant(g_rel, cur) is None:
-                reseed.add(g_rel)
+            if rel in sources and not suspect(rel, sources[rel]):
+                source_digests[rel] = _sha256_file(sources[rel])
+                prior_digests[rel] = item["sha256"]
+                reseed.add(rel)
             else:
-                contaminated.append(f"{g_rel} (옛 백업에 든 모드 셰이더: {variant})")
-    for _name, g_rel, src in targets:
-        if g_rel in existing_map:
+                contaminated.append(f"{rel} (옛 백업의 문제: {variant})")
+    for _, rel, src in targets:
+        if rel in existing_map:
             continue
-        dst = mod_backups_dir / _backup_rel(g_rel)
+        dst = mod_backups_dir / _backup_rel(rel)
+        check_child(mod_backups_dir, dst)
         probe = dst if dst.is_file() else src
-        if g_rel.startswith("Asset/data/"):
-            why = _pack_mismatch(Path(g_rel).name, probe)
-            if why:
-                contaminated.append(f"{g_rel} (원본 색인과 크기 불일치: {why})")
-        else:
-            variant = _shader_file_variant(g_rel, probe)
-            if variant:
-                contaminated.append(f"{g_rel} (모드 셰이더: {variant})")
+        if probe == dst:
+            prior_digests[rel] = _sha256_file(dst)
+        variant = suspect(rel, probe)
+        if variant:
+            if probe == dst and rel.startswith("Asset/shader/") and not suspect(rel, src):
+                reseed.add(rel)
+            else:
+                contaminated.append(f"{rel} ({variant})")
+        elif dst.is_file() and _sha256_file(dst) != _sha256_file(src):
+            # 둘 다 원본처럼 보이면 어느 쪽이 맞는지 추측하지 않아요.
+            raise RuntimeError(f"목록 밖 사본 {dst.name}과 게임 파일이 달라요. 두 파일을 보존했어요. "
+                               f"{STEAM_VERIFY_HELP}로 원본을 확인한 뒤 목록 밖 사본을 따로 보관해 주세요.")
     if contaminated:
         raise RuntimeError(
-            "게임 폴더의 다음 파일이 이미 모드가 적용된 상태라 「원본」으로 백업할 수 없어요:\n"
+            "원본을 확인할 수 없어 백업을 바꾸지 않았어요.\n"
             + "\n".join(f"  - {line}" for line in contaminated)
-            + f"\n  해결: {STEAM_VERIFY_HELP}로 원본을 되돌리고, "
-            "한국어 패치를 다시 설치한 뒤 한 번 더 실행해 주세요."
+            + f"\n  {STEAM_VERIFY_HELP}로 원본을 되돌리고 한국어 패치를 다시 설치해 주세요."
         )
 
     if reseed:
-        for g_rel in reseed:
-            existing_map.pop(g_rel)
+        for rel in reseed:
+            existing_map.pop(rel, None)
         manifest["files"] = [e for e in manifest["files"] if str(e["game_rel_path"]).replace("\\", "/") not in reseed]
-        emit(f"[백업] 옛 백업에 모드 셰이더가 들어 있어 지금 게임의 원본으로 바로잡아요: {', '.join(sorted(reseed))}")
-    if not dry_run:
-        _drop_poisoned_shader_copies(mod_backups_dir)
+        emit(f"[백업] 이전 사본을 따로 보존하고 확인한 원본을 써요: {', '.join(sorted(reseed))}")
 
     added: list[str] = []
-    for name, g_rel, src in targets:
-        if g_rel in existing_map:
-            continue
-        b_rel = _backup_rel(g_rel)
-        dst = mod_backups_dir / b_rel
-        if dry_run:
-            added.append(g_rel)
-            continue
-        if dst.is_file() and g_rel not in reseed:
-            # 파일이 이미 존재하면 덮어쓰지 않고 해시만 등록
-            dst_sha = _sha256_file(dst)
-        else:
-            src_sha = _sha256_file(src)
-            _atomic_copy2(src, dst)
-            dst_sha = _sha256_file(dst)
-            if dst_sha != src_sha:
-                raise IOError(f"백업 복사 후 SHA-256 불일치: {g_rel}")
-        entry = {
-            "name": name,
-            "game_rel_path": g_rel,
-            "backup_rel_path": b_rel,
-            "size": dst.stat().st_size,
-            "sha256": dst_sha,
-        }
-        manifest["files"].append(entry)
-        existing_map[g_rel] = {**entry, "abs_backup": dst}
-        added.append(g_rel)
+    backups = _PackSwap()
+    created_copies: list[tuple[Path, Path, str]] = []
+    unlisted = mod_backups_dir / "unlisted"
+    new_folder = not unlisted.exists()
+    try:
+        for name, rel, src in targets:
+            if rel in existing_map:
+                continue
+            added.append(rel)
+            if dry_run:
+                continue
+            b_rel = _backup_rel(rel)
+            dst = mod_backups_dir / b_rel
+            check_child(mod_backups_dir, dst)
+            previous = prior_digests.get(rel)
+            if (dst.is_file() and _sha256_file(dst) != previous) or (not dst.is_file() and previous is not None):
+                raise FileExistsError(f"백업을 준비하는 동안 사본이 바뀌어 현재 자료를 보존했어요: {rel}")
+            expected = source_digests[rel]
+            if previous is None or rel in reseed:
+                if previous is not None:
+                    keep = unlisted / f"{dst.name}.{previous}"
+                    check_child(mod_backups_dir, keep)
+                    if not keep.exists():
+                        _atomic_copy2(dst, keep, expected_sha256=previous)
+                        created_copies.append((keep, dst, previous))
+                    if _sha256_file(keep) != previous:
+                        raise OSError(f"이전 사본을 따로 보관하지 못했어요: {rel}")
+                _atomic_copy2(src, dst, expected_sha256=expected, previous_sha256=previous, before_replace=backups.protect)
+                copied = _sha256_file(dst)
+            else:
+                copied = _sha256_file(dst)
+            if copied != expected or _sha256_file(src) != expected:
+                raise IOError(f"백업을 준비하는 동안 내용이 달라졌어요: {rel}")
+            entry = {"name": name, "game_rel_path": rel, "backup_rel_path": b_rel,
+                     "size": dst.stat().st_size, "sha256": copied}
+            manifest["files"].append(entry)
+            existing_map[rel] = {**entry, "abs_backup": dst}
 
-    if added and not dry_run:
-        manifest["updated_at_utc"] = _utc_now()
-        _atomic_write_json(mf_path, manifest)
-        emit(f"[백업] 신규 원본 백업 완료 ({len(added)}개 파일 -> {mod_backups_dir / 'original'})")
-    elif added and dry_run:
-        emit(f"[백업][미리보기] 최초 적용 시 {len(added)}개 파일 원본 백업 예정")
+        if added and not dry_run:
+            if check_steam_build(game_dir, touqi_dir) != (build_ok, main_build, game_build):
+                raise RuntimeError("백업하는 동안 게임 판이 바뀌어 원래 백업을 보존했어요.")
+            manifest["updated_at_utc"] = _utc_now()
+            _atomic_write_json(mf_path, manifest)
+    except BaseException:
+        _report_rollback(backups, emit)
+        # 이전 사본이 제자리에서 확인된 때만 이번에 만든 중복을 정리해요.
+        if not backups.failed:
+            for keep, dst, previous in created_copies:
+                with contextlib.suppress(OSError, ValueError):
+                    check_child(mod_backups_dir, keep)
+                    check_child(mod_backups_dir, dst)
+                    if _sha256_file(keep) == previous == _sha256_file(dst):
+                        remove_file(keep)
+            if new_folder and created_copies:
+                with contextlib.suppress(OSError, ValueError):
+                    check_child(mod_backups_dir, unlisted)
+                    unlisted.rmdir()
+        raise
+    backups.commit()
+    if not dry_run:
+        _drop_poisoned_shader_copies(mod_backups_dir)
+    if added:
+        emit(f"[백업] {'미리 확인한' if dry_run else '저장한'} 원본 {len(added)}개예요.")
     else:
-        emit(f"[백업] 기존 원본 백업 무결성 정상 (한패 {len(touqi_map)}개 + 모드 {len(existing_map)}개)")
+        emit(f"[백업] 기존 원본 백업이 맞아요. 한패 {len(touqi_map)}개와 모드 {len(existing_map)}개예요.")
 
     return {
         "touqi_map": touqi_map,
@@ -1347,7 +1493,8 @@ def _menu_wanted(active: dict[str, Any] | None, available: bool) -> bool:
     """
     if not isinstance(active, dict) or active.get("mode") != "modded":
         return available
-    return bool((active.get("options") or {}).get("ingame_menu", available))
+    options = active.get("options")
+    return bool(options.get("ingame_menu", available)) if isinstance(options, dict) else available
 
 
 def _installed_version(backup_root: Path) -> str | None:
@@ -1447,7 +1594,9 @@ def get_status(
         "interrupted": link.interrupted(backup_root, resolved_game) if resolved_game and hasattr(link, "interrupted") else "",
         "restored": bool(hasattr(link, "is_restored") and link.is_restored(backup_root)),
         # 원작으로 되돌릴 때 막혀서 남은 모드 그림이 있는지. 화면이 「마저 지우기」를 보여 줘요
-        "leftovers": bool(resolved_game and hasattr(link, "has_leftovers") and link.is_restored(backup_root) and link.has_leftovers(resolved_game)),
+        "leftovers": bool(resolved_game and (
+            (active_mods or {}).get("leftovers") or
+            (hasattr(link, "has_leftovers") and link.is_restored(backup_root) and link.has_leftovers(resolved_game)))),
         # 깔려 있는 스킨 그림이 옛 판 것인지. 바꾼 것이 없어도 [적용]을 누를 수 있게 해요
         "old_skin_art": bool(resolved_game and hasattr(link, "has_old_skin_art") and link.has_old_skin_art(resolved_game)),
         # 새 판에서 생겨서 아직 그림을 안 깐 스킨. 있으면 바꾼 것이 없어도 [적용]을 누를 수 있게 해요
@@ -1543,6 +1692,7 @@ def _sync_ingame_save_cfg(
 
     save_dir = game_dir / "Asset" / "save"
     cfg_path = save_dir / "touqi_mod_cfg"
+    check_child(game_dir, cfg_path)
     if cfg_path.name != "touqi_mod_cfg" or cfg_path.parent != save_dir:
         raise ValueError("안전 가드: touqi_mod_cfg 외의 세이브 파일 경로는 허용되지 않습니다.")
 
@@ -1714,17 +1864,25 @@ def apply_mods(
 
     mode_label = "인게임 실시간 메뉴 모드" if ingame_menu else "정적 팩 베이킹 모드(V1)"
     emit(f"[1/6] 게임 폴더 확인: {resolved_game} ({mode_label})")
+    if ingame_menu:
+        check_child(resolved_game, resolved_game / "Asset" / "save" / settings.STORAGE_KEY)
+        check_child(resolved_game, resolved_game / "Asset" / "mod")
     if not dry_run:
         _stop_if_running(touqi_dir)
 
     # Steam 업데이트로 원본이 바뀌었는지 확인 (옛 백업으로 새 게임을 덮어쓰지 않게)
     build_ok, backup_build, game_build = check_steam_build(resolved_game, touqi_dir)
+    if build_ok is None:
+        if not dry_run and game_build and not backup_build:
+            raise RuntimeError("백업한 게임 판을 알 수 없어요. install.bat으로 한패의 원본을 먼저 확인해 주세요.")
+        emit("[경고] 게임 판 번호를 확인할 수 없어요. 백업 목록과 게임 파일을 대조해요.")
     if build_ok is False and os.environ.get("TOUQI_IGNORE_BUILDID") != "1":
         if not dry_run:
             raise RuntimeError(_steam_build_mismatch_message(backup_build, game_build))
         emit(f"[경고] {_steam_build_mismatch_message(backup_build, game_build)}")
     if not dry_run:
         recover_interrupted_swap(resolved_game, emit)
+        prepared = (backup_build, game_build, _filemap_signature(resolved_game))
 
     # 1) 안전 백업 검증 및 최초 1회 추가 백업 (data00~01.bin + Asset/shader/**/*.cmgl)
     bk_info = ensure_mod_backups(
@@ -1963,12 +2121,14 @@ def apply_mods(
         asset_data = resolved_game / "Asset" / "data"
         rollback_snapshots: list[tuple[Path, bytes]] = []
         pack_swap = _PackSwap(resolved_game)
+        loose_swap = _PackSwap()
         loose_assets_report = None
         ingame_runtime_report = None
         save_cfg_sync = None
         shader_report: dict[str, Any] = {}
         _stop_if_running(touqi_dir)  # 만드는 사이에 게임을 켰을 수 있어요
-        was_broken = _mark_begin(mod_backups_dir, "restore-ko" if _REMOVING.get() else "apply")
+        _check_prepared_game(resolved_game, touqi_dir, prepared)
+        was_broken = _mark_begin(mod_backups_dir, _REMOVING.get() or "apply")
 
         try:
             # 6-a) 변경된 팩 교체 + 이전에 다른 모드가 건드렸다가 이번엔 미변경된 팩은 원본으로 정돈
@@ -1990,6 +2150,7 @@ def apply_mods(
                         pack_plan.append((orig_bk, dst))
                         pack_labels.append(f"  -> 미사용 팩 원본 정돈: Asset/data/{pname}")
             pack_swap.stage(pack_plan)
+            _check_prepared_game(resolved_game, touqi_dir, prepared)
             pack_swap.swap()
             for line in pack_labels:
                 emit(line)
@@ -2024,6 +2185,7 @@ def apply_mods(
                     mod_backups_dir,
                     default_cfg=default_cfg,
                     dry_run=False,
+                    before_replace=loose_swap.protect,
                 )
                 loose_assets_report = dict(ingame_runtime_report["assets"])
                 emit(
@@ -2032,6 +2194,9 @@ def apply_mods(
                     f"눈알 {loose_assets_report['eyes_count']}장 "
                     f"(복사 {loose_assets_report['copied_files']} / 유지 {loose_assets_report['skipped_files']})"
                 )
+                cfg_path = resolved_game / "Asset" / "save" / settings.STORAGE_KEY
+                if not cfg_path.exists():
+                    loose_swap.protect(cfg_path)
                 save_cfg_sync = _sync_ingame_save_cfg(
                     resolved_game,
                     default_cfg,
@@ -2072,8 +2237,47 @@ def apply_mods(
                     )
                     shader_report["note"] = "skins.patch_shaders 모듈 미설치로 bitmap.cmgl 외곽선만 적용됨"
 
+            active_state: dict[str, Any] = {
+                "schema_version": 2,
+                "mode": "modded",
+                "ingame_menu": ingame_menu,
+                "applied_at_utc": _utc_now(),
+                "game_dir": str(resolved_game),
+                "options": {
+                    "theme": theme,
+                    "replace_eyes": replace_eyes,
+                    "horror_calm": horror_calm,
+                    "calm_events": eff_calm_events,
+                    "timeout_mult": timeout_mult,
+                    "caution_hints": caution_hints,
+                    "puzzle_moves": puzzle_moves,
+                    "font_preset": font_preset,
+                    "name_mode": name_mode,
+                    "text_outline": text_outline_mode,
+                    "cute_audio": cute_audio,
+                    "ingame_menu": ingame_menu,
+                },
+                "default_cfg": default_cfg,
+                "layer_counts": layer_counts,
+                "skin_status": skin_status,
+                "written_packs": written_packs,
+                "qol_report": qol_report,
+                "shader_report": shader_report,
+                "loose_assets": loose_assets_report,
+                "ingame_runtime": ingame_runtime_report,
+                "save_cfg_sync": save_cfg_sync,
+                "font_meta": {
+                    "preset": font_preset,
+                    "ttf_name": font_meta.get("ttf_name", ""),
+                },
+                "backup_added": bk_info["added"],
+            }
+            # 모드 빼기가 끝나기 전까지 마지막 조합 기록을 그대로 둬요.
+            if not _REMOVING.get():
+                _atomic_write_json(mod_backups_dir / "active-mods.json", active_state)
         except BaseException as exc:
             emit(f"[경고] 적용 중 오류가 발생해 변경 파일을 이전 상태로 자동 롤백합니다: {exc}")
+            _report_rollback(loose_swap, emit)
             undone = True
             for fp, prev_bytes in reversed(rollback_snapshots):
                 try:
@@ -2082,57 +2286,26 @@ def apply_mods(
                     undone = False
                     emit(f"  [경고] 파일 롤백 실패({fp.name}): {rb_exc}")
             _report_rollback(pack_swap, emit)
-            if undone and not pack_swap.failed and not was_broken:
+            if undone and not pack_swap.failed and not loose_swap.failed and not was_broken:
                 _mark_finish(mod_backups_dir)
             raise
         else:
             pack_swap.commit()
+            loose_swap.commit()
 
-        # 다 바꾼 뒤에 지워요. 먼저 지우면 되돌아갔을 때 옛 엔진이 없는 그림을 찾아요
-        retired = link.remove_retired(resolved_game) if hasattr(link, "remove_retired") else 0
-        if retired:
-            emit(f"  -> 이제 쓰지 않는 옛 꾸미기 그림 · 소리를 지웠어요 ({retired:,}개)")
-
-    active_state: dict[str, Any] = {
-        "schema_version": 2,
-        "mode": "modded",
-        "ingame_menu": ingame_menu,
-        "applied_at_utc": _utc_now(),
-        "game_dir": str(resolved_game),
-        "options": {
-            "theme": theme,
-            "replace_eyes": replace_eyes,
-            "horror_calm": horror_calm,
-            "calm_events": eff_calm_events,
-            "timeout_mult": timeout_mult,
-            "caution_hints": caution_hints,
-            "puzzle_moves": puzzle_moves,
-            "font_preset": font_preset,
-            "name_mode": name_mode,
-            "text_outline": text_outline_mode,
-            "cute_audio": cute_audio,
-            "ingame_menu": ingame_menu,
-        },
-        "default_cfg": default_cfg,
-        "layer_counts": layer_counts,
-        "skin_status": skin_status,
-        "written_packs": written_packs,
-        "qol_report": qol_report,
-        "shader_report": shader_report,
-        "loose_assets": loose_assets_report,
-        "ingame_runtime": ingame_runtime_report,
-        "save_cfg_sync": save_cfg_sync,
-        "font_meta": {
-            "preset": font_preset,
-            "ttf_name": font_meta.get("ttf_name", ""),
-        },
-        "backup_added": bk_info["added"],
-    }
-    _atomic_write_json(mod_backups_dir / "active-mods.json", active_state)
+    if _REMOVING.get():
+        return active_state
     _save_ko_name_mode(touqi_dir, name_mode, emit)
-    if not _REMOVING.get():  # 모드 빼기는 뒤에 할 일이 더 있어요. 끊김 표시는 restore_mods 가 지워요
-        _mark_finish(mod_backups_dir)
-    emit("[완료] 선택한 모드 적용과 검증을 모두 마쳤어요!")
+    _mark_finish(mod_backups_dir)
+    # 새 설정과 게임 파일을 맞춘 뒤에만 옛 꾸미기를 걷어요.
+    if hasattr(link, "remove_retired"):
+        try:
+            retired = link.remove_retired(resolved_game)
+            if retired:
+                emit(f"  -> 이제 쓰지 않는 옛 꾸미기 그림과 소리를 지웠어요 ({retired:,}개)")
+        except OSError as exc:
+            emit(f"[경고] 옛 꾸미기를 일부 남겼어요. 다음에 적용할 때 다시 정리해요. {exc}")
+    emit("[완료] 선택한 모드 적용과 검증을 마쳤어요.")
     return active_state
 
 
@@ -2159,11 +2332,22 @@ def _keep_game_menu(game_dir: Path, touqi_dir: Path, mod_backups_dir: Path, inga
         record = {}
     if ingame_mod is None or record.get("mod_menu") is False:
         return False
+    changes = _PackSwap()
     try:
-        ingame_mod.install_ingame_runtime(touqi_dir, game_dir, MODS_DIR, mod_backups_dir, skins=False)
-    except Exception as exc:
+        for rel in ("Asset/script/engine.cg", "Asset/shader/bitmap.cmgl"):
+            check_child(game_dir, game_dir / rel)
+            changes.protect(game_dir / rel)
+        ingame_mod.install_ingame_runtime(touqi_dir, game_dir, MODS_DIR, mod_backups_dir, skins=False,
+                                          before_replace=changes.protect)
+    except BaseException as exc:
+        _report_rollback(changes, emit)
+        if changes.failed:
+            raise RuntimeError("설정 화면을 복구하지 못했어요. 프로그램을 닫고 고치기를 다시 눌러 주세요.") from exc
+        if not isinstance(exc, Exception):
+            raise
         emit(f"[안내] 게임 안 [모드 설정] 화면은 넣지 못했어요. 한국어 패치는 그대로예요: {exc}")
         return False
+    changes.commit()
     emit("  -> 게임 안 [모드 설정] 화면은 남겨 뒀어요(처음 값은 원작 그대로)")
     return True
 
@@ -2183,8 +2367,10 @@ def repair_mods(
     emit = log or (lambda msg: print(msg))
     link = _mods_link()
     resolved_game = discover_steam_game_dir(game_dir)
-    if resolved_game is None or link is None:
+    if resolved_game is None:
         raise FileNotFoundError("Steam 《頭七》 설치 폴더를 찾지 못했습니다. --game-dir로 지정해 주세요.")
+    if link is None or not hasattr(link, "interrupted"):
+        raise RuntimeError("중단 기록을 읽는 도구가 없어요. 같은 판의 설치 묶음을 모두 풀고 다시 실행해 주세요.")
     what = link.interrupted(Path(mod_backups_dir).parent, resolved_game)
     if not what:
         emit("[안내] 끊긴 작업이 없어요. 고칠 것이 없어요.")
@@ -2195,18 +2381,30 @@ def repair_mods(
         return {**restore_mods(target="original", **common), "repaired": True}
     if what == "install":
         raise RuntimeError("한국어 패치 설치가 도중에 끊겼어요. install.bat 을 다시 누르면 처음부터 깨끗하게 깔아요.")
-    active = _read_active_mods(mod_backups_dir) or {}
-    if what == "unknown" and link.is_restored(Path(mod_backups_dir).parent):  # 원작으로 되돌려 둔 분께 한패를 다시 깔지 않아요
+    active = _read_active_mods(mod_backups_dir)
+    installation = Path(mod_backups_dir).parent
+    if (what != "restore-ko"
+            and (link.is_restored(installation) or
+                 ((active or {}).get("mode") == "original" and not (installation / "installed-version.json").exists()))):
         emit("[고치기] 원작 파일이 어긋나 있어요. 원작으로 다시 맞춰요...")
         return {**restore_mods(target="original", **common), "repaired": True}
-    if active.get("mode") == "modded" and what != "restore-ko":
+    if what != "restore-ko" and (active or {}).get("mode") not in ("modded", "ko_vanilla", "original"):
+        raise RuntimeError("마지막 설정 기록을 읽지 못했어요. 지금 설정을 지우지 않았어요. 원하는 조합을 다시 골라 적용해 주세요.")
+    if active and active.get("mode") == "modded" and what != "restore-ko":
         emit("[고치기] 모드를 적용하다 끊겼어요. 마지막으로 끝까지 적용된 조합으로 다시 맞춰요...")
-        known = inspect.signature(apply_mods).parameters
-        options = {k: v for k, v in (active.get("options") or {}).items() if k in known}
-        res = apply_mods(**options, **common)
+        known = set(inspect.signature(apply_mods).parameters) - {*common, "cache_dir", "dry_run", "keep_ingame"}
+        options = {k: v for k, v in (_last_options(active) or {}).items() if k in known}
+        if not options:
+            raise RuntimeError("이전 기록에 복구할 설정이 없어요. 조합을 다시 골라 적용해 주세요.")
+        try:
+            res = apply_mods(**options, **common, keep_ingame=tuple(settings.default_cfg()))
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("설치 자료 목록을 읽을 수 없어요. 기존 설정은 그대로 두고 설치 자료를 확인해 주세요.") from exc
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise RuntimeError(f"이전 설정 기록으로 복구하지 못했어요. 조합을 다시 골라 적용해 주세요. {exc}") from exc
     else:
         emit("[고치기] 도중에 끊겼어요. 모드를 뺀 한국어 패치로 깨끗하게 맞춰요...")
-        res = restore_mods(target="ko", **common)
+        res = restore_mods(target="ko", keep_settings=what != "restore-ko", **common)
     return {**res, "repaired": True}
 
 
@@ -2219,6 +2417,7 @@ def restore_mods(
     mod_backups_dir: Path = MOD_BACKUPS_DIR,
     name_mode: str | None = None,
     dry_run: bool = False,
+    keep_settings: bool = False,
     log: LogFn | None = None,
 ) -> dict[str, Any]:
     """`target='ko'`(순정 한패) 또는 `target='original'`(중국어 원작)으로 복구합니다."""
@@ -2229,6 +2428,9 @@ def restore_mods(
     if target not in ("ko", "original"):
         raise ValueError(f"지원하지 않는 복구 대상입니다: {target!r} (허용: ko, original)")
     _require_touqi_dir(touqi_dir)
+    cleanup_tool = _mods_link() if target == "ko" and not dry_run else None
+    if target == "ko" and not dry_run and not callable(getattr(cleanup_tool, "remove_assets", None)):
+        raise RuntimeError("정리 도구가 없어 모드를 그대로 뒀어요. 같은 판의 한패와 모드팩을 함께 풀어 주세요.")
 
     resolved_game = discover_steam_game_dir(game_dir)
     if resolved_game is None or not resolved_game.is_dir():
@@ -2239,6 +2441,10 @@ def restore_mods(
 
     # 게임이 업데이트됐으면 옛 백업으로 덮지 않아요(적용과 같은 규칙)
     build_ok, backup_build, game_build = check_steam_build(resolved_game, touqi_dir)
+    if build_ok is None:
+        if not dry_run and game_build and not backup_build:
+            raise RuntimeError("백업한 게임 판을 알 수 없어요. install.bat으로 한패의 원본을 먼저 확인해 주세요.")
+        emit("[경고] 게임 판 번호를 확인할 수 없어요. 백업 목록과 게임 파일을 대조해요.")
     if build_ok is False and os.environ.get("TOUQI_IGNORE_BUILDID") != "1":
         message = _steam_build_restore_message(backup_build, game_build)
         if not dry_run:
@@ -2246,18 +2452,22 @@ def restore_mods(
         emit(f"[경고] {message}")
     if not dry_run:
         recover_interrupted_swap(resolved_game, emit)
+        prepared = (backup_build, game_build, _filemap_signature(resolved_game))
 
     if target == "ko":
+        action = "apply" if keep_settings else "restore-ko"
         _require_packages()  # 한패를 다시 빌드해요. 게임 파일을 건드리기 전에 확인해요
         ingame_mod = _optional_import("ingame.patch_ingame_menu")
         before = _read_active_mods(mod_backups_dir)
         # engine.cg 를 건드리기 전에 백업부터 확인해요
         ensure_mod_backups(resolved_game, touqi_dir=touqi_dir, mod_backups_dir=mod_backups_dir, dry_run=True)
         eff_name_mode = name_mode or _read_installed_ko_name_mode(touqi_dir)
+        if not dry_run:
+            _check_prepared_game(resolved_game, touqi_dir, prepared)
         emit(f"[복구] 순정 한국어 패치({eff_name_mode}) 상태로 되돌립니다...")
         if ingame_mod is not None and hasattr(ingame_mod, "restore_ingame_runtime") and not dry_run:
             if (mod_backups_dir / "ingame").is_dir():
-                _mark_begin(mod_backups_dir, "restore-ko")  # 아래 다시 굽기가 끝나야 지워져요
+                _mark_begin(mod_backups_dir, action)  # 다시 중단돼도 설정 보존 여부를 기억해요.
                 try:
                     ig_res = ingame_mod.restore_ingame_runtime(
                         resolved_game, mod_backups_dir, keep_v112_ko=True
@@ -2269,7 +2479,7 @@ def restore_mods(
                 except Exception as exc:
                     emit(f"  [안내] 인게임 런타임 원복 폴백 처리: {exc}")
         # 모드·스킨·QoL·인게임 메뉴 전부 OFF + 픽셀 폰트 + 한패 bitmap 외곽선 ON으로 빌드
-        removing = _REMOVING.set(True)
+        removing = _REMOVING.set(action)
         try:
             res = apply_mods(
                 game_dir=resolved_game,
@@ -2301,17 +2511,20 @@ def restore_mods(
         )
         if not dry_run:
             res["mode"] = "ko_vanilla"
+            res["leftovers"] = True
             last = _last_options(before)
             if last:
                 res["last_options"] = last
             _atomic_write_json(mod_backups_dir / "active-mods.json", res)
+            _save_ko_name_mode(touqi_dir, eff_name_mode, emit)
             # 상태를 먼저 적고 그림을 지워요. 지우다 끊겨도 게임은 멀쩡하고, 다시 누르면 마저 지워요
-            link = _mods_link()
             try:
-                removed = link.remove_assets(resolved_game, settings=True) if link is not None else 0
+                removed = cleanup_tool.remove_assets(resolved_game, settings=not keep_settings)
             except OSError as exc:
-                removed = 0
-                emit(f"[경고] 모드 그림을 다 지우지 못했어요. 게임에는 영향이 없고, 원복.bat 을 다시 누르면 마저 지워요: {exc}")
+                action_label = "고치기" if keep_settings else "모드 빼기"
+                raise RuntimeError("한국어 패치는 되돌렸지만 모드 자료가 남았어요. "
+                                   f"게임과 다른 창을 닫고 「{action_label}」를 다시 눌러 주세요.") from exc
+            res["leftovers"] = False
             if removed:
                 emit(f"  -> 게임 폴더에 풀어 둔 모드 그림 · 소리 · 설정을 지웠어요 ({removed:,}개)")
             res["removed_mod_assets"] = removed
@@ -2348,6 +2561,7 @@ def restore_mods(
         try:
             swap.stage([(src, resolved_game / g_rel) for g_rel, src, _sha in todo])
             _stop_if_running(touqi_dir)
+            _check_prepared_game(resolved_game, touqi_dir, prepared)
             swap.swap()
             for g_rel, _src, sha in todo:
                 if _sha256_file(resolved_game / g_rel) != sha:
@@ -2388,11 +2602,13 @@ def restore_mods(
         if last:
             result["last_options"] = last
         _atomic_write_json(mod_backups_dir / "active-mods.json", result)
-        with contextlib.suppress(ImportError, OSError):
-            import mods_link  # type: ignore
-
-            if hasattr(mods_link, "mark_restored"):  # 없으면 play.bat 이 묻지 않고 한패를 다시 깔아요
-                mods_link.mark_restored(Path(mod_backups_dir).parent, ["Asset/font/msyh.ttc"] if font_problem else None)
+        link = _mods_link()
+        if hasattr(link, "mark_restored"):
+            try:
+                link.mark_restored(Path(mod_backups_dir).parent, ["Asset/font/msyh.ttc"] if font_problem else None)
+            except OSError as exc:
+                raise RuntimeError("원작 파일을 되돌린 뒤 설치 기록을 남기지 못했어요. "
+                                   "실행하기 전에 고치기를 눌러 원작 복구를 마쳐 주세요.") from exc
         _mark_finish(mod_backups_dir)
     if font_problem:
         message = (
@@ -2463,6 +2679,8 @@ def _collect_originals(
 
     def pick(g_rel: str, candidates: tuple[Path, ...], expected: str | None) -> str | None:
         """해시가 맞는 첫 후보를 원본으로 씁니다. 원본이 없고 지금 파일도 원본이 아니면 까닭을 반환해요."""
+        if g_rel in originals and (expected is None or originals[g_rel][1] == expected):
+            return None
         found = [(fp, _sha256_file(fp)) for fp in candidates if fp.is_file()]
         for fp, sha in found:
             if expected is None or sha == expected:
@@ -2476,8 +2694,7 @@ def _collect_originals(
 
     # 4) bitmap.cmgl · engine.cg · msyh.ttc: 정해진 원본 해시와 대조
     g_rel = "Asset/shader/bitmap.cmgl"
-    listed = (originals[g_rel][0],) if g_rel in originals else ()
-    why = pick(g_rel, (*listed, bk_root / "original" / "bitmap.cmgl"), pbs.ORIGINAL_SHA256)
+    why = pick(g_rel, (bk_root / "original" / "bitmap.cmgl",), pbs.ORIGINAL_SHA256)
     if why:
         blocked.append(f"{g_rel} ({why} 파일)")
 
