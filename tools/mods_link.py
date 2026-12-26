@@ -557,6 +557,49 @@ class _NoOriginals(ValueError):
     """이어받을 목록에 확인 가능한 원본이 한 개도 남지 않았어요."""
 
 
+def steam_build_required(game_dir: Path) -> bool:
+    """Steam 설치 경로를 다른 곳으로 연결해 둔 때도 원래 경로와 실제 위치를 함께 봐요."""
+    try:
+        locations = (Path(os.path.abspath(game_dir)), Path(game_dir).resolve())
+    except (RuntimeError, OSError):
+        return True
+    return any(p.parent.name.casefold() == "common" and p.parent.parent.name.casefold() == "steamapps"
+               for p in locations)
+
+
+def current_steam_build(game_dir: Path, appid: int) -> str | None:
+    """현재 게임의 설치 기록이 없거나 서로 다르면 판 번호를 추정하지 않아요."""
+    if type(appid) is not int or appid <= 0:
+        return None
+    try:
+        given, resolved = Path(os.path.abspath(game_dir)), Path(game_dir).resolve()
+        locations = [p for p in (given, resolved) if p.parent.name.casefold() == "common"
+                     and p.parent.parent.name.casefold() == "steamapps"] or [resolved]
+        versions = set()
+        for folder in {p.parent.parent for p in locations}:
+            acf = folder / f"appmanifest_{appid}.acf"
+            if _is_link(acf) or not acf.is_file():
+                return None
+            raw = acf.read_text(encoding="utf-8-sig")
+            ids = re.findall(r'"appid"\s+"([^"]*)"', raw, re.I)
+            builds = re.findall(r'"buildid"\s+"([^"]*)"', raw, re.I)
+            if ids and ids != [str(appid)]:
+                return None
+            if len(builds) != 1 or not re.fullmatch(r"[1-9][0-9]*", builds[0]):
+                return None
+            versions.add(builds[0])
+        return versions.pop() if len(versions) == 1 else None
+    except (OSError, UnicodeError, RuntimeError):
+        return None
+
+
+def missing_steam_build_message(game_dir: Path, build: str | None) -> str | None:
+    if not build and steam_build_required(game_dir):
+        return ("Steam에서 지금 설치된 게임 판을 확인하지 못해 기존 파일을 그대로 뒀어요. "
+                "게임 업데이트를 마친 뒤 Steam에서 게임 파일 무결성을 확인하고 다시 시도해 주세요.")
+    return None
+
+
 def recorded_build(info: dict) -> str:
     """옛 목록과 현재 목록에서 함께 쓰는 판 번호예요."""
     return str(info.get("buildid") or "").strip() or str(info.get("steam_buildid") or "").strip()

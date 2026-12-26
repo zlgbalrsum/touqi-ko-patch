@@ -331,16 +331,7 @@ class SwapTxn:
 
 def read_steam_buildid(game_dir: Path, appid: int) -> str | None:
     """지금 설치된 Steam 빌드 번호. 알 수 없으면 None."""
-    if appid <= 0:
-        return None
-    try:
-        acf = game_dir.resolve().parent.parent / f"appmanifest_{appid}.acf"
-        if not acf.is_file():
-            return None
-        m = re.search(r'"buildid"\s+"(\d+)"', acf.read_text(encoding="utf-8", errors="ignore"))
-        return m.group(1) if m else None
-    except OSError:
-        return None
+    return mods_link.current_steam_build(game_dir, appid)
 
 
 def _build_changed_message(manifest: dict, game_dir: Path) -> str | None:
@@ -348,6 +339,9 @@ def _build_changed_message(manifest: dict, game_dir: Path) -> str | None:
     backup_build = mods_link.recorded_build(manifest)
     # 이 복구기는 두칠 전용이에요. 옛 기록에 다른 앱 번호가 남아도 다른 게임과 대조하지 않아요.
     game_build = read_steam_buildid(game_dir, mods_link.STEAM_APPID)
+    missing = mods_link.missing_steam_build_message(game_dir, game_build)
+    if missing:
+        return missing
     if game_build is None or backup_build == game_build:
         return None
     if not backup_build:

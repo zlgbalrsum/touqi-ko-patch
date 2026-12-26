@@ -638,6 +638,9 @@ def discover_steam_game_dir(explicit: Path | str | None = None) -> Path | None:
 
 def read_steam_buildid(game_dir: Path | str, appid: int = STEAM_APPID) -> str | None:
     """게임 폴더 옆 `steamapps/appmanifest_<appid>.acf`에서 지금 설치된 Steam 빌드 번호를 읽습니다."""
+    link = _mods_link()
+    if hasattr(link, "current_steam_build"):
+        return link.current_steam_build(Path(game_dir), appid)
     acf = Path(game_dir).resolve().parent.parent / f"appmanifest_{appid}.acf"
     try:
         txt = acf.read_text(encoding="utf-8", errors="ignore")
@@ -1873,8 +1876,14 @@ def apply_mods(
     # Steam 업데이트로 원본이 바뀌었는지 확인 (옛 백업으로 새 게임을 덮어쓰지 않게)
     build_ok, backup_build, game_build = check_steam_build(resolved_game, touqi_dir)
     if build_ok is None:
-        if not dry_run and game_build and not backup_build:
-            raise RuntimeError("백업한 게임 판을 알 수 없어요. install.bat으로 한패의 원본을 먼저 확인해 주세요.")
+        if not dry_run:
+            link = _mods_link()
+            if hasattr(link, "missing_steam_build_message"):
+                missing = link.missing_steam_build_message(resolved_game, game_build)
+                if missing:
+                    raise RuntimeError(missing)
+            if game_build and not backup_build:
+                raise RuntimeError("백업한 게임 판을 알 수 없어요. install.bat으로 한패의 원본을 먼저 확인해 주세요.")
         emit("[경고] 게임 판 번호를 확인할 수 없어요. 백업 목록과 게임 파일을 대조해요.")
     if build_ok is False and os.environ.get("TOUQI_IGNORE_BUILDID") != "1":
         if not dry_run:
@@ -2442,8 +2451,14 @@ def restore_mods(
     # 게임이 업데이트됐으면 옛 백업으로 덮지 않아요(적용과 같은 규칙)
     build_ok, backup_build, game_build = check_steam_build(resolved_game, touqi_dir)
     if build_ok is None:
-        if not dry_run and game_build and not backup_build:
-            raise RuntimeError("백업한 게임 판을 알 수 없어요. install.bat으로 한패의 원본을 먼저 확인해 주세요.")
+        if not dry_run:
+            link = _mods_link()
+            if hasattr(link, "missing_steam_build_message"):
+                missing = link.missing_steam_build_message(resolved_game, game_build)
+                if missing:
+                    raise RuntimeError(missing)
+            if game_build and not backup_build:
+                raise RuntimeError("백업한 게임 판을 알 수 없어요. install.bat으로 한패의 원본을 먼저 확인해 주세요.")
         emit("[경고] 게임 판 번호를 확인할 수 없어요. 백업 목록과 게임 파일을 대조해요.")
     if build_ok is False and os.environ.get("TOUQI_IGNORE_BUILDID") != "1":
         message = _steam_build_restore_message(backup_build, game_build)
