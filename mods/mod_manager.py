@@ -526,6 +526,15 @@ def _game_write_lock(mod_backups_dir: Path, game_dir: Path | None = None) -> Ite
             st["depth"] += 1
         else:
             link = _mods_link()
+            # 구판 도구가 섞이면 중단된 교체부터 재개해 옛 파일을 되살릴 수 있어요.
+            if game_dir is not None and not all(callable(getattr(link, name, None)) for name in (
+                "current_steam_build", "missing_steam_build_message",
+            )):
+                locations = (Path(os.path.abspath(game_dir)), Path(game_dir).resolve())
+                if any(p.parent.name.casefold() == "common" and p.parent.parent.name.casefold() == "steamapps"
+                       for p in locations):
+                    raise RuntimeError("Steam 게임 판을 확인할 도구가 없거나 오래됐어요. "
+                                       "백업 폴더를 보관하고 같은 판의 한패와 모드팩을 함께 풀어 주세요.")
             held = link.write_lock(*folders) if link is not None else lock_folders(*folders)
             held.__enter__()
             st.update(owner=me, depth=1, held=held, paths=paths)

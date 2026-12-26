@@ -116,6 +116,42 @@ class BuildGuard(unittest.TestCase):
                 install._restore_locked(args, self.game, self.root / "patch-data")
         self.assertEqual(self.dst.read_bytes(), b"newer")
 
+    def _legacy_link(self):
+        # 초기에 가져온 실제 도구에서 구판이 지원하지 않는 두 함수만 빼요.
+        for name in ("current_steam_build", "missing_steam_build_message"):
+            self.addCleanup(setattr, link, name, getattr(link, name))
+            delattr(link, name)
+
+    def test_old_tool_stops_before_resuming_interrupted_restore(self):
+        self._legacy_link()
+        self.dst.write_bytes(b"old")
+        candidate = self.root / "candidate"
+        candidate.write_bytes(b"newer")
+        swap = manager._PackSwap(self.game)
+        swap.stage([(candidate, self.dst)])
+        swap.swap()
+        previous = next(self.dst.parent.glob(".data02.bin.prev.*"))
+        with self.assertRaisesRegex(RuntimeError, "Steam 게임 판을 확인할 도구"):
+            manager.restore_mods(target="original", game_dir=self.game, touqi_dir=self.bak.parent, mod_backups_dir=self.bak / "mods")
+        self.assertEqual(self.dst.read_bytes(), b"newer")
+        self.assertEqual(previous.read_bytes(), b"old")
+        self.assertTrue(swap._journal.is_file())
+        self.assertEqual(self.save.read_bytes(), b"save")
+
+    def test_old_tool_cannot_apply_when_first_of_two_builds_matches(self):
+        self._legacy_link()
+        self.acf.write_text('"buildid" "10"\n"buildid" "11"', encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "Steam 게임 판을 확인할 도구"):
+            manager.apply_mods(game_dir=self.game, touqi_dir=self.bak.parent, mod_backups_dir=self.bak / "mods", ingame_menu=False)
+        self.assertEqual(self.dst.read_bytes(), b"newer")
+
+    def test_old_tool_still_allows_nonsteam_lock(self):
+        self._legacy_link()
+        plain = self.root / "nonsteam"
+        plain.mkdir()
+        with manager._game_write_lock(self.bak / "mods", plain):
+            self.assertTrue(plain.is_dir())
+
     def test_mod_restore_before_interrupted_writes(self):
         with patch.object(manager, "recover_interrupted_swap", side_effect=AssertionError("중단 재개 전 차단이 필요해요.")):
             with self.assertRaisesRegex(RuntimeError, "Steam"):
