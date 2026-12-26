@@ -6,31 +6,34 @@
     storageKey: STORAGE_KEY,
     // 고른 값(저장본)과 지금 먹는 값. 「모드 잠깐 끄기」 때 둘이 달라요
     getCfg: function () {
-      return cloneObj(savedCfg);
+      return copyCfg(savedCfg);
     },
     getActiveCfg: function () {
-      return cloneObj(cfg);
+      return copyCfg(cfg);
     },
     setCfg: function (next, persist) {
+      if (readingSettings || settingsReadFailed) return copyCfg(savedCfg);
       if (persist !== false) saveCfgToStorage(next);
       else {
         savedCfg = normalizeCfg(next);
         computeCfg();
       }
-      return cloneObj(savedCfg);
+      return copyCfg(savedCfg);
     },
     resetCfg: function (tabId) {
       saveCfgToStorage(resetInto(savedCfg, tabId));
-      return cloneObj(savedCfg);
+      return copyCfg(savedCfg);
     },
     loadCfg: function () {
-      return cloneObj(loadCfgFromStorage());
+      return copyCfg(loadCfgFromStorage());
     },
     normalizeCfg: normalizeCfg,
     schema: SCHEMA,
     getStatus: function () {
       return {
         safeMode: safeMode,
+        readingSettings: readingSettings,
+        settingsReadFailed: settingsReadFailed,
         paused: Boolean(savedCfg.paused),
         restart: OPTIONS.filter(function (o) { return needsRestart(o, savedCfg); }).map(function (o) { return o.key; }),
         errors: hookErrors.slice()

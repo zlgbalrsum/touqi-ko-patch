@@ -8,6 +8,8 @@
   //   - 편의: QTE 게이지(원작 1배 기준선) · 선택지 [신중] 배지 · 퍼즐 5/5↔9/9 핍 · 스킨 색 눈알 · 무서운 소리
   // =========================================================================
   var FLASH_ORIGINAL = [255, 0, 0];
+  var STAGE_WALL = [22, 13, 14];
+  var STAGE_COLORS = [[156, 36, 30], [238, 186, 84], [42, 132, 122]];
   var PREVIEW_TEXT_LINES = [
     "8. 그저 관찰 기록자일 뿐이라는 점을 꼭 명심해 주십시오.",
     "사건과 얽힌 일이 생기면 본부에 연락해 처리를 맡기세요."
@@ -107,12 +109,12 @@
   }
 
   // 게임 글꼴로 적은 견본 한 줄. size=26 기준으로 자간을 셈해 -4~10 모든 단계가 구별돼요
-  function drawSampleLine(box, str, x, y, rgb, optSize, maxRight) {
+  function drawSampleLine(box, str, x, y, rgb, optSize, maxRight, choice) {
     var size = optSize || GAME_CELL;
     var sp = previewSpacing(box.draft);
     var look = { face: null, size: size, spacing: sp };
     var limitX = maxRight || (box.x + box.w - 16);
-    var units = sp || box.tab === "effect" ? str.split("") : [str];
+    var units = sp || box.tab === "effect" || box.tab === "text" ? str.split("") : [str];
     var cells = [];
     var at = x;
     for (var i = 0; i < units.length; i++) {
@@ -134,7 +136,7 @@
         return box.add(lbl);
       };
       var cell = [];
-      var shadow = SHADOW_ALPHA[box.draft.textShadow];
+      var shadow = !choice && SHADOW_ALPHA[box.draft.textShadow];
       if (shadow) cell.push(put(SHADOW_SHIFT, SHADOW_SHIFT, [0, 0, 0], shadow));
       var main = put(0, 0, rgb, getTextOutlineAlphaByte(box.draft));
       cell.push(main);
@@ -173,7 +175,7 @@
       box.add(root.SALGraphic(0, [x, y, w, h], rgbCol(desatRgb(rgb, desatPct), a == null ? 255 : a)));
     }
     // 어두운 서봉 벽면과 상·하 몰딩
-    r(sx, sy, sw, sh, [22, 13, 14]);
+    r(sx, sy, sw, sh, STAGE_WALL);
     r(sx, sy, sw, 14, [30, 17, 18]);
     r(sx, sy + sh - 34, sw, 34, [15, 9, 10]);
     r(sx, sy + sh - 35, sw, 1, [54, 28, 28]);
@@ -196,14 +198,14 @@
 
     // 채도 변화(desat)를 한눈에 체감할 절제된 유채색 소품(부적 · 청록 옥패 · 등불 기운)
     // 좌측 붉은 부적 + 금빛 글귀
-    r(sx + 258, sy + 20, 20, 56, [156, 36, 30], 215);
+    r(sx + 258, sy + 20, 20, 56, STAGE_COLORS[0], 215);
     r(sx + 260, sy + 22, 16, 52, [196, 148, 56], 90);
     r(sx + 265, sy + 28, 6, 38, [226, 186, 86], 200);
     // 우측 청록 옥패 / 화병 실루엣 + 등불 온기
-    r(sx + sw - 278, sy + 36, 26, 40, [42, 132, 122], 205);
+    r(sx + sw - 278, sy + 36, 26, 40, STAGE_COLORS[2], 205);
     r(sx + sw - 274, sy + 28, 18, 10, [68, 166, 152], 210);
     r(sx + sw - 318, sy + 22, 24, 24, [206, 138, 46], 65);
-    r(sx + sw - 312, sy + 28, 12, 12, [238, 186, 84], 120);
+    r(sx + sw - 312, sy + 28, 12, 12, STAGE_COLORS[1], 120);
   }
 
   function dialogStyleOf(c, partPal) {
@@ -283,37 +285,16 @@
     function drawDialogBox(dx, dy, dw, dh, speaker, lines, opts) {
       opts = opts || {};
       var sid = dStyle.shape ? dStyle.shape.id : "original";
-      var useShapeArt = Boolean(opts.useShapeArt && dStyle.shape && typeof root.OBitmap === "function");
-      var artDrawn = false;
-      if (useShapeArt) {
-        var norm = Object.keys(dStyle.shape.files).filter(function (n) { return dStyle.shape.files[n].window; }).sort()[0];
-        var artPath = norm && probeModFile("shape_" + dStyle.shape.id + "/" + partPaletteId(c, "dialog") + "/" + dStyle.shape.files[norm].file);
-        if (artPath) {
-          var f = dStyle.shape.files[norm];
-          var k = Math.min(dw / f.w, dh / Math.min(f.h, 180));
-          var bmp = new root.OBitmap("");
-          setSpriteDirectPath(bmp, artPath);
-          bmp.setScale(k, k);
-          bmp.setPosition(dx + Math.round((dw - f.w * k) / 2), dy + Math.round((dh - Math.min(f.h, 180) * k) / 2));
-          box.add(bmp);
-          artDrawn = true;
-        }
-      }
-      if (!artDrawn) {
-        if (sid === "realda") {
-          // 자막 띠: 상자 테두리 없이 어두운 하단 띠 + 왼쪽 가로 강조선
-          rect(dx, dy, dw, dh, shapeColor(c, "dialog", "desk"), Math.round(keep * 0.92));
-          rect(dx + 16, dy + 2, dw - 32, 1, dStyle.border, 190);
-          rect(dx + 16, dy + 1, 96, 2, dStyle.accent, 255);
-        } else if (sid === "realga") {
-          // 또렷하게: 2중 선 대화창
-          frameRect(dx, dy, dw, dh, dStyle.bg, dStyle.border, keep, 2);
-          frameRect(dx + 5, dy + 5, dw - 10, dh - 10, dStyle.bg, dStyle.border, Math.round(keep * 0.3), 1);
-        } else {
-          // 원작 / 종이와 패: 깔끔한 직각 대화창
-          frameRect(dx, dy, dw, dh, dStyle.bg, dStyle.border, keep, 1);
-          if (sid === "realna") rect(dx + 4, dy + 4, dw - 8, 1, dStyle.line, 180);
-        }
+      if (sid === "realda") {
+        rect(dx, dy, dw, dh, shapeColor(c, "dialog", "desk"), Math.round(keep * 0.92));
+        rect(dx + 16, dy + 2, dw - 32, 1, dStyle.border, 190);
+        rect(dx + 16, dy + 1, 96, 2, dStyle.accent, 255);
+      } else if (sid === "realga") {
+        frameRect(dx, dy, dw, dh, dStyle.bg, dStyle.border, keep, 2);
+        frameRect(dx + 5, dy + 5, dw - 10, dh - 10, dStyle.bg, dStyle.border, Math.round(keep * 0.3), 1);
+      } else {
+        frameRect(dx, dy, dw, dh, dStyle.bg, dStyle.border, keep, 1);
+        if (sid === "realna") rect(dx + 4, dy + 4, dw - 8, 1, dStyle.line, 180);
       }
 
       // 이름표
@@ -330,9 +311,10 @@
             label(ch, 15, dStyle.nameFg, dx + 22, vTop + idx * vStep);
           });
           textX = dx + 62;
+          if (box.tab === "screen") label(partPal("name").label, 13, readableOn(dStyle.nameFg, STAGE_WALL, 4.5), textX, dy - 21, 170);
         } else if (sid === "realda") {
           // 자막 띠: 대화창 상단 인라인 이름 줄
-          label(speaker, 15, dStyle.nameFg, dx + 18, dy - 22);
+          label(speaker, 15, readableOn(dStyle.nameFg, STAGE_WALL, 4.5), dx + 18, dy - 22);
         } else {
           var tagW = Math.min(200, Math.max(106, Math.round(guessTextWidth(speaker, 14)) + 28));
           frameRect(dx + 12, dy - 20, tagW, 24, dStyle.nameBg, dStyle.border, keep, 1);
@@ -390,7 +372,7 @@
       label((sid === "realna" ? "一  " : "") + "복도 끝의 불빛을 확인한다", 14, chFg, sx + 534, sy + 17, 326);
 
       // 하단 큰 대화창(단일, 중복 가짜 창 없음)
-      drawDialogBox(sx + 14, sy + 72, sw - 28, 108, "서봉 편집장·풍", PREVIEW_SHORT_LINES, { fontSize: 22, useShapeArt: false, maxLines: 2 });
+      drawDialogBox(sx + 14, sy + 72, sw - 28, 108, "서봉 편집장·풍", PREVIEW_SHORT_LINES, { fontSize: 22, maxLines: 2 });
     }
 
     // ---- 탭 2: 글자 (승인 시안 컷 1) ---------------------------------------
@@ -413,15 +395,15 @@
       var statStr = "자간 " + c.letterSpacing + " · 줄 " + c.lineHeight;
       label(statStr, 11, readableOn(look.stripMuted, stripBg, 4.5), sx + 394, sy + 17, 92);
 
-      // 우상단 선택지 미리보기(자간/그림자/색 반영)
+      // 실제 선택지처럼 자간과 선택지 전용 색을 써요. 대사 그림자는 아래 대화창에만 적용해요.
       var tcPal = partPal("choice").modal;
       var tcBg = dStyle.shape ? shapeColor(c, "choice", "soft") : tcPal.btnBg;
       var tcBorder = dStyle.shape ? shapeColor(c, "choice", "line") : tcPal.btnBorder;
       var tcAccent = dStyle.shape ? shapeColor(c, "choice", "accentText") : tcPal.primaryBg;
-      var tcFg = dStyle.shape ? shapeColor(c, "choice", "text") : tcPal.btnText;
+      var tcFg = dStyle.shape ? shapeColor(c, "choice", dStyle.shape.choice.color) : tcPal.btnText;
       frameRect(sx + 566, sy + 8, 302, 32, tcBg, tcBorder, 235, 1);
       rect(sx + 566, sy + 8, 3, 32, tcAccent);
-      label("복도 끝의 불빛을 확인한다", 14, tcFg, sx + 580, sy + 15, 278);
+      drawSampleLine(box, "복도 끝의 불빛을 확인한다", sx + 580, sy + 15, tcFg, 14, sx + 858, true);
 
       // 하단 실제 게임 비율 전체 폭 대화창(size=26 기준, 2줄 고정으로 줄 간격 32~60 무클램프 · 자동 줄바꿈)
       drawDialogBox(sx + 14, sy + 68, sw - 28, 114, "서봉 편집장·풍", PREVIEW_TEXT_LINES, { fontSize: GAME_CELL, maxLines: 2 });
@@ -466,8 +448,8 @@
         "대화 창(" + partPal("dialog").label + ")과 진하기(" + c.dialogOpacity + "%)가 바로 비쳐 보여요.",
         "뒤쪽 서봉 창살이 비치는 정도로 읽힘을 확인해요."
       ], { fontSize: 21, maxLines: 2 });
-      frameRect(sx + sw - 126, sy + 90, 104, 22, look.strip, look.line2, 225, 1);
-      label("진하기 " + c.dialogOpacity + "%", 12, look.stripText, sx + sw - 116, sy + 94, 90);
+      frameRect(sx + sw - 126, sy + 59, 104, 22, look.strip, look.line2, 225, 1);
+      label("진하기 " + c.dialogOpacity + "%", 12, look.stripText, sx + sw - 116, sy + 62, 90);
     }
 
     // ---- 탭 4: 색·효과 (12항목 전체 실시간 표현!) --------------------------
@@ -559,17 +541,19 @@
       var dotLabelMap = { auto: "점: 자동", off: "점: 원작", soft: "점: 부드럽", strong: "점: 더부드럽" };
       label(dotLabelMap[c.softDots] || "점무늬", 11, look.stripText, dotX + 6, dotY + 5, 84);
 
+      // 위쪽 카드에 가려지는 부적·등불·옥패 색도 카드 아래에서 비교할 수 있어요.
+      label("배경 채도 -" + c.desat + "%", 11, readableOn(look.stripText, STAGE_WALL, 4.5), sx + 240, sy + 64, 94);
+      STAGE_COLORS.forEach(function (rgb, i) {
+        rect(sx + 338 + i * 32, sy + 65, 30, 11, desatRgb(rgb, c.desat));
+      });
+
       // 하단 대화창 + 대사 속도(textSpeed) 실시간 타이핑
       var cells = drawDialogBox(sx + 14, sy + 86, sw - 28, 94, "서봉 편집장·풍", PREVIEW_SHORT_LINES, { fontSize: 21, maxLines: 2 });
       var startAt = box.prevTyping && box.prevTyping.speed === c.textSpeed ? box.prevTyping.at : 0;
-      typing = { cells: cells, speed: c.textSpeed, at: startAt };
-      if (startAt > 0) {
-        var spdNow = FX_SPEED[typing.speed];
-        var perNow = !spdNow ? 1 : spdNow.type === 1 ? typing.cells.length : spdNow.gap ? 1 / (spdNow.gap + 1) : 1 + spdNow.extra;
-        var visNow = Math.floor(startAt * perNow);
-        typing.cells.forEach(function (cell, i) {
-          cell.forEach(function (node) { setNodeVisible(node, i < visNow); });
-        });
+      var speed = FX_SPEED[c.textSpeed];
+      if (!speed || speed.type !== 1) {
+        typing = { cells: cells, speed: c.textSpeed, at: startAt, rate: !speed ? 1 : speed.gap ? 1 / (speed.gap + 1) : 1 + speed.extra };
+        showPreviewLetters();
       }
 
       // 번쩍임 무대 전체 은은한 시연 막(flashCalm != zero)
@@ -695,17 +679,19 @@
     }
   }
 
+  function showPreviewLetters() {
+    var shown = Math.floor(typing.at * typing.rate);
+    typing.cells.forEach(function (cell, i) {
+      cell.forEach(function (node) { setNodeVisible(node, i < shown); });
+    });
+  }
+
   // 매 프레임 미리보기 애니메이션: 대사 타이핑 · 0.5초 흔들림 · 메뉴 페이드인 · 움직임 줄이기 표시기
   function tickPreviewAnimations() {
     if (!activeModModal) return;
     if (typing) {
-      var speed = FX_SPEED[typing.speed];
-      var perTick = !speed ? 1 : speed.type === 1 ? typing.cells.length : speed.gap ? 1 / (speed.gap + 1) : 1 + speed.extra;
-      var shown = Math.floor(typing.at * perTick);
-      typing.cells.forEach(function (cell, i) {
-        cell.forEach(function (node) { setNodeVisible(node, i < shown); });
-      });
-      typing.at = shown >= typing.cells.length + 60 * perTick ? 0 : typing.at + 1;
+      typing.at = typing.at >= Math.ceil(typing.cells.length / typing.rate) + 60 ? 0 : typing.at + 1;
+      showPreviewLetters();
     }
     if (!previewAnim) return;
     if (previewAnim.shake) {
@@ -755,4 +741,9 @@
     };
     drawPreviewBase(box, look);
     runHook("preview", box);
+    if (box._touqiShapeArtReady) {
+      var badge = makeUiText("꼴 준비", 11, readableOn(look.stripText, STAGE_WALL, 4.5));
+      badge.setPosition(x + 469, y + 20);
+      box.add(badge);
+    }
   }

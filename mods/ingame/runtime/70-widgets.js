@@ -2,6 +2,8 @@
   // 70. 화면 부품 — 글자 · 직각 단추 · 토글 스위치. 창에 넣는 것은 모두 여기서 만들어요
   //   색 리터럴은 절대 적지 않고, 호출 쪽(lookOf · shapeColor · paletteOf)에서 받아서 그려요
   // =========================================================================
+  // 모드 창과 컴패니언이 쓰는 공통 치수예요. 원작 화면의 조작부에는 적용하지 않아요.
+  var MOD_CONTROL = /*__TOUQI_MOD_CONTROLS__*/null;
   function rgbCol(rgb, alpha) {
     return makeSALColor(rgb[0], rgb[1], rgb[2], alpha == null ? 255 : alpha);
   }
@@ -80,9 +82,11 @@
     var inset = o.inset || 0;
     var r = o.r || 0;
     var bx = inset;
-    var by = inset;
+    // 진입 단추는 원작의 누름 상자와 위치를 지키면서 보이는 면만 가운데에 놓아요.
+    var faceY = o.faceHeight ? Math.floor((o.h - o.faceHeight) / 2) : 0;
+    var by = o.faceHeight ? faceY + (o.outerFill ? inset - (o.outerInset || 0) : 0) : inset;
     var bw = o.w - inset * 2;
-    var bh = o.h - inset * 2;
+    var bh = o.faceHeight ? o.faceHeight - (by - faceY) * 2 : o.h - inset * 2;
     var fillAlpha = o.fillAlpha == null ? 255 : o.fillAlpha;
     var shown = o.displayLabel != null ? String(o.displayLabel) : String(o.label);
     btn.setPosition(o.x, o.y);
@@ -91,10 +95,10 @@
         if (pw <= 0 || ph <= 0 || !rgb) return;
         btn.addChild(root.SALGraphic(rad ? 4 : 0, rad ? [px, py, pw, ph, rad] : [px, py, pw, ph], rgbCol(rgb, alpha)));
       };
-      if (inset && !o.outerFill) plate(0, 0, o.w, o.h, 0, o.fill || o.border || o.ink, 1);
+      if (o.faceHeight || (inset && !o.outerFill)) plate(0, 0, o.w, o.h, 0, o.fill || o.border || o.ink, 1);
       if (o.outerFill) {
         var oi = o.outerInset || 0;
-        plate(oi, oi, o.w - oi * 2, o.h - oi * 2, r, o.outerFill, o.outerAlpha == null ? 255 : o.outerAlpha);
+        plate(oi, o.faceHeight ? faceY : oi, o.w - oi * 2, o.faceHeight || o.h - oi * 2, r, o.outerFill, o.outerAlpha == null ? 255 : o.outerAlpha);
       }
       var b = o.border ? (o.borderW || 1) : 0;
       if (b && fillAlpha < 255) {
@@ -130,6 +134,11 @@
     var lead = o.icon ? o.icon.size + o.icon.gap : 0;
     var leftExtra = (o.swatch ? (o.swatchW || 4) + (o.swatchGap || 0) + 4 : 0) + (o.leftBar ? (o.leftBarW || 2) : 0);
     var padX = o.padX != null ? o.padX : (o.align === "left" ? 10 : 6);
+    // 긴 이름은 글자 최소 크기부터 지키고 안쪽 여백을 남는 자리 안에서 맞춰요.
+    if (o.minSize && o.align !== "left") {
+      var room = bw - lead - leftExtra - guessTextWidth(shown, o.minSize);
+      padX = Math.min(padX, Math.max(1, Math.floor(room / 2)));
+    }
     var maxTextW = Math.max(16, bw - padX * 2 - lead - (o.align === "left" ? 0 : leftExtra));
     if (o.align === "left" && o.padX == null) maxTextW = Math.max(16, bw - padX - leftExtra - 6 - lead);
     var size = fitFontSize(shown, o.size || 14, maxTextW, o.minSize || 10);
@@ -163,8 +172,8 @@
   function makeToggle(o) {
     var btn = new root.OContainer(o.w, o.h);
     var on = Boolean(o.on);
-    var tw = o.trackW || 42;
-    var th = o.trackH || 22;
+    var tw = o.trackW || MOD_CONTROL.switchW;
+    var th = o.trackH || MOD_CONTROL.switchH;
     var tx = o.w - tw;
     var ty = Math.floor((o.h - th) / 2);
     var stateText = o.stateText || (on ? "켜짐" : "꺼짐");

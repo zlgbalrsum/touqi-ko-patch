@@ -59,12 +59,17 @@
       if (!sysInst || !sysInst.container) return;
       if (sysInst._touqiModBtn && typeof sysInst.container.removeChild === "function") {
         try {
+          if (typeof sysInst._touqiModBtn.clearChildren === "function") sysInst._touqiModBtn.clearChildren();
+        } catch (_e) {}
+        try {
           sysInst.container.removeChild(sysInst._touqiModBtn);
         } catch (_e) {}
         sysInst._touqiModBtn = null;
       }
 
       var spec = entryButtonSpec(cfg);
+      spec.faceHeight = MOD_CONTROL.height;
+      spec.size = MOD_CONTROL.text;
       spec.label = "모드 설정";
       spec.onClick = function () {
         openModModal(sysInst);
@@ -76,9 +81,33 @@
     } catch (_e) {}
   }
 
+  function ensureModButton(sysInst) {
+    if (!sysInst.container) return;
+    var btn = sysInst._touqiModBtn;
+    var items = sysInst.container.childList;
+    if (btn && (!Array.isArray(items) || items.indexOf(btn) >= 0)) return;
+    // 화면을 새로 만들며 이미 없앤 단추를 두 번 해제하지 않아요.
+    sysInst._touqiModBtn = null;
+    attachModButtonToSSystem(sysInst);
+  }
+
+  function bindSystemDispose(sysInst) {
+    var dispose = sysInst.dispose;
+    if (typeof dispose !== "function" || dispose === sysInst._touqiBoundDispose) return;
+    sysInst.dispose = function () {
+      try {
+        if (sysInst._touqiModal) sysInst._touqiCloseModal();
+      } catch (_e) {}
+      return dispose.apply(this, arguments);
+    };
+    sysInst._touqiBoundDispose = sysInst.dispose;
+  }
+
   function instrumentSSystemInstance(sysInst) {
     try {
-      if (!sysInst || sysInst._touqiSSystemInstrumented) return;
+      if (!sysInst) return;
+      bindSystemDispose(sysInst);
+      if (sysInst._touqiSSystemInstrumented) return;
       sysInst._touqiSSystemInstrumented = true;
       sysInst._touqiIsSSystem = true;
       sysInst._touqiRefreshModBtn = function () {
@@ -86,33 +115,17 @@
       };
 
       var origInit = sysInst.init;
-      var injected = false;
-      var ensureBtn = function () {
-        if (injected || sysInst._touqiModBtn || !sysInst.container) return;
-        injected = true;
-        attachModButtonToSSystem(sysInst);
-      };
-
       if (typeof origInit === "function") {
         sysInst.init = function () {
           var res = origInit.apply(this, arguments);
-          ensureBtn();
+          bindSystemDispose(sysInst);
+          ensureModButton(sysInst);
           return res;
         };
       }
 
-      var origDispose = sysInst.dispose;
-      if (typeof origDispose === "function") {
-        sysInst.dispose = function () {
-          try {
-            if (sysInst._touqiModal) sysInst._touqiCloseModal();
-          } catch (_e) {}
-          return origDispose.apply(this, arguments);
-        };
-      }
-
       if (sysInst.container && Array.isArray(sysInst.container.childList) && sysInst.container.childList.length > 0) {
-        ensureBtn();
+        ensureModButton(sysInst);
       }
     } catch (_e) {}
   }
@@ -124,9 +137,7 @@
       OrigSSystem.prototype.init = function () {
         var r = origProtoInit.apply(this, arguments);
         try {
-          if (!this._touqiModBtn) {
-            attachModButtonToSSystem(this);
-          }
+          ensureModButton(this);
         } catch (_e) {}
         return r;
       };
