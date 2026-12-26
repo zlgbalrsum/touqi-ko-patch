@@ -42,7 +42,8 @@ const Look = (() => {
     look = { ...look, ...change };
     picks++;
     paint();
-    const body = JSON.stringify(look);
+    // 다른 창에서 고른 낮밤이나 색을 되돌리지 않게 방금 고른 한 칸만 보내요.
+    const body = JSON.stringify(change);
     sending = sending.then(() => fetch("/api/look", { method: "POST", headers: { "Content-Type": "application/json" }, body })).catch(() => { /* 못 적어도 이 화면에서는 바뀐 채로 있어요 */ });
   }
   dark.addEventListener("change", paint);
@@ -91,6 +92,16 @@ const Look = (() => {
     }
     return [group("색", hues), group("낮과 밤", tones)];
   }
+
+  // 가로로 더 볼 수 있을 때만 세로 휠을 받아요. 끝에서는 페이지로 돌려줘요.
+  document.addEventListener("wheel", e => {
+    if (e.defaultPrevented || e.ctrlKey || e.shiftKey || e.deltaX || !e.deltaY) return;
+    const row = e.target.closest?.(".chips.scroll,.tabs,.graph-breadcrumbs,.sprite-variants");
+    if (!row || row.scrollWidth <= row.clientWidth) return;
+    const before = row.scrollLeft, unit = e.deltaMode === 2 ? row.clientWidth : e.deltaMode === 1 ? row.clientHeight : 1;
+    row.scrollLeft += e.deltaY * unit;
+    if (row.scrollLeft !== before) e.preventDefault();
+  }, { passive: false });
 
   // ── 창 ── 브라우저 기본 확인 창 대신 써요
   let closeNow = null;

@@ -1,0 +1,203 @@
+{
+ "_mark": "자동 생성 · 손으로 고치지 않아요",
+ "_sum": "5f8ddc3c8ff1d6a3",
+ "values": {
+  "font.ui": "Freesentation, 'Pretendard Variable', Pretendard, 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif",
+  "font.reading": "RIDIBatang, 'Noto Serif KR', 'Nanum Myeongjo', Batang, serif",
+  "font.mono": "GalmuriMono11, 'Cascadia Mono', Consolas, monospace",
+  "font.trackingEm": -0.05,
+  "text.body": 16,
+  "text.min": 12,
+  "text.steps.tiny": 0.75,
+  "text.steps.small": 0.8125,
+  "text.steps.windowTitle": 1.25,
+  "text.steps.heading": 1.3125,
+  "text.steps.title": 2,
+  "weight.normal": 400,
+  "weight.medium": 500,
+  "weight.bold": 700,
+  "weight.heavy": 800,
+  "leading.body": 1.5,
+  "leading.tight": 1.2,
+  "leading.reading": 1.77,
+  "leading.readingPhone": 1.55,
+  "leading.help": 1.6,
+  "space.row": 4,
+  "space.block": 8,
+  "space.xs": 4,
+  "space.sm": 6,
+  "space.md": 8,
+  "space.gap": 10,
+  "space.card": 18,
+  "space.page": 20,
+  "space.pageBottom": 24,
+  "space.pagePhone": 14,
+  "space.cardPhone": 14,
+  "size.tap": 44,
+  "size.control": 34,
+  "size.storyBar": 28,
+  "size.sheetRow": 48,
+  "size.focus": 2,
+  "size.hair": 1,
+  "size.chipMin": 44,
+  "size.cover": 50,
+  "size.thumbMin": 118,
+  "radius.control": 8,
+  "radius.card": 10,
+  "radius.window": 11,
+  "radius.sheet": 16,
+  "radius.round": 999,
+  "parts.check.size": 20,
+  "parts.check.shape": "stamp-round",
+  "parts.check.offLine": 1.5,
+  "parts.stamp.stroke": 2.4,
+  "parts.stamp.tiltDeg": -8,
+  "parts.bar.track": 4,
+  "parts.bar.thumb": 18,
+  "parts.toast.bottom": 76,
+  "parts.toast.maxWidthPct": 92,
+  "parts.state.shape": "row-card",
+  "parts.state.loading": "bar",
+  "parts.switch.width": 44,
+  "parts.switch.height": 22,
+  "parts.switch.knob": 16,
+  "parts.switch.knobOff": 12,
+  "icon.box": 24,
+  "icon.inline": 16,
+  "icon.button": 20,
+  "icon.stroke": 1.9,
+  "frame.line": 1.5,
+  "frame.head": 52,
+  "frame.headPhone": 44,
+  "frame.dropX": 3,
+  "frame.dropY": 4,
+  "frame.dropXPhone": 2,
+  "frame.dropYPhone": 3,
+  "frame.rail": 84,
+  "frame.railItem": 50,
+  "frame.tabBar": 56,
+  "frame.tabCount": 5,
+  "frame.dialog": 420,
+  "frame.login": 340,
+  "frame.galleryColsPhone": 3,
+  "shadow.windowY": 12,
+  "shadow.windowBlur": 28,
+  "shadow.windowSpread": -6,
+  "shadow.floatY": 2,
+  "shadow.floatBlur": 6,
+  "motion.press": 80,
+  "motion.lift": 160,
+  "motion.move": 220,
+  "motion.flip": 320,
+  "state.disabled": 0.5,
+  "size.controlPc": 34,
+  "size.inputPc": 34,
+  "size.dialogButton": 34,
+  "size.dialogButtonPhone": 34
+ },
+ "user": {
+  "knobs": {
+   "control": {
+    "token": "size.control",
+    "min": 28,
+    "max": 44,
+    "step": 2
+   },
+   "row": {
+    "token": "space.row",
+    "min": 0,
+    "max": 12,
+    "step": 1
+   },
+   "radius": {
+    "token": "radius.control",
+    "min": 0,
+    "max": 12,
+    "step": 1
+   },
+   "body": {
+    "token": "text.body",
+    "min": 12,
+    "max": 20,
+    "step": 1
+   },
+   "leading": {
+    "token": "leading.body",
+    "min": 1.3,
+    "max": 1.7,
+    "step": 0.05
+   }
+  },
+  "follow": {
+   "space.block": {
+    "from": "space.row",
+    "by": "ratio"
+   },
+   "radius.card": {
+    "from": "radius.control",
+    "by": "ratio"
+   },
+   "radius.window": {
+    "from": "radius.control",
+    "by": "ratio"
+   },
+   "radius.sheet": {
+    "from": "radius.control",
+    "by": "ratio"
+   },
+   "size.storyBar": {
+    "from": "size.control",
+    "by": "gap",
+    "min": 24
+   },
+   "size.controlPc": {
+    "from": "size.control",
+    "by": "gap"
+   },
+   "size.inputPc": {
+    "from": "size.control",
+    "by": "gap"
+   },
+   "size.dialogButton": {
+    "from": "size.control",
+    "by": "gap"
+   },
+   "size.dialogButtonPhone": {
+    "from": "size.control",
+    "by": "gap"
+   }
+  },
+  "floors": {
+   "size.tap": 44
+  },
+  "presets": {
+   "tight": {
+    "control": 30,
+    "row": 2
+   },
+   "normal": {},
+   "roomy": {
+    "control": 40,
+    "row": 8
+   }
+  }
+ },
+ "color": {
+  "night": {
+   "face0": null,
+   "face1": null,
+   "ink": null,
+   "muted": null,
+   "accent": null,
+   "onAccent": null
+  },
+  "day": {
+   "face0": null,
+   "face1": null,
+   "ink": null,
+   "muted": null,
+   "accent": null,
+   "onAccent": null
+  }
+ }
+}
