@@ -682,14 +682,37 @@ def _baked_files(preset: str) -> dict[str, Path]:
     return found if all(p.is_file() for p in found.values()) else {}
 
 
+def _cached_files_match(cache_dir: Path, meta: dict[str, Any]) -> bool:
+    if not isinstance(meta, dict) or not isinstance(meta.get("files"), list):
+        return False
+    rows = meta["files"]
+    if len(rows) != len(BITMAP_FONT_FILES) or (cache_dir / "meta.json").is_symlink():
+        return False
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+            return False
+        name = row["name"]
+        if name not in BITMAP_FONT_FILES or name in seen:
+            return False
+        seen.add(name)
+        path = cache_dir / name
+        if path.is_symlink() or not path.is_file() or type(row.get("bytes")) is not int:
+            return False
+        if row["bytes"] <= 0 or row["bytes"] != path.stat().st_size:
+            return False
+        if row.get("sha256") != hashlib.sha256(path.read_bytes()).hexdigest():
+            return False
+    return True
+
+
 def _use_baked(preset: str, files: dict[str, Path], out_dir: Path, touqi_dir: Path, force: bool) -> dict[str, Any]:
     """미리 구운 글꼴을 캐시 폴더에 놓고 검사해요. 번역문의 글자가 하나라도 없으면 AssertionError."""
     data = {name: path.read_bytes() for name, path in files.items()}
     digest = hashlib.sha256(b"".join(data[name] for name in BITMAP_FONT_FILES)).hexdigest()
     try:
         meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
-        same = meta["verified"] and meta["baked_sha256"] == digest and all(
-            (out_dir / f["name"]).stat().st_size == f["bytes"] for f in meta["files"])
+        same = meta["verified"] and meta["baked_sha256"] == digest and bool(meta.get("files")) and _cached_files_match(out_dir, meta)
     except Exception:
         same = False
     if same and not force:
@@ -728,7 +751,7 @@ def _use_baked(preset: str, files: dict[str, Path], out_dir: Path, touqi_dir: Pa
         "render_px_26": numbers["26"]["px"],
         "stats_18": stats("18"),
         "stats_26": stats("26"),
-        "files": [{"name": name, "bytes": len(raw)} for name, raw in data.items()],
+        "files": [{"name": name, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()} for name, raw in data.items()],
         "verify": verify,
     }
     _atomic_write_json(out_dir / "meta.json", meta)
@@ -739,11 +762,10 @@ def _is_cache_valid(cache_dir: Path, preset: str, ttf_path: Path) -> bool:
     meta_path = cache_dir / "meta.json"
     if not meta_path.is_file():
         return False
-    for fn in BITMAP_FONT_FILES:
-        if not (cache_dir / fn).is_file():
-            return False
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if not _cached_files_match(cache_dir, meta):
+            return False
         st = ttf_path.stat()
         return (
             meta.get("builder_version") == BUILDER_VERSION
@@ -871,7 +893,7 @@ def build_font_preset(
         "render_px_26": render_px_26,
         "stats_18": stats_18,
         "stats_26": stats_26,
-        "files": [{"name": n, "bytes": b} for n, b in (files_18 + files_26)],
+        "files": [{"name": n, "bytes": b, "sha256": hashlib.sha256((out_dir / n).read_bytes()).hexdigest()} for n, b in (files_18 + files_26)],
         "verify": verify,
     }
     _atomic_write_json(out_dir / "meta.json", meta)

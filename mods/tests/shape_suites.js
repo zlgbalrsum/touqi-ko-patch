@@ -551,14 +551,24 @@ tests["글꼴을 따로 고른 긴 대사는 줄을 붙이기 전에 원작 자�
   for (const id of READY) {
     const m = open({ shape: id }, { have: [...HAVE, "shape_" + id] }).ctx.__TOUQI_MODS__;
     const { dialog: box, text: t } = JSON.parse(process.env.SHAPES).shapes[id];
-    const plan = (text, x0, y0) => m.planDialog(text, { x0, y0, ...m.dialogStart(box, x0, y0), look: { face: null, size: 26, spacing: 0 }, step: t.line, right: box.right, top: box.top, bottom: box.bottom, limit: 952, reflow: false, boxed: true });
+    const plan = (text, x0, y0, hold = false) => {
+      const start = m.dialogStart(box, x0, y0);
+      if (hold) start.back = start.x;
+      return m.planDialog(text, { x0, y0, ...start, look: { face: null, size: 26, spacing: 0 }, step: t.line, right: box.right, top: box.top, bottom: box.bottom, limit: 952, reflow: false, boxed: true });
+    };
     for (const line of lines) {
       const p = plan(...line);
       assert.ok(p.step >= 30 && p.lines <= 4, `${id} ${p.step} ${p.lines}줄 ${line[0]}`);
     }
     // 물러나도 나아지지 않으면 시작 자리와 자간이 한 답에서 나온 값이어야 해요
-    const p = plan("즈처와 화이윈칭은 다른 얼굴로 바꿔 쓰고 \\n기차에 몰래 탔다. 뒤이어 남들 눈을 피해 익숙한 \\n모습으로 돌아온 채, 가는 내내 당신 옆에 서서 \\n옆자리 사람의 해바라기씨를 까먹었다.", 195, 395);
-    assert.ok(p.spacing === 0 && p.at[0][0] === m.dialogStart(box, 195, 395).back, `${id} ${p.spacing} ${p.at[0]}`);
+    const passage = "즈처와 화이윈칭은 다른 얼굴로 바꿔 쓰고 \\n기차에 몰래 탔다. 뒤이어 남들 눈을 피해 익숙한 \\n모습으로 돌아온 채, 가는 내내 당신 옆에 서서 \\n옆자리 사람의 해바라기씨를 까먹었다.";
+    const p = plan(passage, 195, 395);
+    const start = m.dialogStart(box, 195, 395);
+    const pinned = plan(passage, 195, 395, true);
+    assert.ok(p.spacing === 0 && [start.x, start.back].includes(p.at[0][0]), `${id} ${p.spacing} ${p.at[0]}`);
+    if (p.at[0][0] !== start.x && p.step === pinned.step && p.look.size === pinned.look.size && p.spacing === pinned.spacing) {
+      assert.ok(p.lines < pinned.lines, "같은 폭과 크기에서 물러나려면 줄이 줄어야 해요");
+    }
   }
 };
 
@@ -754,7 +764,7 @@ function everyLine() {
         had++;
         if (p.chars[i] === " ") continue;
         low = Math.max(low, p.at[i][1]);
-        far = Math.max(far, p.at[i][0] + m.glyphAdvance(p.chars[i], p.look) - Math.max(0, p.spacing));
+        far = Math.max(far, p.at[i][0] + m.glyphAdvance(p.chars[i], { ...p.look, spacing: 0 }));
       }
       const parts = text.replace(/\/[cC]\[[^\]]*\]|\\[cCwWsS]\[[^\]]*\]/g, "").split(/\\n/);
       if (!/[\\/|]/.test(parts.join("")) && had !== parts.join("").length) note(["글자 수가 달라요", where], text);
@@ -788,15 +798,20 @@ function everyLine() {
         const [x, y, w, h] = tag[side];
         const xs = n.childList.map((c) => c.x);
         const ys = n.childList.map((c) => c.y);
-        const wide = tag.vertical ? Math.max(...xs) + 14 : n.textWidth - Math.max(0, letterSpacing); // 끝 글자 뒤의 자간은 안 보여요
-        const tall = tag.vertical ? Math.max(...ys) + 14 : 14;
+        if (!xs.length) { note(["이름이 사라졌어요", id, side], name); continue; }
+        const size = n._touqiInk?.size || tag.size || 26;
+        const wide = tag.vertical ? Math.max(...xs) + size : n.textWidth - Math.max(0, n._touqiInk?.spacing || 0);
+        const tall = tag.vertical ? Math.max(...ys) + size : size;
         if (n.x < x - 1 || n.x + wide > x + w + 1 || n.y < y - 1 || n.y + tall > y + h + 1) note(["이름 넘침", id, side, letterSpacing, n.x, n.y, wide, tall], name);
       }
       for (let i = 0; i < all.choices.length; i += 4) {
         r.ctx.__list = all.choices.slice(i, i + 4).map((text, index) => ({ text, index }));
         r.run("tv.canvas.TextChoice.setupChoice(__list)");
-        labels(r.ctx.tv.canvas.TextChoice).forEach((b, k) => {
+        const buttons = labels(r.ctx.tv.canvas.TextChoice);
+        if (buttons.length !== r.ctx.__list.length) note(["선택지가 사라졌어요", id, letterSpacing], all.choices[i]);
+        buttons.forEach((b, k) => {
           const plate = (b.btn || b).width;
+          if (!Number.isFinite(plate) || plate <= 0) note(["선택지 너비가 없어요", id], all.choices[i + k]);
           if (!b.label || b.label.x < 14 || b.label.x + b.label.textWidth > plate - 10) note(["선택지 넘침", id, letterSpacing, b.label && b.label.textWidth], all.choices[i + k]);
         });
       }
@@ -826,7 +841,13 @@ function everyTimed() {
     r.run("tv.canvas.TextChoice.setupTimeBar(__a.a[5], __a.a[6], 60, 60, parseInt(__a.a[7]), parseInt(__a.a[8]))");
     const tc = r.ctx.tv.canvas.TextChoice;
     const items = Array.from(tc.usedList);
-    return { fixed: items.filter((i) => i.btnPos).length, count: items.length, btns: items.map((i) => [i.btn.x, i.btn.y, i.btn.width, i.btn.height]), kids: tc.sp.element.kids.map((c) => [c.x, c.y]) };
+    const btns = items.map(({ btn }) => {
+      const plate = btn.btn || btn;
+      const rect = [btn.x, btn.y, plate.width, plate.height];
+      assert.ok(rect.every(Number.isFinite) && plate.width > 0 && plate.height > 0, "선택지 단추의 자리나 크기가 없어요");
+      return rect;
+    });
+    return { fixed: items.filter((i) => i.btnPos).length, count: items.length, btns, kids: tc.sp.element.kids.map((c) => [c.x, c.y]) };
   };
   const bars = (r) => JSON.stringify(r.ctx.tv.canvas.TextChoice.sp.element.kids.map((c) => [c.x, c.y]));
   const out = { events: events.length, fixed: 0, free: 0, shapes: READY };

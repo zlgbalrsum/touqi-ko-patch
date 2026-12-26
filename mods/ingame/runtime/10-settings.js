@@ -53,10 +53,15 @@
     return c.flashCalm === c.shakeCalm && c.shakeCalm === c.effectCalm ? c.flashCalm : "soft";
   }
 
+  // 설정은 저장소에 넣는 JSON이에요. 내 판과 다음 판의 중첩 항목까지 분리해요.
+  function copyCfg(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
   // 틀린 값은 그 항목만 처음 값으로, 모르는 이름은 그대로 남기고 없앤 항목은 버려요
   function normalizeCfg(raw) {
     var src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-    var out = cloneObj(src);
+    var out = copyCfg(src);
     SCHEMA.retired.forEach(function (old) { delete out[old]; });
     OPTIONS.forEach(function (opt) {
       (opt.from || []).forEach(function (old) { delete out[old]; });
@@ -70,7 +75,8 @@
           break;
         }
       }
-      out[opt.key] = val === null ? opt["default"] : val;
+      var pick = val === null ? opt["default"] : val;
+      out[opt.key] = pick && typeof pick === "object" ? copyCfg(pick) : pick;
     });
     out.horrorCalm = horrorCalmOf(out); // 옛 판으로 돌아가도 읽히게 같이 적어요
     out.v = typeof src.v === "number" && src.v > CFG_VERSION && src.v < 1000 && src.v % 1 === 0 ? src.v : CFG_VERSION;
@@ -84,76 +90,109 @@
   var safeMode = false; // 두 번 잇달아 멈춰서 모드를 쉬게 한 상태
   var firstTickSeen = false;
   var activeModModal = null;
+  var readingSettings = false;
+  var settingsReadFailed = false;
+  var readDeadline = null;
 
   function sameValue(a, b) {
     return a === b || JSON.stringify(a) === JSON.stringify(b);
   }
 
   function computeCfg() {
-    cfg = savedCfg.paused || safeMode ? cloneObj(FACTORY) : savedCfg;
-    if (!firstTickSeen) bootCfg = cloneObj(cfg);
+    cfg = savedCfg.paused || safeMode || (!bootChecked && (readingSettings || settingsReadFailed)) ? copyCfg(FACTORY) : savedCfg;
+    if (!firstTickSeen) bootCfg = copyCfg(cfg);
     return cfg;
   }
 
-  function useStored(raw) {
-    var late = firstTickSeen;
+  function readStored(raw) {
     try {
       var parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        var before = cfg;
-        savedCfg = normalizeCfg(parsed);
-        computeCfg();
-        checkBoot();
-        if (late) {
-          runHook("apply", cfg, before);
-          refreshLiveScene();
-        }
-        return true;
+        return normalizeCfg(parsed);
       }
     } catch (_e) {}
-    return false;
+    return null;
   }
 
-  // 저장소는 바로 돌려줄 수도, 나중에 불러 줄 수도 있어요
+  // 즉시 반환과 늦은 응답이 모두 와도 한 번만 받아요. 응답이 끊기면 덮어쓰지 않고 다시 읽게 해요.
   function readStorage(key, done) {
+    var called = false;
+    function finish(val, failed) {
+      if (called) return;
+      called = true;
+      readDeadline = null;
+      done(val, failed);
+    }
+    readDeadline = { ticks: 300, stop: function () { finish(null, true); } };
     try {
-      if (typeof root.SAL_getStorage !== "function") return;
-      var called = false;
-      var ret = root.SAL_getStorage(key, function (val) {
-        called = true;
-        if (val) done(val);
-      });
-      if (!called && ret) done(ret);
-    } catch (_e) {}
+      if (typeof root.SAL_getStorage !== "function") return finish(null, typeof root.SAL_setStorage === "function");
+      var ret = root.SAL_getStorage(key, function (val) { finish(val, false); });
+      if (typeof ret === "string" || (ret && typeof ret === "object" && !ret.then)) finish(ret, false);
+    } catch (_e) { finish(null, true); }
   }
+
+  onTick(function () {
+    if (readDeadline && --readDeadline.ticks <= 0) readDeadline.stop();
+  });
 
   function writeStorage(key, text) {
     try {
       if (typeof root.SAL_setStorage !== "function") return false;
-      root.SAL_setStorage(key, text);
-      return true;
+      return root.SAL_setStorage(key, text) !== false;
     } catch (_e) {
       return false;
     }
   }
 
   function loadCfgFromStorage() {
-    readStorage(STORAGE_KEY, useStored);
+    if (readingSettings) return savedCfg;
+    var previous = savedCfg;
+    var incoming = previous;
+    readingSettings = true;
+    if (!bootChecked) computeCfg();
+    var before = cfg;
+    function loaded(failed) {
+      readingSettings = false;
+      settingsReadFailed = Boolean(failed);
+      // 부팅 기록까지 읽은 뒤에만 편집 기준을 바꿔요. 실패하면 기존 기준에서 다시 읽어요.
+      if (!failed) savedCfg = incoming;
+      computeCfg();
+      if (firstTickSeen && !failed) {
+        runHook("apply", cfg, before);
+        refreshLiveScene();
+      }
+      if (activeModModal && activeModModal._touqiLoaded) activeModModal._touqiLoaded(previous);
+    }
+    readStorage(STORAGE_KEY, function (raw, failed) {
+      if (failed) return loaded(true);
+      if (raw) incoming = readStored(raw) || previous;
+      checkBoot(incoming, loaded);
+    });
     return savedCfg;
   }
 
   function saveCfgToStorage(next) {
+    if (readingSettings || settingsReadFailed) return false;
     savedCfg = normalizeCfg(next || savedCfg);
     computeCfg();
     return writeStorage(STORAGE_KEY, JSON.stringify(savedCfg));
   }
 
-  // 저장하고 화면에 먹여요. 못 저장해도 이번 실행에는 먹어요(false 를 돌려줘요)
-  function commitCfg(next, sysInst) {
+  // 보호 중에는 적용을 눌러 저장에 성공해야 다시 켜요. 탭 초기화는 저장만 해요.
+  function commitCfg(next, sysInst, reset) {
+    if (readingSettings || settingsReadFailed) return false;
     var before = cfg;
-    safeMode = false;
+    var previous = savedCfg;
     var ok = saveCfgToStorage(next);
-    clearBootFails();
+    if (safeMode) {
+      if (!ok) savedCfg = previous;
+      else if (!reset) safeMode = false;
+      computeCfg();
+      if (!safeMode) clearBootFails();
+    } else if (ok && !reset && !bootChecked && !savedCfg.paused && anyModOn(savedCfg)) {
+      // 원작 상태로 켠 뒤 사용자가 처음 적용한 모드는 새로 세요.
+      startBootCheck(0);
+    }
     runHook("apply", cfg, before);
     refreshLiveScene(sysInst);
     return ok;

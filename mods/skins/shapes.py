@@ -19,6 +19,7 @@ import re
 import shutil
 import sys
 import tempfile
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -61,8 +62,13 @@ def _bad(where: str, msg: str) -> None:
     raise ValueError(f"꼴 스킨 {where}: {msg}")
 
 
+def _number(value: Any) -> bool:
+    # 큰 정수를 실수로 바꾸면 검사 도중에 멈춰요. 게임에서도 쓸 수 있는 유한한 수만 받아요.
+    return type(value) in (int, float) and -sys.float_info.max <= value <= sys.float_info.max
+
+
 def _numbers(value: Any, count: int) -> bool:
-    return isinstance(value, list) and len(value) == count and all(type(v) in (int, float) for v in value)
+    return isinstance(value, list) and len(value) == count and all(_number(v) for v in value)
 
 
 def _check_layer(where: str, layer: dict[str, Any]) -> None:
@@ -76,14 +82,26 @@ def _check_layer(where: str, layer: dict[str, Any]) -> None:
         _bad(where, f"{kind} 에 없는 칸이에요: {sorted(extra)}")
     if not layer.get("erase") and layer.get("role") not in ROLES:
         _bad(where, f"role 은 색 이름이어야 해요(색을 박지 않아요): {layer.get('role')}")
-    if kind in ("box", "frame", "gradient") and not _numbers(layer.get("rect"), 4):
+    if (kind in ("box", "frame", "gradient") or "rect" in layer) and not _numbers(layer.get("rect"), 4):
         _bad(where, f"{kind} 의 rect 는 [x, y, 너비, 높이] 예요")
-    if kind == "mask" and not layer.get("file"):
+    if any(not _number(layer[k]) for k in ("alpha", "round", "cut", "width", "size", "spacing") if k in layer):
+        _bad(where, f"{kind} 의 진하기 · 크기 · 간격은 숫자예요")
+    if not 0 <= layer.get("alpha", 1) <= 1:
+        _bad(where, f"{kind} 의 alpha 는 0~1 이에요")
+    if kind == "gradient":
+        to = layer.get("to", [0, 1])
+        if not _numbers(to, 2) or not all(0 <= v <= 1 for v in to):
+            _bad(where, "gradient 의 to 는 진하기 0~1 두 개예요")
+        if layer.get("dir", "down") not in ("down", "up", "right", "left"):
+            _bad(where, "gradient 의 dir 은 down · up · right · left 예요")
+    if kind == "mask" and not (isinstance(layer.get("file"), str) and layer["file"]):
         _bad(where, "mask 에는 file 이 있어야 해요")
     if kind == "mask" and "grid" in layer and not (_numbers(layer["grid"], 4) and _numbers(layer.get("rect"), 4)):
         _bad(where, "grid 는 [왼쪽, 오른쪽, 위, 아래] 이고 rect 와 같이 적어요")
     if kind == "text" and not (layer.get("text") and _numbers(layer.get("center"), 2) and layer.get("font") in _FACE[1:]):
         _bad(where, "text 에는 text · center · font(notosans 나 notoserif)가 있어야 해요")
+    if kind == "text" and layer.get("anchor", "center") not in ("left", "center", "right"):
+        _bad(where, "text 의 anchor 는 left · center · right 예요")
 
 
 def _warn(msg: str) -> None:
@@ -122,11 +140,11 @@ def check(shape_id: str, raw: dict[str, Any]) -> dict[str, Any]:
             extra = set(row) - keys
             if extra:
                 _bad(shape_id, f"{group or 'skin.json'} 에 없는 칸이에요: {sorted(extra)}")
-    if not out.get("name") or out["status"] not in STATUS:
+    if not isinstance(out.get("name"), str) or not out["name"].strip() or out["status"] not in STATUS:
         _bad(shape_id, "name 과 status(ready · making · sample)를 적어 주세요")
-    if type(out["order"]) not in (int, float) or not math.isfinite(out["order"]):
+    if not _number(out["order"]):
         _bad(shape_id, "order 는 숫자여야 해요")
-    if out["density"] not in (1, 2, 3):
+    if type(out["density"]) is not int or out["density"] not in (1, 2, 3):
         _bad(shape_id, "density 는 1 · 2 · 3 이에요(4 는 가는 선이 끊겨요)")
     text = out["text"] = {"face": "", "size": 26, "spacing": 0, "line": 39, "color": "text", "shadow": None, "reflow": False, **(out.get("text") or {})}
     if text["face"] not in _FACE:
@@ -137,6 +155,9 @@ def check(shape_id: str, raw: dict[str, Any]) -> dict[str, Any]:
                             "pad": 24, "tail": None, "prefix": "", "number": None, "timebar": None, **(out.get("choice") or {})}
     log = out["log"] = {"size": 0, "spacing": 0, "line": 0, "color": "", **(out.get("log") or {})}
     for where, row in (("text", text), ("name_tag", tag), ("choice", pick), ("log", log)):
+        for key in ("size", "spacing", "line", "least", "top", "bottom", "gap", "pad"):
+            if key in row and not _number(row[key]):
+                _bad(shape_id, f"{where}.{key} 는 숫자여야 해요")
         if row["color"] and row["color"] not in ROLES:
             _bad(shape_id, f"{where}.color 는 색 이름이에요: {row['color']}")
         if row["size"] and not 14 <= row["size"] <= 32:
@@ -320,8 +341,11 @@ def _layer_mask(folder: Path, layer: dict[str, Any], d: int) -> tuple[Any, int, 
     fp = folder / "art" / name
     if not fp.is_file():
         raise ValueError(f"그림이 없어요: {fp.name}" + (" — python tools/bake_shapes.py 를 돌려 주세요" if kind == "text" else ""))
-    with Image.open(fp) as im:
-        got = im.getchannel("A") if im.mode in ("RGBA", "LA") else im.convert("L")
+    try:
+        with Image.open(fp) as im:
+            got = im.getchannel("A") if im.mode in ("RGBA", "LA") else im.convert("L")
+    except (SyntaxError, EOFError, zlib.error, Image.DecompressionBombError) as exc:
+        raise ValueError(f"{fp.name}: 그림을 읽지 못했어요") from exc
     if kind == "text":
         cx, cy = layer["center"]
         left = {"left": 2, "center": got.width / 2, "right": got.width - 2}[layer.get("anchor", "center")]  # 가림판 양옆에는 두 점씩 비어 있어요
@@ -398,26 +422,81 @@ def _palettes() -> list[dict[str, Any]]:
     return [p for p in settings.palettes()["palettes"] if p["status"] == "ready"]
 
 
-def _swap_dir(src: Path, dst: Path) -> None:
-    """임시 폴더 `src` 를 `dst` 자리로 안전하게 갈아 끼워요. 실패하면 원래 `dst` 를 되살려요."""
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    backup: Path | None = None
-    if dst.exists():
-        backup = dst.with_name(f".{dst.name}.old.{os.getpid()}.{id(dst)}")
-        if backup.exists():
-            shutil.rmtree(backup)
-        dst.rename(backup)
+def _intact_png(path: Path) -> bool:
+    """그림 부품을 설치하지 않은 PC에서도 잘린 그림과 중간이 바뀐 그림을 걸러요."""
+    raw = memoryview(path.read_bytes())
+    if raw[:8] != b"\x89PNG\r\n\x1a\n" or raw[12:16] != b"IHDR":
+        return False
+    pos, painted = 8, False
+    while pos + 12 <= len(raw):
+        end = pos + 8 + int.from_bytes(raw[pos:pos + 4], "big")
+        if end + 4 > len(raw) or zlib.crc32(raw[pos + 4:end]) != int.from_bytes(raw[end:end + 4], "big"):
+            return False
+        kind = raw[pos + 4:pos + 8]
+        if kind == b"IEND":
+            return painted and end == pos + 8 and end + 4 == len(raw)
+        painted = painted or kind == b"IDAT"
+        pos = end + 4
+    return False
+
+
+def _cache_ready(out: Path, mark: str, files: dict[str, Any]) -> bool:
     try:
-        src.rename(dst)
+        stamp = out / "made.txt"
+        if not stamp.is_file() or stamp.is_symlink() or stamp.read_bytes() != mark.encode("ascii"):
+            return False
+        with os.scandir(out) as rows:
+            return files.keys() <= {r.name for r in rows if r.name in files and r.is_file(follow_symlinks=False) and _intact_png(out / r.name)}
+    except OSError:
+        return False
+
+
+def _source_stamp(folder: Path, shape: dict[str, Any], files: dict[str, Any]) -> str:
+    src = hashlib.sha256(json.dumps([VERSION, shape["art"], shape["density"], files], sort_keys=True).encode())
+    for fp in sorted((folder / "art").glob("*.png")):
+        src.update(fp.name.encode() + fp.read_bytes())
+    return src.hexdigest()
+
+
+def _swap_colors(stage: Path, dest: Path, colors: list[str]) -> None:
+    """한 꼴의 바뀐 색을 함께 교체해요. 뒤의 색이 잠겨 있으면 앞의 색도 원래대로 돌려요."""
+    if not dest.exists():
+        stage.rename(dest)
+        return
+    # 배포기가 읽는 꼴 폴더 밖에서 보관해요. 복구가 막힌 사본은 임시 그림과 함께 지우지 않아요.
+    old = Path(tempfile.mkdtemp(prefix=f".{dest.name}.old.", dir=dest.parent))
+    moved: list[tuple[Path, Path, Path | None]] = []
+    try:
+        for name in colors:
+            src, dst = stage / name, dest / name
+            backup = dst.rename(old / name) if dst.exists() else None
+            moved.append((src, dst, backup))
+            src.rename(dst)
     except BaseException:
-        if backup is not None and backup.exists() and not dst.exists():
-            backup.rename(dst)
+        for src, dst, backup in reversed(moved):
+            try:
+                if not src.exists():
+                    dst.rename(src)
+                if backup is not None:
+                    backup.rename(dst)
+            except OSError as exc:
+                _warn(f"[경고] 꼴 스킨의 {dst.name} 색 복구가 막혔어요: {exc}")
+        try:
+            old.rmdir()
+        except OSError:
+            _warn(f"[경고] 되돌리지 못한 색의 원본은 여기에 있어요: {old}")
         raise
-    if backup is not None:
-        shutil.rmtree(backup, ignore_errors=True)
+    shutil.rmtree(old, ignore_errors=True)
 
 
-def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None) -> dict[str, dict[str, Path]]:
+def verified_cache(cache_dir: Path, root: Path = HERE) -> dict[str, dict[str, Path]]:
+    """지금 쓰는 색과 꼴에 맞고 모든 그림이 온전한 묶음만 골라요. 설치 중에는 새로 굽지 않아요."""
+    if not cache_dir.is_dir():
+        return {}
+    return build(cache_dir, root, check_only=True)
+
+
+def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None, *, check_only: bool = False) -> dict[str, dict[str, Path]]:
     """고를 수 있는 꼴 × 색 그림을 만들어요. `{shape_<꼴>/<색>/<파일>: 만든 파일}` 이에요. 바뀐 것이 없으면 그대로 써요."""
     made: dict[str, dict[str, Path]] = {}
     for shape_id, shape in usable(root).items():
@@ -426,19 +505,21 @@ def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None) -> 
         folder = root / shape_id
         files = {_file_of(i): i for i in shape["images"].values()}
         try:
-            src = hashlib.sha256(json.dumps([VERSION, shape["art"], shape["density"], files], sort_keys=True).encode())
-            for fp in sorted((folder / "art").glob("*.png")) if (folder / "art").is_dir() else []:
-                src.update(fp.name.encode() + fp.read_bytes())
+            source = _source_stamp(folder, shape, files)
             shape_made: dict[str, Path] = {}
             stale: list[tuple[str, Path, dict[str, str], str]] = []
-            for pal in _palettes():
+            palettes = _palettes()
+            for pal in palettes:
                 tone = colors(pal)
-                mark = hashlib.sha256((src.hexdigest() + json.dumps(tone, sort_keys=True)).encode()).hexdigest()
+                mark = hashlib.sha256((source + json.dumps(tone, sort_keys=True)).encode()).hexdigest()
                 out = cache_dir / f"shape_{shape_id}" / pal["id"]
-                stamp = out / "made.txt"
-                if not (stamp.is_file() and stamp.read_text(encoding="ascii") == mark and all((out / n).is_file() for n in files)):
+                if not _cache_ready(out, mark, files):
                     stale.append((pal["id"], out, tone, mark))
                 shape_made.update({f"shape_{shape_id}/{pal['id']}/{n}": out / n for n in files})
+            if check_only:
+                if not stale:
+                    made[shape_id] = shape_made
+                continue
             same: dict[str, list[str]] = {}  # 자리만 다른 그림은 한 번만 그려서 베껴요
             for name, image in files.items():
                 same.setdefault(json.dumps([image["art"], image.get("roles")], sort_keys=True), []).append(name)
@@ -464,10 +545,12 @@ def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None) -> 
 
                     with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:  # 화면만 한 그림이 많아서 넷씩 나눠 구워요
                         list(pool.map(paint, same.values()))
+                    current = json.loads((folder / "skin.json").read_text(encoding="utf-8-sig"))
+                    if check(shape_id, current) != shape or _source_stamp(folder, shape, files) != source or palettes != _palettes():
+                        raise ValueError("그리는 동안 꼴이나 색 자료가 바뀌었어요. 다시 적용해 주세요.")
                     for pal_id, _, _, mark in stale:
                         (stage / pal_id / "made.txt").write_text(mark, encoding="ascii")
-                    for pal_id, out, _, _ in stale:
-                        _swap_dir(stage / pal_id, out)
+                    _swap_colors(stage, cache_dir / f"shape_{shape_id}", [pal_id for pal_id, *_ in stale])
                 finally:
                     shutil.rmtree(stage, ignore_errors=True)
             made[shape_id] = shape_made

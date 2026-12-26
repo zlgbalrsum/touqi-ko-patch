@@ -28,6 +28,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ko_patch  # noqa: E402
+import safe_io  # noqa: E402
 from skins import calm_skins, eye_tint  # noqa: E402
 
 CUTE_THEMES = ("princess", "daylight", "pastel")
@@ -1660,16 +1661,35 @@ def _load_index_and_map_multi(pack, search_dirs: list[Path]):
     return fm_entries, map_idx, map_entries
 
 
-def _save_matching_format(img: Image.Image, out_path: Path, orig_ext: str, orig_size: tuple[int, int]) -> None:
+def _save_matching_format(img: Image.Image, out_path: Path, orig_ext: str, orig_size: tuple[int, int]) -> str:
     if img.size != orig_size:
         img = img.resize(orig_size, Image.LANCZOS)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     ext = orig_ext.lower()
+    data = io.BytesIO()
     if ext in (".jpg", ".jpeg"):
-        rgb = img.convert("RGB")
-        rgb.save(out_path, format="JPEG", quality=93, subsampling=0)
+        img.convert("RGB").save(data, format="JPEG", quality=93, subsampling=0)
     else:
-        img.convert("RGBA").save(out_path, format="PNG", optimize=True)
+        img.convert("RGBA").save(data, format="PNG", optimize=True)
+    raw = data.getvalue()
+    safe_io.atomic_write_bytes(out_path, raw)
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _intact_cached_image(path: Path, expected: str | None) -> bool:
+    if path.is_symlink() or not path.is_file() or not path.stat().st_size:
+        return False
+    if expected:
+        return hashlib.sha256(path.read_bytes()).hexdigest() == expected
+    # 지문을 저장하지 않던 판은 그림의 형식과 잘린 부분을 확인해요.
+    try:
+        with Image.open(path) as image:
+            if image.format not in ("PNG", "JPEG"):
+                return False
+            image.verify()
+        return True
+    except (OSError, ValueError, SyntaxError, EOFError, Image.DecompressionBombError):
+        return False
 
 
 def _resolve_ko_img_dir(touqi_path: Path) -> Path:
@@ -1725,7 +1745,7 @@ def build_skin_overrides(
     mods_root = Path(__file__).resolve().parent.parent
 
     # 누끼 자산 보장 (파일 내용 해시로 캐시 지문 계산 — mtime 변동에 흔들리지 않음)
-    orn_paths = extract_all_ornaments(mods_root, force=False)
+    orn_paths = {} if theme in calm_skins.CALM_THEMES else extract_all_ornaments(mods_root, force=False)
     h_orn = hashlib.sha256()
     for k, p in sorted(orn_paths.items()):
         h_orn.update(k.encode())
@@ -1733,6 +1753,9 @@ def build_skin_overrides(
     orn_fp = h_orn.hexdigest()[:16]
     ko_img_dir = _resolve_ko_img_dir(touqi_path)
     src_fp = _ko_source_fingerprint(ko_img_dir)
+    pack_search_dirs = _resolve_pack_search_dirs(touqi_path, steam_path, mods_root)
+    pack_map = next((d / "filemap.bin" for d in pack_search_dirs if (d / "filemap.bin").is_file()), None)
+    pack_fp = hashlib.sha256(pack_map.read_bytes()).hexdigest() if pack_map else None
     calm = theme in calm_skins.CALM_THEMES
     if calm:
         orn_fp = calm_skins.cache_stamp(theme)
@@ -1748,17 +1771,19 @@ def build_skin_overrides(
                 and meta.get("replace_eyes") == bool(replace_eyes)
                 and meta.get("orn_fp") == orn_fp
                 and meta.get("src_fp") == src_fp
+                and meta.get("pack_fp") == pack_fp
             ):
                 overrides_rel: dict[str, str] = meta.get("overrides", {})
                 resolved = {lp: theme_cache / rel for lp, rel in overrides_rel.items()}
-                if resolved and all(p.is_file() for p in resolved.values()):
+                checks = meta.get("file_sha256", {})
+                if resolved and all(p.parent == theme_cache and _intact_cached_image(p, checks.get(p.name))
+                                    for p in set(resolved.values())):
                     return resolved
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, AttributeError, TypeError):
             pass
 
     # Map.bin 및 한글 패치 manifest.json 로드 (읽기 전용)
     pack = _import_pack_module(touqi_path)
-    pack_search_dirs = _resolve_pack_search_dirs(touqi_path, steam_path, mods_root)
     fm_entries, _, map_entries = _load_index_and_map_multi(pack, pack_search_dirs)
     by_url = {e.url: e for e in fm_entries}
     me_by_path = {m.path: m for m in map_entries}
@@ -1783,10 +1808,11 @@ def build_skin_overrides(
 
     theme_cache.mkdir(parents=True, exist_ok=True)
     overrides_rel: dict[str, str] = {}
+    checks: dict[str, str] = {}
     stats = {"total_logical": len(target_paths), "unique_hashes": len(hash_to_targets), "ko_bases": 0, "pack_bases": 0}
 
-    def render_group(item: tuple[str, list[str]]) -> tuple[str, list[str], bool]:
-        """공유 해시 묶음 하나를 그려 저장해요 → (파일 이름, 묶음, 한글판을 썼는지). 안 바꾸는 그림은 이름이 비어요."""
+    def render_group(item: tuple[str, list[str]]) -> tuple[str, list[str], bool, str]:
+        """파일 이름, 묶음, 한글판 사용 여부와 저장한 그림의 확인값을 돌려줘요."""
         h_str, group = item
         # 그룹 중 한글 식자판이 있는 경로를 최우선 대표로 선택
         rep = next((lp for lp in group if lp in ko_manifest and (ko_img_dir / ko_manifest[lp]).is_file()), group[0])
@@ -1802,7 +1828,7 @@ def build_skin_overrides(
         if rep in dots:
             rendered = calm_skins.soften_dots(base_img, theme)
             if rendered is None:
-                return "", group, from_ko
+                return "", group, from_ko, ""
         elif eye_tint.is_eye(rep):
             rendered = eye_tint.tint_eye(base_img, rep, eye_colors(theme))
         elif rep in AVATAR_DISC_PATHS:  # 위에 얹는 귀 · 코 · 입이 검은 선이라 어두운 판에서도 강조 색이어야 보여요
@@ -1817,14 +1843,15 @@ def build_skin_overrides(
         # 안전한 파일명: 해시 앞 12자 + 정규화 이름
         safe_slug = hashlib.sha1(rep.encode("utf-8")).hexdigest()[:8]
         rel_name = f"{h_str[:12]}_{safe_slug}{orig_ext}"
-        _save_matching_format(rendered, theme_cache / rel_name, orig_ext, orig_size)
-        return rel_name, group, from_ko
+        digest = _save_matching_format(rendered, theme_cache / rel_name, orig_ext, orig_size)
+        return rel_name, group, from_ko, digest
 
     # 새 판은 그림이 많아(배경 포함) 여러 장을 한꺼번에 그려요
     with ThreadPoolExecutor(max_workers=8 if calm else 1) as pool:
-        for rel_name, group, from_ko in pool.map(render_group, sorted(hash_to_targets.items())):
+        for rel_name, group, from_ko, digest in pool.map(render_group, sorted(hash_to_targets.items())):
             if not rel_name:
                 continue
+            checks[rel_name] = digest
             stats["ko_bases" if from_ko else "pack_bases"] += 1
             for lp in group:
                 overrides_rel[lp] = rel_name
@@ -1835,10 +1862,12 @@ def build_skin_overrides(
         "replace_eyes": bool(replace_eyes),
         "orn_fp": orn_fp,
         "src_fp": src_fp,
+        "pack_fp": pack_fp,
+        "file_sha256": checks,
         "stats": stats,
         "overrides": overrides_rel,
     }
-    cache_manifest_path.write_text(json.dumps(cache_manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    safe_io.atomic_write_bytes(cache_manifest_path, (json.dumps(cache_manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     return {lp: theme_cache / rel for lp, rel in overrides_rel.items()}
 
 

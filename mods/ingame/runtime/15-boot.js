@@ -8,46 +8,53 @@
   var bootTicks = 0;
   var bootCounted = false;
   var bootChecked = false;
+  var bootRetry = 0;
 
   function anyModOn(c) {
     return OPTIONS.some(function (o) { return !o.keep && !sameValue(c[o.key], o["default"]); });
   }
 
   function writeBootFails(n) {
-    writeStorage(BOOT_KEY, JSON.stringify({ n: n, v: PACK_VERSION }));
+    return writeStorage(BOOT_KEY, JSON.stringify({ n: n, v: PACK_VERSION }));
   }
 
   function clearBootFails() {
-    if (bootCounted) writeBootFails(0);
-    bootCounted = false;
+    if (!bootCounted || safeMode) return;
+    if (writeBootFails(0)) bootCounted = false;
+    else bootRetry = 60;
   }
 
-  function checkBoot() {
-    if (bootChecked || !anyModOn(cfg)) return;
+  function startBootCheck(fails) {
     bootChecked = true;
-    var fails = 0;
-    readStorage(BOOT_KEY, function (raw) {
+    bootCounted = true;
+    bootTicks = 0;
+    bootRetry = 0;
+    if (fails >= MAX_BOOT_FAILS) safeMode = true;
+    else writeBootFails(fails + 1);
+  }
+
+  function checkBoot(incoming, done) {
+    if (bootChecked || incoming.paused || !anyModOn(incoming)) return done(false);
+    readStorage(BOOT_KEY, function (raw, failed) {
+      if (failed) return done(true);
+      var fails = 0;
       try {
         var b = typeof raw === "string" ? JSON.parse(raw) : raw;
         // 판이 바뀌었으면 고친 판일 수 있으니 처음부터 세요
         if (b && b.v === PACK_VERSION && typeof b.n === "number" && b.n > 0 && b.n % 1 === 0) fails = b.n;
       } catch (_e) {}
+      startBootCheck(fails);
+      done(false);
     });
-    bootCounted = true;
-    if (fails >= MAX_BOOT_FAILS) {
-      safeMode = true;
-      computeCfg();
-      return;
-    }
-    writeBootFails(fails + 1);
   }
 
   onTick(function () {
     firstTickSeen = true;
-    if (bootTicks >= BOOT_OK_TICKS) return;
-    bootTicks += 1;
-    if (bootTicks === BOOT_OK_TICKS && !safeMode) clearBootFails();
+    // 원작 설정으로 기다린 장면은 제외하고 실제 모드가 적용된 뒤부터 세요.
+    if (!bootCounted || safeMode || readingSettings || settingsReadFailed) return;
+    if (bootTicks < BOOT_OK_TICKS) bootTicks += 1;
+    if (bootRetry > 0) bootRetry -= 1;
+    if (bootTicks === BOOT_OK_TICKS && !bootRetry) clearBootFails();
   });
 
   loadCfgFromStorage();
-  checkBoot();

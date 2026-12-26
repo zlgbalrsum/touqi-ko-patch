@@ -30,7 +30,7 @@ import json
 import re
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 _MODS_ROOT = str(Path(__file__).resolve().parent.parent)
 if _MODS_ROOT not in sys.path:
@@ -39,6 +39,7 @@ if _MODS_ROOT not in sys.path:
 import ko_patch  # noqa: E402
 from safe_io import atomic_copy2 as _atomic_copy2  # noqa: E402
 from safe_io import atomic_write_bytes as _atomic_write_bytes  # noqa: E402
+from safe_io import check_child  # noqa: E402
 
 from skins import shapes  # noqa: E402
 
@@ -363,6 +364,7 @@ def deploy_loose_assets(
     mods_dir: str | Path,
     dry_run: bool = False,
     skins: bool = True,
+    before_replace: Callable[[Path], None] | None = None,
 ) -> dict[str, Any]:
     """스킨 · 눈 그림 · 글꼴 · 견본 · 무음 소리를 Steam `Asset/mod/`에 순수 ASCII 파일명으로 증분 배치합니다.
 
@@ -372,6 +374,7 @@ def deploy_loose_assets(
     steam_path = Path(steam_dir)
     mods_path = Path(mods_dir)
     mod_root = steam_path / "Asset" / "mod"
+    check_child(steam_path, mod_root / "mod-index.json")
 
     eyes_map: dict[str, str] = {}
     skin_map: dict[str, str] = {}
@@ -382,6 +385,7 @@ def deploy_loose_assets(
     def enqueue_copy(src: Path, dst: Path) -> None:
         if not src.is_file() or src.stat().st_size <= 0:
             return
+        check_child(mod_root, dst)
         _check_asset_dir(dst.relative_to(mod_root).parts[0])
         dst_key = str(dst).lower()
         if dst_key not in seen_dst:
@@ -392,7 +396,10 @@ def deploy_loose_assets(
     skins_cache_root = mods_path / "skins" / "cache"
     skin_themes_found: list[str] = []
     # 깔린 스킨 그림의 판을 스킨마다 적어요. 설치기가 옛 그림이 남았는지 볼 때 써요(이번에 안 깐 스킨은 전에 적은 값 그대로)
-    skin_art = _read_old_index(mod_root).get("skin_art")
+    old_index = _read_old_index(mod_root)
+    if (mod_root / "mod-index.json").exists() and not old_index:
+        raise OSError("설치 목록을 읽지 못해 기존 파일을 보존했어요. 목록을 먼저 확인해 주세요.")
+    skin_art = old_index.get("skin_art")
     skin_art = dict(skin_art) if isinstance(skin_art, dict) else {}
     for theme in SKIN_THEMES if skins else ():
         tdir = skins_cache_root / theme
@@ -405,6 +412,7 @@ def deploy_loose_assets(
         overrides = mf.get("overrides") or {}
         for logical_path, cache_fname in sorted(overrides.items()):
             src = tdir / cache_fname
+            check_child(tdir, src)
             if not src.is_file() or src.stat().st_size <= 0:
                 skin_art[theme] = 0  # 빠진 그림이 있으면 그 자리에 옛 그림이 남을 수 있어요
                 continue
@@ -420,9 +428,9 @@ def deploy_loose_assets(
                 enqueue_copy(src, mod_root / f"skin_{theme}" / ascii_name)
 
     # 꼴 스킨 그림(`skins/cache/shape_<꼴>/<색>`). 고를 수 있는 꼴만 깔아요
-    for shape_id in shapes.usable() if skins else ():
-        for fp in sorted((skins_cache_root / f"shape_{shape_id}").glob("*/*.png")):
-            enqueue_copy(fp, mod_root / f"shape_{shape_id}" / fp.parent.name / fp.name)
+    for group in shapes.verified_cache(skins_cache_root).values() if skins else ():
+        for relative, fp in sorted(group.items()):
+            enqueue_copy(fp, mod_root / relative)
 
     # 2) 「공포음 무음」 이 쓰는 무음 파일
     silence = mods_path / "assets" / "audio" / "silence.mp3"
@@ -450,7 +458,6 @@ def deploy_loose_assets(
         eyes_map = {k: v for k, v in eyes_map.items() if v in planned}
 
     # 이 PC 에 재료가 없어도(한패만 새 판으로 오른 경우) 전에 깔아 둔 그림이 게임 폴더에 있으면 이어 써요
-    old_index = _read_old_index(mod_root)
     eyes_map = eyes_map or old_index.get("eyes") or {}
     skin_map = skin_map or old_index.get("skin") or {}
 
@@ -464,20 +471,51 @@ def deploy_loose_assets(
     copied = 0
     skipped = 0
     total_bytes = 0
+    # 이전에 설치한 스킨도 남겨요. 복구용 목록은 게임 안으로 보내지 않아요.
+    previous = old_index.get("installed_files")
+    installed = dict(previous) if isinstance(previous, dict) else {}
+    if hasattr(link, "asset_inventory"):
+        installed = link.asset_inventory(mod_root, old_index)
+    pending: dict[str, str] = {}
+    changes: list[tuple[Path, Path, str | None]] = []
     for src, dst in copy_plan:
         sz = src.stat().st_size
         total_bytes += sz
-        if dry_run:
-            if dst.is_file() and dst.stat().st_size == sz:
+        rel = dst.relative_to(mod_root).as_posix()
+        digest = _sha256_file(src)
+        actual = None
+        if dst.is_file():
+            actual = _sha256_file(dst)
+            if actual == digest:
+                if old_index and "installed_files" not in old_index:
+                    installed[rel] = digest
                 skipped += 1
-            else:
-                copied += 1
-            continue
-        if _same_file_fast(src, dst):
-            skipped += 1
-        else:
-            _atomic_copy2(src, dst)
-            copied += 1
+                continue
+            if installed.get(rel) != actual:
+                raise FileExistsError(f"직접 넣거나 바꾼 파일을 보존했어요. 다른 곳에 보관한 뒤 다시 적용해 주세요: {rel}")
+        pending[rel] = digest
+        changes.append((src, dst, actual))
+        copied += 1
+
+    # 첫 파일을 쓰기 전부터 원복 도구가 새 자료를 식별할 수 있어야 해요.
+    index_path = mod_root / "mod-index.json"
+    if not dry_run:
+        if pending:
+            if before_replace is not None:
+                before_replace(index_path)
+            partial = {**old_index, "installed_files": installed, "pending_files": pending}
+            _atomic_write_bytes(index_path, json.dumps(partial, ensure_ascii=False).encode("utf-8"))
+        for src, dst, previous_digest in changes:
+            rel = dst.relative_to(mod_root).as_posix()
+            check_child(mod_root, dst)
+            if dst.is_file() and _sha256_file(dst) != previous_digest:
+                raise FileExistsError(f"설치 중 다른 곳에서 바뀐 파일을 보존했어요: {rel}")
+            if before_replace is not None:
+                before_replace(dst)
+            _atomic_copy2(src, dst, expected_sha256=pending[rel], previous_sha256=previous_digest)
+            if _sha256_file(dst) != pending[rel]:
+                raise OSError(f"설치 중 그림이나 소리의 원본이 달라졌어요: {rel}")
+        installed.update(pending)
 
     # 5) 엔진에 끼워 넣는 목록과 `Asset/mod/mod-index.json`
     compact_index: dict[str, Any] = {
@@ -487,10 +525,10 @@ def deploy_loose_assets(
         "audio": audio_index,
         "have": sorted(have),
     }
-    index_path = mod_root / "mod-index.json"
     if not dry_run:
         index_payload = {
             **compact_index,
+            "installed_files": installed,
             "skin_themes": skin_themes_found,
             **({"skin_art": skin_art} if skin_art else {}),
             "counts": {
@@ -499,10 +537,13 @@ def deploy_loose_assets(
                 "fonts": len(fonts),
             },
         }
-        _atomic_write_bytes(
-            index_path,
-            (json.dumps(index_payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
-        )
+        if pending or old_index != index_payload:
+            if not pending and before_replace is not None:
+                before_replace(index_path)
+            _atomic_write_bytes(
+                index_path,
+                (json.dumps(index_payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+            )
 
     return {
         "dry_run": dry_run,
@@ -660,6 +701,7 @@ def install_ingame_runtime(
     default_cfg: dict[str, Any] | None = None,
     dry_run: bool = False,
     skins: bool = True,
+    before_replace: Callable[[Path], None] | None = None,
 ) -> dict[str, Any]:
     """인게임 모드 설정 UI·런타임 훅을 `engine.cg`와 `bitmap.cmgl`에 안전하게 설치합니다."""
     touqi_path = Path(touqi_dir)
@@ -674,11 +716,15 @@ def install_ingame_runtime(
     if not engine_path.is_file():
         raise FileNotFoundError(f"대상 engine.cg를 찾을 수 없습니다: {engine_path}")
 
+    for path in (engine_path, bitmap_path):
+        check_child(steam_path, path)
+    check_child(backup_path, backup_path / "ingame" / "install-state.json")
     if not dry_run:
         _check_touqi_not_running()
 
     bk_info = _ensure_ingame_backups(touqi_path, steam_path, backup_path, dry_run=dry_run)
-    assets_info = deploy_loose_assets(touqi_path, steam_path, mods_path, dry_run=dry_run, skins=skins)
+    assets_info = deploy_loose_assets(touqi_path, steam_path, mods_path, dry_run=dry_run, skins=skins,
+                                      before_replace=before_replace)
 
     cur_cipher = engine_path.read_bytes()
     base_js, key = decrypt_engine_cg(cur_cipher)
@@ -747,8 +793,11 @@ def install_ingame_runtime(
                 "planned_files": assets_info["planned_files"],
             },
         }
+        state_path = backup_path / "ingame" / "install-state.json"
+        if before_replace is not None:
+            before_replace(state_path)
         _atomic_write_bytes(
-            backup_path / "ingame" / "install-state.json",
+            state_path,
             (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
         )
 

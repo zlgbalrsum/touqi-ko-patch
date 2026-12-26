@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -70,6 +71,15 @@ def colors(hue: str, tone: str) -> dict[str, str]:
     out = {name: solid(src[key], src[base]) for name, (key, base) in PLAIN.items()}
     out.update({name: _mix(_rgb(out[top]), _rgb(out[base]), mix[share] / 100) for name, (top, base, share) in MIXED.items()})
     return out
+
+
+def control_source() -> dict[str, int]:
+    """게임 밖과 같은 치수예요. 게임은 글자 윤곽과 직각 스킨을 그대로 써요."""
+    values = json.loads((look.LOOK_DIR / "design-shared.json").read_text(encoding="utf-8"))["values"]
+    return {"height": values["size.control"], "text": values["text.body"], "minText": values["text.min"],
+            "pad": values["space.gap"],
+            "row": values["space.row"], "gap": values["space.sm"],
+            "switchW": values["parts.switch.width"], "switchH": values["parts.switch.height"]}
 
 
 def window_source() -> dict[str, Any]:

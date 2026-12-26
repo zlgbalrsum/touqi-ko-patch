@@ -67,9 +67,11 @@ tests["모드가 쉬는 중(두 번 멈춤)에도 창이 열리고, 밝은 스�
 
 tests["이 탭 초기화: 스킨 탭에서만 창 색이 돌아가요"] = () => {
   const { ctx, ui } = open({ theme: "night", modalHue: "ikki", modalTone: "day" });
-  ui.press("편의").press("이 탭 초기화");
+  ui.press("편의").press("이 탭 초기화").press("이 탭 초기화");
   assert.deepStrictEqual(frame(ui), wants("ikki", "day"));
   ui.press("스킨").press("이 탭 초기화");
+  assert.deepStrictEqual(frame(ui), wants("ikki", "day"), "확인하기 전까지 고른 색을 지켜요");
+  ui.press("이 탭 초기화");
   assert.deepStrictEqual(frame(ui), wants(CASE.picked, "night"));
   noErrors(ctx);
 };

@@ -13,7 +13,16 @@ def use_main_checkout() -> None:
     git = ROOT / ".git"
     if os.environ.get("TOUQI_KO_DIR") or (ROOT / "backups" / "manifest.json").is_file() or not git.is_file():
         return
-    main = Path(git.read_text(encoding="utf-8").split("gitdir:", 1)[1].strip()).parents[2]
+    try:
+        label, _, value = git.read_text(encoding="utf-8-sig").partition(":")
+        if label != "gitdir" or not value.strip():
+            return
+        info = (ROOT / value.strip()).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return
+    if info.parent.name != "worktrees" or info.parent.parent.name != ".git":
+        return
+    main = info.parents[2]
     if (main / "backups" / "manifest.json").is_file():
         os.environ["TOUQI_KO_DIR"] = str(main)
 

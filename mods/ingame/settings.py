@@ -272,10 +272,27 @@ def normalize(raw: Any) -> dict[str, Any]:
 
 def merge(saved: Any, patch: dict[str, Any]) -> dict[str, Any]:
     """저장본에 바깥 도구가 고른 것만 얹어요. 게임 안에서만 고를 수 있는 값은 그대로예요."""
-    new = {k: v for k, v in patch.items() if k != "horrorCalm"}
+    old = normalize(saved)
+    new = {k: v for k, v in patch.items() if k != "horrorCalm" and v is not None}
     if patch.get("horrorCalm") is not None:
-        new.update({k: patch["horrorCalm"] for k in CALM_KEYS if k not in patch})
-    return normalize({**normalize(saved), **new})
+        new.update({k: patch["horrorCalm"] for k in CALM_KEYS if k not in new})
+    for opt in schema()["options"]:
+        key = opt["key"]
+        if key not in new:
+            continue
+        value = _coerce(opt, new[key])
+        if value is None:
+            del new[key]  # 알 수 없는 값으로 이미 고른 칸을 초기화하지 않아요.
+        elif opt["type"] == "parts":
+            # 일부만 들어온 내 판도 나머지 부위를 그대로 가져와요.
+            valid = {k: v for k, v in value.items() if new[key].get(k) == v}
+            if valid:
+                new[key] = {**(old[key] or {}), **valid}
+            else:
+                del new[key]
+    result = normalize({**old, **new})
+    result["v"] = max(old["v"], result["v"])
+    return result
 
 
 def runtime_files() -> list[Path]:
@@ -301,6 +318,7 @@ def load_runtime_js() -> str:
     body = "\n".join(ln for ln in lines if ln and not ln.startswith("//"))
     body = body.replace("/*__TOUQI_MOD_SCHEMA__*/null", _compact(schema()), 1)
     body = body.replace("/*__TOUQI_MOD_PALETTES__*/null", _compact(palettes()), 1)
+    body = body.replace("/*__TOUQI_MOD_CONTROLS__*/null", _compact(modal_look.control_source()), 1)
     body = body.replace("/*__TOUQI_MOD_LOOK__*/null", _compact(modal_look.window_source()), 1)
     body = body.replace("/*__TOUQI_MOD_SHAPES__*/null", _compact(shapes.runtime_source()), 1)
     return (

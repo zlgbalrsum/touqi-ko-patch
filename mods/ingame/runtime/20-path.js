@@ -3,7 +3,7 @@
   // =========================================================================
   var detectedPrefix = null; // "Asset/mod/" 또는 "mod/"
   var PREFIX_CANDIDATES = ["Asset/mod/", "mod/"];
-  var impactResolvedUrls = {}; // 원본 CDN/로컬 URL -> true (impact_se 볼륨 감쇄 추적)
+  var audioResolvedPaths = Object.create(null); // 소리 주소가 달라도 원래 이름으로 무음과 음량을 정해요.
 
   var cachedAudioIndexRef = null;
   var audioSets = { hs: {}, hb: {}, im: {} };
@@ -34,6 +34,7 @@
       return audioSets;
     }
     cachedAudioIndexRef = aud;
+    audioResolvedPaths = Object.create(null);
     var hs = {};
     var hb = {};
     var im = {};
@@ -95,6 +96,18 @@
     return sets.hs[norm] || sets.hb[norm] ? probeModFile("audio/silence.mp3") : "";
   }
 
+  function trackedSound(path) {
+    var norm = normLogicalPath(path);
+    if (norm.indexOf("audio/") !== 0) return "";
+    var sets = ensureAudioLookup();
+    return sets.im[norm] || sets.hs[norm] || sets.hb[norm] ? norm : "";
+  }
+
+  function rememberSound(norm, url) {
+    if (norm && typeof url === "string" && url) audioResolvedPaths[url] = norm;
+    return url;
+  }
+
   function resolveModPath(logicalPath) {
     try {
       var norm = normLogicalPath(logicalPath);
@@ -139,12 +152,7 @@
       } catch (_e) {}
       var origRes = origFileListFato.apply(this, arguments);
       try {
-        if (typeof t === "string" && origRes) {
-          var norm = normLogicalPath(t);
-          if (norm.indexOf("audio/") === 0 && ensureAudioLookup().im[norm]) {
-            impactResolvedUrls[origRes] = true;
-          }
-        }
+        rememberSound(trackedSound(t), origRes);
       } catch (_e) {}
       return origRes;
     };
@@ -163,11 +171,36 @@
             md5: origObj && origObj.md5 ? origObj.md5 : "",
             // 꼴 스킨의 그림은 크기가 원작과 달라서 원작 크기로 늘리지 않게 해요
             obj: origObj && origObj.obj && !SHAPE_URL.test(modPath) ? origObj.obj : { w: -1, h: -1 },
-            url: function () {
+            url: origObj && typeof origObj.url === "string" ? modPath : function () {
               return modPath;
             },
             _touqiModRedirect: true
           };
+        }
+        var sound = trackedSound(t);
+        if (sound && origObj) {
+          if (typeof origObj.url === "function") {
+            // 주소가 뒤늦게 정해져도 원래 객체와 함수를 바꾸지 않아요.
+            var info = Object.create(origObj);
+            var originalUrl = origObj.url;
+            // 주소 함수가 갱신한 값도 읽을 수 있고, 펼쳐서 옮길 때 기존 정보가 빠지지 않아요.
+            Object.keys(origObj).forEach(function (key) {
+              if (key === "url") return;
+              Object.defineProperty(info, key, {
+                enumerable: true, configurable: true,
+                get: function () { return origObj[key]; },
+                set: function (value) {
+                  Object.defineProperty(this, key, { enumerable: true, configurable: true, writable: true, value: value });
+                }
+              });
+            });
+            Object.defineProperty(info, "url", {
+              enumerable: true, configurable: true, writable: true,
+              value: function () { return rememberSound(sound, originalUrl.apply(origObj, arguments)); }
+            });
+            return info;
+          }
+          rememberSound(sound, origObj.url);
         }
       } catch (_e) {}
       return origObj;

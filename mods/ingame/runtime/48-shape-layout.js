@@ -42,6 +42,7 @@
   function fitFlowText(node, text, look, room, tall, least) {
     var now = look;
     for (;;) {
+      if (look.apart) now.apart = true; // 폭을 다시 맞춰도 단추의 글자를 한 글자씩 놓아요
       keepInk(node, now);
       if (tall) node.lineHeight = now.size + Math.round(now.spacing);
       node.setText(text);
@@ -235,12 +236,14 @@
       var tc = this;
       var init = tc.initChoice;
       var bar = tc.setupTimeBar;
+      var updateBar = tc.updateTimeBar;
       var closeBar = tc.closeTimeBar;
       if (typeof init !== "function") return;
       tc.initChoice = function () {
         var args = arguments;
         var look = inkFor(cfg, "choice") || (shapeOf(cfg) ? { face: null, size: GAME_CELL, spacing: 0 } : null);
         tc._touqiChoice = Array.prototype.slice.call(args);
+        tc._touqiBar = null; // 앞의 선택지에 붙은 시간 막대를 다음 선택지에 옮기지 않아요
         tc._touqiApart = Boolean(look);
         tc._touqiPlaced = false;
         if (!look) return init.apply(tc, args);
@@ -262,6 +265,16 @@
           return bar.apply(tc, args);
         };
       }
+      if (typeof updateBar === "function") {
+        tc.updateTimeBar = function (total, left) {
+          var res = updateBar.apply(tc, arguments);
+          if (tc._touqiBar && typeof total === "number" && typeof left === "number") {
+            tc._touqiBar[2] = total;
+            tc._touqiBar[3] = left;
+          }
+          return res;
+        };
+      }
       if (typeof closeBar === "function") {
         tc.closeTimeBar = function () {
           tc._touqiBar = null;
@@ -272,10 +285,10 @@
     root.CTextChoice.prototype = OrigCTextChoice.prototype;
   }
 
-  // 떠 있는 선택지를 새 모습으로 다시 만들어요. 남은 시간은 엔진이 다음 장면에 다시 채워요
+  // 선택지 모습이 바뀐 때만 다시 만들고 가장 최근에 표시한 남은 시간을 이어 가요
   function rebuildChoice(changed) {
     var tc = root.tv && root.tv.canvas && root.tv.canvas.TextChoice;
-    if (!tc || !tc.waiting || !tc._touqiChoice || !(changed || tc._touqiApart)) return;
+    if (!changed || !tc || !tc.waiting || !tc._touqiChoice) return;
     var bar = tc._touqiBar;
     tc.initChoice.apply(tc, tc._touqiChoice);
     if (bar) tc.setupTimeBar.apply(tc, bar);
@@ -283,7 +296,7 @@
 
   onApply(function (c, before) {
     var now = shapeOf(c);
-    var changed = now !== shapeOf(before);
+    var changed = now !== shapeOf(before) || readyFace(c) !== readyFace(before);
     var dialogPalChanged = partPaletteId(c, "dialog") + "|" + partPaletteId(c, "name") !== partPaletteId(before, "dialog") + "|" + partPaletteId(before, "name");
     var recolored = Boolean(now) ? dialogPalChanged : !sameValue(dialogRgb(c, true), dialogRgb(before, true));
     var textChanged = c.letterSpacing !== before.letterSpacing || c.lineHeight !== before.lineHeight ||
@@ -327,11 +340,11 @@
     var shape = shapeOf(cfg);
     var look = inkFor(cfg, "log");
     var picked = cfg.lineHeight !== FONT_LINE_STEP;
-    if (!look && !picked) return null;
+    if (!look && !picked && !shape) return null;
     look = look || { face: null, size: GAME_CELL, spacing: 0 };
-    // 대사 기록의 줄은 원래 26 간격이에요. 고른 줄 간격(39 기준)과 같은 비율로 벌려요
-    if (picked) look.line = Math.max(look.size, Math.round(GAME_CELL * cfg.lineHeight / FONT_LINE_STEP));
-    else if (look.face) look.line = shape.log.line || look.size + 6;
+    // 꼴마다 정한 기록 줄 간격에 사용자가 고른 비율을 적용해요. 원작의 기록 간격은 26이에요.
+    var base = shape && shape.log.line || (look.face ? look.size + 6 : GAME_CELL);
+    look.line = Math.max(look.size, picked ? Math.round(base * cfg.lineHeight / FONT_LINE_STEP) : base);
     return look;
   }
 
@@ -367,9 +380,8 @@
         });
       });
     }
-    if (!look.line) return;
     view.currentHeight = scene.str.length * look.line;
-    if (view.currentHeight > view.height) view.touchScrollBar(0, -view.currentHeight); // 맨 아래(가장 최근 대사)부터 보여요
+    if (typeof view.touchScrollBar === "function") view.touchScrollBar(0, view.currentHeight > view.height ? -view.currentHeight : 0);
   }
 
   // 저장 칸의 이름 · 날짜 · 쪽 번호는 게임이 늘 화면 글자색(FontUiColor · 밝은 회색) 하나로 적어요. 꼴이 저장 화면을 그렸으면 그 바탕에서 읽히는 색으로 바꿔요
@@ -402,11 +414,11 @@
       function build(fn, args) {
         var look = name === "SReplay" ? logLook() : null;
         if (look) patchFontMeasure();
-        var res = withScreenData(name, function () {
-          return look ? withInk(look, function () { return fn.apply(self, args); }) : name === "SSavefile" ? paintingSave(function () { return fn.apply(self, args); }) : fn.apply(self, args);
+        return withScreenData(name, function () {
+          var res = look ? withInk(look, function () { return fn.apply(self, args); }) : name === "SSavefile" ? paintingSave(function () { return fn.apply(self, args); }) : fn.apply(self, args);
+          if (look) finishLog(self, look);
+          return res;
         });
-        if (look) finishLog(self, look);
-        return res;
       }
       build(Orig, arguments);
       // 그림을 읽느라 화면이 나중에 만들어질 때도 있어요

@@ -12,6 +12,7 @@ import sys
 sys.dont_write_bytecode = True
 
 import json
+import hashlib
 import os
 import random
 import re
@@ -153,6 +154,7 @@ def test_assets_deploy_carry_over_and_remove() -> None:
         (mod_root / "skin_princess").mkdir()
         (mod_root / "skin_princess" / "a.png").write_bytes(b"a")
         idx = json.loads((mod_root / "mod-index.json").read_text(encoding="utf-8"))
+        idx["installed_files"]["skin_princess/a.png"] = hashlib.sha256(b"a").hexdigest()
         (mod_root / "mod-index.json").write_text(json.dumps(idx | {"skin": {"graphics/ui/a.png": "a.png"}}), encoding="utf-8")
         res = pim.deploy_loose_assets(root, game, mods)
         assert res["compact_index"]["skin"] == {"graphics/ui/a.png": "a.png"} and "skin_princess" in res["compact_index"]["have"]
@@ -233,7 +235,8 @@ def test_old_rose_eyes_are_swept_and_new_eyes_stay() -> None:
             (mod_root / f"eyes_{theme}" / name).write_bytes(b"rose")
             (mod_root / f"skin_{theme}").mkdir()
         (mod_root / "eyes_pastel" / "내 눈.png").write_bytes(b"mine")
-        (mod_root / "mod-index.json").write_text(json.dumps({"skin_art": {"princess": 8}}), encoding="utf-8")
+        known = {f"eyes_{theme}/{name}": hashlib.sha256(b"rose").hexdigest() for theme in ("princess", "pastel")}
+        (mod_root / "mod-index.json").write_text(json.dumps({"skin_art": {"princess": 8}, "installed_files": known}), encoding="utf-8")
         # 한패만 새로 깔 때: 고를 수 없는 것으로 보이고(적용을 눌러야 켜져요), 장미 그림은 지워져요
         res = pim.deploy_loose_assets(root, game, mods)
         assert not [d for d in res["compact_index"]["have"] if d.startswith("eyes_")]
@@ -294,10 +297,12 @@ def _old_decor(game: Path) -> tuple[Path, list[str]]:
     ours = ["ribbon/0000.png", "ribbon/0717.png", "ribbon/0123456789ab.png", "ribbon/.0003.png.tmp.12.345", "blush/0001.png",
             "ribbon_blush/0002.png", "cute/cursor_heart.png", "cute/mascot_fox_wink.png", "cute/sticker_tear.png", "symbols/default.png",
             "symbols/protagonist.png", "audio/ui_click.mp3", "audio/horror_soft_chime.mp3"]
-    for rel in (*ours, "audio/silence.mp3", "skin_princess/a.png", "eyes_pastel/a.png", "mod-index.json"):
+    for rel in (*ours, "audio/silence.mp3", "skin_princess/a.png", "eyes_pastel/a.png"):
         fp = mod_root / rel
         fp.parent.mkdir(parents=True, exist_ok=True)
         fp.write_bytes(b"{}")
+    known = {rel: hashlib.sha256(b"{}").hexdigest() for rel in _files(mod_root)}
+    (mod_root / "mod-index.json").write_text(json.dumps({"installed_files": known}), encoding="utf-8")
     return mod_root, ours
 
 
@@ -320,7 +325,7 @@ def test_retired_decor_is_swept_but_other_files_stay() -> None:
         assert mods_link.remove_retired(root / "game") == 0, "두 번 해도 같아요"
         # 원복도 같은 규칙이에요: 우리 것은 다 걷고, 없앤 폴더에 직접 넣은 파일은 남겨요
         mods_link.remove_assets(root / "game", settings=True)
-        assert _files(mod_root) == {m for m in mine if not m.startswith("audio/")}
+        assert _files(mod_root) == mine
         whole, _ = _old_decor(root / "whole")
         mods_link.remove_assets(root / "whole", settings=True)
         assert not whole.exists(), "우리 것뿐이면 폴더째 사라져요"
@@ -355,25 +360,22 @@ def test_retired_sweep_survives_locks_and_links() -> None:
         assert (outside / "0000.png").is_file() and (mod_root / "cute/cursor_heart.png").is_file()
         assert mods_link.remove_retired(root / "game") == 1 and not (mod_root / "cute").exists(), "다음에 다시 지워요"
         os.rmdir(mod_root / "blush")
-        # 안쪽의 바로 가기는 떼기만 하고, 폴더 자체를 다른 창이 쥐고 있으면 표시를 남겨요
+        # 개인 바로 가기는 건드리지 않아요. 잠긴 파일이 남으면 다음에 다시 처리해요.
         inner = mod_root / "skin_princess" / "sub"
         inner.parent.mkdir(exist_ok=True)
         (inner.parent / "b.png").write_bytes(b"x")
         subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(inner), str(outside)], check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
-        (mod_root / "mod-index.json").write_text("{}", encoding="utf-8")
-        with subprocess.Popen([sys.executable, "-c", "print(1, flush=True); input()"], cwd=inner.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              creationflags=subprocess.CREATE_NO_WINDOW) as holder:
-            assert holder.stdout is not None
-            holder.stdout.readline()
+        known = {"skin_princess/b.png": hashlib.sha256(b"x").hexdigest()}
+        (mod_root / "mod-index.json").write_text(json.dumps({"installed_files": known}), encoding="utf-8")
+        with (inner.parent / "b.png").open("rb"):
             try:
                 mods_link.remove_assets(root / "game", settings=True)
-                raise AssertionError("폴더가 남으면 알려야 해요")
+                raise AssertionError("설치 파일이 남으면 알려야 해요")
             except OSError:
-                assert mods_link.has_leftovers(root / "game") and not list(inner.parent.iterdir()) and (outside / "0000.png").is_file()
-            finally:
-                holder.communicate(b"\n")
+                assert mods_link.has_leftovers(root / "game") and inner.is_dir() and (outside / "0000.png").is_file()
         mods_link.remove_assets(root / "game", settings=True)
-        assert not mod_root.exists() and (outside / "0000.png").is_file()
+        assert inner.is_dir() and not (inner.parent / "b.png").exists() and (outside / "0000.png").is_file()
+        assert not mods_link.has_leftovers(root / "game")
 
 
 def test_menu_needs_no_extra_packages() -> None:

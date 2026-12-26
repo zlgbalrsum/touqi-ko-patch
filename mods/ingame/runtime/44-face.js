@@ -32,16 +32,19 @@
   }
 
   function readFaceFile(buf) {
+    if (!buf || buf.byteLength < 20) return null;
     var v = new DataView(buf);
     var cols = v.getInt32(0, true);
     var rows = v.getInt32(4, true);
     var count = v.getInt32(16, true);
-    if (v.getInt32(8, true) !== FACE_CELL || count <= 0 || buf.byteLength !== 20 + 14 * count) return null;
+    if (cols <= 0 || rows <= 0 || v.getInt32(8, true) !== FACE_CELL || v.getInt32(12, true) !== FACE_CELL ||
+        count <= 0 || buf.byteLength !== 20 + 14 * count) return null;
     var out = { glyphs: [], adv: {}, pages: Math.ceil(count / (cols * rows)) };
     for (var i = 0; i < count; i++) {
       var p = 20 + 14 * i;
       var idx = v.getInt32(p, true);
       var w = v.getInt32(p + 4, true);
+      if (idx < 0 || idx >= count || w <= 0 || w > FACE_CELL) return null;
       var ch = String.fromCharCode(v.getUint16(p + 12, true));
       var cell = idx % (cols * rows);
       out.adv[ch] = w;
@@ -83,7 +86,11 @@
   onTick(function (c) {
     var id = faceIdOf(c);
     if (!id || faces[id] || !root.g || !root.tv || typeof root.SAL_setBitmapFont !== "function" || typeof root.SAL_request !== "function") return;
-    loadFace(id, function () { rebuildMessages(); });
+    loadFace(id, function () {
+      if (faceIdOf(cfg) !== id) return; // 기다리던 사이에 고른 꼴을 바꿨으면 지금 화면을 그대로 둬요.
+      try { rebuildMessages(); } catch (err) { hookErrors.push("dialog: " + err.message); }
+      try { rebuildChoice(true); } catch (err) { hookErrors.push("choice: " + err.message); }
+    });
   });
 
   function faceCovers(face, text) {

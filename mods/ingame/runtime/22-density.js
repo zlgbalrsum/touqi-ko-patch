@@ -20,6 +20,13 @@
     }
     function pass(name, args) { return sal[name].apply(root, args); }
 
+    // 이전 위치는 그림을 갈아 끼울 때도 다시 써요. 잘못된 한 축으로 다른 축까지 망치지 않아요.
+    function axis(value, fallback) {
+      if (typeof value !== "number" && !(typeof value === "string" && value.trim())) return fallback;
+      var number = Number(value);
+      return isFinite(number) ? number : fallback;
+    }
+
     function scaleRatio(st) {
       var m = st.meta;
       return [
@@ -103,19 +110,24 @@
       return res;
     });
     over("SAL_setPosition", function (st, a) {
-      st.x = Number(a[1]) || 0;
-      st.y = Number(a[2]) || 0;
+      st.moving = null;
+      st.x = axis(a[1], st.x);
+      st.y = axis(a[2], st.y);
       return st.meta ? sendPlace(a[0], st) : pass("SAL_setPosition", a);
     });
     over("SAL_setElementScale", function (st, a) {
-      st.sx = Number(a[1]);
-      st.sy = Number(a[2]);
+      st.zooming = null;
+      st.sx = axis(a[1], st.sx);
+      st.sy = axis(a[2], st.sy);
       return st.meta ? sendScale(a[0], st) : pass("SAL_setElementScale", a);
     });
     over("SAL_setElementSize", function (st, a) {
+      var wasNine = st.nine;
       st.size = [Number(a[1]), Number(a[2])];
       st.nine = null;
       if (!st.meta) return pass("SAL_setElementSize", a);
+      // 아홉 조각은 실제 그림의 크기를 바꿔요. 본래 크기를 돌려놓은 다음 배율만 맞춰요.
+      if (wasNine) sal.SAL_setElementSize(a[0], st.meta.w * st.meta.d, st.meta.h * st.meta.d);
       var ret = sendScale(a[0], st);
       if (st.mask) sendMask(a[0], st);
       return ret;
@@ -170,38 +182,64 @@
         if (spec && typeof spec === "object" && act && typeof act === "object") denseSpecs.set(act, spec);
         return act;
       };
-      var follow = function (spec, st) { // 움직임이 끝난 뒤의 자리를 엔진 값으로 기억해요
-        if (spec.type === "moveTo") { st.x = Number(spec.targetX); st.y = Number(spec.targetY); }
-        if (spec.type === "zoomTo") { st.sx = Number(spec.targetX); st.sy = Number(spec.targetY); }
-        (spec.actions || []).forEach(function (act) {
-          var inner = denseSpecs.get(act);
-          if (inner) follow(inner, st);
-        });
-      };
-      var rebuilt = function (act, st) {
+      var rebuilt = function (act, st, to) {
         var spec = denseSpecs.get(act);
         if (!spec) return act;
         var m = st.meta;
         var next = {};
         for (var k in spec) if (hasOwn(spec, k)) next[k] = spec[k];
         if (spec.type === "zoomTo") {
-          next.targetX = spec.targetX * (st.size && !st.nine ? st.size[0] / m.w : 1) / m.d;
-          next.targetY = spec.targetY * (st.size && !st.nine ? st.size[1] / m.h : 1) / m.d;
+          to.zoom = true;
+          to.sx = axis(spec.targetX, to.sx);
+          to.sy = axis(spec.targetY, to.sy);
+          var ratio = scaleRatio(st);
+          next.targetX = to.sx * ratio[0];
+          next.targetY = to.sy * ratio[1];
         } else if (spec.type === "moveTo") {
-          next.targetX = Number(spec.targetX) + m.at[0];
-          next.targetY = Number(spec.targetY) + m.at[1];
+          to.move = true;
+          to.x = axis(spec.targetX, to.x);
+          to.y = axis(spec.targetY, to.y);
+          next.targetX = to.x + (m ? m.at[0] : 0);
+          next.targetY = to.y + (m ? m.at[1] : 0);
         } else if (Array.isArray(spec.actions)) {
-          next.actions = spec.actions.map(function (inner) { return rebuilt(inner, st); });
+          next.actions = spec.actions.map(function (inner) { return rebuilt(inner, st, to); });
         } else return act;
-        return sal.SALAction.call(root, next);
+        return m ? sal.SALAction.call(root, next) : act;
       };
       over("SAL_runAction", function (st, a) {
         var spec = a[1] && typeof a[1] === "object" ? denseSpecs.get(a[1]) : null;
         if (!spec) return pass("SAL_runAction", a);
-        follow(spec, st);
-        if (!st.meta) return pass("SAL_runAction", a);
         var b = Array.prototype.slice.call(a);
-        b[1] = rebuilt(a[1], st);
+        var el = a[0], meta = st.meta, size = st.size, done = a[2];
+        var to = { x: st.x, y: st.y, sx: st.sx, sy: st.sy };
+        b[1] = rebuilt(a[1], st, to);
+        if ((!to.move && !to.zoom) || (done != null && typeof done !== "function")) return pass("SAL_runAction", b);
+
+        // 끝나기 전에 스킨을 바꾸거나 움직임을 취소해도 도착점으로 뛰지 않아요.
+        // 자리와 배율은 따로 기억해, 새로 준 값은 늦게 끝난 움직임으로 덮지 않아요.
+        if (to.move) st.moving = to;
+        if (to.zoom) st.zooming = to;
+        b[2] = function () {
+          if (density.get(el) === st && isLiveNode(el)) {
+            if (st.moving === to) {
+              st.moving = null;
+              st.x = to.x;
+              st.y = to.y;
+              if (st.meta !== meta) {
+                try { sendPlace(el, st); } catch (_e) {}
+              }
+            }
+            if (st.zooming === to) {
+              st.zooming = null;
+              st.sx = to.sx;
+              st.sy = to.sy;
+              if (st.meta !== meta || st.size !== size) {
+                try { sendScale(el, st); } catch (_e) {}
+              }
+            }
+          }
+          if (done) return done.apply(this, arguments);
+        };
         return pass("SAL_runAction", b);
       });
     }
