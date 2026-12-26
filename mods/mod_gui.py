@@ -244,6 +244,18 @@ class _StatusCache:
         self._value: dict[str, Any] | None = None
         self._at = 0.0
 
+    def choose(self, found: Path) -> None:
+        """읽을 수 있는 게임인지 확인하고 예전 설정까지 옮긴 뒤 선택을 바꿔요."""
+        with self._lock:
+            status = mod_manager.get_status(game_dir=found)
+            if not status.get("game_found") and not status.get("interrupted"):
+                raise ValueError("게임 상태를 확인하지 못했어요. 폴더를 다시 확인해 주세요.")
+            if not status.get("touqi_running") and not status.get("touqi_running_error") and status.get("steam_build_ok") is not False:
+                mod_manager.adopt_old_state(game_dir=found)
+            self.game_dir = found
+            self._value = None
+            self._at = 0.0
+
     def get(self, fresh: bool = False, working: bool = False) -> dict[str, Any]:
         with self._lock:
             if working and self._value is not None:  # 게임 파일을 바꾸는 동안에는 같은 파일을 열지 않아요(윈도우에서 서로 막혀요)
@@ -294,33 +306,58 @@ class _Companion:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._server: Any = None
+        self._module: Any = None
 
     def url(self, game_dir: Path | None) -> str:
         with self._lock:
-            if self._server is None:
+            if self._module is None:
                 spec = importlib.util.spec_from_file_location("touqi_companion_server", MODS_DIR / "companion" / "server.py")
                 assert spec is not None and spec.loader is not None
                 mod = importlib.util.module_from_spec(spec)
                 sys.modules[spec.name] = mod
                 spec.loader.exec_module(mod)
                 os.environ.setdefault("COMPANION_QUIET", "1")
-                problem = mod._touqi_dir_problem(mod_manager.TOUQI_DIR)
-                if problem:
-                    raise ValueError(problem)
-                try:   # 처음 한 번은 게임과 한패에서 글 · 분기 · 도감 자료를 만들어요
-                    mod.ensure_companion_data(touqi_dir=mod_manager.TOUQI_DIR, steam_dir=game_dir)
-                except FileNotFoundError as exc:
-                    raise ValueError("컴패니언이 읽을 게임 파일을 못 찾았어요. 한국어 패치를 먼저 깔아 주세요.") from exc
+                self._module = mod
+            mod = self._module
+            problem = mod._touqi_dir_problem(mod_manager.TOUQI_DIR)
+            if problem:
+                raise ValueError(problem)
+            try:
+                mod.ensure_companion_data(touqi_dir=mod_manager.TOUQI_DIR, steam_dir=game_dir)
+            except FileNotFoundError as exc:
+                raise ValueError("컴패니언이 읽을 게임 파일을 못 찾았어요. 한국어 패치를 먼저 깔아 주세요.") from exc
+            if self._server is None:
                 # 늘 같은 주소로 열어야 브라우저에 적어 둔 보기 설정이 다음에도 남아요(쓰는 중이면 옆 번호)
                 server = mod.create_server(touqi_dir=mod_manager.TOUQI_DIR, steam_dir=game_dir)
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 self._server = server
+            else:
+                # 창을 다시 열 때 폴더와 설치 상태를 새로 읽고, 주소와 보기 설정은 유지해요.
+                self._server.resolver = mod.AssetResolver(
+                    touqi_dir=mod_manager.TOUQI_DIR, steam_data_dir=game_dir, data_dir=self._server.data_dir
+                )
             return f"http://127.0.0.1:{int(self._server.server_address[1])}/"
+
+
+def _blocked_action(status: dict[str, Any], path: str) -> str:
+    if path == "/api/companion":
+        return "끊긴 작업을 먼저 고쳐 주세요." if status.get("interrupted") else ""
+    if status.get("touqi_running_error"):
+        return "실행 상태를 읽지 못했어요. 게임을 닫고 다시 확인해 주세요."
+    if status.get("touqi_running"):
+        return "게임이 켜져 있어요. 게임을 닫고 다시 확인해 주세요."
+    if status.get("steam_build_ok") is False and path != "/api/play":
+        return "게임이 새 판이에요. 호환되는 한국어 패치로 바꾼 뒤 다시 해 주세요."
+    if status.get("interrupted") and path != "/api/repair":
+        return "끊긴 작업이 있어요. 먼저 고치기를 눌러 주세요."
+    return ""
 
 
 def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTPRequestHandler]:
     status_cache = _StatusCache(default_game_dir)
     companion = _Companion()
+    # 컴패니언 자료 준비와 폴더 변경도 게임 파일을 쓰는 작업과 동시에 시작하지 않아요.
+    action_lock = threading.Lock()
 
     def run_job(kind: str, code: str, work: Any) -> bool:
         """뒤에서 한 가지 일만 돌려요. 이미 도는 일이 있으면 False."""
@@ -384,7 +421,13 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 return
 
             if path == "/api/status":
-                self._send_json(HTTPStatus.OK, status_cache.get(working=job.running, fresh=not job.running and (job.just_finished() or parsed.query == "fresh=1")))
+                try:
+                    with action_lock:
+                        current = status_cache.get(working=job.running, fresh=not job.running and (job.just_finished() or parsed.query == "fresh=1"))
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "게임 상태를 읽지 못했어요. 잠시 후 다시 확인해 주세요."})
+                    return
+                self._send_json(HTTPStatus.OK, current)
                 return
 
             if path == "/api/look":
@@ -448,20 +491,47 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 self._send_json(HTTPStatus.OK, look.save(mod_manager.MOD_BACKUPS_DIR, body))
                 return
 
-            if path == "/api/game-dir":
-                found = mod_manager.discover_steam_game_dir(str(body.get("path") or "").strip().strip('"') or None)
-                if job.running or not body.get("path") or found is None or not (found / "Asset" / "data" / "filemap.bin").is_file():
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "그 폴더에는 게임이 없어요. Asset 폴더가 들어 있는 폴더의 주소를 붙여 넣어 주세요."})
-                    return
-                status_cache.game_dir = found
-                status_cache.get(fresh=True)
-                self._send_json(HTTPStatus.OK, {"game_dir": str(found)})
+            if not action_lock.acquire(blocking=False):
+                self._send_json(HTTPStatus.CONFLICT, {"error": "지금 하는 일이 끝나면 눌러 주세요."})
                 return
-
-            if path in ("/api/play", "/api/companion"):
+            try:
                 if job.running:
                     self._send_json(HTTPStatus.CONFLICT, {"error": "지금 하는 일이 끝나면 눌러 주세요."})
                     return
+                self._action(path, body)
+            finally:
+                action_lock.release()
+
+        def _action(self, path: str, body: dict[str, Any]) -> None:
+            if path == "/api/game-dir":
+                raw = str(body.get("path") or "").strip().strip('"').strip()
+                try:
+                    found = mod_manager.discover_steam_game_dir(raw) if raw else None
+                    if found is None or not mod_manager._has_game_data(found):
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "그 폴더에는 게임이 없어요. Asset 폴더가 들어 있는 폴더의 주소를 붙여 넣어 주세요."})
+                        return
+                    status_cache.choose(found)
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "이 폴더의 게임 상태를 읽지 못했어요. 이전 폴더를 유지해요."})
+                    return
+                self._send_json(HTTPStatus.OK, {"game_dir": str(found)})
+                return
+
+            if path == "/api/restore" and str(body.get("target") or "").strip().lower() not in ("ko", "original"):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "되돌릴 곳은 ko 또는 original 이어야 해요."})
+                return
+            if path in ("/api/play", "/api/companion", "/api/repair", "/api/apply", "/api/restore", "/api/install"):
+                try:
+                    current = status_cache.get(fresh=True)
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "게임 상태를 읽지 못해 시작하지 않았어요. 다시 확인해 주세요."})
+                    return
+                blocked = _blocked_action(current, path)
+                if blocked:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": blocked})
+                    return
+
+            if path in ("/api/play", "/api/companion"):
                 try:
                     if path == "/api/play":
                         _open_steam_game()
@@ -503,9 +573,6 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                     )
             elif path == "/api/restore":
                 target = str(body.get("target") or "").strip().lower()
-                if target not in ("ko", "original"):
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "되돌릴 곳은 ko 또는 original 이어야 해요."})
-                    return
                 kind, code = ("모드 빼기" if target == "ko" else "원작으로 되돌리기"), f"restore-{target}"
 
                 def work() -> dict[str, Any]:
@@ -530,9 +597,9 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 kind, code = "고치기", "repair"
 
                 def work() -> dict[str, Any]:
-                    st = status_cache.get(fresh=True)
-                    if st.get("interrupted") == "install":  # 설치가 끊긴 것은 설치기가 처음부터 깨끗하게 깔아요
-                        return _install_patch(str(st.get("default_name_mode") or "hanja"), status_cache.game_dir, job.append_log)
+                    if current.get("interrupted") == "install":  # 설치가 끊긴 것은 설치기가 처음부터 깨끗하게 깔아요
+                        mode = name_mode if body.get("name_mode") else str(current.get("default_name_mode") or "hanja")
+                        return _install_patch(mode, status_cache.game_dir, job.append_log)
                     return mod_manager.repair_mods(game_dir=status_cache.game_dir, log=job.append_log)
             else:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "알 수 없는 요청 경로예요."})
