@@ -476,21 +476,51 @@ def old_mods_after_update(w: World) -> None:
 
 
 def old_mods_with_shader(w: World) -> None:
+    _old_mods_with_shader(w, known_build=True)
+
+
+def old_mods_unknown_with_shader(w: World) -> None:
+    _old_mods_with_shader(w, known_build=False)
+
+
+def _old_mods_with_shader(w: World, *, known_build: bool) -> None:
     sys.path.insert(0, str(w.ko / "mods"))
     from skins import patch_shaders
 
     raw = patch_shaders.build_normal_shader(b"", "princess")
     old = w.old_mod_pack()
     mf = json.loads((old / "manifest.json").read_text(encoding="utf-8"))
+    # 파일을 바꾸면 전체 목록으로 구판 번호를 알아낼 수 없어요. 두 조건을 독립적으로 만들어요.
+    for key in ("buildid", "steam_buildid"):
+        mf.pop(key, None)
+    if known_build:
+        mf["steam_buildid"] = OLD_BUILD
     e = next(e for e in mf["files"] if e["game_rel_path"] == "Asset/shader/normal.cmgl")
     (old / e["backup_rel_path"]).write_bytes(raw)
     e.update(size=len(raw), sha256=sha256_file(old / e["backup_rel_path"]))
     (old / "manifest.json").write_text(json.dumps(mf), encoding="utf-8")
+    before = snapshot(old)
     code, out = w.install()
-    expect("전제: 옛 모드팩의 백업을 이어받았어요", code == 0 and "이어받았어요" in out and (w.ko / "backup/mods/manifest.json").is_file(), (code, out[-400:]))
+    target = w.ko / "backup/mods/manifest.json"
+    notes = [line for line in out.splitlines() if "이어받" in line]
+    detail = (code, notes, target.is_file(), out[-400:])
+    if known_build:
+        copied = json.loads(target.read_text(encoding="utf-8")) if target.is_file() else {}
+        rows = copied.get("files", [])
+        expect("같은 판의 정상 백업은 이어받았어요",
+               code == 0 and "이어받았어요" in out and mods_link.recorded_build(copied) == OLD_BUILD
+               and any(row["game_rel_path"] == "Asset/data/data00.bin" for row in rows), detail)
+        expect("모드 셰이더는 새 원본 목록에서 빠졌어요",
+               all(row["game_rel_path"] != e["game_rel_path"] for row in rows), detail)
+    else:
+        expect("판을 알 수 없는 구판은 보존하고 이어받지 않아요",
+               code == 0 and not target.exists() and "이어받았어요" not in out
+               and any("게임 판을 확인할 수 없어" in line and "이어받지 않았어요" in line for line in notes), detail)
     expect("모드 셰이더가 「원본」으로 든 백업을 깔지 않아요", w.snap()["Asset/shader/normal.cmgl"] == w.clean["Asset/shader/normal.cmgl"])
+    expect("설치 뒤에도 구판의 편집 파일과 목록이 모두 그대로예요", snapshot(old) == before)
     code, out = w.restore()
     expect("되돌리면 원본이에요", code == 0 and w.snap() == w.clean, out[-400:])
+    expect("복구 뒤에도 구판의 편집 파일과 목록이 모두 그대로예요", snapshot(old) == before)
 
 
 def baked_mod_without_backup(w: World) -> None:
@@ -654,7 +684,7 @@ def game_update_waiting(w: World) -> None:
 
 TESTS = (updated_from_old, update_under_running_bat, killed_install, killed_restore, gap_from_old_version, one_at_a_time, empty_shells, game_updated,
          game_updated_packs_only, game_brought_new_engine, forced_on_other_build, old_mods_after_update,
-         old_mods_with_shader, baked_mod_without_backup, inside_updates,
+         old_mods_with_shader, old_mods_unknown_with_shader, baked_mod_without_backup, inside_updates,
          mods_off_keeps_menu, play_after_restore, restore_blocked, leftover_pictures, interrupted_is_told, no_python_needed, game_update_waiting)
 
 if __name__ == "__main__":
