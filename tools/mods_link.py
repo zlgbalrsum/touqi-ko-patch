@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import time
@@ -18,6 +19,9 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from pack import check_pack_contiguity, parse_filemap, sha256_file
+
+STEAM_APPID = 3686930
+EXPECTED_MSYH_SHA256 = "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f"
 
 # 모드팩이 게임 폴더에 만드는 것의 목록. 까는 쪽(mods/ingame)도 이 목록에 있는 폴더에만 써요.
 # 폴더를 새로 만들려면 여기에 먼저 더해요. 뺄 때도 이름은 남겨 둬요(옛 판이 깐 것을 지워야 해요)
@@ -91,6 +95,7 @@ def _lock_byte(fh, *, on: bool) -> None:
 
 
 _OLD_LOCKS: list = []
+_OLD_TARGETS: dict[Path, list] = {}
 
 
 def release_old_locks(under: Path) -> None:
@@ -103,16 +108,86 @@ def release_old_locks(under: Path) -> None:
         fh.close()
 
 
+def _hold_old_lock(folder: Path, owner: list) -> None:
+    old = folder / ".write.lock"
+    if any(not fh.closed and Path(fh.name) == old for fh in owner):
+        return
+    if _is_link(folder) or _is_link(old):
+        raise RuntimeError("옛 잠금 위치가 바로 가기에 연결되어 있어요. 백업 폴더를 확인해 주세요.")
+    fh = old.open("a+b")
+    try:
+        _lock_byte(fh, on=True)
+    except OSError as exc:
+        fh.close()
+        raise RuntimeError(_BUSY) from exc
+    _OLD_LOCKS.append(fh)
+    owner.append(fh)
+
+
+def refresh_old_locks(under: Path) -> None:
+    """백업을 옮기거나 되돌린 뒤, 작업이 끝날 때까지 구판의 잠금도 다시 잡아요."""
+    root = Path(under).resolve()
+    for folder, owner in list(_OLD_TARGETS.items()):
+        if not folder.is_relative_to(root):
+            continue
+        had_lock = any(Path(fh.name).parent == folder for fh in owner)
+        if had_lock and folder.name == "mods" and folder.parent == root and root.is_dir() and not _is_link(root):
+            folder.mkdir(exist_ok=True)
+        if folder.is_dir():
+            _hold_old_lock(folder, owner)
+
+
+def _lock_across_temp_dirs(keys: set[str], paths: dict[str, Path], stack: contextlib.ExitStack) -> None:
+    """설치기와 모드 창이 서로 다른 임시 폴더를 써도 같은 설치에 동시에 쓰지 않아요."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        create = kernel.CreateMutexW
+        create.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+        create.restype = wintypes.HANDLE
+        close = kernel.CloseHandle
+        close.argtypes = (wintypes.HANDLE,)
+        close.restype = wintypes.BOOL
+        for key in sorted(keys):
+            # 같은 이름의 핸들이 열려 있는 동안이 잠금 범위예요. 프로세스 종료 시 자동으로 풀려요.
+            ctypes.set_last_error(0)
+            handle = create(None, False, "Global\\touqi-ko-" + key)
+            error = ctypes.get_last_error()
+            if not handle:
+                if error == 5:  # 다른 윈도우 계정이 먼저 잠가 접근할 수 없어요.
+                    raise RuntimeError(_BUSY)
+                raise ctypes.WinError(error)
+            stack.callback(close, handle)
+            if error == 183:  # ERROR_ALREADY_EXISTS
+                raise RuntimeError(_BUSY)
+    else:
+        import fcntl
+
+        for name in sorted(paths):
+            if paths[name].is_dir():
+                fd = os.open(name, os.O_RDONLY)
+                stack.callback(os.close, fd)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError as exc:
+                    raise RuntimeError(_BUSY) from exc
+
+
 @contextlib.contextmanager
-def write_lock(*folders: Path) -> Iterator[None]:
+def write_lock(*folders: Path, read_only: bool = False) -> Iterator[None]:
     """`folders`(게임 폴더 · 모드 상태 폴더)를 쓰는 작업이 동시에 하나만 돌게 해요. 이미 도는 중이면 RuntimeError.
 
     잠금 파일은 임시 폴더에 둬요. 백업 폴더에 두면 빈 껍데기 폴더가 생겨 옛 백업 이어받기가 막혀요.
     프로세스가 죽으면 운영체제가 잠금을 풀어 줘요(남은 파일은 무해해요).
     """
-    keys = {hashlib.sha1(os.path.normcase(os.path.realpath(f)).encode("utf-8", "surrogatepass")).hexdigest()[:20] for f in folders}
+    unique = {os.path.normcase(os.path.realpath(f)): Path(f) for f in folders}
+    keys = {hashlib.sha1(name.encode("utf-8", "surrogatepass")).hexdigest()[:20] for name in unique}
     held, old_held = [], []
+    shared = contextlib.ExitStack()
     try:
+        _lock_across_temp_dirs(keys, unique, shared)
         for key in sorted(keys):
             fh = (Path(tempfile.gettempdir()) / f"touqi-ko-{key}.lock").open("a+b")
             try:
@@ -121,19 +196,19 @@ def write_lock(*folders: Path) -> Iterator[None]:
                 fh.close()
                 raise RuntimeError(_BUSY) from exc
             held.append(fh)
-        for folder in folders:  # v1.2.1 까지의 모드 매니저는 이 자리의 파일을 잠가요. 끝날 때까지 우리도 쥐고 있어요
-            old = Path(folder) / ".write.lock"
-            if old.is_file():
-                fh = old.open("a+b")
-                try:
-                    _lock_byte(fh, on=True)
-                except OSError as exc:
-                    fh.close()
-                    raise RuntimeError(_BUSY) from exc
-                _OLD_LOCKS.append(fh)
-                old_held.append(fh)
+        for path in unique.values():  # v1.2.1 까지의 모드 매니저도 같은 폴더에 쓰지 못하게 해요.
+            if ((not read_only and path.name.casefold() in ("mods", "backups")) or (path / ".write.lock").is_file()):
+                if _is_link(path) or _is_link(path / ".write.lock"):
+                    raise RuntimeError("잠금 위치가 바로 가기로 연결되어 있어요. 백업 폴더를 확인해 주세요.")
+                folder = path.resolve()
+                _OLD_TARGETS[folder] = old_held
+                if folder.is_dir():
+                    _hold_old_lock(folder, old_held)
         yield
     finally:
+        for folder, owner in list(_OLD_TARGETS.items()):
+            if owner is old_held:
+                _OLD_TARGETS.pop(folder, None)
         for fh in [fh for fh in old_held if fh in _OLD_LOCKS]:
             _OLD_LOCKS.remove(fh)
             with contextlib.suppress(OSError):
@@ -143,6 +218,7 @@ def write_lock(*folders: Path) -> Iterator[None]:
             with contextlib.suppress(OSError):
                 _lock_byte(fh, on=False)
             fh.close()
+        shared.close()
 
 
 # ---- 임시 폴더: 끝나면 지우고, 지난번에 끊겨서 남은 것도 치워요
@@ -161,7 +237,8 @@ def sweep_work_dirs() -> int:
     for prefix in _WORK_PREFIXES:
         for d in Path(tempfile.gettempdir()).glob(prefix + "*"):
             try:
-                if not re.fullmatch(re.escape(prefix) + "[a-z0-9_]{8}", d.name) or not d.is_dir() or d.is_symlink():
+                if (not re.fullmatch(re.escape(prefix) + "[a-z0-9_]{8}", d.name) or not d.is_dir()
+                        or _is_link(d) or _is_link(d / _ALIVE)):
                     continue
                 if (d / _ALIVE).is_file():
                     with (d / _ALIVE).open("a+b") as fh:
@@ -194,40 +271,104 @@ def work_dir(prefix: str) -> Iterator[Path]:
 
 def sweep_downloads(updates: Path) -> None:
     """끊긴 내려받기 · 압축 풀기가 `updates` 에 남긴 것을 치워요. 이 폴더의 잠금을 잡은 뒤에만 불러요."""
-    for fp in (updates / "_tmp").glob(".*.zip.tmp.*"):
-        with contextlib.suppress(OSError):
-            fp.unlink()
+    if _is_link(updates):
+        return
+    if not _is_link(updates / "_tmp"):
+        for fp in (updates / "_tmp").glob(".*.zip.tmp.*"):
+            with contextlib.suppress(OSError):
+                unlink_owned(fp)
     for d in updates.glob(".tmp-v*"):
-        if re.fullmatch(r"\.tmp-v.+-\d+-\d+", d.name) and d.is_dir() and not d.is_symlink():
+        if re.fullmatch(r"\.tmp-v.+-\d+-\d+", d.name) and d.is_dir() and not _is_link(d):
             shutil.rmtree(d, ignore_errors=True)
 
 
 # ---- 도중에 끊긴 작업 알아보기
 
 
-def begin(backup_root: Path, what: str) -> bool:
+def _progress_files(backup_root: Path) -> Iterator[Path]:
+    """통합 설치기와 옛 모드팩에서 이어받은 두 위치를 함께 봐요."""
+    for folder in (Path(backup_root), Path(backup_root) / "mods"):
+        fp = folder / _PROGRESS
+        if not _is_link(folder) and not _is_link(fp) and fp.is_file():
+            yield fp
+
+
+def swap_dirs(game_dir: Path) -> Iterator[Path]:
+    """설치기와 모드 복구가 함께 보는 실제 폴더예요. 바깥으로 이어지는 경로는 제외해요."""
+    base = Path(game_dir) / "Asset"
+    if _is_link(base):
+        return
+    for sub in ("data", "script", "font", "shader"):
+        folder = base / sub
+        if not folder.is_dir() or _is_link(folder):
+            continue
+        if sub != "shader":
+            yield folder
+            continue
+        for here, children, _ in os.walk(folder):
+            children[:] = [name for name in children if not _is_link(Path(here) / name)]
+            yield Path(here)
+
+
+def is_game_target(rel: str | Path) -> bool:
+    """게임 폴더 기준으로 복구 도구가 바꾸는 파일인지 봐요. 저장 자료는 포함하지 않아요."""
+    name = str(rel).replace("\\", "/")
+    if any(not part or part.endswith((".", " ")) or ":" in part for part in name.split("/")):
+        return False
+    return bool(re.fullmatch(r"Asset/data/(filemap|data0[0-5])\.bin", name)
+                or name in ("Asset/font/msyh.ttc", "Asset/script/engine.cg")
+                or name.startswith("Asset/shader/") and name.endswith(".cmgl"))
+
+
+def filemap_signature(game_dir: Path) -> str | None:
+    """긴 작업을 준비하는 동안 위치표가 바뀌었는지 비교해요."""
+    fp = Path(game_dir) / "Asset" / "data" / "filemap.bin"
+    if any(_is_link(path) for path in (fp.parent.parent, fp.parent, fp)):
+        raise ValueError("게임 위치표가 바로 가기로 연결되어 있어요.")
+    return sha256_file(fp) if fp.is_file() else None
+
+
+def begin(backup_root: Path, what: str, *, keep_previous: bool = False) -> bool:
     """게임 파일을 바꾸기 직전에 「진행 중」이라고 적어요. 지난번 표시가 이미 남아 있었으면 True."""
     fp = Path(backup_root) / _PROGRESS
-    had = fp.is_file()
+    had = any(_progress_files(backup_root))
+    if had and keep_previous:
+        return True
     fp.parent.mkdir(parents=True, exist_ok=True)
     write_atomic(fp, (json.dumps({"what": what, "pid": os.getpid()}, ensure_ascii=False) + "\n").encode("utf-8"))
     return had
 
 
-def finish(backup_root: Path) -> None:
-    (Path(backup_root) / _PROGRESS).unlink(missing_ok=True)
+def finish(backup_root: Path, *, current_only: bool = False) -> None:
+    for fp in reversed(list(_progress_files(backup_root))):
+        if not current_only or fp.parent == Path(backup_root):
+            unlink_owned(fp)
+
+
+def pending_restore(backup_root: Path) -> bool:
+    """직접 원복을 다시 마칠 때 설치나 모드 적용의 표시는 남겨요."""
+    fp = Path(backup_root) / _PROGRESS
+    return not _is_link(fp) and _load(fp).get("what") == "restore"
 
 
 def unfinished(backup_root: Path, game_dir: Path) -> bool:
     """지난 설치 · 모드 적용 · 복구가 끝까지 못 갔는지 봐요. 그렇다면 「이미 최신」으로 넘기면 안 돼요."""
     data = Path(game_dir) / "Asset" / "data"
-    if (Path(backup_root) / _PROGRESS).is_file():
+    if any(_progress_files(backup_root)):
         return True
-    if any(not _load(fp).get("done") for fp in data.glob(".touqi-swap.*.json")):
+    mod_root = _our_mod_root(game_dir)
+    if mod_root is not None and _load(mod_root / "mod-index.json").get("pending_files"):
+        return True
+    if any(_load(fp).get("done") is not True and _load(fp.with_suffix(".done")).get("done") is not True
+           for folder in swap_dirs(game_dir)
+           for fp in folder.glob(".touqi-swap.*.json") if not _is_link(fp)):
         return True
     # 흔적이 없어도(옛 판에서 끊김) 위치표와 팩의 짝이 어긋나 있으면 깨진 상태예요
-    entries = pack_entries(data / "filemap.bin")
-    return entries is not None and any(
+    filemap = data / "filemap.bin"
+    entries = pack_entries(filemap)
+    if not entries:
+        return filemap.is_file() or any(data.glob("data[0-9][0-9].bin"))
+    return any(
         fp.is_file() and not pack_fits(entries, fp) for fp in (data / f"data{i:02d}.bin" for i in range(6))
     )
 
@@ -236,7 +377,7 @@ def interrupted(backup_root: Path, game_dir: Path) -> str:
     """끊긴 작업의 이름(install · apply · restore-ko · restore). 안 끊겼으면 빈 글, 흔적만 있고 이름을 모르면 "unknown"."""
     if not unfinished(backup_root, game_dir):
         return ""
-    what = _load(Path(backup_root) / _PROGRESS).get("what")
+    what = next((_load(fp).get("what") for fp in _progress_files(backup_root)), None)
     return what if what in ("install", "apply", "restore-ko", "restore") else "unknown"
 
 
@@ -344,8 +485,8 @@ def pack_fits(entries: list, fp: Path, name: str | None = None) -> bool:
 # ---- 모드 셰이더 가려내기
 
 
-def is_mod_shader(rel: str, fp: Path) -> bool:
-    """`fp` 가 모드팩이 만들어 내는 셰이더와 바이트까지 같은지 봐요. 이런 파일은 「원본」이 아니에요."""
+def is_mod_shader(rel: str, fp: Path) -> bool | None:
+    """모드 셰이더면 True, 판별에 필요한 파일이 없으면 None이에요."""
     prefix = "Asset/shader/"
     if not rel.startswith(prefix) or rel == prefix + "bitmap.cmgl":
         return False
@@ -361,7 +502,7 @@ def is_mod_shader(rel: str, fp: Path) -> bool:
         if name in ps.EFFECT_SHADERS:
             return any(ps.build_effect_shader(name, b"", v) == data for v in ps.HORROR_CALM_LEVELS if v != "off")
     except (ImportError, OSError, ValueError):
-        pass
+        return None
     return False
 
 
@@ -373,25 +514,81 @@ def _load(path: Path) -> dict:
     return obj if isinstance(obj, dict) else {}
 
 
+def main_targets(backup_root: Path) -> set[str]:
+    """한패 원본 목록에 이미 있는 경로예요. 모드 사본이나 별도 글꼴로 다시 덮지 않아요."""
+    fp = backup_root / "manifest.json"
+    entries = _load(fp).get("files") if not _is_link(fp) else None
+    if not isinstance(entries, list):
+        return set()
+    return {str(entry.get("game_rel_path") or "").replace("\\", "/").casefold()
+            for entry in entries if isinstance(entry, dict)}
+
+
 def _entries(state_dir: Path) -> list[tuple[str, Path, dict]] | None:
     """모드 백업 목록 `[(게임 안 경로, 백업 파일, 항목)]`. 목록이 없거나 하나라도 안 맞으면 None."""
-    files = _load(state_dir / "manifest.json").get("files")
-    if not isinstance(files, list):
+    if _is_link(state_dir) or _is_link(state_dir / "manifest.json"):
         return None
+    files = _load(state_dir / "manifest.json").get("files")
+    if not isinstance(files, list) or not files:
+        return None
+    from restore import resolve_safe_rel
+
     out = []
+    seen: set[str] = set()
     for e in files:
         try:
-            rel = str(e["game_rel_path"]).replace("\\", "/")
-            fp = state_dir / str(e["backup_rel_path"])
-            inside = fp.resolve().is_relative_to(state_dir.resolve())
-            if not inside or ".." in rel.split("/") or not rel.startswith("Asset/"):
+            rel = e["game_rel_path"]
+            if not isinstance(rel, str):
                 return None
-            if fp.stat().st_size != int(e["size"]) or sha256_file(fp) != str(e["sha256"]):
+            rel = rel.replace("\\", "/")
+            fp = resolve_safe_rel(state_dir, e["backup_rel_path"], "모드 원본")
+            if not fp.is_file() or not is_game_target(rel) or rel.casefold() in seen:
                 return None
-        except (KeyError, TypeError, ValueError, OSError):
+            if type(e["size"]) is not int or fp.stat().st_size != e["size"] or sha256_file(fp) != e["sha256"]:
+                return None
+        except (KeyError, TypeError, ValueError, OverflowError, OSError):
             return None
+        seen.add(rel.casefold())
         out.append((rel, fp, e))
     return out
+
+
+class _NoOriginals(ValueError):
+    """이어받을 목록에 확인 가능한 원본이 한 개도 남지 않았어요."""
+
+
+def recorded_build(info: dict) -> str:
+    """옛 목록과 현재 목록에서 함께 쓰는 판 번호예요."""
+    return str(info.get("buildid") or "").strip() or str(info.get("steam_buildid") or "").strip()
+
+
+# 이 판에서만 확인한 원본 전체 묶음이에요. 판이 적힌 두 백업과 옛 세 백업의 35개 파일이 모두 같았어요.
+# 이름·시각·PC 경로는 빼고 앱과 게임 판, 게임 안 상대 경로·바이트 수·내용 확인값을 함께 대조해요.
+_LEGACY_MOD_BASES = {"26153083": "b93d3ee2b59d5da6fe9ae62c0ef55cdfe84607e91bf33af5f7a9cda81deb6a09"}
+
+
+def recorded_mod_build(info: dict) -> str:
+    """판이 비어 있는 옛 모드 목록만, 파일 전체가 확인된 묶음과 일치할 때 판을 알아봐요."""
+    explicit = recorded_build(info)
+    if explicit:
+        return explicit
+    if str(info.get("steam_appid", STEAM_APPID)) != str(STEAM_APPID):
+        return ""
+    files = info.get("files")
+    if not isinstance(files, list) or not files:
+        return ""
+    rows = []
+    for entry in files:
+        if (not isinstance(entry, dict) or not isinstance(entry.get("game_rel_path"), str)
+                or type(entry.get("size")) is not int or not isinstance(entry.get("sha256"), str)):
+            return ""
+        rows.append((entry["game_rel_path"].replace("\\", "/"), entry["size"], entry["sha256"]))
+    rows.sort()
+    for build, expected in _LEGACY_MOD_BASES.items():
+        raw = json.dumps([STEAM_APPID, build, rows], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if hashlib.sha256(raw).hexdigest() == expected:
+            return build
+    return ""
 
 
 def adopt_old_state(state_dir: Path, game_dir: Path | None = None, log=print) -> bool:
@@ -407,7 +604,7 @@ def adopt_old_state(state_dir: Path, game_dir: Path | None = None, log=print) ->
         return False
     root = state_dir.resolve().parent.parent
     entries = pack_entries(state_dir.parent / "original" / "filemap.bin")
-    build = str(_load(state_dir.parent / "manifest.json").get("buildid") or "")
+    build = recorded_build(_load(state_dir.parent / "manifest.json"))
     seen: set[Path] = set()
     for base, pattern in (
         (root.parent, "touqi-mods*/backups"),
@@ -418,27 +615,50 @@ def adopt_old_state(state_dir: Path, game_dir: Path | None = None, log=print) ->
         (root.parent, "*/*/backups"),
     ):
         for old in sorted(base.glob(pattern), reverse=True):
-            if old in seen or not (old / "manifest.json").is_file() or not (old.parent / "mod_manager.py").is_file():
+            if (old in seen or _is_link(old.parent) or _is_link(old) or _is_link(old.parent / "mod_manager.py")
+                    or not (old / "manifest.json").is_file() or not (old.parent / "mod_manager.py").is_file()):
                 continue
             seen.add(old)
-            files = _entries(old)
-            if files is None:
-                log(f"[안내] 예전 모드팩의 백업이 온전하지 않아 이어받지 않았어요: {old}")
-                continue
-            old_build = str(_load(old / "manifest.json").get("steam_buildid") or "")
-            if (old_build and build and old_build != build) or (
-                entries is not None
-                and any(rel.startswith("Asset/data/data") and not pack_fits(entries, fp, Path(rel).name) for rel, fp, _ in files)
-            ):
-                log(f"[안내] 예전 모드팩의 백업은 업데이트되기 전 게임의 것이라 이어받지 않았어요: {old}")
-                continue
-            copy_tree_atomically(old, state_dir, lambda tmp: _drop_stale_shaders(tmp, game_dir))
+            # 원래 폴더에는 파일을 새로 만들지 않고, 검증부터 사본 확정까지 잠금을 유지해요.
+            with write_lock(old, read_only=True):
+                files = _entries(old)
+                if files is None:
+                    log(f"[안내] 예전 모드팩의 백업이 온전하지 않아 이어받지 않았어요: {old}")
+                    continue
+                original = _load(old / "manifest.json")
+                if original.get("files") != [entry for _, _, entry in files]:
+                    log(f"[안내] 확인 중 원본 목록이 바뀌어 구판 폴더를 보존했어요: {old}")
+                    continue
+                old_build = recorded_mod_build(original)
+                if build and not old_build:
+                    log(f"[안내] 예전 모드팩의 게임 판을 확인할 수 없어 구판 폴더를 보존하고 이어받지 않았어요: {old}")
+                    continue
+                if (old_build and build and old_build != build) or (
+                    entries is not None
+                    and any(rel.startswith("Asset/data/data") and not pack_fits(entries, fp, Path(rel).name) for rel, fp, _ in files)
+                ):
+                    log(f"[안내] 예전 모드팩의 백업은 업데이트되기 전 게임의 것이라 이어받지 않았어요: {old}")
+                    continue
+                try:
+                    same_build = bool(build) and old_build == build
+
+                    def verify_copy(tmp: Path) -> None:
+                        # 잠금 파일이 없는 구판이 복사 도중 원본을 바꿔도 불완전한 사본은 확정하지 않아요.
+                        if (_is_link(old / "manifest.json") or not _entries(tmp)
+                                or _load(tmp / "manifest.json") != original or _load(old / "manifest.json") != original):
+                            raise _NoOriginals()
+                        _drop_stale_shaders(tmp, game_dir, same_build=same_build)
+
+                    copy_tree_atomically(old, state_dir, verify_copy)
+                except _NoOriginals:
+                    log(f"[안내] 복사한 원본을 확인할 수 없어 구판 폴더를 보존하고 이어받지 않았어요: {old}")
+                    continue
             log(f"[안내] 예전 모드팩의 원본 백업과 설정을 이어받았어요: {old}")
             return True
     return False
 
 
-def _drop_stale_shaders(state_dir: Path, game_dir: Path | None) -> None:
+def _drop_stale_shaders(state_dir: Path, game_dir: Path | None, *, same_build: bool = True) -> None:
     """이어받은 셰이더 백업 가운데 지금 게임의 깨끗한 셰이더와 다른 것을 목록에서 빼요.
 
     게임이 업데이트됐거나, 백업에 모드 셰이더가 「원본」으로 잘못 들어 있는 경우예요. 뺀 것은 다음 모드 적용 때 새로 백업해요.
@@ -449,15 +669,69 @@ def _drop_stale_shaders(state_dir: Path, game_dir: Path | None) -> None:
     drop = []
     for rel, fp, e in _entries(state_dir) or []:
         cur = Path(game_dir) / rel
-        if not rel.startswith("Asset/shader/") or rel == "Asset/shader/bitmap.cmgl" or not cur.is_file():
+        if not rel.startswith("Asset/shader/") or rel == "Asset/shader/bitmap.cmgl":
             continue
-        if sha256_file(cur) != e["sha256"] and not is_mod_shader(rel, cur):
+        if cur.is_file() and sha256_file(cur) == e["sha256"]:
+            continue
+        if not same_build or (cur.is_file() and is_mod_shader(rel, cur) is False and is_mod_shader(rel, fp) is True):
             drop.append(rel)
-            for old in (fp, state_dir / "original" / "shader" / rel[len("Asset/shader/"):], state_dir / "original/shader/manifest.json"):
-                old.unlink(missing_ok=True)
+            for old in (fp, state_dir / "original" / "shader" / rel[len("Asset/shader/"):]):
+                unlink_owned(old)
     if drop:
         manifest["files"] = [e for e in manifest["files"] if str(e["game_rel_path"]).replace("\\", "/") not in drop]
+        if not manifest["files"]:
+            raise _NoOriginals()
+        # 함께 복사한 나머지 셰이더의 목록을 지켜요. 원래 폴더의 기록은 그대로예요.
+        aux = state_dir / "original/shader/manifest.json"
+        detail = _load(aux)
+        rows = detail.get("files")
+        if isinstance(rows, dict):
+            for rel in drop:
+                rows.pop(rel.removeprefix("Asset/shader/"), None)
+            if rows:
+                write_atomic(aux, (json.dumps(detail, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+            else:
+                unlink_owned(aux)
         write_atomic(state_dir / "manifest.json", (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+
+
+def _is_link(path: Path) -> bool:
+    """끊어진 링크와 윈도우 정션도 따라가지 않고 확인해요."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def make_writable(path: Path) -> None:
+    """이 도구가 바꿀 일반 파일만 쓰기 가능하게 해요."""
+    if _is_link(path):
+        raise OSError(f"바로 가기는 바꾸지 않아요: {path}")
+    if path.is_file():
+        mode = path.stat().st_mode
+        if not mode & stat.S_IWRITE:
+            path.chmod(stat.S_IMODE(mode) | stat.S_IWRITE)
+
+
+def unlink_owned(path: Path) -> None:
+    make_writable(path)
+    path.unlink(missing_ok=True)
+
+
+def replace_owned(src: Path, dst: Path) -> None:
+    """잠시 잡힌 파일은 조금 기다렸다가 다시 바꿔요."""
+    if _is_link(src):
+        raise OSError(f"바로 가기는 옮기지 않아요: {src}")
+    make_writable(dst)
+    for attempt in range(5):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.1)
 
 
 def copy_tree_atomically(src: Path, dst: Path, fix: Callable[[Path], None] | None = None) -> None:
@@ -465,25 +739,62 @@ def copy_tree_atomically(src: Path, dst: Path, fix: Callable[[Path], None] | Non
 
     `dst` 에 백업 목록(manifest.json)이 없는 껍데기 폴더가 남아 있으면, 지우지 않고 옆 이름으로 치워요.
     """
+    if (_is_link(src) or _is_link(dst) or dst.resolve().is_relative_to(src.resolve())
+            or src.resolve().is_relative_to(dst.resolve())):
+        raise ValueError("백업 원본과 대상은 링크가 아닌 별개의 폴더여야 해요.")
     if (dst / "manifest.json").exists():
         raise RuntimeError(f"이미 백업이 있는 폴더라 덮지 않았어요: {dst}")
+
+    ignore = shutil.ignore_patterns(".write.lock", "*.tmp.*")
+
+    def check(folder: str, names: list[str]) -> set[str]:
+        skipped = ignore(folder, names)
+        if any(_is_link(Path(folder) / name) for name in names if name not in skipped):
+            raise ValueError("백업 안에 바로 가기가 있어요. 원본 폴더를 확인해 주세요.")
+        return skipped
+
+    def copy(src_file: str, dst_file: str) -> str:
+        written = shutil.copy2(src_file, dst_file)
+        make_writable(Path(written))
+        return written
+
     dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dst.parent / f".{dst.name}.tmp.{os.getpid()}.{time.time_ns()}"
+    tmp = Path(tempfile.mkdtemp(dir=dst.parent, prefix=f".{dst.name}.tmp.{os.getpid()}."))
+    previous: Path | None = None
     try:
         # 「진행 중」 표시도 같이 가져와요. 빼면 끊긴 게임을 멀쩡한 것으로 보게 돼요
-        shutil.copytree(src, tmp, ignore=shutil.ignore_patterns(".write.lock", "*.tmp.*"))
+        shutil.copytree(src, tmp, ignore=check, copy_function=copy, dirs_exist_ok=True)
         if fix is not None:
             fix(tmp)
         if dst.is_dir():
+            if (dst / "manifest.json").exists():
+                raise RuntimeError(f"복사하는 동안 백업이 생겨 덮지 않았어요: {dst}")
             release_old_locks(dst)
-            if any(dst.iterdir()):
-                os.replace(dst, dst.with_name(f"{dst.name}.old-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"))
-            else:
-                dst.rmdir()
-        os.replace(tmp, dst)
+            previous = dst.with_name(f"{dst.name}.old-{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns()}")
+            replace_owned(dst, previous)
+        try:
+            replace_owned(tmp, dst)
+        except BaseException:
+            if previous is not None:
+                try:
+                    replace_owned(previous, dst)
+                except OSError as exc:
+                    raise OSError(f"이전 백업을 제자리에 놓지 못했어요. 보관 위치는 {previous}예요.") from exc
+            raise
+        if previous is not None:
+            with contextlib.suppress(OSError):
+                previous.rmdir()  # 빈 껍데기만 거둬요. 내용이 있으면 옆에 보존해요.
     finally:
         if tmp.exists():
             shutil.rmtree(tmp, ignore_errors=True)
+        failure = sys.exc_info()[1]
+        try:
+            refresh_old_locks(dst)
+        except (OSError, RuntimeError) as exc:
+            if failure is None:
+                raise
+            if hasattr(failure, "add_note"):
+                failure.add_note(f"구판 잠금도 다시 잡지 못했어요. {exc}")
 
 
 def clear_interrupted(game_dir: Path) -> None:
@@ -491,19 +802,29 @@ def clear_interrupted(game_dir: Path) -> None:
 
     남겨 두면 다음 모드 실행이 「끊긴 교체」로 보고 옛 파일을 되돌려요.
     """
-    for sub in ("data", "script", "font", "shader"):
-        for fp in (game_dir / "Asset" / sub).glob(".*"):
-            if fp.is_file() and re.match(r"^\.(touqi-swap\..+\.json|.+\.(new|prev)\.\d+\.\d+)$", fp.name):
-                fp.unlink()
+    for folder in swap_dirs(game_dir):
+        for fp in folder.glob(".*"):
+            if not fp.is_file() or _is_link(fp):
+                continue
+            item = re.fullmatch(r"\.(.+)\.(new|prev)\.\d+\.\d+", fp.name)
+            if (re.fullmatch(r"\.touqi-swap\.\d+\.\d+\.json", fp.name)
+                    or (item and is_game_target((folder / item[1]).relative_to(game_dir)))):
+                unlink_owned(fp)
+                if fp.name.startswith(".touqi-swap.") and fp.suffix == ".json":
+                    unlink_owned(fp.with_suffix(".done"))
 
 
 def write_atomic(path: Path, raw: bytes) -> None:
     tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{time.time_ns()}")
+    stream = tmp.open("xb")  # 이미 있는 파일이면 그 파일을 치우지 않고 여기서 멈춰요.
     try:
-        tmp.write_bytes(raw)
-        os.replace(tmp, path)
+        with stream as fh:
+            fh.write(raw)
+            fh.flush()
+            os.fsync(fh.fileno())
+        replace_owned(tmp, path)
     finally:
-        tmp.unlink(missing_ok=True)
+        unlink_owned(tmp)
 
 
 def is_modded(state_dir: Path) -> bool:
@@ -522,28 +843,45 @@ def leftovers(state_dir: Path, game_dir: Path) -> dict[str, Path]:
     """
     entries = _entries(state_dir)
     if entries is None:
-        if not is_modded(state_dir):
+        state = _load(state_dir / "active-mods.json")
+        carried = (state.get("mode") == "ko_vanilla" and state.get("ingame_menu") is True
+                   and "last_options" not in state and "removed_mod_assets" not in state)
+        # 한패를 처음 깔 때도 설정 화면은 생겨요. 그것만으로 모드 백업을 요구하지 않아요.
+        broken = ((state_dir / "manifest.json").exists()
+                  and (unfinished(state_dir.parent, game_dir) or _our_mod_root(game_dir) is not None))
+        if not (state.get("mode") == "modded" or carried or broken):
             return {}
         raise RuntimeError(
             f"모드의 원본 백업이 없거나 손상돼서 아무것도 바꾸지 않고 멈췄어요: {state_dir}\n"
             f"  {_STEAM_VERIFY}로 원본을 되돌린 뒤, 이 폴더를 다른 곳으로 옮기고 다시 실행해 주세요."
         )
-    build = str(_load(state_dir.parent / "manifest.json").get("buildid") or "")
-    same_build = bool(build) and str(_load(state_dir / "manifest.json").get("steam_buildid") or "") == build
+    build = recorded_build(_load(state_dir.parent / "manifest.json"))
+    mod_build = recorded_mod_build(_load(state_dir / "manifest.json"))
+    same_build = bool(build) and mod_build == build
     index = pack_entries(state_dir.parent / "original" / "filemap.bin")
+    listed = main_targets(state_dir.parent)
     out: dict[str, Path] = {}
     for rel, fp, e in entries:
-        if rel == "Asset/shader/bitmap.cmgl":
+        if rel.casefold() in listed or rel.casefold() == "asset/shader/bitmap.cmgl":
             continue  # 한패가 직접 다뤄요
-        cur = game_dir / rel
+        if not (rel in ("Asset/data/data00.bin", "Asset/data/data01.bin")
+                or rel.startswith("Asset/shader/") and rel.endswith(".cmgl")):
+            continue
+        from restore import resolve_safe_rel
+
+        cur = resolve_safe_rel(game_dir, rel, "모드 복구 대상")
         if cur.is_file() and cur.stat().st_size == e["size"] and sha256_file(cur) == e["sha256"]:
             continue
-        if rel.startswith("Asset/data/data") and index is not None:
-            if not pack_fits(index, fp, cur.name):
+        if build and mod_build and not same_build:
+            continue
+        if rel.startswith("Asset/data/data"):
+            if not index and not same_build:
+                raise RuntimeError(f"{rel}의 백업과 게임이 같은 판인지 확인할 수 없어요. {_STEAM_VERIFY}를 해 주세요.")
+            if index and not pack_fits(index, fp, cur.name):
                 continue  # 다른 게임 빌드의 백업이에요
             if not same_build and cur.is_file() and pack_fits(index, cur):
                 continue  # 지금 파일이 원본 위치표와 맞아요. 어느 빌드의 백업인지 모르면 덮지 않아요
-        elif is_mod_shader(rel, fp) or (not same_build and cur.is_file() and not is_mod_shader(rel, cur)):
+        elif not same_build or is_mod_shader(rel, fp) is not False:
             continue
         out[rel] = fp
     return out
@@ -552,21 +890,24 @@ def leftovers(state_dir: Path, game_dir: Path) -> dict[str, Path]:
 def stuck_shaders(state_dir: Path, game_dir: Path) -> list[str]:
     """모드 셰이더가 깔려 있는데 되돌릴 원본 백업이 없는 것."""
     root = Path(game_dir) / "Asset" / "shader"
-    good = {rel for rel, fp, _ in _entries(state_dir) or [] if not is_mod_shader(rel, fp)}
-    rels = [f"Asset/shader/{fp.relative_to(root).as_posix()}" for fp in sorted(root.rglob("*.cmgl"))]
-    return [rel for rel in rels if rel not in good and is_mod_shader(rel, Path(game_dir) / rel)]
-
-
-def _is_link(path: Path) -> bool:
-    """바로 가기 폴더(심볼릭 링크 · 정션)인지. 안쪽을 지우면 바깥의 진짜 파일이 지워져요."""
-    here = os.path.join(os.path.realpath(path.parent), path.name)
-    return os.path.normcase(os.path.realpath(path)) != os.path.normcase(here)
+    entries = _entries(state_dir) or []
+    affected = {rel for rel, _, _ in entries}
+    stuck = []
+    for fp in sorted(root.rglob("*.cmgl")):
+        rel = f"Asset/shader/{fp.relative_to(root).as_posix()}"
+        found = is_mod_shader(rel, fp)
+        if found is True or (found is None and (rel in affected or is_modded(state_dir))):
+            stuck.append(rel)
+    return stuck
 
 
 def _our_mod_root(game_dir: Path) -> Path | None:
     """우리가 만든 `Asset/mod`. 표시(mod-index.json)가 없거나 바로 가기 폴더면 None 이에요."""
     mod_root = Path(game_dir) / "Asset" / "mod"
-    return mod_root if (mod_root / "mod-index.json").is_file() and not _is_link(mod_root) else None
+    index = mod_root / "mod-index.json"
+    if any(_is_link(path) for path in (mod_root.parent, mod_root, index)):
+        return None
+    return mod_root if index.is_file() else None
 
 
 # 눈알이 장미 대신 스킨 색 눈알이 된 스킨 그림의 판(`build_skins.CACHE_SCHEMA_VERSION`). 이보다 옛 판이면 다시 적용하라고 알려요
@@ -595,56 +936,213 @@ def is_old_eye_dir(name: str, index: dict) -> bool:
     return name.startswith("eyes_") and skin_art(index, name[len("eyes_"):]) < SKIN_ART_NOW
 
 
+def _material_roots() -> Iterator[Path]:
+    """같은 설치의 캐시와, 이어받은 백업 목록까지 일치하는 옛 모드팩만 확인해요."""
+    here = Path(__file__).resolve().parent.parent
+    parent = here
+    yield here / "mods"
+    if ((here.parent.name == "updates" and re.fullmatch(r"v\d+\.\d+\.\d+(?:[-.][a-zA-Z0-9.-]+)?", here.name))
+            or (here.parent.name == "scripts" and here.name == "latest")):
+        parent = here.parent.parent
+        yield parent / "mods"
+    installed = parent / "backup/mods/manifest.json"
+    try:
+        if any(_is_link(path) for path in (installed.parent.parent, installed.parent, installed)):
+            return
+        if not installed.is_file() or not installed.stat().st_size:
+            return
+        peers = list(parent.parent.glob("touqi-mods*"))
+    except OSError:
+        return
+    for candidate in peers:
+        try:
+            original = candidate / "backups/manifest.json"
+            manager = candidate / "mod_manager.py"
+            if any(_is_link(path) for path in (candidate, manager, original.parent, original)):
+                continue
+            if (original.is_file() and manager.is_file() and installed.stat().st_size == original.stat().st_size
+                    and sha256_file(installed) == sha256_file(original)):
+                yield candidate
+        except OSError:
+            continue
+
+
+def _same_material(fp: Path, rel: Path, roots: tuple[Path, ...]) -> bool:
+    """두 판의 캐시가 달라도 같은 위치와 같은 내용의 설치 원본만 인정해요."""
+    if rel.is_absolute() or ".." in rel.parts or _is_link(fp) or not fp.stat().st_size:
+        return False
+    for root in roots:
+        try:
+            if _is_link(root) or any(_is_link(root.joinpath(*rel.parts[:k])) for k in range(1, len(rel.parts) + 1)):
+                continue
+            source = root / rel
+            if source.is_file() and source.stat().st_size == fp.stat().st_size and sha256_file(source) == sha256_file(fp):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _ribbon_hashes(roots: tuple[Path, ...]) -> set[str]:
+    """옛 리본은 장면별 폴더에서 번호로 바꿔 배치했어요. 원본 내용으로 대조해요."""
+    result: set[str] = set()
+    for mods in roots:
+        root = mods / "ribbon" / "cache"
+        with contextlib.suppress(OSError):
+            if any(_is_link(folder) for folder in (mods, root.parent, root)) or not root.is_dir():
+                continue
+            for folder in root.iterdir():
+                if _is_link(folder) or not folder.is_dir() or not folder.name.startswith("Graphics_"):
+                    continue
+                for source in folder.glob("*.png"):
+                    with contextlib.suppress(OSError):
+                        if (re.fullmatch(r"[0-9a-f]{12}_.+\.png", source.name)
+                                and not _is_link(source) and source.is_file() and source.stat().st_size):
+                            result.add(sha256_file(source))
+    return result
+
+
+def _ours(mod_root: Path, fp: Path, index: dict, known: dict[str, set[str]] | None = None,
+          roots: tuple[Path, ...] | None = None) -> bool:
+    """우리 설치 기록과 내용이 맞을 때만 걷어요. 옛 판은 정해진 이름과 설치물을 대조해요."""
+    rel = fp.relative_to(mod_root)
+    installed = index.get("installed_files")
+    if "installed_files" in index or "pending_files" in index:
+        # 새 판의 목록에 없는 것은 옛 파일처럼 생겼더라도 직접 넣은 자료예요.
+        expected = [rows[rel.as_posix()] for rows in (installed, index.get("pending_files"))
+                    if isinstance(rows, dict) and rel.as_posix() in rows]
+        return bool(expected) and sha256_file(fp) in expected
+    folder, *rest = rel.parts
+    name = _final_name(fp.name)
+    if roots is None:
+        roots = tuple(_material_roots())
+    if len(rest) == 1 and is_retired_file(folder, fp.name):
+        if not fp.stat().st_size:
+            return False
+        if folder == "ribbon":
+            cache = known if known is not None else {}
+            if folder not in cache:
+                cache[folder] = _ribbon_hashes(roots)
+            return sha256_file(fp) in cache[folder]
+        source_folder = "sprites" if folder == "cute" else folder
+        return _same_material(fp, Path("cute/cache") / source_folder / name, roots)
+    if not index:
+        return False
+    if (folder == "fonts" and len(rest) >= 2
+            or folder == "preview" and len(rest) == 1 and fp.suffix == ".png"
+            or folder == "audio" and rest == ["silence.mp3"]):
+        source = Path("assets") / rel
+    elif folder.startswith("shape_") and len(rest) == 2 and fp.suffix == ".png":
+        source = Path("skins/cache") / rel
+    elif len(rest) == 1 and folder.startswith(("eyes_", "skin_")) and Path(name).suffix.lower() in (".png",".jpg",".jpeg",".webp"):
+        source = Path("skins/cache") / folder.split("_", 1)[1] / name
+    else:
+        return False
+    return _same_material(fp, source, roots)
+
+
+def asset_inventory(mod_root: Path, index: dict) -> dict[str, str]:
+    """옛 판이거나 설치 도중 끊겼을 때만 현장과 비교해 설치된 파일 목록을 이어요."""
+    if not mod_root.is_dir() or _is_link(mod_root) or _is_link(mod_root.parent):
+        return {}
+    if not index and (mod_root / "mod-index.json").exists():
+        return {}
+    previous = index.get("installed_files")
+    if isinstance(previous, dict) and "pending_files" not in index:
+        # 사라진 파일은 나중에 같은 자리에 새로 생겨도 이전 설치 기록을 물려받지 않아요.
+        return {rel: digest for rel, digest in previous.items() if _present_asset(mod_root, rel, digest)}
+    found: dict[str, str] = {}
+    known: dict[str, set[str]] = {}
+    roots = tuple(_material_roots())
+    for folder in mod_root.iterdir():
+        if not is_asset_dir(folder.name) or _is_link(folder) or not folder.is_dir():
+            continue
+        if not index and folder.name not in (*RETIRED_DIRS, "audio"):
+            continue  # 설치가 끊겨 표시가 없으면 옛 꾸미기 원본으로 입증되는 것만 확인해요.
+        for here, directories, names in os.walk(folder):
+            base = Path(here)
+            directories[:] = [name for name in directories if index and not _is_link(base / name)]
+            for name in names:
+                fp = base / name
+                if not _is_link(fp) and fp.is_file() and _ours(mod_root, fp, index, known, roots):
+                    found[fp.relative_to(mod_root).as_posix()] = sha256_file(fp)
+    return found
+
+
+def _present_asset(mod_root: Path, rel: str, digest: str) -> bool:
+    if not isinstance(rel, str) or not isinstance(digest, str):
+        return False
+    parts = rel.split("/")
+    if len(parts) < 2 or not is_asset_dir(parts[0]) or any(
+            segment in ("", ".", "..") or ":" in segment or "\\" in segment for segment in parts):
+        return False
+    path = mod_root
+    for part in parts:
+        path = path / part
+        if _is_link(path):
+            return False
+    return path.is_file() and sha256_file(path) == digest
+
+
 def _retired_files(mod_root: Path) -> Iterator[tuple[Path, list[Path]]]:
     """없앤 것이 든 폴더와 그 안의 지울 파일. 직접 넣은 파일은 이름이 안 맞아서 빠져요."""
     index = _load(mod_root / "mod-index.json")
+    if not index:
+        return
+    known: dict[str, set[str]] = {}
+    roots = () if "installed_files" in index else tuple(_material_roots())
     for folder in [mod_root / name for name in (*RETIRED_DIRS, "audio")] + sorted(mod_root.glob("eyes_*")):
-        if not folder.is_dir() or _is_link(folder):
+        if _is_link(folder) or not folder.is_dir():
             continue
         if folder.name.startswith("eyes_"):
             if not is_asset_dir(folder.name) or not is_old_eye_dir(folder.name, index):
                 continue
+            # 옛 판이 설치 목록을 다시 쓴 경우, 현재 캐시와 같다는 이유만으로 구판 그림으로 보지 않아요.
+            if ("installed_files" not in index and "pending_files" not in index
+                    and not skin_art(index, folder.name[len("eyes_"):])):
+                continue
             old = [fp for fp in folder.iterdir() if _EYE_FILE.fullmatch(_final_name(fp.name))]
         else:
             old = [fp for fp in folder.iterdir() if is_retired_file(folder.name, fp.name)]
-        yield folder, old
+        yield folder, [fp for fp in old if fp.is_file() and not _is_link(fp) and _ours(mod_root, fp, index, known, roots)]
 
 
 def _delete(fp: Path, stuck: list[OSError]) -> int:
     """파일 하나를 지워요. 못 지우면 멈추지 않고 `stuck` 에 적어요."""
     try:
-        fp.chmod(0o666)
-        fp.unlink()
+        if _is_link(fp):
+            return 0
+        unlink_owned(fp)
         return 1
     except OSError as exc:
         stuck.append(exc)
         return 0
 
 
-def _delete_tree(folder: Path, stuck: list[OSError]) -> int:
-    """폴더째 지워요. 한 파일이 막혀도 나머지는 끝까지 지워요. 안쪽의 바로 가기 폴더는 따라가지 않아요."""
-    removed, before = 0, len(stuck)
+def _installed_groups(mod_root: Path, folder: Path, index: dict, stuck: list[OSError],
+                      roots: tuple[Path, ...]) -> Iterator[tuple[Path, list[Path]]]:
+    """설치 기록과 일치하는 일반 파일만 모아요. 하위 폴더부터 정리해요."""
+    files = []
+    nested = False
     try:
         children = list(folder.iterdir())
     except OSError as exc:
         stuck.append(exc)
-        return 0
+        return
     for child in children:
-        if _is_link(child):
-            try:
-                os.unlink(child)  # 바로 가기만 떼요. 바깥의 진짜 파일은 그대로예요
-            except OSError as exc:
-                stuck.append(exc)
-        elif child.is_dir():
-            removed += _delete_tree(child, stuck)
-        else:
-            removed += _delete(child, stuck)
-    try:
-        folder.rmdir()
-    except OSError as exc:
-        if len(stuck) == before:  # 못 지운 파일 때문에 남은 것이면 그 까닭을 이미 적었어요
+        try:
+            if _is_link(child):
+                continue
+            if child.is_dir():
+                for group in _installed_groups(mod_root, child, index, stuck, roots):
+                    nested = True
+                    yield group
+            elif child.is_file() and _ours(mod_root, child, index, roots=roots):
+                files.append(child)
+        except OSError as exc:
             stuck.append(exc)
-    return removed
+    if files or nested or folder.parent == mod_root:
+        yield folder, files
 
 
 def remove_retired(game_dir: Path, stuck: list[OSError] | None = None) -> int:
@@ -654,11 +1152,62 @@ def remove_retired(game_dir: Path, stuck: list[OSError] | None = None) -> int:
     """
     stuck = [] if stuck is None else stuck
     mod_root = _our_mod_root(game_dir)
+    if mod_root is None:
+        return 0
+    marker = mod_root / "mod-index.json"
+    index = _load(marker)
+    if not index:
+        return 0
+    return _remove_groups(mod_root, index, list(_retired_files(mod_root)), stuck)
+
+
+def _remove_groups(mod_root: Path, index: dict, groups: list[tuple[Path, list[Path]]],
+                   stuck: list[OSError]) -> int:
+    """설치 기록을 먼저 거둔 뒤 삭제가 막힌 항목만 돌려놓아요."""
+    marker = mod_root / "mod-index.json"
+    owned = {fp.relative_to(mod_root).as_posix() for _, files in groups for fp in files}
+    saved = {}
+    for key in ("installed_files", "pending_files"):
+        rows = index.get(key)
+        if isinstance(rows, dict):
+            saved[key] = {rel: rows.pop(rel) for rel in owned if rel in rows}
+
+    def save_index() -> None:
+        write_atomic(marker, (json.dumps(index, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+
+    tracked = any(saved.values())
+    if tracked:
+        save_index()  # 먼저 표시를 걷어요. 쓰기 실패 때 그림은 제자리에 남아요.
     removed = 0
-    for folder, old in _retired_files(mod_root) if mod_root else ():
-        removed += sum(_delete(fp, stuck) for fp in old if fp.is_file() and not fp.is_symlink())
+    retry = False
+    sources = () if tracked or not groups else tuple(_material_roots())
+    known: dict[str, set[str]] = {}
+    for folder, old in groups:
+        for fp in old:
+            rel = fp.relative_to(mod_root).as_posix()
+            claims = {key: rows[rel] for key, rows in saved.items() if rel in rows}
+            try:
+                if (any(_is_link(p) for p in (fp, *fp.parents) if p.is_relative_to(mod_root))
+                        or not fp.is_file()):
+                    continue
+                if claims and sha256_file(fp) not in claims.values():
+                    continue
+                if not claims and not _ours(mod_root, fp, index, known, sources):
+                    continue
+                if _delete(fp, stuck):
+                    removed += 1
+                    continue
+            except OSError as exc:
+                stuck.append(exc)
+            if claims:
+                for key, digest in claims.items():
+                    index[key][rel] = digest
+                retry = True
         with contextlib.suppress(OSError):  # 직접 넣은 파일이 있으면 폴더도 남아요
-            folder.rmdir()
+            if not _is_link(folder):
+                folder.rmdir()
+    if retry:
+        save_index()
     return removed
 
 
@@ -672,11 +1221,18 @@ def remove_assets(game_dir: Path, *, settings: bool) -> int:
     removed = remove_retired(game_dir, stuck)  # 이 폴더들은 이름이 맞는 파일만 지워요. 직접 넣은 파일은 남아요
     mod_root = _our_mod_root(game_dir)
     if mod_root:
+        index = _load(mod_root / "mod-index.json")
+        if not index:
+            raise OSError("설치 목록을 확인할 수 없어 원래 자료와 설정을 보존했어요. 설치 목록을 먼저 확인해 주세요.")
+        roots = () if "installed_files" in index else tuple(_material_roots())
+        groups = []
         for child in list(mod_root.iterdir()):
-            if child.is_dir() and is_asset_dir(child.name) and child.name not in RETIRED_DIRS and not _is_link(child):
-                removed += _delete_tree(child, stuck)
-    for name in SETTING_FILES if settings else ():
-        fp = game_dir / "Asset" / "save" / name
+            if is_asset_dir(child.name) and child.name not in RETIRED_DIRS and not _is_link(child) and child.is_dir():
+                groups.extend(_installed_groups(mod_root, child, index, stuck, roots))
+        removed += _remove_groups(mod_root, index, groups, stuck)
+    save = game_dir / "Asset" / "save"
+    for name in SETTING_FILES if settings and not _is_link(save.parent) and not _is_link(save) else ():
+        fp = save / name
         if fp.is_file():
             removed += _delete(fp, stuck)
     if mod_root and not stuck:

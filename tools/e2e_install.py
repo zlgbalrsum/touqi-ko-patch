@@ -2,7 +2,7 @@
 
 진짜 Steam 폴더는 건드리지 않아요. backups/ 의 원본으로 `--sandbox` 안에 게임 폴더를 흉내 내고,
 ZIP 안의 설치 스크립트를 그대로 실행해요.
-통과하면 시험 폴더를 스스로 지우고, 실패하면 가장 최근 것 하나만 남겨요.
+통과하면 이번에 만든 시험 폴더만 정리하고, 실패한 실행의 재현 경로는 종류별로 모두 보존해요.
 
   python tools/e2e_install.py --zip build/release/새.zip --sandbox build/e2e/1 [--old-zip 이전.zip]
 """
@@ -39,7 +39,7 @@ exec(compile(src, sys.argv[0], "exec"), {"__name__": "__main__", "__file__": sys
 """
 
 
-FAILED_MARK = "이-시험은-실패했어요.txt"  # 이 표가 있는 폴더만 우리가 남긴 실패 상자예요
+FAILED_MARK = "시험-중단기록.txt"  # 옛 실행이 정리 대상으로 삼던 표식과 구분해요.
 
 
 def _drop(box: Path) -> None:
@@ -53,23 +53,46 @@ def _drop(box: Path) -> None:
         print(f"[알림] 시험 폴더를 다 지우지 못했어요: {box} ({exc})")
 
 
+def _box_id(box: Path) -> tuple[int, int]:
+    """이번에 직접 만든 빈 폴더가 그대로인지 확인해요."""
+    here = box.lstat()
+    if (not stat.S_ISDIR(here.st_mode) or not here.st_ino
+            or getattr(here, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or box.resolve() != box.absolute()):
+        raise ValueError("시험 상자는 직접 만든 일반 폴더만 쓸 수 있어요.")
+    return here.st_dev, here.st_ino
+
+
 def in_box(box: Path, test: Callable[[], bool]) -> bool:
-    """상자 하나에 게임 사본이 수백 MB 예요. 통과하면 상자를 지우고, 실패하면 옆의 옛 실패 상자를 지우고 이번 것만 남겨요."""
+    """다른 시험과 이전 실패 자료는 찾지도 바꾸지도 않아요."""
+    if box.absolute() != box.resolve():
+        raise ValueError("다른 위치를 가리키는 시험 경로는 사용할 수 없어요.")
+    try:
+        box.mkdir(parents=True, exist_ok=False)
+        created = True
+    except FileExistsError:
+        created = False
+    identity = _box_id(box)
+    if any(box.iterdir()):
+        raise ValueError("시험 폴더가 비어 있지 않아요.")
     ok = False
     try:
         ok = test()
-    except KeyboardInterrupt:
-        ok = True  # 손으로 멈춘 것은 볼 것이 없어요
-        raise
     finally:
-        if ok:
-            _drop(box)
-        elif box.is_dir():
-            (box / FAILED_MARK).write_text("까닭을 보고 나면 이 폴더는 지워도 돼요.\n", encoding="utf-8")
-            for old in box.parent.iterdir():
-                if old != box and (old / FAILED_MARK).is_file():
-                    _drop(old)
-            print(f"[알림] 실패한 시험 폴더를 남겨 뒀어요: {box}")
+        try:
+            if _box_id(box) != identity:
+                print("[알림] 시험 폴더가 달라져서 정리하지 않았어요.")
+            elif not ok:
+                # 정리기에 쓰는 권한 표식이 아니에요. 앞선 설치·모드·경계 시험의 실패 자료는 모두 남겨요.
+                with (box / FAILED_MARK).open("x", encoding="utf-8") as note:
+                    note.write(f"실패하거나 중단된 시험 위치예요. 다시 확인할 때 별도 경로를 써요.\n{box.name}\n")
+                print(f"[알림] 실패한 시험 폴더를 남겨 뒀어요: {box}")
+            elif created:
+                _drop(box)
+            else:
+                print(f"[알림] 이미 있던 시험 폴더는 직접 확인할 수 있게 남겼어요: {box}")
+        except (OSError, ValueError) as exc:
+            print(f"[알림] 시험 경로를 확인할 수 없어 더 정리하지 않아요: {box} ({exc})")
     return ok
 
 
@@ -116,9 +139,14 @@ def main() -> int:
     ap.add_argument("--sandbox", type=Path, required=True, help="비어 있는 시험 폴더")
     ap.add_argument("--work-dir", type=Path, default=default_work_dir())
     a = ap.parse_args()
-    box = a.sandbox.resolve()
-    if box.exists() and any(box.iterdir()):
-        ap.error("시험 폴더가 비어 있지 않아요. 새 이름을 주세요.")
+    box = a.sandbox.absolute()
+    if box.resolve() != box:
+        ap.error("다른 위치를 가리키는 시험 경로는 사용할 수 없어요.")
+    if box.exists():
+        if not box.is_dir() or any(box.iterdir()):
+            ap.error("비어 있는 새 시험 폴더를 지정해 주세요.")
+        # 사용자가 미리 만든 빈 폴더 자체는 그대로 두고, 그 안에 이번 실행 자리를 따로 잡아요.
+        box = box / f"install-{os.getpid()}"
     return 0 if in_box(box, lambda: check(a, box)) else 1
 
 

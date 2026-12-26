@@ -83,6 +83,8 @@ def expect(name: str, ok: bool, detail: object = "") -> None:
 class World:
     """시험 하나가 쓰는 게임 폴더와 패치 폴더."""
 
+    SAVE_SAMPLE = b"touqi edge test save"
+
     def __init__(self, box: Path) -> None:
         self.box = box
         self.game = box / "steamapps" / "common" / "頭七"
@@ -95,6 +97,9 @@ class World:
             shutil.copyfile(self.state / e["backup_rel_path"], dst)
         self.set_build(OLD_BUILD)
         self.ko = self.unzip("touqi-ko-patch")
+        self.save_sample = self.game / "Asset" / "save" / "save-edge-test"
+        self.save_sample.parent.mkdir(exist_ok=True)
+        self.save_sample.write_bytes(self.SAVE_SAMPLE)
         self.clean = self.snap()
 
     def set_build(self, build: str) -> None:
@@ -123,6 +128,8 @@ class World:
         feed: dict = {"stdin": subprocess.DEVNULL} if answer is None else {"input": answer}
         r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace",
                            env=box_env(self.box) | (env or {}), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), **feed)
+        if not self.save_sample.is_file() or self.save_sample.read_bytes() != self.SAVE_SAMPLE:
+            raise AssertionError("모의 저장이 없어지거나 달라졌어요.")
         return r.returncode, r.stdout + r.stderr
 
     def temp_dirs(self) -> list[str]:
@@ -141,11 +148,19 @@ class World:
 
     def bat(self, fp: Path, *args: object, answer: str | None = None, env: dict[str, str] | None = None) -> tuple[int, str]:
         """진짜 bat 을 돌려요. Steam 을 켜는 줄은 길이가 같은 빈 줄로 바꿔요."""
-        raw = fp.read_bytes()
         line = b'start "" "steam://rungameid/3686930"'
-        fp.write_bytes(raw.replace(line, b"rem ".ljust(len(line), b"-")))
-        assert b"steam://" not in fp.read_bytes()
-        return self.call("cmd", "/c", fp, *args, "--game-dir", self.game, answer=answer, env=env)
+        # 실행 도중 새 판이 바깥 실행 파일을 바꿔도 게임을 켜지 않게 두 곳 모두 확인해요.
+        updates = (fp.parent / "updates").glob("*/play.bat") if fp.name.lower() == "play.bat" else ()
+        for candidate in (fp, *updates):
+            if not candidate.resolve().is_relative_to(self.box.resolve()) or candidate.stat().st_nlink != 1:
+                raise ValueError("시험 상자의 독립된 실행 파일만 바꿔요.")
+            raw = candidate.read_bytes()
+            muted = raw.replace(line, b"rem ".ljust(len(line), b"-"))
+            if b"steam:" in muted.lower() or b"touqi.exe" in muted.lower():
+                raise ValueError("게임을 켜는 줄을 모두 막지 못했어요.")
+            if raw != muted:
+                candidate.write_bytes(muted)
+        return self.call("cmd", "/d", "/c", fp, *args, "--game-dir", self.game, answer=answer, env=env)
 
     def installed(self, root: Path) -> str:
         return json.loads((root / "backup" / "installed-version.json").read_text(encoding="utf-8"))["version"]
@@ -408,7 +423,8 @@ def game_updated_packs_only(w: World) -> None:
 
 
 def game_brought_new_engine(w: World) -> None:
-    """새 빌드가 엔진까지 새로 줬으면, 옛 엔진을 「원본」으로 되살리지 않아요."""
+    """확인할 수 없는 엔진은 그대로 두고, 원본을 확인한 나머지만 되돌렸다고 알려요."""
+    original = w.snap()
     packs = {f"Asset/data/{fp.name}": fp.read_bytes() for fp in w.data.glob("*.bin")}
     w.install()
     w.steam_verify(packs)
@@ -416,8 +432,18 @@ def game_brought_new_engine(w: World) -> None:
     engine.write_bytes(engine.read_bytes() + b"\n// new build\n")
     new = sha256_file(engine)
     w.next_build(4, w.ko)
-    w.install(*QUIET, "--force-version")
-    w.restore()
+    expected = original | {k: v for k, v in w.clean.items() if k.startswith("Asset/data/")}
+    expected["Asset/script/engine.cg"] = new
+    code, out = w.install(*QUIET, "--force-version")
+    expect("새 엔진은 그대로 두고 지원하는 부분만 깔려요", code == 0 and w.whole() and sha256_file(engine) == new, out[-400:])
+    code, out = w.restore()
+    state = json.loads((w.ko / "backup/installed-version.json").read_text(encoding="utf-8-sig"))
+    expect("확인할 수 없는 엔진 하나만 부분 복구로 남겨요",
+           code == 2 and state.get("partial_restore") is True and state.get("restored") is False
+           and state.get("missing_backups") == ["Asset/script/engine.cg"] and "무결성 검사" in out, (code, out[-400:]))
+    now = w.snap()
+    different = sorted(rel for rel in expected.keys() | now.keys() if expected.get(rel) != now.get(rel))
+    expect("새 판의 위치표와 팩, 나머지 원본과 저장 자료를 모두 보존해요", not different and w.whole(), different[:5])
     expect("새 엔진을 옛 엔진으로 덮지 않아요", sha256_file(engine) == new)
 
 
@@ -497,8 +523,9 @@ def mods_off_keeps_menu(w: World) -> None:
     code, out = w.mods("restore", "--target", "ko")
     now = w.snap()
     expect("모드만 빼도 게임 안 설정 화면은 남아요", code == 0 and "Asset/mod/mod-index.json" in now, (code, out[-400:]))
-    expect("스킨 그림과 고른 값은 함께 빠져요", not [k for k in now if k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_", "Asset/mod/shape_"))]
-           and "Asset/save/touqi_mod_cfg" not in now, [k for k in now if k.startswith("Asset/mod/skin_")][:2])
+    leftover = [k for k in now if k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_", "Asset/mod/shape_"))
+                or k == "Asset/save/touqi_mod_cfg"]
+    expect("스킨 그림과 고른 값은 함께 빠져요", not leftover, leftover[:2])
     d = {k for k in ko.keys() | now.keys() if ko.get(k) != now.get(k)} - {
         "Asset/mod/mod-index.json", "Asset/script/engine.cg", "Asset/data/data04.bin", "Asset/data/data05.bin",
         "Asset/data/data02.bin", "Asset/data/data03.bin", "Asset/data/filemap.bin"}  # 이름 표기를 바꿔서 팩은 달라요
@@ -506,9 +533,10 @@ def mods_off_keeps_menu(w: World) -> None:
     st = w.status()
     expect("다음에 켤 때 옛 방식을 처음 값으로 쓰지 않아요", st["ingame_menu"] is True and st["active_mods"]["mode"] == "ko_vanilla", st["ingame_menu"])
     expect("빼기 전에 고른 조합을 다시 불러올 수 있어요", ((st["active_mods"].get("last_options") or {}).get("theme")) == "princess", st["active_mods"].get("last_options"))
-    w.install(*QUIET, "--no-mod-menu")
-    w.mods("restore", "--target", "ko")
-    expect("설정 화면을 빼고 깐 사람에게는 안 넣어요", "Asset/mod/mod-index.json" not in w.snap())
+    code, out = w.install(*QUIET, "--no-mod-menu")
+    expect("설정 화면을 뺀 설치가 끝까지 돌아요", code == 0, out[-400:])
+    code, out = w.mods("restore", "--target", "ko")
+    expect("설정 화면을 빼고 깐 사람에게는 안 넣어요", code == 0 and "Asset/mod/mod-index.json" not in w.snap(), out[-400:])
 
 
 def play_after_restore(w: World) -> None:
@@ -535,7 +563,7 @@ def restore_blocked(w: World) -> None:
         with (w.game / rel).open("rb"):  # 윈도우에서는 열려 있는 파일을 바꿀 수 없어요(게임이 켜진 때와 같아요)
             code, out = w.restore()
             now = w.snap()
-            d = [k for k in before if before[k] != now.get(k)]
+            d = sorted(k for k in before.keys() | now.keys() if before.get(k) != now.get(k))
             expect(f"{Path(rel).name} 이 막히면 아무것도 안 바뀐 채 멈춰요", code == 1 and not d and w.whole(), (code, d))
             expect("무엇을 하면 되는지 알려 줘요", "그대로" in out and "restore.bat" in out, out[-400:])
         left = [p.name for p in (w.game / "Asset").rglob("*.touqi-prev")]

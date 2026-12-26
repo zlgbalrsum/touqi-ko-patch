@@ -75,8 +75,25 @@ def engine_text(root: Path, game: Path) -> tuple[str, str, list]:
 
 
 def skin_files(files: dict) -> list[str]:
-    """모드가 풀어 둔 스킨 · 눈알 · 꼴 그림과 고른 값. 게임 안 설정 화면의 글꼴 · 견본은 한패의 것이라 안 세요."""
-    return [k for k in files if k.startswith(ART) or k == "Asset/save/touqi_mod_cfg"]
+    """모드가 풀어 둔 그림 · 꼴 전용 글꼴과 고른 값이에요. 일반 글꼴과 견본은 한패에 남아요."""
+    return [k for k in files if k.startswith(ART) or k == "Asset/save/touqi_mod_cfg"
+            or (k.startswith("Asset/mod/fonts/") and k.split("/")[3].endswith("hd"))]
+
+
+def missing_shape_files(mods: Path, installed: dict, looks: list[str], shapes: list[str]) -> set[str]:
+    """색 폴더만 있어도 통과하지 않도록 만든 그림 한 장과 고해상도 글꼴 한 쪽까지 대조해요."""
+    cache = mods / "skins" / "cache"
+    needed = set()
+    for shape in shapes:
+        for look in looks:
+            folder = f"shape_{shape}/{look}"
+            needed.update(f"Asset/mod/{folder}/{fp.name}" for fp in (cache / folder).glob("*.png"))
+        source = json.loads((mods / "skins" / shape / "skin.json").read_text(encoding="utf-8-sig"))
+        face = source.get("text", {}).get("face")
+        if face:
+            needed.add(f"Asset/mod/fonts/{face}hd/52.xfi")
+            needed.update(f"Asset/mod/fonts/{face}hd/{fp.name}" for fp in (mods / "assets" / "fonts" / f"{face}hd").glob("52-*.png"))
+    return needed.difference(installed)
 
 
 def main() -> int:
@@ -233,6 +250,8 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     want = {f"Asset/mod/shape_{s}/{look}" for s in shapes for look in looks}
     have = {k.rsplit("/", 1)[0] for k in modded if k.startswith("Asset/mod/shape_")}
     expect("[가] 꼴 스킨 그림이 꼴마다 · 색마다 깔려요", shapes and have == want, f"꼴 {len(shapes)} × 색 {len(looks)} · {sorted(have ^ want)[:4]}")
+    missing = missing_shape_files(mods, modded, looks, shapes)
+    expect("[가] 꼴 전용 글꼴과 색별 그림이 모두 깔려요", not missing, sorted(missing)[:5])
     expect("[가] 꼴 스킨을 깔아도 처음 꼴은 원작이에요", eng[2]["shape"] == "original", eng[2]["shape"])
     index = game / "Asset/mod/mod-index.json"
     first = index.read_bytes()
@@ -329,7 +348,10 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     old_cfg = saved_cfg(old_root, game)
     expect("[바] 옛 판의 꾸미기가 전부 켜져 있어요", before_n > 2000 and len(retired & old_cfg.keys()) >= 5
            and old_cfg["ribbon"] is True, f"{before_n:,}개 · {sorted(retired & old_cfg.keys())}")
-    (game / "Asset/mod/ribbon/0123456789ab.png").write_bytes(b"old name")  # 더 옛 판의 파일 이름
+    # 더 옛 판 이름도 실제로 구판이 만든 내용과 일치해야 거둬요.
+    legacy_cache = old_root / "mods"
+    ribbon = next((legacy_cache / "ribbon/cache").glob("Graphics_*/*.png"))
+    shutil.copyfile(ribbon, game / "Asset/mod/ribbon/0123456789ab.png")
     (game / "Asset/mod/blush/0001.png").chmod(stat.S_IREAD)
     # 바-1: 자동 업데이트만 해도 그림이 사라져요
     out = run(sys.executable, "-B", "-c", OLD_UPDATE, old_root, a.zip.resolve(), game, version)
@@ -368,14 +390,27 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     d = diff(base, snapshot(game))
     expect("[바] 옛 판이 만든 것을 새 판의 복구로 바로 걷어도 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
     # 바-4: 옛 판의 첫 적용이 그림만 풀다 끊겨 우리 표시가 없는 폴더
-    for rel in ("ribbon/0000.png", "cute/cursor_heart.png", "audio/ui_click.mp3", "blush/.0001.png.tmp.1.2"):
+    samples = {
+        "ribbon/0000.png": ribbon, "cute/cursor_heart.png": legacy_cache / "cute/cache/sprites/cursor_heart.png",
+        "audio/ui_click.mp3": legacy_cache / "cute/cache/audio/ui_click.mp3",
+        "blush/.0001.png.tmp.1.2": legacy_cache / "cute/cache/blush/0001.png",
+    }
+    # 파일 이름은 옛 판과 같지만 내용을 바꾼 자료를 원래 게임의 일부로 놓아요.
+    edits = {"ribbon/0002.png", "cute/sticker_tear.png", "audio/ui_hover.mp3", "blush/0002.png"}
+    for rel in edits:
         (game / "Asset/mod" / rel).parent.mkdir(parents=True, exist_ok=True)
         (game / "Asset/mod" / rel).write_bytes(b"cut")
+    expected = base | {f"Asset/mod/{rel}": sha256_file(game / "Asset/mod" / rel) for rel in edits}
+    for rel, src in samples.items():
+        shutil.copyfile(src, game / "Asset/mod" / rel)
     bat(new_root / "install.bat", *quiet_for(game), "--mod-menu", "--backup-dir", old_root / "backup")
-    expect("[바] 끊긴 옛 적용이 남긴 그림도 새 판이 치워요", not decor(game), decor(game))
+    after = snapshot(game)
+    expect("[바] 끊긴 구판의 파일만 걷고 같은 이름의 사용자 편집본은 보존해요",
+           set(decor(game)) == {f"Asset/mod/{rel}" for rel in edits}
+           and all(after.get(f"Asset/mod/{rel}") == expected[f"Asset/mod/{rel}"] for rel in edits), decor(game))
     bat(old_root / "restore.bat", "--game-dir", game)
-    d = diff(base, snapshot(game))
-    expect("[바] 그 뒤 복구해도 원본과 다른 파일 0개", not d, d or f"{len(base)}개 비교")
+    d = diff(expected, snapshot(game))
+    expect("[바] 복구 뒤 게임 원본과 사용자 편집본까지 다른 파일 0개", not d, d or f"{len(expected)}개 비교")
 
     # ---- 사. 바로 앞 판에서 모드를 쓰던 사용자
     game, prev = new_game("prev"), unzip(a.prev_zip, box / "prev" / "touqi-ko-patch")

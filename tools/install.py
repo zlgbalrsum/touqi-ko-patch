@@ -50,6 +50,7 @@ from pack import check_pack_contiguity, ensure_backup, load_index_and_map, sha25
 from restore import (
     SwapTxn as _ApplyTxn,
     _atomic_copy2,
+    _build_changed_message,
     assert_distinct_paths,
     blocked_message,
     ensure_safe_subdir,
@@ -63,7 +64,7 @@ from restore import (
 
 GAME_FOLDER_NAME = "\u982d\u4e03"
 DEFAULT_STEAM_GAME = Path(r"C:\Program Files (x86)\Steam\steamapps\common") / GAME_FOLDER_NAME
-EXPECTED_MSYH_SHA256 = "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f"
+EXPECTED_MSYH_SHA256 = mods_link.EXPECTED_MSYH_SHA256
 UPDATE_TIMEOUT_SEC = 8
 UPDATE_MAX_BYTES = 200 * 1024 * 1024
 UPDATE_MAX_UNZIPPED_BYTES = 500 * 1024 * 1024
@@ -200,14 +201,24 @@ def _is_steam_common_dir(game_dir: Path) -> bool:
         return False
 
 
+def _install_stamp(game_dir: Path) -> tuple[str | None, str]:
+    """준비하는 사이에 게임이 업데이트됐는지 빌드 번호와 위치표를 함께 확인해요."""
+    stamp = mods_link.filemap_signature(game_dir)
+    if not stamp:
+        raise RuntimeError("게임 위치표를 읽지 못했어요. Steam 게임 파일 무결성 검사를 해 주세요.")
+    return read_steam_buildid(game_dir, mods_link.STEAM_APPID), stamp
+
+
+def _check_install_stamp(game_dir: Path, initial: tuple[str | None, str]) -> None:
+    if _install_stamp(game_dir) != initial:
+        raise RuntimeError("설치를 준비하는 동안 게임이 업데이트됐거나 위치표가 달라졌어요. 업데이트가 끝나면 다시 실행해 주세요.")
+
+
 def _check_steam_buildid_guard(game_dir: Path, meta: dict, force_version: bool, news: dict | None = None) -> None:
     """Steam appmanifest buildid가 패치 기준과 다르면 구 빌드 덮어쓰기를 차단합니다."""
     meta_bid = str(meta.get("steam_buildid") or "").strip()
-    try:
-        appid = int(meta.get("steam_appid") or 0)
-    except (TypeError, ValueError):
-        appid = 0
-    if not meta_bid or appid <= 0:
+    appid = mods_link.STEAM_APPID
+    if not meta_bid:
         return
     steam_bid = read_steam_buildid(game_dir, appid)
     if steam_bid is not None:
@@ -248,7 +259,7 @@ def _is_reverted_to_original(game_dir: Path, backup_dir: Path) -> bool:
 
 def _needs_reinstall(game_dir: Path, backup_dir: Path, installed: str | None) -> bool:
     """판 기록은 최신인데 게임 파일은 그렇지 않은 경우예요. 「이미 최신」으로 넘기면 깨진 게임이 켜져요."""
-    if mods_link.unfinished(backup_dir, game_dir):
+    if mods_link.unfinished(backup_dir, game_dir) or any(_missing_swaps(game_dir)):
         if installed is not None:
             print("[UPDATE] 지난번 설치나 모드 적용이 도중에 끊긴 흔적이 있어 패치를 다시 적용합니다.")
         return True
@@ -287,11 +298,7 @@ def _is_buildid_changed(game_dir: Path, meta: dict, installed_buildid: str, back
     meta_bid = str(meta.get("steam_buildid") or "").strip()
     if installed_buildid and meta_bid and installed_buildid != meta_bid:
         return True
-    try:
-        appid = int(meta.get("steam_appid") or 0)
-    except (TypeError, ValueError):
-        appid = 0
-    steam_bid = read_steam_buildid(game_dir, appid)
+    steam_bid = read_steam_buildid(game_dir, mods_link.STEAM_APPID)
     forced = _forced_buildid(backup_dir)
     if steam_bid and forced:
         return steam_bid != forced  # --force-version 으로 깐 바로 그 빌드면 매번 다시 깔지 않아요
@@ -398,7 +405,7 @@ def _validate_latest_manifest(data: object, github_repo: str) -> dict:
 
 
 def _is_core_update_member(member: str) -> bool:
-    if member in ("install.bat", "restore.bat", "play.bat", "patch-data/meta.json"):
+    if member in ("install.bat", "restore.bat", "play.bat", "patch-data/meta.json", "patch-data/translations.json"):
         return True
     return (member.startswith(("scripts/", "mods/")) and member.endswith(".py")) or member.startswith("python/")
 
@@ -452,8 +459,9 @@ def _safe_extract_zip(zip_path: Path, target_dir: Path, forbidden_roots: tuple[P
                     raise ValueError(f"보호 경로 덮어쓰기 시도가 감지되었습니다: {member}")
             validated.append((info, target_dir / Path(*raw_parts)))
 
-        if "scripts/install.py" not in seen_names:
-            raise ValueError("업데이트 ZIP에 scripts/install.py가 없습니다.")
+        for needed in ("scripts/install.py", "patch-data/meta.json", "patch-data/translations.json"):
+            if needed not in seen_names:
+                raise ValueError(f"업데이트 압축 파일에 {needed} 파일이 없어요.")
 
         # 2) 스트리밍 해제 + 실제 읽은 바이트 수 상한 + 핵심 파일 SHA-256 수집 (ZipExtFile이 CRC-32 검증)
         total_written = 0
@@ -525,8 +533,8 @@ def _download_verified_zip(info: dict, user_agent: str, tmp_dir: Path) -> Path:
             raise ValueError(
                 f"다운로드 SHA-256 불일치: {actual_sha[:16]}... != {info['sha256'][:16]}..."
             )
-    except Exception:
-        if tmp_zip.exists():
+    except BaseException:
+        with contextlib.suppress(OSError):
             tmp_zip.unlink(missing_ok=True)
         raise
     return tmp_zip
@@ -560,6 +568,8 @@ def _extract_update_atomically(
         _atomic_write_json(stage_dir / ".verified.json", marker)
         if target_dir.exists():
             ensure_safe_subdir(patch_root, target_dir, f"updates/v{new_ver}")
+            if _holds_backup(target_dir):
+                raise ValueError(f"이 판의 폴더에 원본 백업이 있어서 덮어쓰지 않았어요. 새 폴더에 다시 풀어 주세요: {target_dir}")
             old_dir = updates_root / f".old-v{new_ver}-{os.getpid()}-{time.time_ns()}"
             os.replace(target_dir, old_dir)
             try:
@@ -586,6 +596,11 @@ def _is_verified_cached_dir(patch_root: Path, cache_dir: Path, expected_ver: str
         ensure_safe_subdir(patch_root, cache_dir, f"updates/v{expected_ver}")
         if not cache_dir.is_dir():
             return None
+        # 옛 검증표에는 번역 파일이 없어도, 실제 설치에는 반드시 필요해요.
+        for needed in ("patch-data/meta.json", "patch-data/translations.json"):
+            data = resolve_safe_rel(cache_dir, needed, needed)
+            if not data.is_file() or not data.stat().st_size:
+                return None
         marker_path = resolve_safe_rel(cache_dir, ".verified.json", ".verified.json")
         if not marker_path.is_file() or marker_path.is_symlink():
             print(f"[WARN] 캐시 v{expected_ver}에 .verified.json 마커가 없어 무시합니다.")
@@ -616,7 +631,7 @@ def _is_verified_cached_dir(patch_root: Path, cache_dir: Path, expected_ver: str
 def _find_newer_cached_installer(
     patch_root: Path,
     cur_patch_ver: str,
-    preferred_ver: str | None = None,
+    minimum_ver: str | None = None,
 ) -> tuple[str, Path] | None:
     """updates/ 아래에서 현재 루트 버전보다 높고 .verified.json 검증을 통과한 최신 install.py를 찾습니다."""
     updates_root = patch_root / "updates"
@@ -643,22 +658,12 @@ def _find_newer_cached_installer(
         if not ver or not SAFE_VER_DIR_RE.fullmatch(ver):
             continue
         try:
-            if _compare_versions(ver, cur_patch_ver) <= 0:
+            if _compare_versions(ver, cur_patch_ver) <= 0 or (minimum_ver and _compare_versions(ver, minimum_ver) < 0):
                 continue
         except ValueError:
             continue
         cands.append((ver, child))
     cands.sort(key=lambda item: _parse_version(item[0]), reverse=True)
-    if preferred_ver:
-        pver = _normalize_ver(preferred_ver)
-        try:
-            if pver and _compare_versions(pver, cur_patch_ver) > 0:
-                pdir = updates_root / f"v{pver}"
-                if pdir.is_dir() and not pdir.is_symlink():
-                    cands = [(pver, pdir)] + [(v, d) for v, d in cands if v != pver]
-                    cands.sort(key=lambda item: (_parse_version(item[0]), 1 if item[0] == pver else 0), reverse=True)
-        except ValueError:
-            pass
     for ver, cdir in cands:
         cand = _is_verified_cached_dir(patch_root, cdir, ver)
         if cand is None:
@@ -701,12 +706,24 @@ def _run_forwarded_installer(
         cmd.append("--mod-menu" if args.mod_menu else "--no-mod-menu")
     if args.force_version:
         cmd.append("--force-version")
+    if getattr(args, "update_only", False) and not mods_link.is_restored(backup_dir):
+        cmd.append("--update-only")
     if args.yes:
         cmd.append("--yes")
     if getattr(args, "name_mode", None) in ("pinyin", "hanja"):
         cmd.extend(["--name-mode", str(args.name_mode)])
     proc = subprocess.run(cmd)
     return int(proc.returncode)
+
+
+def _choices_changed(args: argparse.Namespace, backup_dir: Path, meta: dict) -> bool:
+    """온라인·오프라인 모두 사용자가 지정한 이름 표기와 설정 화면을 확인해요."""
+    mode = getattr(args, "name_mode", None)
+    default = "pinyin" if meta.get("default_name_mode") == "pinyin" else "hanja"
+    if mode in ("pinyin", "hanja") and mode != (_read_installed_name_mode(backup_dir) or default):
+        return True
+    menu = getattr(args, "mod_menu", None)
+    return menu is not None and menu != _saved_mod_menu(backup_dir)
 
 
 def _check_and_run_update(
@@ -733,12 +750,7 @@ def _check_and_run_update(
     if installed_rec and _compare_versions(installed_rec, installed_ver) > 0:
         installed_ver = installed_rec
     update_only = bool(getattr(args, "update_only", False))
-    explicit_mode = getattr(args, "name_mode", None)
-    saved_mode = _read_installed_name_mode(backup_dir)
-    default_mode_if_unset = str(meta.get("default_name_mode") or "hanja")
-    if default_mode_if_unset not in ("pinyin", "hanja"):
-        default_mode_if_unset = "hanja"
-    mode_changed = (explicit_mode in ("pinyin", "hanja")) and (explicit_mode != (saved_mode or default_mode_if_unset))
+    mode_changed = _choices_changed(args, backup_dir, meta)
     buildid_changed = _is_buildid_changed(game_dir, meta, installed_buildid, backup_dir)
     reverted = _needs_reinstall(game_dir, backup_dir, installed_rec)
     has_current_local = (
@@ -764,22 +776,14 @@ def _check_and_run_update(
                 raise ValueError("latest.json 크기 초과")
         latest_raw = json.loads(raw.decode("utf-8"))
     except (urllib.error.URLError, urllib.error.HTTPError, http.client.HTTPException, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        cached = _find_newer_cached_installer(home, patch_ver, installed_rec)
+        if cached and (not update_only or not has_current_local or _compare_versions(cached[0], installed_ver) > 0):
+            print(f"[UPDATE] 서버에 연결할 수 없지만 이미 받아 둔 새 판(v{cached[0]})이 있어요.")
+            if _prompt_yes_no(f"이 판으로 설치할까요? [Y/n]: ", auto_yes=args.yes or update_only):
+                return _run_forwarded_installer(cached[1], backup_dir, game_dir, args)
         if update_only and has_current_local:
             print(f"[UPDATE] 업데이트 서버에 연결할 수 없어 재패치를 건너뜁니다 (현재 v{installed_rec}).")
             return 0
-        if mode_changed or (installed_rec and _compare_versions(installed_rec, patch_ver) > 0):
-            cached = _find_newer_cached_installer(home, patch_ver, installed_rec)
-            if cached is not None:
-                cver, cscript = cached
-                print(
-                    f"[UPDATE] 업데이트 서버에 연결할 수 없으나 이미 받아 둔 최신 캐시(v{cver})가 있어 "
-                    f"구버전(v{patch_ver}) 다운그레이드 없이 v{cver} 설치 스크립트로 전환합니다."
-                )
-                if _prompt_yes_no(
-                    f"이미 받아 둔 v{cver} 설치 스크립트로 실행할까요? [Y/n]: ",
-                    auto_yes=args.yes or update_only,
-                ):
-                    return _run_forwarded_installer(cscript, backup_dir, game_dir, args)
         _guard_no_downgrade(installed_rec, patch_ver, args.force_version)
         print("[UPDATE] 업데이트 서버에 연결할 수 없어 현재 버전으로 계속 진행합니다.")
         return None
@@ -838,9 +842,15 @@ def _check_and_run_update(
         else f"새 버전 v{new_ver}이 있습니다. 지금 받아서 업데이트할까요? [Y/n]: ",
         auto_yes=args.yes,
     ):
-        if refetch or _is_kit():  # 깔 자료가 없으니 여기서 끝이에요
+        if refetch or _is_kit() or (update_only and has_current_local):
             print("[안내] 받지 않았어요. 게임 파일은 그대로예요.")
             return 0
+        if installed_rec and _compare_versions(installed_rec, patch_ver) > 0:
+            # 방금 거절한 새 판이 캐시에 있어도 깔지 않아요. 현재 쓰는 판만 제안해요.
+            current = _is_verified_cached_dir(home, home / "updates" / f"v{installed_rec}", installed_rec)
+            if current and _prompt_yes_no(f"쓰던 v{installed_rec}으로 다시 설치할까요? [Y/n]: ", auto_yes=False):
+                return _run_forwarded_installer(current, backup_dir, game_dir, args)
+            _guard_no_downgrade(installed_rec, patch_ver, args.force_version)
         print("[UPDATE] 업데이트를 건너뛰고 현재 버전으로 계속 진행합니다.")
         return None
 
@@ -858,46 +868,47 @@ def _check_and_run_update(
         print("[ERROR] 허용되지 않은 업데이트 대상 폴더입니다.")
         return 1
 
-    tmp_zip: Path | None = None
-    lock = mods_link.write_lock(updates_root)  # 두 창이 같은 판을 같이 받으면 서로의 파일을 지워요
-    lock.__enter__()
-    try:
+    failed = None
+    with mods_link.write_lock(updates_root):
         try:
             tmp_zip = _download_verified_zip(latest, user_agent=user_agent, tmp_dir=tmp_dir)
         except (urllib.error.URLError, urllib.error.HTTPError, http.client.HTTPException, TimeoutError, OSError) as exc:
-            if update_only and has_current_local:
-                print(f"[UPDATE] 다운로드 중 오류가 발생해 재패치를 건너뜁니다 (현재 v{installed_rec}): {exc}")
-                return 0
-            if installed_rec and _compare_versions(installed_rec, patch_ver) > 0:
-                cached = _find_newer_cached_installer(home, patch_ver, installed_rec)
-                if cached is not None:
-                    print(f"[UPDATE] 새 판을 아직 받을 수 없어서, 이미 받아 둔 v{cached[0]} 설치 스크립트를 씁니다: {exc}")
-                    return _run_forwarded_installer(cached[1], backup_dir, game_dir, args)
-            _guard_no_downgrade(installed_rec, patch_ver, args.force_version)
-            print(f"[UPDATE] 다운로드 중 오류가 발생해 현재 버전으로 계속 진행합니다: {exc}")
-            return None
+            failed = exc
         except ValueError as exc:
             print(f"[ERROR] 업데이트 다운로드 보안/무결성 검증 실패로 중단합니다: {exc}")
             return 1
+        else:
+            try:
+                _extract_update_atomically(
+                    patch_root=home, tmp_zip=tmp_zip, updates_root=updates_root, target_dir=target_dir,
+                    new_ver=new_ver, zip_sha256=latest["sha256"],
+                    forbidden_roots=(backup_dir, home / "backup", home / "install.bat", home / "restore.bat", home / "play.bat"),
+                )
+            except (OSError, ValueError, zipfile.BadZipFile) as exc:
+                print(f"[ERROR] 업데이트 파일 압축 해제/무결성 검증 실패로 중단합니다: {exc}")
+                return 1
+            finally:
+                with contextlib.suppress(OSError):
+                    tmp_zip.unlink(missing_ok=True)
 
-        try:
-            _extract_update_atomically(
-                patch_root=home,
-                tmp_zip=tmp_zip,
-                updates_root=updates_root,
-                target_dir=target_dir,
-                new_ver=new_ver,
-                zip_sha256=latest["sha256"],
-                forbidden_roots=(backup_dir, home / "backup", home / "install.bat", home / "restore.bat", home / "play.bat"),
-            )
-        except (OSError, ValueError, zipfile.BadZipFile) as exc:
-            print(f"[ERROR] 업데이트 파일 압축 해제/무결성 검증 실패로 중단합니다: {exc}")
-            return 1
-    finally:
-        if tmp_zip is not None and tmp_zip.exists():
-            tmp_zip.unlink(missing_ok=True)
-        lock.__exit__(None, None, None)
+    # 자식 설치기도 묵은 판을 정리하려면 같은 잠금이 필요해요.
+    if failed is not None:
+        if update_only and has_current_local:
+            print(f"[UPDATE] 다운로드 중 오류가 발생해 재패치를 건너뜁니다 (현재 v{installed_rec}): {failed}")
+            return 0
+        cached = _find_newer_cached_installer(home, patch_ver, installed_rec)
+        if cached is not None:
+            print(f"[UPDATE] 새 판을 아직 받을 수 없어서, 이미 받아 둔 v{cached[0]} 설치기를 써요: {failed}")
+            return _run_forwarded_installer(cached[1], backup_dir, game_dir, args)
+        _guard_no_downgrade(installed_rec, patch_ver, args.force_version)
+        print(f"[UPDATE] 다운로드 중 오류가 발생해 현재 버전으로 계속 진행합니다: {failed}")
+        return None
 
+    new_script = target_dir / "scripts" / "install.py"
+    print(f"[UPDATE] v{new_ver} 검증 완료 — 새 버전 설치 스크립트를 실행합니다...")
+    rc = _run_forwarded_installer(new_script, backup_dir, game_dir, args)
+    if rc:
+        return rc
     new_play_bat = target_dir / "play.bat"
     root_play_bat = home / "play.bat"
     if new_play_bat.is_file() and (not root_play_bat.is_file() or not update_only):
@@ -907,9 +918,7 @@ def _check_and_run_update(
         except OSError:
             pass
 
-    new_script = target_dir / "scripts" / "install.py"
-    print(f"[UPDATE] v{new_ver} 검증 완료 — 새 버전 설치 스크립트를 실행합니다...")
-    return _run_forwarded_installer(new_script, backup_dir, game_dir, args)
+    return rc
 
 
 def _clear_downloads(home: Path) -> None:
@@ -933,17 +942,50 @@ def _has_game_data(game_dir: Path) -> bool:
     )
 
 
-def _revive_missing(game_dir: Path) -> None:
-    """옛 판의 설치기 · 모드 매니저가 파일을 옆으로 치운 순간 꺼졌으면, 치워 둔 것을 제자리에 돌려놓아요."""
-    for sub in ("data", "script", "font", "shader"):
-        for prev in list((game_dir / "Asset" / sub).rglob("*")):
+def _swap_pairs(game_dir: Path):
+    """현재와 옛 판이 남긴 교체 사본과 원래 위치를 짝지어요. 링크는 따라가지 않아요."""
+    for folder in mods_link.swap_dirs(game_dir):
+        for prev in (*folder.glob(f"*{_ApplyTxn.SUFFIX}"), *folder.glob(".*.prev.*")):
             m = re.fullmatch(r"\.(.+)\.prev\.\d+\.\d+|(.+)" + re.escape(_ApplyTxn.SUFFIX), prev.name)
-            if m is None or not prev.is_file():
+            if m is None or mods_link._is_link(prev) or not prev.is_file():
                 continue
             target = prev.with_name(m.group(1) or m.group(2))
-            if not target.exists():
-                os.replace(prev, target)
-                print(f"  도중에 끊긴 작업이 치워 둔 파일을 제자리에 돌려놓았어요: {target.name}")
+            if mods_link.is_game_target(target.relative_to(game_dir)) and not mods_link._is_link(target):
+                ensure_safe_subdir(game_dir, target, "중단된 파일")
+                yield prev, target
+
+
+def _missing_swaps(game_dir: Path):
+    return ((old, target) for old, target in _swap_pairs(game_dir) if not target.exists())
+
+
+def _revive_missing(game_dir: Path, backup_dir: Path, *, restoring: bool = False, meta: dict | None = None) -> None:
+    """설치·복구 잠금 안에서 옛 판이 옆으로 치워 둔 파일을 돌려놓아요."""
+    missing = list(_missing_swaps(game_dir))
+    if not restoring and not missing:
+        return
+    manifest_path = resolve_safe_rel(backup_dir, "manifest.json", "백업 목록")
+    if not manifest_path.is_file() and missing and meta is not None:
+        prior = _find_previous_backup(backup_dir, meta)
+        if prior:
+            manifest_path = resolve_safe_rel(prior, "manifest.json", "이전 백업 목록")
+    manifest = {}
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if not isinstance(manifest, dict):
+            raise ValueError("백업 목록이 올바르지 않아요.")
+        changed = _build_changed_message(manifest, game_dir)
+        if changed:
+            raise RuntimeError(changed)
+    if missing:
+        saved = str(manifest.get("buildid") or manifest.get("steam_buildid") or "").strip()
+        if not saved or saved != read_steam_buildid(game_dir, mods_link.STEAM_APPID):
+            raise RuntimeError("중단된 파일이 지금 게임과 같은 빌드인지 확인할 수 없어요. Steam 게임 파일 무결성 검사를 해 주세요.")
+    for prev, target in missing:
+        if target.exists() or mods_link._is_link(target):
+            continue
+        mods_link.replace_owned(prev, target)
+        print(f"  도중에 끊긴 작업이 치워 둔 파일을 제자리에 돌려놓았어요: {target.name}")
 
 
 def _discover_steam_game_dir(allow_missing_filemap: bool = False) -> Path | None:
@@ -994,7 +1036,7 @@ def _original_mismatch(name: str, expected: str, current: str, meta: dict) -> st
     )
 
 
-def _find_previous_backup(backup_root: Path, meta: dict) -> Path | None:
+def _find_previous_backup(backup_root: Path, meta: dict, *, newer_than: str | None = None) -> Path | None:
     """옆에 있는 예전 패치 폴더의 원본 백업 가운데 가장 온전하고 판이 높은 것. 이 판의 기준 원본과 같은 것만 봐요."""
     expected: dict[str, dict] = meta.get("expected_originals") or {}
     beside = backup_root.resolve().parent.parent
@@ -1005,11 +1047,13 @@ def _find_previous_backup(backup_root: Path, meta: dict) -> Path | None:
         if old in seen or old.resolve() == backup_root.resolve() or not expected:
             continue
         seen.add(old)
+        ver, _ = _read_installed_info(old)
+        if newer_than and (not ver or _compare_versions(ver, newer_than) <= 0):
+            continue
         if not all((old / "original" / fn).is_file() and sha256_file(old / "original" / fn) == e["sha256"] for fn, e in expected.items()):
             continue
         whole = ((old / "original" / "engine.cg").is_file(), find_msyh_backup(old) is not None, find_bitmap_shader_backup(old) is not None)
-        ver, _ = _read_installed_info(old)
-        found.append(((sum(whole), _parse_version(ver) if ver else ((0, 0, 0), 0, ()), mf.stat().st_mtime), old))
+        found.append(((0 if newer_than else sum(whole), _parse_version(ver) if ver else ((0, 0, 0), 0, ()), mf.stat().st_mtime), old))
     return max(found, key=lambda x: x[0])[1] if found else None
 
 
@@ -1029,22 +1073,23 @@ def _adopt_previous_backup(backup_root: Path, game_dir: Path, meta: dict) -> Non
         print(f"[안내] 예전 패치 폴더의 원본 백업을 이어받았어요: {old}")
 
 
-def _set_aside_old_build(backup_root: Path, game_dir: Path, meta: dict, dry_run: bool) -> str | None:
-    """업데이트되기 전 게임의 백업이면 `backup-빌드번호` 로 옮겨 두고 새로 백업하게 해요. 쓰던 이름 표기를 돌려줘요.
+def _set_aside_old_build(backup_root: Path, game_dir: Path, meta: dict, dry_run: bool) -> bool:
+    """예전 빌드의 백업은 옆에 보존해요. 새로 백업할 빌드면 검사만 할 때도 True를 돌려줘요.
 
     지금 게임 파일이 이 판의 기준 원본과 같을 때만 옮겨요. 아니면 아무것도 바꾸지 않고 멈춰 안내해요.
     """
     mf = backup_root / "manifest.json"
     if not mf.is_file():
-        return None
+        return False
     manifest = json.loads(mf.read_text(encoding="utf-8"))
     expected: dict[str, dict] = meta.get("expected_originals") or {}
     have = {e["name"]: e["sha256"] for e in manifest["files"]}
-    old_bid, meta_bid = (str(x.get(k) or "").strip() for x, k in ((manifest, "buildid"), (meta, "steam_buildid")))
-    now_bid = read_steam_buildid(game_dir, int(meta.get("steam_appid") or 0)) or meta_bid
+    old_bid = str(manifest.get("buildid") or manifest.get("steam_buildid") or "").strip()
+    meta_bid = str(meta.get("steam_buildid") or "").strip()
+    now_bid = read_steam_buildid(game_dir, mods_link.STEAM_APPID) or meta_bid
     same_files = all(have.get(fn, e["sha256"]) == e["sha256"] for fn, e in expected.items())
     if same_files and (not old_bid or not now_bid or old_bid == now_bid):
-        return None
+        return False
     asset_data = game_dir / "Asset" / "data"
     if not all((asset_data / fn).is_file() and sha256_file(asset_data / fn) == e["sha256"] for fn, e in expected.items()):
         raise RuntimeError(
@@ -1053,26 +1098,35 @@ def _set_aside_old_build(backup_root: Path, game_dir: Path, meta: dict, dry_run:
             "  1) Steam 라이브러리 → 게임 우클릭 → 속성 → 설치된 파일 → 「게임 파일 무결성 검사」를 눌러 주세요.\n"
             "  2) 끝나면 install.bat 을 다시 눌러 주세요. 예전 백업은 자동으로 옆에 옮겨 두고 새로 백업해요."
         )
+    # 위치표가 바뀌고 모드가 바꾼 다른 팩만 남았을 수도 있어요. 백업을 옮기기 전에 먼저 봐요.
+    _verify_extra_packs(game_dir, asset_data / "filemap.bin",
+                        {f"asset/data/{name.casefold()}" for name in expected}, {}, backup_root)
     if dry_run:
-        return None
+        return True
     name_mode = _read_installed_name_mode(backup_root)
-    mods_link.release_old_locks(backup_root)
+    mod_menu = _saved_mod_menu(backup_root)
     aside = backup_root.with_name(f"{backup_root.name}-{old_bid or 'old'}")
     if aside.exists():
         aside = aside.with_name(f"{aside.name}-{time.strftime('%Y%m%d-%H%M%S')}")
+    mods_link.release_old_locks(backup_root)
     try:
-        os.replace(backup_root, aside)
-    except OSError as exc:
-        raise RuntimeError(
-            f"예전 백업 폴더를 옆으로 옮기지 못했어요. 그 폴더를 연 창을 닫고 다시 실행해 주세요: {backup_root} ({exc})"
-        ) from exc
-    print(f"[안내] 게임이 업데이트돼서 예전 백업을 옮겨 두고 새로 백업해요: {aside}")
-    options = aside / "mods" / "active-mods.json"
-    if options.is_file():  # 고른 모드 옵션은 새 백업에서도 그대로 보이게 해요
-        (backup_root / "mods").mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(options, backup_root / "mods" / "active-mods.json")
-        mods_link.mark_state(backup_root / "mods", "original")
-    return name_mode
+        try:
+            os.replace(backup_root, aside)
+        except OSError as exc:
+            raise RuntimeError(
+                f"예전 백업 폴더를 옆으로 옮기지 못했어요. 그 폴더를 연 창을 닫고 다시 실행해 주세요: {backup_root} ({exc})"
+            ) from exc
+        print(f"[안내] 게임이 업데이트돼서 예전 백업을 옮겨 두고 새로 백업해요: {aside}")
+        # 적용 도중에 멈춰도 다음 실행에서 선택을 다시 읽어요. 성공하기 전에는 판 번호를 적지 않아요.
+        _write_installed_version(backup_root, {"name_mode": name_mode, "mod_menu": mod_menu})
+        options = aside / "mods" / "active-mods.json"
+        if options.is_file():
+            (backup_root / "mods").mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(options, backup_root / "mods" / "active-mods.json")
+            mods_link.mark_state(backup_root / "mods", "original")
+    finally:
+        mods_link.refresh_old_locks(backup_root)
+    return True
 
 
 def _carry_known_originals(backup_root: Path, game_dir: Path, meta: dict, pdata: Path) -> None:
@@ -1083,26 +1137,33 @@ def _carry_known_originals(backup_root: Path, game_dir: Path, meta: dict, pdata:
     """
     root = backup_root.resolve()
     asides = sorted((d for d in root.parent.glob(f"{root.name}-*") if (d / "manifest.json").is_file()), key=lambda d: d.stat().st_mtime, reverse=True)
-    modded = any(mods_link.is_modded(d / "mods") for d in (root, *asides))  # 모드가 켜져 있었으면 처음 보는 내용도 모드가 얹은 것이에요
+    if not asides:
+        return
     menu = set().union(*(mods_link.menu_hashes(d / "mods") for d in (root, *asides)))  # 설정 화면을 얹은 엔진 · 셰이더도 우리 것이에요
     ours: dict[str, bool] = {}
     known: dict[str, str] = {"msyh.ttc": str(meta.get("expected_msyh_sha256") or EXPECTED_MSYH_SHA256)}
+    font = game_dir / "Asset/font/msyh.ttc"
+    alt = font.with_name("malgun.ttf")
+    fonts = {known["msyh.ttc"]}
+    if alt.is_file() and alt.stat().st_size:
+        fonts.add(sha256_file(alt))
+    ours["msyh.ttc"] = not font.is_file() or sha256_file(font) in fonts
     if (pdata / "engine-ui.json").is_file():
         import patch_engine_cg as pec
 
         spec = pec.load_patch_spec(pdata / "engine-ui.json")
         known["original/engine.cg"] = spec.expected_sha256
         cur = game_dir / pec.DEFAULT_ENGINE_REL
-        ours["original/engine.cg"] = modded or not cur.is_file() or sha256_file(cur) in (spec.expected_sha256, spec.patched_sha256, *menu)
+        ours["original/engine.cg"] = not cur.is_file() or sha256_file(cur) in (spec.expected_sha256, spec.patched_sha256, *menu)
     if (SCRIPT_DIR / "patch_bitmap_shader.py").is_file():
         import patch_bitmap_shader as pbs
 
         known["original/bitmap.cmgl"] = pbs.ORIGINAL_SHA256
         cur, seen = game_dir / "Asset/shader/bitmap.cmgl", (pbs.ORIGINAL_SHA256, pbs.PATCHED_SHA256, pbs.LEGACY_OUTLINE_SHA256, *menu)
-        ours["original/bitmap.cmgl"] = modded or not cur.is_file() or sha256_file(cur) in seen
+        ours["original/bitmap.cmgl"] = not cur.is_file() or sha256_file(cur) in seen
     for rel, sha in known.items():
         name = Path(rel).name
-        if not ours.get(rel, True) or any((root / r).is_file() for r in (name, f"original/{name}")):
+        if not ours[rel] or any((root / r).is_file() for r in (name, f"original/{name}")):
             continue
         for src in (d / r for d in asides for r in (f"original/{name}", name)):
             if src.is_file() and not src.is_symlink() and sha256_file(src) == sha:
@@ -1114,32 +1175,65 @@ def _carry_known_originals(backup_root: Path, game_dir: Path, meta: dict, pdata:
 def _mod_leftovers(backup_dir: Path, game_dir: Path) -> dict[str, Path]:
     """모드가 바꿔 둔 파일 → 원본. 원본을 모르는 채 팩이 바뀌어 있으면 손대기 전에 멈춰요."""
     out = mods_link.leftovers(backup_dir / "mods", game_dir)
-    entries = mods_link.pack_entries(backup_dir / "original" / "filemap.bin")
-    listed = {str(e.get("name")) for e in json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))["files"]}
+    _verify_extra_packs(game_dir, backup_dir / "original/filemap.bin", mods_link.main_targets(backup_dir), out, backup_dir)
+    return out
+
+
+def _verify_extra_packs(game_dir: Path, filemap: Path, listed: set[str], originals: dict[str, Path], backup_dir: Path) -> None:
+    entries = mods_link.pack_entries(filemap)
     for idx in range(6):
         name = f"data{idx:02d}.bin"
         rel = f"Asset/data/{name}"
-        fp = out.get(rel, game_dir / rel)
-        if entries is None or name in listed or not fp.is_file() or mods_link.pack_fits(entries, fp, name):
+        fp = originals.get(rel, game_dir / rel)
+        if entries is None or rel.casefold() in listed or not fp.is_file() or mods_link.pack_fits(entries, fp, name):
             continue
         raise RuntimeError(
             f"{rel} 이 원본이 아닌데 되돌릴 백업을 찾지 못해서, 아무것도 바꾸지 않고 멈췄어요.\n"
             f"  예전에 받은 모드팩(touqi-mods) 폴더가 있으면 {backup_dir.resolve().parent.parent} 안으로 옮기고 다시 실행해 주세요.\n"
             "  이미 지웠다면 Steam 라이브러리 → 게임 우클릭 → 속성 → 설치된 파일 → 「게임 파일 무결성 검사」를 한 뒤 다시 실행해 주세요."
         )
-    return out
 
 
 _RELAY_MARK = "# touqi-ko-patch: relay"
 _RELAY = _RELAY_MARK + '''
 """자동 업데이트로 받은 새 판 설치기로 넘겨요. 이 폴더에 처음 들어 있던 설치기는 install-base.py 예요."""
+import hashlib
+import json
 import runpy
 import sys
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
 script = here.parent / "@NEW@"
-if not script.is_file():  # updates 폴더를 지웠으면 따로 둔 설치기로 되돌리거나 다시 받아요
+root = script.parent.parent
+try:
+    stamp = root / ".verified.json"
+    if stamp.resolve() != stamp or not root.is_relative_to(here.parent / "updates"):
+        raise ValueError
+    marker = json.loads(stamp.read_text(encoding="utf-8"))
+    files = marker["files"]
+    # 예전 검증표는 설치기 지문만 담았어요. 자료의 존재는 별도로 확인해요.
+    ok = (marker["version"].removeprefix("v") == root.name.removeprefix("v")
+          and isinstance(files, dict) and "scripts/install.py" in files)
+    for name in set(files) | {"scripts/install.py", "patch-data/meta.json", "patch-data/translations.json"}:
+        path = root / name
+        if not ok or not path.is_relative_to(root) or path.resolve() != path or not path.is_file():
+            ok = False
+            break
+        if name in ("scripts/install.py", "patch-data/meta.json", "patch-data/translations.json") and not path.stat().st_size:
+            ok = False
+            break
+        if name in files:
+            digest = hashlib.sha256()
+            with path.open("rb") as source:
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if digest.hexdigest() != files[name].lower():
+                ok = False
+                break
+except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):
+    ok = False
+if not ok:  # 새 판의 자료가 깨졌으면 따로 둔 설치기로 다시 받아요.
     script = here / "latest" / "scripts" / "install.py"
 if not script.is_file():
     script = here / "install-base.py"
@@ -1149,7 +1243,12 @@ runpy.run_path(str(script), run_name="__main__")
 '''
 
 
-_KIT_EXTRA = ("patch-data/meta.json", "patch-data/engine-ui.json", "mods/safe_io.py", "mods/skins/patch_shaders.py")
+_KIT_EXTRA = (
+    "patch-data/meta.json", "patch-data/engine-ui.json", "mods/safe_io.py", "mods/skins/patch_shaders.py",
+    # 업데이트 폴더가 사라져도 남아 있는 모드 셰이더를 가릴 수 있게 색·설정 원본을 함께 둬요.
+    "mods/ingame/settings.py", "mods/ingame/palettes.json", "mods/look/look.py", "mods/look/look.json",
+    "mods/skins/shapes.py",
+)
 
 
 def _is_kit() -> bool:
@@ -1160,8 +1259,12 @@ def _is_kit() -> bool:
 def _wants_mod_menu(args: argparse.Namespace) -> bool:
     if args.mod_menu is not None:
         return bool(args.mod_menu)
+    return _saved_mod_menu(args.backup_dir)
+
+
+def _saved_mod_menu(backup_dir: Path) -> bool:
     try:
-        saved = json.loads((args.backup_dir / "installed-version.json").read_text(encoding="utf-8"))
+        saved = json.loads((backup_dir / "installed-version.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return True
     return not (isinstance(saved, dict) and saved.get("mod_menu") is False)
@@ -1178,20 +1281,30 @@ def _add_mod_menu(args: argparse.Namespace, game_dir: Path, engine_plan: dict, s
         return False
     if engine_plan.get("status") not in ready or shader_plan.get("status") not in ready:
         return False  # 엔진이나 글자 셰이더를 건너뛴 설치예요. 둘은 짝이라 화면도 안 얹어요
+    menu = _ApplyTxn()
     try:
         if str(mods) not in sys.path:
             sys.path.append(str(mods))
         from ingame.patch_ingame_menu import install_ingame_runtime  # type: ignore
 
-        install_ingame_runtime(PATCH_ROOT, game_dir, mods, args.backup_dir / "mods")
-    except Exception as exc:
+        # 메뉴는 선택 사항이에요. 한패를 마친 직후의 엔진·글자·그림을 한 묶음으로 지켜요.
+        menu.protect(engine_plan["engine_path"])
+        menu.protect(shader_plan["shader_path"])
+        install_ingame_runtime(PATCH_ROOT, game_dir, mods, args.backup_dir / "mods", before_replace=menu.protect)
+    except BaseException as exc:
+        failed = menu.rollback()
+        if failed:
+            raise RuntimeError(f"설정 화면을 되돌리지 못한 파일이 있어요. 설치를 다시 실행해 주세요. {failed}") from exc
+        if not isinstance(exc, Exception):
+            raise
         print(f"[안내] 게임 안 [모드 설정] 화면은 넣지 못했어요. 한국어 패치는 그대로 잘 깔렸어요: {exc}", file=sys.stderr)
         return False
+    menu.commit()
     print("  -> 게임 안 [모드 설정] 화면을 넣었어요(처음 값은 원작 그대로)")
     return True
 
 
-def _write_root_launchers(backup_dir: Path) -> None:
+def _write_root_launchers(backup_dir: Path, txn: _ApplyTxn) -> None:
     """자동 업데이트로 `updates/vX.Y.Z` 에서 돌고 있으면, 바깥 폴더의 실행 파일이 새 판을 가리키게 해요.
 
     바깥 `play.bat` · `install.bat` 은 지금 이 설치를 부른 채 돌고 있을 수 있어요. 도는 bat 을 바꾸면 cmd 가 엉뚱한
@@ -1203,6 +1316,11 @@ def _write_root_launchers(backup_dir: Path) -> None:
     if not here.is_relative_to(root / "updates"):
         return
     rel = here.relative_to(root)
+
+    def write(path: Path, raw: bytes) -> None:
+        txn.protect(path)
+        mods_link.write_atomic(path, raw)
+
     prefix = str(rel).replace("/", "\\") + "\\"
     files = mods_link.launchers(here / "mods", prefix + "mods\\")
     restore_bat = (here / "restore.bat").read_bytes()
@@ -1211,18 +1329,26 @@ def _write_root_launchers(backup_dir: Path) -> None:
         text = restore_bat.decode("utf-8").replace("scripts\\install.py", prefix + "scripts\\install.py")
         restore_bat = text.replace("--restore", '--restore --backup-dir "%~dp0backup"').encode("utf-8")
     else:
-        for src in [*(here / "scripts").glob("*.py"), *(here / rel_fp for rel_fp in _KIT_EXTRA)]:
+        # 교체 중 전원이 꺼져도 새 설치기가 옛 공용 모듈을 읽지 않게 해요.
+        sources = [*(here / "scripts").glob("*.py"), *(here / rel_fp for rel_fp in _KIT_EXTRA)]
+        for src in sorted(sources, key=lambda p: (p.name == "install.py", p.name != "mods_link.py", p.name)):
             if src.is_file():
                 dst = root / "scripts" / "latest" / src.relative_to(here)
                 dst.parent.mkdir(parents=True, exist_ok=True)
-                mods_link.write_atomic(dst, src.read_bytes())
+                write(dst, src.read_bytes())
         old = entry.read_bytes()
         if not old.startswith(_RELAY_MARK.encode()):
-            mods_link.write_atomic(entry.with_name("install-base.py"), old)
+            write(entry.with_name("install-base.py"), old)
         files["scripts/install.py"] = _RELAY.replace("@NEW@", f"{rel.as_posix()}/scripts/install.py").encode("utf-8")
     files["restore.bat"] = restore_bat
     for name, raw in files.items():
-        mods_link.write_atomic(root / name, raw)
+        write(root / name, raw)
+
+
+def _holds_backup(folder: Path) -> bool:
+    """직접 설치하며 만든 백업과 빌드 전환 때 옆에 둔 백업을 모두 지켜요."""
+    return any(child.name.casefold() == "backup" or child.name.casefold().startswith("backup-")
+               for child in folder.iterdir())
 
 
 def _prune_old_updates(backup_dir: Path, current_ver: str) -> None:
@@ -1232,30 +1358,37 @@ def _prune_old_updates(backup_dir: Path, current_ver: str) -> None:
     here = PATCH_ROOT.resolve()
     if here != root and here.parent != updates:
         return
-    removed = 0
-    try:
+    if not updates.is_dir():
+        return
+    with contextlib.suppress(OSError, ValueError, RuntimeError):
         ensure_safe_subdir(root, updates, "updates")
-        for child in list(updates.iterdir()):
-            old_leftover = re.fullmatch(r"\.(old|tmp)-v.+", child.name) is not None
+        with mods_link.write_lock(updates):
+            _prune_locked(root, updates, here, current_ver)
+
+
+def _prune_locked(root: Path, updates: Path, here: Path, current_ver: str) -> None:
+    removed = 0
+    for child in list(updates.iterdir()):
+        try:
+            if not child.is_dir() or child.is_symlink():
+                continue
+            old_leftover = re.fullmatch(r"\.(old|tmp)-v.+-\d+-\d+", child.name) is not None
             if not old_leftover:
                 if not re.fullmatch(r"v\d+\.\d+\.\d+", child.name) or not (child / ".verified.json").is_file():
                     continue  # 우리가 받아 푼 폴더가 아니에요
                 if _compare_versions(child.name, current_ver) >= 0:
                     continue
             # 그 폴더에서 따로 설치한 적이 있으면 원본 백업이 들어 있어요
-            if child.resolve() == here or (child / "backup").exists():
-                continue
             ensure_safe_subdir(root, child, f"updates/{child.name}")
-            gone = child if old_leftover else updates / f".old-{child.name}-{os.getpid()}-{time.time_ns()}"
-            try:
-                if gone != child:
-                    os.replace(child, gone)  # 그 폴더의 창이 열려 있으면 여기서 막혀요. 다음 업데이트 때 지워요
-            except OSError:
+            if child.resolve() == here or _holds_backup(child):
                 continue
+            gone = child if old_leftover else updates / f".old-{child.name}-{os.getpid()}-{time.time_ns()}"
+            if gone != child:
+                os.replace(child, gone)
             shutil.rmtree(gone, ignore_errors=True)
             removed += not old_leftover
-    except (OSError, ValueError):
-        return
+        except (OSError, ValueError):
+            continue  # 이 폴더가 잠겨 있어도 다음 폴더는 따로 확인해요.
     if removed:
         print(f"  예전에 받아 둔 옛 판 폴더 {removed}개를 정리했어요 (updates).")
 
@@ -1272,6 +1405,8 @@ def _init_or_verify_backup(
     assert_distinct_paths(backup_root, game_dir, "backup/game")
     assert_distinct_paths(orig_dir, asset_data, "backup/original vs Asset/data")
     expected: dict[str, dict] = meta.get("expected_originals") or {}
+    if not expected.get("filemap.bin"):
+        raise ValueError("설치 파일에 원본 백업 기준이 빠져 있어요. 새 압축 파일로 다시 시도해 주세요.")
 
     if not manifest_path.is_file():
         if dry_run:
@@ -1315,9 +1450,9 @@ def _init_or_verify_backup(
             )
         manifest = {
             "schema_version": 1,
-            "steam_appid": meta.get("steam_appid"),
+            "steam_appid": mods_link.STEAM_APPID,
             # 실제로 설치된 빌드를 적어요. 다르게 적으면 나중에 복구가 「게임이 업데이트됐다」며 막혀요
-            "buildid": read_steam_buildid(game_dir, int(meta.get("steam_appid") or 0)) or meta.get("steam_buildid"),
+            "buildid": read_steam_buildid(game_dir, mods_link.STEAM_APPID) or meta.get("steam_buildid"),
             "backed_up_at_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "files": files_meta,
         }
@@ -1327,13 +1462,43 @@ def _init_or_verify_backup(
     else:
         print("[1/3] 기존 원본 백업 무결성을 확인합니다...")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        for entry in manifest["files"]:
+        entries = manifest.get("files") if isinstance(manifest, dict) else None
+        if not entries or not isinstance(entries, list) or not all(
+            isinstance(e, dict) and isinstance(e.get("name"), str) and e["name"]
+            and isinstance(e.get("sha256"), str) and type(e.get("size")) is int for e in entries
+        ):
+            raise ValueError("백업 목록이 비어 있거나 손상됐어요.")
+        names = {e["name"] for e in entries}
+        missing = set(expected) - names
+        if (len(names) != len(entries) or not missing <= {"data02.bin", "data03.bin"}
+                or len(mods_link.main_targets(backup_root)) != len(entries)):
+            raise ValueError("백업 목록에 빠지거나 겹친 파일이 있어요. 원본을 확인해 주세요.")
+        for entry in entries:
             fp = resolve_safe_rel(backup_root, entry.get("backup_rel_path"), "backup_rel_path")
             gdst = resolve_safe_rel(game_dir, entry.get("game_rel_path"), "game_rel_path")
             assert_distinct_paths(fp, gdst, str(entry.get("name") or "backup"))
+            name = entry["name"]
+            if name in expected and (entry["sha256"] != expected[name]["sha256"]
+                                     or fp != (orig_dir / name).resolve() or gdst != (asset_data / name).resolve()):
+                raise ValueError(f"백업 경로나 내용이 이 판의 원본과 달라요: {name}")
             if not fp.is_file() or fp.stat().st_size != entry["size"] or sha256_file(fp) != entry["sha256"]:
                 raise RuntimeError(f"백업 파일이 손상되었습니다: {entry['name']}")
-        print(f"  -> 백업 정상 ({len(manifest['files'])}개 파일)")
+        # 옛 판이 쓰지 않았던 선택 팩은 원본과 같은 파일만 새 목록에 보태요.
+        for name in sorted(missing):
+            source = orig_dir / name if (orig_dir / name).exists() else asset_data / name
+            if not source.is_file() or source.is_symlink() or sha256_file(source) != expected[name]["sha256"]:
+                raise RuntimeError(f"새로 필요한 {name}의 원본을 확인하지 못했어요. Steam 무결성 검사를 해 주세요.")
+        if missing and not dry_run:
+            ensure_backup(backup_root, game_dir, sorted(missing))
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        # 원본과 추가 팩이 모두 확인된 뒤에만 옛 목록을 보완해요. 빌드 번호는 추정하지 않아요.
+        if not dry_run and (manifest.get("steam_appid") != mods_link.STEAM_APPID or not manifest.get("buildid")):
+            current = read_steam_buildid(game_dir, mods_link.STEAM_APPID)
+            if not manifest.get("buildid") and current and current == str(meta.get("steam_buildid") or "").strip():
+                manifest["buildid"] = current
+            manifest["steam_appid"] = mods_link.STEAM_APPID
+            _atomic_write_json(manifest_path, manifest)
+        print(f"  -> 백업 정상 ({len(entries) + (0 if dry_run else len(missing))}개 파일)")
         return orig_dir
 
 
@@ -1500,6 +1665,7 @@ def _prepare_msyh_font(
     force_version: bool,
     dry_run: bool,
     expected_sha: str = EXPECTED_MSYH_SHA256,
+    mod_original: Path | None = None,
 ) -> dict:
     font_dir = game_dir / "Asset" / "font"
     msyh_path = font_dir / "msyh.ttc"
@@ -1516,7 +1682,8 @@ def _prepare_msyh_font(
             return {"status": "skipped"}
         raise FileNotFoundError(msg)
 
-    if not msyh_path.is_file():
+    have_backup = backup_path.is_file() and sha256_file(backup_path) == expected_sha
+    if not msyh_path.is_file() and not have_backup and mod_original is None:
         msg = "대상 폰트 파일이 없습니다: Asset/font/msyh.ttc"
         if force_version:
             print(f"  [WARN] {msg} (--force-version으로 msyh.ttc 교체 건너뜀)")
@@ -1524,17 +1691,20 @@ def _prepare_msyh_font(
         raise FileNotFoundError(msg)
 
     malgun_sha = sha256_file(malgun_path)
-    msyh_sha = sha256_file(msyh_path)
+    msyh_sha = sha256_file(msyh_path) if msyh_path.is_file() else ""
 
     if msyh_sha == malgun_sha:
         if not backup_path.is_file():
             print("  [WARN] Asset/font/msyh.ttc는 이미 malgun.ttf와 동일하지만 backup/msyh.ttc 백업이 없습니다.")
-        elif sha256_file(backup_path) != expected_sha:
+        elif not have_backup:
             print("  [WARN] 기존 backup/msyh.ttc 해시가 기준 원본과 다릅니다(덮어쓰지 않고 유지).")
         print(f"  -> {tag}Asset/font/msyh.ttc: ALREADY SWAPPED (malgun.ttf와 동일, 건너뜀)")
         return {"status": "already_swapped", "msyh_path": msyh_path, "backup_path": backup_path}
 
-    if msyh_sha != expected_sha:
+    # 모드가 남긴 글꼴은 적용 단계에서 검증한 원본으로 돌아와요. 출처 모를 다른 글꼴은 덮지 않아요.
+    if mod_original is not None:
+        msyh_sha = sha256_file(mod_original)
+    if msyh_sha != expected_sha and not (have_backup and not msyh_path.exists()):
         msg = (
             "Asset/font/msyh.ttc SHA-256이 기준 원본과 다릅니다.\n"
             f"  예상: {expected_sha[:16]}... / 현재: {msyh_sha[:16]}...\n"
@@ -1547,7 +1717,7 @@ def _prepare_msyh_font(
             return {"status": "skipped"}
         raise RuntimeError(msg)
 
-    if backup_path.is_file() and sha256_file(backup_path) != expected_sha:
+    if backup_path.is_file() and not have_backup:
         raise RuntimeError(f"기존 원본 백업이 기준 해시와 다릅니다: {backup_path}")
 
     bk_note = "기존 백업 정상" if backup_path.is_file() else ("최초 백업 예정(미생성)" if dry_run else "적용 시 백업 예정")
@@ -1810,18 +1980,17 @@ def _restore_bitmap_shader(
 
 def _clean_leftovers(game_dir: Path) -> None:
     """전원이 꺼지는 등으로 남은 임시 파일을 치워요. 제자리 파일이 없으면 되살려요."""
-    for sub in ("data", "script", "font", "shader"):
-        folder = game_dir / "Asset" / sub
-        if not folder.is_dir():
-            continue
-        for prev in folder.rglob(f"*{_ApplyTxn.SUFFIX}"):
-            target = prev.with_name(prev.name[: -len(_ApplyTxn.SUFFIX)])
-            if target.is_file():
-                prev.unlink(missing_ok=True)
-            else:
-                os.replace(prev, target)
+    for prev, target in _swap_pairs(game_dir):
+        if target.is_file() and prev.name.endswith(_ApplyTxn.SUFFIX):
+            mods_link.unlink_owned(prev)
+        elif not target.exists():
+            mods_link.replace_owned(prev, target)
+    # 옛 모드의 .prev 사본은 설치가 성공한 뒤에만 clear_interrupted에서 거둬요.
+    for folder in mods_link.swap_dirs(game_dir):
         for tmp in folder.glob(".*.tmp.*"):
-            tmp.unlink(missing_ok=True)
+            match = re.fullmatch(r"\.(.+)\.tmp\.\d+\.\d+", tmp.name)
+            if match and mods_link.is_game_target((folder / match[1]).relative_to(game_dir)) and not mods_link._is_link(tmp):
+                mods_link.unlink_owned(tmp)
 
 
 def _stale_packs(backup_root: Path, asset_data: Path, written: list[str]) -> dict[str, Path]:
@@ -1952,8 +2121,6 @@ def main() -> int:
     try:
         if not args.dry_run:
             _stop_if_running(args.force_version)
-            if not (game_dir / "Asset" / "data" / "filemap.bin").is_file():
-                _revive_missing(game_dir)
         return _execute_main(args, game_dir)
     except KeyboardInterrupt:
         print("\n[안내] 사용자가 취소하여 작업을 중단했습니다.", file=sys.stderr)
@@ -2006,11 +2173,7 @@ def _execute_main(args: argparse.Namespace, game_dir: Path) -> int:
     elif not args.dry_run:
         inst_rec, inst_bid = _read_installed_info(args.backup_dir)
         cur_patch_ver = _normalize_ver(str(meta.get("patch_version") or ""))
-        saved_mode = _read_installed_name_mode(args.backup_dir)
-        default_mode_if_unset = str(meta.get("default_name_mode") or "hanja")
-        if default_mode_if_unset not in ("pinyin", "hanja"):
-            default_mode_if_unset = "hanja"
-        mode_changed = (args.name_mode in ("pinyin", "hanja")) and (args.name_mode != (saved_mode or default_mode_if_unset))
+        mode_changed = _choices_changed(args, args.backup_dir, meta)
         reverted = _needs_reinstall(game_dir, args.backup_dir, inst_rec)
         if (
             args.update_only
@@ -2064,6 +2227,7 @@ def _restore_locked(args: argparse.Namespace, game_dir: Path, pdata: Path) -> in
     apply = not args.dry_run
     mod_state = args.backup_dir / "mods"
     if apply:
+        _revive_missing(game_dir, args.backup_dir, restoring=True)
         mods_link.adopt_old_state(mod_state, game_dir)
         meta_fp = pdata / "meta.json"
         _carry_known_originals(args.backup_dir, game_dir, json.loads(meta_fp.read_text(encoding="utf-8")) if meta_fp.is_file() else {}, pdata)
@@ -2085,12 +2249,14 @@ def _restore_locked(args: argparse.Namespace, game_dir: Path, pdata: Path) -> in
         if rc != 0:
             return rc
         partial_missing: list[str] = mods_link.stuck_shaders(mod_state, game_dir)
+        restored = mods_link.main_targets(args.backup_dir)
+        restored.update(rel.replace("\\", "/").casefold() for rel in mod_files)
         for rel, fn in (
             ("Asset/script/engine.cg", _restore_engine_cg),
             ("Asset/font/msyh.ttc", _restore_msyh_font),
             ("Asset/shader/bitmap.cmgl", _restore_bitmap_shader),
         ):
-            if fn(pdata, args.backup_dir, game_dir, apply=apply, txn=txn) == 2:
+            if rel.casefold() not in restored and fn(pdata, args.backup_dir, game_dir, apply=apply, txn=txn) == 2:
                 partial_missing.append(rel)
     except BaseException as exc:
         if not txn.active and not was_broken:
@@ -2134,16 +2300,27 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         f"진행률 {meta['progress']['items_pct']:.2f}% ({meta['progress']['done_items']:,}/{meta['progress']['total_items']:,}줄)"
     )
 
+    _check_steam_buildid_guard(game_dir, meta, args.force_version, mods_link.read_news(args.backup_dir))
     if not args.dry_run:
+        _revive_missing(game_dir, args.backup_dir, meta=meta)
+        initial = _install_stamp(game_dir)
         _adopt_previous_backup(args.backup_dir, game_dir, meta)
         # 이어받은 뒤에 봐요. 옆 폴더에 더 높은 판이 깔린 기록이 있을 수 있어요
         installed, _ = _read_installed_info(args.backup_dir)
-        _guard_no_downgrade(installed, _normalize_ver(str(meta.get("patch_version") or "")), args.force_version)
-    _check_steam_buildid_guard(game_dir, meta, args.force_version, mods_link.read_news(args.backup_dir))
-    kept_name_mode = _set_aside_old_build(args.backup_dir, game_dir, meta, args.dry_run)
+        version = _normalize_ver(str(meta.get("patch_version") or ""))
+        _guard_no_downgrade(installed, version, args.force_version)
+        # 새 ZIP을 옆에 풀어 설치해도 예전 폴더의 기록은 그대로 남아요.
+        original = (meta.get("expected_originals") or {}).get("filemap.bin", {}).get("sha256")
+        if version and original and sha256_file(game_dir / "Asset/data/filemap.bin") != original:
+            newer = _find_previous_backup(args.backup_dir, meta, newer_than=version)
+            if newer:
+                _guard_no_downgrade(_read_installed_version(newer), version, args.force_version)
+    changed_build = _set_aside_old_build(args.backup_dir, game_dir, meta, args.dry_run)
+    preview_new = args.dry_run and changed_build
     if not args.dry_run:
         _carry_known_originals(args.backup_dir, game_dir, meta, pdata)
-    src_orig_dir = _init_or_verify_backup(
+    # 검사만 할 때는 이미 확인한 새 원본을 써요. 실제 이동하지 않은 옛 백업은 읽지 않아요.
+    src_orig_dir = game_dir / "Asset/data" if preview_new else _init_or_verify_backup(
         args.backup_dir,
         game_dir,
         meta,
@@ -2154,7 +2331,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
     mod_state = args.backup_dir / "mods"
     was_modded = False
     mod_files: dict[str, Path] = {}
-    if (args.backup_dir / "manifest.json").is_file():
+    if not preview_new and (args.backup_dir / "manifest.json").is_file():
         if not args.dry_run:
             mods_link.adopt_old_state(mod_state, game_dir)
         was_modded = mods_link.is_modded(mod_state)
@@ -2163,7 +2340,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
     delta_path = pdata / "translations-hanja-delta.json"
     glossary_hanja_path = pdata / "glossary-hanja.json"
     has_hanja_delta = delta_path.is_file() and glossary_hanja_path.is_file()
-    saved_mode = _read_installed_name_mode(args.backup_dir) or kept_name_mode
+    saved_mode = _read_installed_name_mode(args.backup_dir)
     if args.name_mode in ("pinyin", "hanja"):
         name_mode = str(args.name_mode)
     elif not has_hanja_delta:
@@ -2231,9 +2408,10 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         print(f"  -> 빌드·검증 완료: 변경 파일 {written}")
 
         # 게임 폴더 수정 전에 engine.cg Δ=0 패치도 사전 검증(버전 불일치 시 조기 중단 또는 --force-version 스킵)
+        planned_backup = staging / "backup" if preview_new else args.backup_dir
         engine_plan = _prepare_engine_cg(
             pdata=pdata,
-            backup_dir=args.backup_dir,
+            backup_dir=planned_backup,
             game_dir=game_dir,
             force_version=args.force_version,
             dry_run=args.dry_run,
@@ -2242,18 +2420,19 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
             {"status": "disabled"}
             if args.no_fonts
             else _prepare_msyh_font(
-                backup_dir=args.backup_dir,
+                backup_dir=planned_backup,
                 game_dir=game_dir,
                 force_version=args.force_version,
                 dry_run=args.dry_run,
                 expected_sha=str(meta.get("expected_msyh_sha256") or EXPECTED_MSYH_SHA256),
+                mod_original=mod_files.get("Asset/font/msyh.ttc"),
             )
         )
         shader_plan = (
             {"status": "disabled"}
             if args.no_shader
             else _prepare_bitmap_shader(
-                backup_dir=args.backup_dir,
+                backup_dir=planned_backup,
                 game_dir=game_dir,
                 force_version=args.force_version,
                 dry_run=args.dry_run,
@@ -2265,6 +2444,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
             return 0
 
         # data00~03.bin 등 추가 변경 팩이 있으면 적용 직전 자동 백업
+        _check_install_stamp(game_dir, initial)
         manifest = json.loads((args.backup_dir / "manifest.json").read_text(encoding="utf-8"))
         backed = {e["name"] for e in manifest["files"]}
         missing_bk = [fn for fn in written if fn not in backed]
@@ -2283,7 +2463,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
 
         print("[3/3] 게임 폴더에 적용합니다...")
         _stop_if_running(args.force_version)  # 만드는 1~2분 사이에 게임을 켰을 수 있어요
-        _write_root_launchers(args.backup_dir)  # 도중에 끊겨도 다음 실행이 새 판으로 오게 먼저 이어 둬요
+        _check_install_stamp(game_dir, initial)
         was_broken = mods_link.begin(args.backup_dir, "install")
         txn = _ApplyTxn()
         try:
@@ -2291,19 +2471,24 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
             for fn in sorted(sources, key=lambda n: (n == "filemap.bin", n)):
                 txn.swap_in(sources[fn], asset_data / fn)
                 print(f"  -> {'원본으로 되돌림' if fn in stale else '적용됨'}: Asset/data/{fn}")
-            for rel, src in mod_files.items():
-                if rel.removeprefix("Asset/data/") not in sources:
-                    txn.swap_in(src, game_dir / rel)
-                    print(f"  -> 모드 파일을 원본으로 되돌림: {rel}")
-            for plan, key, fn_apply in (
+            plans = (
                 (engine_plan, "engine_path", _apply_engine_cg),
                 (msyh_plan, "msyh_path", _apply_msyh_font),
                 (shader_plan, "shader_path", _apply_bitmap_shader),
-            ):
+            )
+            # 이미 완성된 파일은 아래에서 다시 쓰지 않으니 모드 정리도 건너뛰어요.
+            already = {p[k] for p, k, _ in plans if p.get("status") in ("already_patched", "already_swapped")}
+            for rel, src in mod_files.items():
+                if rel.removeprefix("Asset/data/") not in sources and game_dir / rel not in already:
+                    txn.swap_in(src, game_dir / rel)
+                    print(f"  -> 모드 파일을 원본으로 되돌림: {rel}")
+            for plan, key, fn_apply in plans:
                 if plan.get("status") == "ready":
                     txn.protect(plan[key])
                 if plan.get("status") in ("ready", "already_patched"):
                     fn_apply(plan)
+            # 게임 파일을 모두 붙인 뒤 실행기를 바꿔요. 중간에 막히면 실행기도 함께 돌아가요.
+            _write_root_launchers(args.backup_dir, txn)
         except BaseException as exc:
             print("[WARN] 적용 도중 오류가 나서 바꾸기 전 상태로 되돌립니다...", file=sys.stderr)
             rb_failed = txn.rollback()
@@ -2329,15 +2514,25 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
 
     mods_link.clear_interrupted(game_dir)
     alive = mods_link.mods_alive(mod_state, game_dir)
-    if was_modded:
-        mods_link.mark_state(mod_state, "ko_vanilla")
+    # 도중에 끊겨도 다음 시도에서 원래 선택과 모드 해제 여부를 알 수 있도록 마지막에 한 번만 적어요.
     want_menu = _wants_mod_menu(args)
     has_menu = want_menu and _add_mod_menu(args, game_dir, engine_plan, shader_plan)
     # 엔진을 새로 깔았으면 이 그림을 찾는 코드가 없어요. 엔진을 건너뛴 설치는 옛 코드가 남아 있어서 두고 가요.
     # 설정 화면을 얹은 뒤에 해요 — 옛 적용이 끊겨 우리 표시(mod-index.json)가 없던 폴더도 그때는 알아볼 수 있어요
-    retired = mods_link.remove_retired(game_dir) if engine_plan.get("status") in ("ready", "already_patched") else 0
-    if retired:
-        print(f"  -> 이제 쓰지 않는 옛 꾸미기 그림 · 소리를 지웠어요 ({retired:,}개)")
+    if engine_plan.get("status") in ("ready", "already_patched"):
+        stuck: list[OSError] = []
+        try:
+            retired = mods_link.remove_retired(game_dir, stuck)
+            if retired:
+                print(f"  -> 이제 쓰지 않는 옛 꾸미기 그림 · 소리를 지웠어요 ({retired:,}개)")
+        except OSError as exc:
+            stuck.append(exc)
+        if stuck:
+            print("[WARN] 잠겨 있는 옛 꾸미기 파일이 남았어요. 게임에는 영향이 없고 다음 설치 때 다시 정리해요.", file=sys.stderr)
+    if alive and has_menu:
+        dropped = mods_link.keep_modded(mod_state, name_mode)
+    elif was_modded:
+        mods_link.mark_state(mod_state, "ko_vanilla", gone=True)
     record = {
         "version": _normalize_ver(str(meta.get("patch_version") or "")),
         "steam_buildid": str(meta.get("steam_buildid") or ""),
@@ -2346,7 +2541,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         "mod_menu": want_menu,
         "installed_at_utc": _utc_now_str(),
     }
-    now_bid = read_steam_buildid(game_dir, int(meta.get("steam_appid") or 0))
+    now_bid = read_steam_buildid(game_dir, mods_link.STEAM_APPID)
     if args.force_version and now_bid and now_bid != record["steam_buildid"]:
         record["forced_buildid"] = now_bid
     _write_installed_version(args.backup_dir, record)
@@ -2356,10 +2551,8 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
     if has_menu:
         print("  글꼴 · 스킨 · 효과는 게임 안 설정 → [모드 설정] 에서 골라요. 전에 게임 안에서 고른 값은 그대로예요.")
     if alive and has_menu:
-        dropped = mods_link.keep_modded(mod_state, name_mode)
         print("  쓰던 모드도 이어서 얹었어요." + (" 「모드-설정.bat」 에서 고른 글꼴은 빠졌으니, 쓰려면 그 창에서 「적용」을 눌러 주세요." if dropped else ""))
     elif was_modded:
-        mods_link.mark_state(mod_state, "ko_vanilla", gone=True)
         print("  쓰던 모드는 빠졌어요. 「모드-설정.bat」을 열어 「적용」을 누르면 새 판 위에 다시 얹어요(골라 둔 옵션은 그대로예요).")
     if mods_link.has_old_skin_art(game_dir):
         print("  깔려 있는 스킨 그림은 옛 판 것이에요. 「모드-설정.bat」 에서 「적용」을 한 번 누르면 새 그림(스킨 색 눈알 등)으로 바뀌어요.")
