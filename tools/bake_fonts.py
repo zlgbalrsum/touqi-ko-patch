@@ -409,10 +409,29 @@ def _license_text(source_dir: Path, license_url: str, fill_urls: list[str]) -> s
 
 
 def _replace_dir(stage: Path, dst: Path) -> None:
-    if dst.is_dir():
-        shutil.rmtree(dst)
+    if dst.is_symlink() or (hasattr(dst, "is_junction") and dst.is_junction()) or not any(stage.iterdir()):
+        raise ValueError("빈 글꼴이나 바로 가기로 기존 글꼴을 바꾸지 않아요.")
     dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(stage, dst)
+    # 복사가 다 끝날 때까지 현재 글꼴을 건드리지 않아요. 복구까지 막히면 이전 사본을 남겨요.
+    folder = Path(tempfile.mkdtemp(prefix=f".{dst.name}.", dir=dst.parent))
+    new, old = folder / "new", folder / "old"
+    committed = False
+    try:
+        shutil.copytree(stage, new)
+        try:
+            if dst.exists():
+                dst.rename(old)
+            new.rename(dst)
+            committed = True
+        except BaseException:
+            if old.exists() and not dst.exists():
+                old.rename(dst)
+            raise
+    finally:
+        if committed or not old.exists():
+            shutil.rmtree(folder, ignore_errors=True)
+        else:
+            print(f"이전 글꼴 사본을 보관했어요. {old}", file=sys.stderr)
 
 
 def bake(source_dir: Path, base_dir: Path, only: list[str] | None) -> dict:
@@ -421,6 +440,11 @@ def bake(source_dir: Path, base_dir: Path, only: list[str] | None) -> dict:
     xfis = {f"{c}.xfi": bf.serialize_xfi(a.cols, a.rows, c, c, a.records) for c, a in base.items()}
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.is_file() else {}
     entries = {e["id"]: e for e in manifest.get("fonts", [])}
+    if only:
+        for name, raw in xfis.items():
+            common = FONTS_DIR / SHARED / name
+            if not common.is_file() or common.read_bytes() != raw:
+                raise SystemExit("공통 글자 순서나 폭이 달라요. --only 없이 전체 글꼴을 다시 구워 주세요.")
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     (PREVIEW_DIR / "font-pixel.png").write_bytes(preview_png(np.vstack([p[:, :, 3] for p in pixel[26].pages]), pixel[26]))
 

@@ -240,8 +240,9 @@ def main() -> int:
         else:
             xfi_reports[size_key] = {"missing_file": fn}
 
+    incomplete = bool(stats["skipped_unreadable"]) or not (stats["done_items"] or stats["untranslated_items"])
     written_chars = 0
-    if args.write_chars is not None:
+    if args.write_chars is not None and not incomplete:
         written_chars = write_chars_file(args.write_chars, bmp_counts)
 
     non_bmp_list = [
@@ -291,9 +292,12 @@ def main() -> int:
                     else ""
                 )
                 print(f"  누락 상위: {items_str}{more}")
-        if args.write_chars is not None:
+        if args.write_chars is not None and not incomplete:
             print(f"[WRITE] {written_chars:,}자 저장 완료 -> {args.write_chars}")
-    return 0
+    if incomplete:
+        print("확인할 번역이 비었거나 일부를 읽지 못했어요. 기존 글자표는 그대로예요.", file=sys.stderr)
+    no_font = any("missing_file" in r or r.get("missing_unique", 0) for r in xfi_reports.values())
+    return int(incomplete or bool(non_bmp_list) or (args.write_chars is None and no_font))
 
 
 if __name__ == "__main__":

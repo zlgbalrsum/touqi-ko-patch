@@ -29,7 +29,6 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 MODS = ROOT / "mods"
 sys.path[:0] = [str(MODS), str(ROOT / "tools")]
-os.environ["TOUQI_SHAPE_SAMPLES"] = "1"
 from ingame import settings, xor_codec  # noqa: E402
 from skins import screens, shapes  # noqa: E402
 
@@ -91,6 +90,8 @@ class Painter:
     def put(self, canvas, im: Image.Image, x: float, y: float, sx: float, sy: float, alpha: float = 1.0, box=None) -> None:
         k = self.k
         fx, fy = sx * k, sy * k
+        if not (0 < fx < float("inf") and 0 < fy < float("inf") and alpha > 0 and im.width and im.height):
+            return
         x0, y0 = int(np.floor(x * k)) - 1, int(np.floor(y * k)) - 1
         w, h = int(np.ceil(im.width * fx)) + 3, int(np.ceil(im.height * fy)) + 3
         pad = Image.new("RGBA", (im.width + 2, im.height + 2), 0)
@@ -187,6 +188,8 @@ class Painter:
         view = got.get("view")
         box = (view[0], view[1], view[0] + view[2], view[1] + view[3]) if view else None
         for it in got["parts"]:
+            if it.get("clip") and any(round(v) <= 0 for v in it["clip"][:2]):
+                continue
             if it["k"] == "text":
                 self.words(canvas, it, box)
             elif it["k"] == "graphic":
@@ -203,11 +206,14 @@ class Painter:
                 pic = Image.open(self.files[it["url"].split("Asset/mod/")[-1]]).convert("RGBA")
                 if it.get("clip"):
                     cw, ch, cx, cy = it["clip"]
+                    if round(cx) >= pic.width or round(cy) >= pic.height:
+                        continue
                     pic = pic.crop((round(cx), round(cy), min(pic.width, round(cx + cw)), min(pic.height, round(cy + ch))))
                 self.put(canvas, pic, it["x"], it["y"], it["sx"], it["sy"], it["a"])
             elif "__shot" in it["url"]:
                 cw, ch = (it.get("clip") or [201, 113])[:2]
-                self.put(canvas, Image.new("RGBA", (round(cw), round(ch)), (96, 100, 110, 255)), it["x"], it["y"], 1, 1)
+                self.put(canvas, Image.new("RGBA", (round(cw), round(ch)), (96, 100, 110, 255)),
+                         it["x"], it["y"], it["sx"], it["sy"], it["a"])
             else:
                 self.holder(canvas, it)
         out = Image.fromarray(np.clip(np.rint(canvas), 0, 255).astype(np.uint8))
@@ -245,6 +251,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tune", action="store_true")
     ap.add_argument("--edge", action="store_true")
     a = ap.parse_args(argv)
+    if not (ORIGINALS / "engine.cg").is_file():
+        ap.error("원본 엔진을 찾지 못했어요. 재료가 든 작업 폴더를 TOUQI_KO_DIR로 지정해 주세요.")
+    if not np.isfinite(a.scale) or a.scale <= 0:
+        ap.error("미리보기 배율은 0보다 큰 수여야 해요.")
     a.out.mkdir(parents=True, exist_ok=True)
     names = {k: s["name"] for k, s in shapes.load().items() if s["status"] == "ready"}
     ids = a.shape or list(names)
@@ -285,4 +295,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    os.environ["TOUQI_SHAPE_SAMPLES"] = "1"
     raise SystemExit(main())

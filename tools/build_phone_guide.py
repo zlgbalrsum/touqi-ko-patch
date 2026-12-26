@@ -19,6 +19,9 @@ import base64
 import html
 import re
 from pathlib import Path
+from xml.etree import ElementTree
+
+from mods_link import write_atomic
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "docs" / "play-on-phone.md"
@@ -75,6 +78,11 @@ def _inline(text: str) -> str:
 def picture(name: str) -> bytes:
     """그림 원고 한 장을 두칠 색으로. QR 은 찍혀야 하니 그대로 둬요."""
     text = (ART / f"{name}.svg").read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+    try:
+        if ElementTree.fromstring(text).tag.rsplit("}", 1)[-1] != "svg":
+            raise ValueError(f"{name}.svg가 그림 문서가 아니에요.")
+    except ElementTree.ParseError as exc:
+        raise ValueError(f"{name}.svg가 손상됐어요.") from exc
     if name == "qr":
         return text.encode("utf-8")
     c = look.colors(look.source()["default"]["hue"], "day")
@@ -111,7 +119,9 @@ def _block(block: str) -> str:
 
 
 def render_html() -> str:
-    blocks = [b.strip("\n") for b in re.split(r"\n{2,}", SOURCE.read_text(encoding="utf-8").strip())]
+    blocks = [b for b in re.split(r"\n{2,}", SOURCE.read_text(encoding="utf-8-sig").strip()) if b.strip()]
+    if not blocks:
+        raise ValueError("폰 안내 원고가 비었어요.")
     body = "\n".join(_block(b) for b in blocks)
     return (
         '<!DOCTYPE html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n'
@@ -124,13 +134,17 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="「폰으로 하기」 오프라인 안내 만들기")
     ap.add_argument("--check", action="store_true", help="바꾸지 않고 원고와 같은지만 봐요")
     args = ap.parse_args()
-    text = render_html()
-    if args.check:
-        same = OUT.is_file() and OUT.read_bytes().replace(b"\r\n", b"\n") == text.encode("utf-8")
-        print("같아요" if same else "달라요. python -B tools/build_phone_guide.py 를 다시 돌려 주세요.")
-        return 0 if same else 1
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_bytes(text.encode("utf-8"))
+    try:
+        text = render_html()
+        if args.check:
+            same = OUT.is_file() and OUT.read_bytes().replace(b"\r\n", b"\n") == text.encode("utf-8")
+            print("같아요" if same else "달라요. python -B tools/build_phone_guide.py 를 다시 돌려 주세요.")
+            return 0 if same else 1
+        OUT.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(OUT, text.encode("utf-8"))
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"폰 안내를 만들지 못했어요. 원고와 그림 파일을 확인해 주세요. {exc}", file=sys.stderr)
+        return 1
     print(f"만들었어요: {OUT.relative_to(ROOT).as_posix()} ({OUT.stat().st_size // 1024}KB)")
     return 0
 

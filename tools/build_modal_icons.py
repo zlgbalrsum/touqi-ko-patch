@@ -15,6 +15,7 @@ sys.dont_write_bytecode = True
 
 import argparse
 import hashlib
+import io
 import json
 import math
 import re
@@ -26,6 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "mods"))
 from ingame import modal_look  # noqa: E402
 from look import look  # noqa: E402
+from build_look import write_outputs  # noqa: E402
 
 OUT = ROOT / "mods" / "assets" / "preview"
 STATE = ROOT / "tools" / "modal-icons.json"  # 구울 때의 재료 지문과 그림 해시
@@ -47,13 +49,20 @@ def jobs() -> dict[str, dict[str, Any]]:
     icons = look.icons()
     seal = {p["class"]: p["d"] for p in _paths(look.SEAL)}
     css = (look.LOOK_DIR / "base.css").read_text(encoding="utf-8")
-    mark = urllib.parse.unquote(re.search(r'--m-stamp:url\("data:image/svg\+xml,([^"]+)"\)', css)[1])
-    mark_turn = float(re.search(r"rotate\((-?[\d.]+) 11 11\)", mark)[1])
+    stamp = re.search(r'--m-stamp:url\("data:image/svg\+xml,([^"]+)"\)', css)
+    if not stamp:
+        raise ValueError("base.css에서 도장 그림을 찾지 못했어요.")
+    mark = urllib.parse.unquote(stamp[1])
+    angle = re.search(r"rotate\((-?[\d.]+) 11 11\)", mark)
+    paths = _paths(mark)
+    if not angle or not paths or not paths[0].get("d"):
+        raise ValueError("base.css에서 도장 각도나 선을 읽지 못했어요.")
+    mark_turn = float(angle[1])
     out: dict[str, dict[str, Any]] = {}
     for hue in look.source()["hues"]:
         for tone in ("day", "night"):
             c = modal_look.colors(hue["id"], tone)
-            out[f"look-{hue['id']}-stamp-{tone}.png"] = {"size": 18, "box": 22, "turn": mark_turn, "layers": [["fill", _paths(mark)[0]["d"], c["stamp"], 0]]}
+            out[f"look-{hue['id']}-stamp-{tone}.png"] = {"size": 18, "box": 22, "turn": mark_turn, "layers": [["fill", paths[0]["d"], c["stamp"], 0]]}
         if any(hue["day"][k] != hue["night"][k] for k in ("strip-text", "strip-icon")):
             raise ValueError(f"look.json: {hue['id']} 의 strip-text · strip-icon 은 낮밤이 같아야 해요(머리띠 그림을 한 장으로 써요)")
         ink, dot = c["stripText"], c["stripIcon"]
@@ -62,6 +71,8 @@ def jobs() -> dict[str, dict[str, Any]]:
         for name in ("close", *TABS):
             layers = [["fill", p["d"], dot, 0] if p.get("class") == "k" else ["line", p["d"], dot if p.get("class") == "l" else ink,
                       MARK_STROKE if p.get("class") == "l" else ICON_STROKE] for p in _paths(icons[name])]
+            if not layers:
+                raise ValueError(f"{name} 아이콘의 선이 비었어요.")
             out[f"look-{hue['id']}-{'close' if name == 'close' else 'tab-' + name}.png"] = {"size": 20, "box": 24, "turn": 0, "layers": layers}
     return out
 
@@ -164,11 +175,22 @@ def png_size(data: bytes) -> tuple[int, int]:
 
 
 def problems(out: Path = OUT, state_path: Path = STATE) -> list[str]:
-    all_jobs = jobs()
-    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {"files": {}}
+    try:
+        all_jobs = jobs()
+        state = json.loads(state_path.read_text(encoding="utf-8-sig"))
+    except (ValueError, OSError, KeyError, TypeError, IndexError) as exc:
+        return [f"아이콘 원본이나 제작 기록을 확인해 주세요. {exc}"]
+    if not all_jobs:
+        return ["확인할 아이콘 목록이 비었어요."]
+    if not isinstance(state, dict) or not isinstance(state.get("files"), dict):
+        return ["아이콘 제작 기록의 파일 목록이 없거나 잘못됐어요."]
     bad = [] if state.get("source") == fingerprint(all_jobs) else ["색 · 아이콘 원본이 바뀌었는데 그림을 다시 굽지 않았어요"]
     for name, job in all_jobs.items():
-        data = (out / name).read_bytes() if (out / name).is_file() else b""
+        try:
+            data = (out / name).read_bytes() if (out / name).is_file() else b""
+        except OSError:
+            bad.append(f"그림을 읽지 못했어요. {name}")
+            continue
         if not data:
             bad.append(f"없어요: {name}")
         elif png_size(data) != (job["size"] * SCALE,) * 2:
@@ -182,15 +204,22 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="게임 안 창의 도장 · 아이콘 굽기")
     ap.add_argument("--check", action="store_true", help="바꾸지 않고 원본과 같은지만 봐요")
     if not ap.parse_args().check:
-        all_jobs = jobs()
-        for p in OUT.glob("look-*.png"):
-            if p.name not in all_jobs:
-                p.unlink()
-        for name, job in all_jobs.items():
-            paint(job).save(OUT / name, optimize=True)
-        files = {name: hashlib.sha256((OUT / name).read_bytes()).hexdigest() for name in sorted(all_jobs)}
-        STATE.write_bytes((json.dumps({"source": fingerprint(all_jobs), "files": files}, indent=1) + "\n").encode())
-        print(f"{len(files)}장을 구웠어요: {OUT.relative_to(ROOT).as_posix()}")
+        try:
+            all_jobs = jobs()
+            if not all_jobs:
+                raise ValueError("만들 아이콘이 비었어요.")
+            outputs = {}
+            for name, job in all_jobs.items():
+                buffer = io.BytesIO()
+                paint(job).save(buffer, format="PNG", optimize=True)
+                outputs[OUT / name] = buffer.getvalue()
+            files = {path.name: hashlib.sha256(data).hexdigest() for path, data in sorted(outputs.items())}
+            outputs[STATE] = (json.dumps({"source": fingerprint(all_jobs), "files": files}, indent=1) + "\n").encode()
+            write_outputs(outputs)
+            print(f"{len(files)}장을 구웠어요: {OUT.relative_to(ROOT).as_posix()}")
+        except (OSError, ValueError, KeyError, TypeError, IndexError, RuntimeError, ImportError) as exc:
+            print(f"아이콘을 만들지 못했어요. 원본과 출력 폴더를 확인해 주세요. {exc}", file=sys.stderr)
+            return 1
     bad = problems()
     print("\n".join(bad + ["python -B tools/build_modal_icons.py 를 돌려 주세요"]) if bad else f"모두 맞아요({len(jobs())}장)")
     return bool(bad)

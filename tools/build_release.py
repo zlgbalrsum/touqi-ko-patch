@@ -60,12 +60,14 @@ MODS_REQUIRED = (
     "ingame/palettes.json", "ingame/options/10-skin.json",
     "ingame/runtime/00-base.js", "ingame/runtime/21-shape.js", "ingame/runtime/22-density.js",
     "ingame/runtime/44-face.js", "ingame/runtime/47-dialog-plan.js", "ingame/runtime/48-shape-layout.js", "ingame/runtime/90-bridge.js",
+    "look/design-shared.css", "look/design-shared.json",
     "look/look.py", "look/look.json", "look/icons.json", "look/base.css", "look/look.js", "look/font-400.woff2", "look/font-700.woff2",
     "gui/index.html", "gui/gui.js", "gui/gui.css", "gui/skins.json",
     "assets/find-python.cmd", "assets/fonts/fonts.json", "assets/preview/font-pixel.png", "assets/audio/silence.mp3",
     "assets/fonts/notosanshd/52.xfi", "assets/fonts/notosanshd/LICENSE.txt",
     "assets/fonts/notoserifhd/52.xfi", "assets/fonts/notoserifhd/LICENSE.txt",
     "qol/patch_qol.py", "qol/font_preset.py", "skins/build_skins.py", "skins/calm_skins.py", "skins/shapes.py",
+    "skins/patch_shaders.py",
 )
 
 FORBIDDEN_BASENAMES = {
@@ -95,11 +97,11 @@ FORBIDDEN_BASENAMES = {
     "latest.json",
     "hanja-map.json",
 }
-EXPECTED_MSYH_SHA256 = "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f"
+EXPECTED_MSYH_SHA256 = mods_link.EXPECTED_MSYH_SHA256
 GITHUB_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 FORBIDDEN_PACK_RE = re.compile(r"^data\d+\.bin$", re.I)
 IMAGE_EXTS = {".png", ".jpg", ".jpeg"}
-TEXT_EXTS = {".py", ".json", ".txt", ".md", ".bat", ".js", ".css", ".html"}
+TEXT_EXTS = {".cmd", ".py", ".json", ".txt", ".md", ".bat", ".js", ".css", ".html"}
 
 # 개인 경로/민감 파일명 오탐·유출 검사 (도구 자체 문자열에 실제 경로가 남지 않도록 패턴 조합)
 LEAK_PATTERNS = (
@@ -139,6 +141,20 @@ def _git(work_dir: Path, *args: str) -> str:
         ["git", "-c", "core.quotepath=off", "-C", str(work_dir), *args],
         capture_output=True, text=True, encoding="utf-8", check=True,
     ).stdout
+
+
+GAME_APP_ID = mods_link.STEAM_APPID
+RELEASE_PACKS = ("filemap.bin", "data02.bin", "data03.bin", "data04.bin", "data05.bin")
+
+
+def _check_base(appid, buildid, packs: dict) -> None:
+    """입력과 만든 ZIP에서 같은 게임·빌드와 원본 묶음을 확인해요."""
+    if str(appid) != str(GAME_APP_ID) or not re.fullmatch(r"[1-9][0-9]*", str(buildid)):
+        raise ValueError("두칠의 게임 번호 또는 기준 빌드 번호가 올바르지 않아요.")
+    for name in RELEASE_PACKS:
+        entry = packs.get(name) if isinstance(packs, dict) else None
+        if not isinstance(entry, dict) or type(entry.get("size")) is not int or entry["size"] <= 0 or not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("sha256", ""))):
+            raise ValueError(f"기준 원본의 크기나 확인값이 없거나 잘못됐어요: {name}")
 
 
 def _check_ready(work_dir: Path, version: str) -> None:
@@ -312,7 +328,7 @@ def _validate_arcname(arcname: str) -> None:
 
 
 def _scan_text_leaks(arcname: str, raw: bytes) -> None:
-    if Path(arcname).suffix.lower() not in TEXT_EXTS:
+    if Path(arcname).suffix.lower() not in TEXT_EXTS and Path(arcname).name.lower() not in {"license", "readme"}:
         return
     try:
         text = raw.decode("utf-8", errors="strict")
@@ -433,6 +449,8 @@ def _build_minimal_glossary(glossary_path: Path) -> tuple[dict, int]:
 def _render_launcher_bat(restore: bool) -> str:
     """Windows 더블클릭 실행용 ASCII 이름 런처(CRLF, UTF-8 no BOM)를 생성한다."""
     args = "--restore %*" if restore else "%*"
+    help_line = ("echo 기존 backup 폴더를 보관하고 그 옆에 같은 판의 ZIP을 다시 풀어 restore.bat을 실행해 주세요."
+                 if restore else "echo ZIP을 한 폴더에 모두 다시 풀어 주세요. 기존 backup 폴더는 보관해 주세요.")
     lines = [
         "@echo off",
         "setlocal",
@@ -450,7 +468,7 @@ def _render_launcher_bat(restore: bool) -> str:
         'python -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1',
         'if "%ERRORLEVEL%"=="0" goto :use_python',
         "echo [오류] ZIP에 함께 든 파이썬(python 폴더)을 열지 못했습니다.",
-        "echo ZIP을 새 폴더에 모두 다시 풀고 실행해 주세요. 백신이 막았다면 이 폴더를 허용해 주세요.",
+        help_line,
         "echo 그래도 안 되면 https://www.python.org/downloads/ 에서 Python 3.10 이상을 설치해 주세요.",
         'set "RC=1"',
         "goto :done",
@@ -460,7 +478,7 @@ def _render_launcher_bat(restore: bool) -> str:
         "goto :done",
         ":no_script",
         "echo [오류] scripts\\install.py 파일을 찾을 수 없습니다.",
-        "echo ZIP 압축을 한 폴더에 모두 푼 뒤 다시 실행해 주세요.",
+        help_line,
         'set "RC=1"',
         "goto :done",
         ":use_bundled",
@@ -507,6 +525,7 @@ def _render_play_bat() -> str:
         "goto :end_fail",
         ":cd_fail",
         "echo [오류] 패치 폴더로 이동할 수 없습니다.",
+        "pause",
         "endlocal & exit /b 1",
         ":no_script",
         "echo [안내] scripts\\install.py 파일을 찾을 수 없어 업데이트 확인을 건너뜁니다.",
@@ -531,13 +550,13 @@ def _render_play_bat() -> str:
         'if "%RC%"=="3221225786" goto :end_cancel',
         'if "%RC%"=="130" goto :end_cancel',
         "echo [오류] 업데이트 확인 또는 적용 중 오류가 발생했습니다 (코드 %RC%).",
-        "echo 위 오류 메시지를 확인해 주세요. 게임이 실행 중이었다면 종료 후 다시 시도해 주세요.",
-        'choice /c YN /n /m "그래도 Steam으로 게임을 실행할까요? [Y/N]: "',
-        'if "%ERRORLEVEL%"=="1" goto :launch',
+        "echo 게임을 켜지 않고 멈춥니다. 게임을 닫고 install.bat으로 다시 확인해 주세요.",
+        "echo 설치가 중단됐다면 모드 설정의 고치기에서 복구한 뒤 다시 실행해 주세요.",
+        "pause",
         "goto :end_fail_rc",
         ":launch",
         "echo Steam으로 게임을 실행합니다...",
-        'start "" "steam://rungameid/3686930"',
+        f'start "" "steam://rungameid/{GAME_APP_ID}"',
         'set "LRC=%ERRORLEVEL%"',
         'if not "%LRC%"=="0" goto :launch_fail',
         "timeout /t 1 /nobreak >nul 2>&1",
@@ -701,7 +720,7 @@ def _render_readme(meta: dict) -> str:
     )
 
 
-def _audit_zip(zip_path: Path, expect_fonts: bool) -> dict:
+def _audit_zip(zip_path: Path, expect_fonts: bool, *, expected_meta: dict | None = None) -> dict:
     with zipfile.ZipFile(zip_path, "r") as zf:
         bad_member = zf.testzip()
         if bad_member is not None:
@@ -718,7 +737,8 @@ def _audit_zip(zip_path: Path, expect_fonts: bool) -> dict:
             "patch-data/translations.json",
             "patch-data/glossary.json",
             f"patch-data/{NOTES_NAME}",
-            *(f"scripts/{fn}" for fn in ("install.py", "restore.py", "pack.py", "mods_link.py", "patch_bitmap_shader.py")),
+            *(f"scripts/{fn}" for fn in BUNDLE_SCRIPTS),
+            "scripts/patch_bitmap_shader.py",
             *(f"{fn}.bat" for fn in ("모드-설정", "원복", "컴패니언-열기", "폰으로-하기")),
             "mods/assets/phone/guide.html",
             "install.bat",
@@ -748,6 +768,13 @@ def _audit_zip(zip_path: Path, expect_fonts: bool) -> dict:
         if ("patch-data/engine-ui.json" in name_set) != ("scripts/patch_engine_cg.py" in name_set):
             raise ValueError("ZIP 내 engine-ui.json과 patch_engine_cg.py는 반드시 함께 포함되어야 합니다.")
         meta_obj = json.loads(zf.read("patch-data/meta.json").decode("utf-8"))
+        if not isinstance(meta_obj, dict):
+            raise ValueError("ZIP 안의 판 정보가 올바르지 않아요.")
+        if expected_meta is not None and json.dumps(meta_obj, sort_keys=True, allow_nan=False) != json.dumps(
+            expected_meta, sort_keys=True, allow_nan=False
+        ):
+            raise ValueError("ZIP 안의 판 정보가 이번에 확인한 입력과 달라요. 묶음과 자동 갱신 공지를 바꾸지 않아요.")
+        _check_base(meta_obj.get("steam_appid"), meta_obj.get("steam_buildid"), meta_obj.get("expected_originals"))
         # 하나라도 빠지면 설치는 되지만 그림이 중국어로 남거나 자동 업데이트가 끊겨요
         for key in ("github_repo", "included_images", "included_images_hanja", "hanja_delta_items", "included_mod_files"):
             if not meta_obj.get(key):
@@ -782,21 +809,23 @@ def build_release(
     github_repo = _validate_github_repo(github_repo)
     if not github_repo:
         raise ValueError("release.json 의 github_repo 가 비어 있어요. 없으면 자동 업데이트가 끊겨요.")
+    if out_zip.name != zip_name(version):
+        raise ValueError(f"자동 업데이트를 위해 ZIP 파일 이름을 {zip_name(version)}로 맞춰 주세요.")
     _check_ready(work_dir, version)
     bk_manifest_path = work_dir / "backups" / "manifest.json"
     if not bk_manifest_path.is_file():
         raise FileNotFoundError(f"백업 manifest.json이 없습니다: {bk_manifest_path}")
     bk_manifest = json.loads(bk_manifest_path.read_text(encoding="utf-8"))
-    expected_order = ("filemap.bin", "data02.bin", "data03.bin", "data04.bin", "data05.bin")
     by_name = {e["name"]: e for e in bk_manifest["files"]}
+    if len(by_name) != len(bk_manifest["files"]):
+        raise ValueError("원본 목록에 같은 이름이 두 번 있어요.")
+    _check_base(bk_manifest.get("steam_appid"), bk_manifest.get("buildid"), by_name)
+    if "msyh.ttc" in by_name and by_name["msyh.ttc"].get("sha256") != EXPECTED_MSYH_SHA256:
+        raise ValueError("중국어 글꼴 원본이 기준판과 달라요.")
     expected_originals = {
         fn: {"size": by_name[fn]["size"], "sha256": by_name[fn]["sha256"]}
-        for fn in expected_order
-        if fn in by_name
+        for fn in RELEASE_PACKS
     }
-    missing_req = [fn for fn in ("filemap.bin", "data04.bin", "data05.bin") if fn not in expected_originals]
-    if missing_req:
-        raise ValueError(f"기대 원본 필수 파일이 manifest.json에 없습니다: {missing_req}")
 
     tr_dir = work_dir / "translations"
     tr_payload, progress = _merge_translations(
@@ -938,10 +967,9 @@ def build_release(
     if shader_tool_path.is_file():
         import patch_bitmap_shader as pbs
 
-        if "bitmap.cmgl" in by_name:
-            bm_entry = by_name["bitmap.cmgl"]
-            if bm_entry["sha256"] != pbs.ORIGINAL_SHA256 or bm_entry["size"] != pbs.ORIGINAL_SIZE:
-                raise ValueError("backups/manifest.json의 bitmap.cmgl 기준 해시/크기가 patch_bitmap_shader.py와 다릅니다.")
+        bm_entry = by_name.get("bitmap.cmgl", {})
+        if bm_entry.get("sha256") != pbs.ORIGINAL_SHA256 or bm_entry.get("size") != pbs.ORIGINAL_SIZE:
+            raise ValueError("비트맵 셰이더 원본 목록이 빠졌거나 기준과 달라요.")
         bitmap_shader_included = True
         expected_bitmap_shader_sha256 = pbs.ORIGINAL_SHA256
         patched_bitmap_shader_sha256 = pbs.PATCHED_SHA256
@@ -950,8 +978,8 @@ def build_release(
     meta = {
         "schema_version": 1,
         "patch_version": version,
-        "steam_appid": int(bk_manifest.get("steam_appid", 3686930)),
-        "steam_buildid": str(bk_manifest.get("buildid", "26153083")),
+        "steam_appid": int(bk_manifest["steam_appid"]),
+        "steam_buildid": str(bk_manifest["buildid"]),
         "expected_originals": expected_originals,
         "progress": progress,
         "glossary_speaker_overrides": len(glossary_payload["speakers"]),
@@ -1004,15 +1032,19 @@ def build_release(
 
     # 7) ZIP 기록 (전부 '/' 구분자, ZIP_DEFLATED)
     out_zip.parent.mkdir(parents=True, exist_ok=True)
-    part = out_zip.with_name(out_zip.name + ".part")  # 검사를 통과해야 진짜 이름을 붙여요
+    part = out_zip.with_name(f".{out_zip.name}.{os.getpid()}.{time.time_ns()}.part")  # 동시에 만든 다른 묶음과 섞이지 않아요.
     with zipfile.ZipFile(part, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for arcname, raw in entries:
             zf.writestr(arcname, raw)
 
     # 8) 출고 전 ZIP 재열기 안전 검사
-    audit = _audit_zip(part, expect_fonts=bool(included_fonts))
+    zip_sha256 = _sha256_file_stream(part)
+    audit = _audit_zip(part, expect_fonts=bool(included_fonts), expected_meta=meta)
+    if _sha256_file_stream(part) != zip_sha256:
+        raise ValueError("검사 도중 ZIP이 바뀌어 이전 묶음을 보존했어요.")
     os.replace(part, out_zip)
-    zip_sha256 = _sha256_file_stream(out_zip)
+    if _sha256_file_stream(out_zip) != zip_sha256:
+        raise ValueError("ZIP이 바뀌어 자동 갱신 안내를 만들지 않았어요.")
     zip_size = out_zip.stat().st_size
     result: dict = {"out_zip": out_zip.name, "zip_sha256": zip_sha256, "audit": audit, "meta": meta}
 
@@ -1039,6 +1071,8 @@ def build_release(
         tmp_latest = latest_path.parent / f".{latest_path.name}.tmp.{os.getpid()}.{time.time_ns()}"
         try:
             tmp_latest.write_bytes(latest_raw)
+            if _sha256_file_stream(out_zip) != zip_sha256:
+                raise ValueError("안내를 준비하는 동안 ZIP이 바뀌었어요. 다시 확인해 주세요.")
             os.replace(tmp_latest, latest_path)
         except BaseException:
             tmp_latest.unlink(missing_ok=True)

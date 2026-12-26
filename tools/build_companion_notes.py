@@ -38,6 +38,17 @@ INTERNAL_RE = re.compile(
 def build(work_dir: Path) -> dict:
     glossary = json.loads((work_dir / "translations" / "glossary.json").read_text(encoding="utf-8"))
     notes = json.loads(SOURCE.read_text(encoding="utf-8"))
+    if not isinstance(glossary, dict) or not isinstance(glossary.get("speakers"), dict) or not isinstance(glossary.get("terms"), list):
+        raise ValueError("glossary.json의 인물 표와 용어 목록을 확인해 주세요.")
+    if not isinstance(notes, dict) or any(not isinstance(notes.get(k), dict) for k in ("speakers", "terms")):
+        raise ValueError("companion_notes.json의 인물·용어 설명 표를 확인해 주세요.")
+    if not all(isinstance(v, str) for k in ("speakers", "terms") for v in notes[k].values()):
+        raise ValueError("인물·용어 설명은 글로 적어 주세요. 인물 설명을 비울 때도 빈 문자열로 적어요.")
+    if not all(isinstance(row, dict) and isinstance(row.get("category"), str) for row in glossary["speakers"].values()):
+        raise ValueError("glossary.json의 인물별 갈래가 없거나 잘못됐어요.")
+    if not all(isinstance(row, dict) and all(isinstance(row.get(k), str) and row[k].strip()
+                                             for k in ("zh", "ko", "category")) for row in glossary["terms"]):
+        raise ValueError("glossary.json의 용어 이름·번역·갈래를 확인해 주세요.")
     speakers = {zh: row for zh, row in glossary["speakers"].items() if row.get("category") != "code"}
     terms = {row["zh"]: row for row in glossary["terms"]}
     problems: list[str] = []
@@ -79,15 +90,15 @@ def main() -> int:
     out = args.work_dir / "translations" / NAME
     try:
         raw = render(args.work_dir)
-    except ValueError as exc:
-        print(f"[오류] {exc}", file=sys.stderr)
+        if args.check:
+            if not out.is_file() or out.read_bytes().replace(b"\r\n", b"\n") != raw:
+                print(f'[오류] {NAME}이 없거나 낡았어요. python -B tools/build_companion_notes.py --work-dir "{args.work_dir}" 를 돌려 주세요.', file=sys.stderr)
+                return 1
+        else:
+            mods_link.write_atomic(out, raw)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"[오류] 인물 설명과 용어집을 확인해 주세요. {exc}", file=sys.stderr)
         return 1
-    if args.check:
-        if not out.is_file() or out.read_bytes().replace(b"\r\n", b"\n") != raw:
-            print(f"[오류] {NAME} 이 낡았어요 — python tools/build_companion_notes.py 를 돌려 주세요.", file=sys.stderr)
-            return 1
-    else:
-        mods_link.write_atomic(out, raw)
     obj = json.loads(raw)
     print(f"[PASS] 인물 설명 {sum(bool(r['note']) for r in obj['speakers'].values())}/{len(obj['speakers'])}명 · 용어 풀이 {len(obj['terms'])}개")
     return 0

@@ -606,6 +606,23 @@ def test_21_companion_port_in_use_falls_back() -> None:
         blocker.close()
 
 
+def test_21b_companion_port_boundary_uses_system_allocation() -> None:
+    """마지막 번호를 다른 앱이 쓰고 있어도 빈 포트로 열려요. 범위 밖은 자료를 읽기 전에 거절해요."""
+    import server
+    from unittest.mock import Mock, patch
+
+    made = Mock()
+    with patch.object(server, "AssetResolver") as resolve, patch.object(
+        server, "CompanionHTTPServer", side_effect=[OSError("사용 중"), made]
+    ) as bind:
+        for invalid in (-1, 65536):
+            _raises(ValueError, lambda: server.create_server(port=invalid))
+        resolve.assert_not_called()
+        srv = server.create_server(port=65535)
+        assert srv is made and srv.requested_port == 65535
+        assert [call.args[0] for call in bind.call_args_list] == [("127.0.0.1", 65535), ("127.0.0.1", 0)]
+
+
 def test_22_companion_truncated_slice_closes_connection() -> None:
     _need_touqi()
     import server  # type: ignore
@@ -742,7 +759,8 @@ def test_26_font_cache_is_invalidated_before_rebuild() -> None:
         (cache / fn).write_bytes(b"x")
     fp._atomic_write_json(
         cache / "meta.json",
-        {"builder_version": fp.BUILDER_VERSION, "preset": "gothic", "ttf_name": ttf.name, "ttf_size": 10, "verified": True},
+        {"builder_version": fp.BUILDER_VERSION, "preset": "gothic", "ttf_name": ttf.name, "ttf_size": 10, "verified": True,
+         "files": [{"name": n, "bytes": 1, "sha256": hashlib.sha256(b"x").hexdigest()} for n in fp.BITMAP_FONT_FILES]},
     )
     assert fp._is_cache_valid(cache, "gothic", ttf)
     # 다시 굽기 시작하면(아틀라스 파일을 덮어쓰기 전) 옛 「검증됨」 표시를 먼저 내려야 해요
@@ -1229,6 +1247,8 @@ def test_44_old_backup_holding_mod_shader_is_not_used_as_original() -> None:
         w.orig[rel] = modded
         _write(w.bk / "original" / rel, modded)
         mf = json.loads((w.bk / "manifest.json").read_text(encoding="utf-8"))
+        # 이 시험은 같은 판의 셰이더 손상만 봐요. 판 미확인은 별도 보존 시험에서 막아요.
+        mf["steam_buildid"] = mm.read_steam_buildid(w.game)
         mf["files"] = [f for f in mf["files"] if f["game_rel_path"] != rel] + [w._entry(rel, f"original/{rel}")]
         (w.bk / "manifest.json").write_text(json.dumps(mf), encoding="utf-8")
 
@@ -1833,6 +1853,7 @@ TESTS: list[Callable[[], None]] = [
     test_19_bat_files_are_crlf_without_bom,
     test_20_non_finite_timeout_is_rejected_clearly,
     test_21_companion_port_in_use_falls_back,
+    test_21b_companion_port_boundary_uses_system_allocation,
     test_22_companion_truncated_slice_closes_connection,
     test_23_companion_path_traversal_matrix,
     test_24_companion_first_run_errors_are_friendly,

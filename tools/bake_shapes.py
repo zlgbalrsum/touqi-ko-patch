@@ -15,6 +15,7 @@ import sys
 sys.dont_write_bytecode = True
 
 import argparse
+import io
 import math
 from pathlib import Path
 
@@ -25,6 +26,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "mods")]
 import bake_fonts as bake  # noqa: E402
 import build_font as bf  # noqa: E402
+from build_look import write_outputs  # noqa: E402
 from skins import shapes  # noqa: E402
 
 CELL = 52  # 게임 글자 칸(26)의 두 배
@@ -38,9 +40,10 @@ HD_FONTS = {
 }
 
 
-def bake_text(source_dir: Path) -> int:
+def bake_text(source_dir: Path, *, pending: dict[Path, bytes] | None = None) -> int:
     count = 0
-    for shape_id, shape in shapes.load().items():
+    outputs = {} if pending is None else pending
+    for shape_id, shape in shapes.load(strict=True).items():
         art_dir = shapes.HERE / shape_id / "art"
         for layer, density in wanted_text(shape):
             url = {v[0]: v[1] for v in HD_FONTS.values()}[layer["font"]]
@@ -48,24 +51,41 @@ def bake_text(source_dir: Path) -> int:
             px, gap = layer["size"] * density, layer.get("spacing", 0) * density
             font, glyphs, x = face.pil(px), [], 0.0
             for ch in layer["text"]:
-                glyphs.append((face.draw(ch, px), round(x)))
+                glyph = face.draw(ch, px)
+                if glyph is None and ord(ch) not in bake.BLANK_OK:
+                    raise ValueError(f"{shape_id}에 필요한 글자 U+{ord(ch):04X}가 글꼴에 없어요.")
+                glyphs.append((glyph, round(x)))
                 x += font.getlength(ch) + gap
             # 세로 가운데는 한글 기준이라 글자가 달라도 같은 높이에 놓여요
             box = face.draw("가", px)
+            if box is None:
+                raise ValueError(f"{shape_id}의 가림판 글꼴에 기준 글자가 없어요.")
             mid = box[2] + box[0].shape[0] / 2
             width, height = math.ceil(x - gap) + 4, math.ceil(px * 1.5) // 2 * 2
+            if width <= 0 or height <= 0:
+                raise ValueError(f"{shape_id}의 글자 크기와 자간을 확인해 주세요.")
             canvas = np.zeros((height, width), dtype=np.uint8)
             for got, at in glyphs:
                 if got is None:
                     continue
                 ink, left, top = got
+                if ink.shape[0] > height or ink.shape[1] > width:
+                    scale = min(width / ink.shape[1], height / ink.shape[0])
+                    dims = (max(1, int(ink.shape[1] * scale)), max(1, int(ink.shape[0] * scale)))
+                    ink = np.asarray(Image.fromarray(ink).resize(dims, Image.Resampling.LANCZOS))
                 left, top = left + at + 2, round(top - mid + height / 2)
                 left = min(max(left, 0), width - ink.shape[1])
+                top = min(max(top, 0), height - ink.shape[0])
                 part = canvas[top:top + ink.shape[0], left:left + ink.shape[1]]
                 np.maximum(part, ink, out=part)
-            art_dir.mkdir(parents=True, exist_ok=True)
-            Image.fromarray(canvas).save(art_dir / shapes.text_file(layer, density), optimize=True)
+            if not canvas.any():
+                raise ValueError(f"{shape_id}의 글자 가림판이 비어 있어요.")
+            data = io.BytesIO()
+            Image.fromarray(canvas).save(data, format="PNG", optimize=True)
+            outputs[art_dir / shapes.text_file(layer, density)] = data.getvalue()
             count += 1
+    if pending is None:
+        write_outputs(outputs)
     return count
 
 
@@ -73,7 +93,8 @@ def wanted_text(shape: dict) -> list[tuple[dict, int]]:
     return [(layer, shape["density"]) for art in shape["art"].values() for layer in art["layers"] if layer["draw"] == "text"]
 
 
-def bake_hd(source_dir: Path) -> None:
+def bake_hd(source_dir: Path, *, pending: dict[Path, bytes] | None = None) -> None:
+    outputs = {} if pending is None else pending
     for folder, (base, url, weight, license_url) in HD_FONTS.items():
         face = bake.Face(source_dir, bake._src(url, wght=weight))
         px, _mid_x, mid_y = face.fit(INK)
@@ -103,29 +124,51 @@ def bake_hd(source_dir: Path) -> None:
                 pages[page][r + top:r + top + ink.shape[0], c + left:c + left + ink.shape[1]] = np.rint(ink / 17).astype(np.uint8) * 17
             records.append(bf.XfiRecord(i, min(max(adv, 6), CELL), CELL, cp))
         out = bake.FONTS_DIR / folder
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "52.xfi").write_bytes(bf.serialize_xfi(COLS, COLS, CELL, CELL, records))
+        if not records:
+            raise ValueError(f"{folder}에 쓸 수 있는 글자가 없어요.")
+        outputs[out / "52.xfi"] = bf.serialize_xfi(COLS, COLS, CELL, CELL, records)
         for n, page in enumerate(pages[:math.ceil(len(records) / per_page)], 1):
-            (out / f"52-{n}.png").write_bytes(bake.png_bytes(page))
+            outputs[out / f"52-{n}.png"] = bake.png_bytes(page)
         text = bake._license_text(source_dir, license_url, []).rsplit("\n\n" + "-" * 59, 1)[0]
+        if not text.strip():
+            raise ValueError(f"{folder}에 필요한 이용 허락 글이 비었어요.")
         note = "This bitmap font is a Modified Version: glyphs were rasterized into fixed cells.\n"
-        (out / "LICENSE.txt").write_text(f"{text}\n\n{'-' * 59}\n{note}", encoding="utf-8", newline="\n")
-        size = sum(p.stat().st_size for p in out.iterdir())
-        print(f"  {folder}: 글자 {len(records)}개 · {len(pages)}장 · {size / 1e6:.2f}MB · 목록에만 있던 글자 {len(listed) - len(records)}개")
+        outputs[out / "LICENSE.txt"] = f"{text}\n\n{'-' * 59}\n{note}".encode("utf-8")
+        print(f"  {folder}: 글자 {len(records)}개 · {math.ceil(len(records) / per_page)}장 · 목록에만 있던 글자 {len(listed) - len(records)}개")
+    if pending is None:
+        write_outputs(outputs)
 
 
 def check() -> list[str]:
     problems = []
-    for shape_id, shape in shapes.load().items():
+    for shape_id, shape in shapes.load(strict=True).items():
         art_dir = shapes.HERE / shape_id / "art"
         have = {p.name for p in art_dir.glob("*.png")} if art_dir.is_dir() else set()
         want = {shapes.text_file(layer, d) for layer, d in wanted_text(shape)}
         used = want | {layer["file"] for art in shape["art"].values() for layer in art["layers"] if layer["draw"] == "mask"}
         problems += [f"{shape_id}: {n} 이 없어요" for n in sorted(used - have)] + [f"{shape_id}: {n} 은 아무도 안 써요" for n in sorted(have - used)]
+        problems += [f"{shape_id}: {n} 그림이 손상됐어요" for n in sorted(used & have) if not shapes._intact_png(art_dir / n)]
     for folder in HD_FONTS:
         root = bake.FONTS_DIR / folder
-        if not (root / "52.xfi").is_file() or not (root / "LICENSE.txt").is_file():
-            problems.append(f"{folder}: 구운 글꼴이 없어요")
+        try:
+            if not (root / "LICENSE.txt").read_text(encoding="utf-8-sig").strip():
+                problems.append(f"{folder}: 글꼴 이용 허락 글이 비었어요")
+            cols, rows, w, h, records = bf.parse_xfi_bytes((root / "52.xfi").read_bytes())
+            if not cols or not rows or w != CELL or h != CELL or not records or any(
+                r.idx != i or not 0 < r.w <= CELL or r.h != CELL for i, r in enumerate(records)
+            ):
+                raise ValueError("글꼴의 칸 정보가 잘못됐어요")
+            want = {f"52-{n + 1}.png" for n in range(math.ceil(len(records) / (cols * rows)))}
+            have = {p.name for p in root.glob("52-*.png")}
+            problems.extend(f"{folder}: {name}이 없어요" for name in sorted(want - have))
+            problems.extend(f"{folder}: {name}은 현재 판에서 쓰지 않아요" for name in sorted(have - want))
+            for name in sorted(want & have):
+                with Image.open(root / name) as page:
+                    if page.format != "PNG" or page.size != (cols * CELL, rows * CELL):
+                        problems.append(f"{folder}: {name}의 크기나 형식이 달라요")
+                    page.verify()
+        except (OSError, ValueError, SyntaxError, EOFError, Image.DecompressionBombError) as exc:
+            problems.append(f"{folder}: 글꼴 쪽과 허가 글을 확인해 주세요. {exc}")
     return problems
 
 
@@ -135,11 +178,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check", action="store_true", help="굽지 않고 검사만")
     ap.add_argument("--source-dir", type=Path, default=bake.ROOT / "fonts" / "source")
     a = ap.parse_args(argv)
-    if not a.check:
-        print(f"  그림 속 글자 {bake_text(a.source_dir)}개를 구웠어요")
-        if a.fonts:
-            bake_hd(a.source_dir)
-    problems = check()
+    try:
+        if not a.check:
+            pending: dict[Path, bytes] = {}
+            count = bake_text(a.source_dir, pending=pending)
+            if a.fonts:
+                bake_hd(a.source_dir, pending=pending)
+            write_outputs(pending)
+            print(f"  그림 속 글자 {count}개를 구웠어요")
+        problems = check()
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
+        print(f"꼴 스킨 재료를 확인해 주세요. {exc}", file=sys.stderr)
+        return 1
     print("\n".join(problems) or "[OK] 꼴 스킨 재료가 다 있어요")
     return 1 if problems else 0
 

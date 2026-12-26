@@ -320,9 +320,13 @@ def main() -> int:
         top_n=args.top,
     )
 
+    incomplete = not report["scanned_items"] or report["skipped_concurrent_count"] > 0
+    status = int(incomplete or any(report["issues"].values()))
+    if incomplete:
+        print("확인할 번역이 비었거나 읽지 못한 묶음이 있어요. 번역 원고가 완성됐는지 확인해 주세요.", file=sys.stderr)
     if args.as_json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 0
+        return status
 
     iss = report["issues"]
     lw = report["op100_line_width"]
@@ -346,7 +350,7 @@ def main() -> int:
     print(f"[GLOSSARY] 검사규칙={ga['rules_checked']}, 의심합계={ga['total_suspects']:,}")
     for row in ga["top_suspects"]:
         print(f"  - {row['zh']} -> {row['expected_ko']} ({row['kind']}): {row['suspect_count']}건")
-    return 0
+    return status
 
 
 if __name__ == "__main__":

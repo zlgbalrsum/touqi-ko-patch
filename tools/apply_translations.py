@@ -30,7 +30,7 @@ from make_batches import (
     dyn_id,
 )
 from orgdat import OrgDat
-from restore import _atomic_copy2
+from restore import _atomic_copy2, resolve_safe_rel
 from pack import (
     GAME_BIN_PATH,
     check_pack_contiguity,
@@ -277,12 +277,22 @@ def build_mall_bin_overrides(
 
 
 def _verify_backup_manifest(backup_root: Path) -> None:
-    manifest_path = backup_root / "manifest.json"
+    manifest_path = resolve_safe_rel(backup_root, "manifest.json", "백업 표")
     if not manifest_path.is_file():
         raise FileNotFoundError(f"백업 manifest.json이 없습니다: {manifest_path}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list) or not manifest["files"]:
+        raise ValueError("대조할 원본 백업 목록이 비어 있거나 올바르지 않아요.")
+    seen = set()
     for entry in manifest["files"]:
-        fp = backup_root / entry["backup_rel_path"]
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not entry["name"]:
+            raise ValueError("백업 목록에 이름이 없거나 항목이 손상됐어요.")
+        if type(entry.get("size")) is not int or entry["size"] <= 0 or not isinstance(entry.get("sha256"), str):
+            raise ValueError("백업 확인값이나 크기가 잘못됐어요.")
+        fp = resolve_safe_rel(backup_root, entry.get("backup_rel_path"), "원본 백업")
+        if fp.name != entry["name"] or fp in seen:
+            raise ValueError("백업 파일 이름이 다르거나 중복됐어요.")
+        seen.add(fp)
         if not fp.is_file() or fp.stat().st_size != entry["size"] or sha256_file(fp) != entry["sha256"]:
             raise ValueError(f"백업 무결성 검증 실패: {entry['name']}")
 
