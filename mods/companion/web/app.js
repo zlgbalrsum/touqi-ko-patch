@@ -11,10 +11,35 @@ const STORAGE_KEYS = {
   notes: "touqi_companion_notes",
 };
 
+// 저장소를 막은 브라우저에서도 설정 단추는 작동해요. 저장에 실패한 선택은 이 창에서만 기억해요.
+const pendingChoices = new Map();
+function readChoice(key) {
+  if (pendingChoices.has(key)) return pendingChoices.get(key);
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function saveChoice(key, value) {
+  pendingChoices.set(key, value);
+  retryChoices();
+}
+
+function retryChoices() {
+  for (const [key, value] of pendingChoices) {
+    try {
+      localStorage.setItem(key, value);
+      pendingChoices.delete(key);
+    } catch {
+      // 한 항목을 쓸 수 없어도 다음 항목은 따로 시도해요.
+    }
+  }
+  const warning = document.getElementById("choice-warning");
+  if (warning) warning.hidden = !pendingChoices.size;
+}
+
 const state = {
-  nameMode: localStorage.getItem(STORAGE_KEYS.nameMode) || "hanja",
-  spoilerShield: localStorage.getItem(STORAGE_KEYS.spoiler) !== "0",
-  readSize: localStorage.getItem(STORAGE_KEYS.size) || "16",
+  nameMode: readChoice(STORAGE_KEYS.nameMode) || "hanja",
+  spoilerShield: readChoice(STORAGE_KEYS.spoiler) !== "0",
+  readSize: readChoice(STORAGE_KEYS.size) || "16",
   notesOn: false,   // 인물 설명 · 용어 풀이. 스포일러가 있어서 처음에는 꺼 두고, 서버와 이어진 뒤에만 고른 값을 따라요
   counts: {},
   activeTab: "forum",
@@ -70,7 +95,13 @@ const state = {
 // ---------------------------------------------------------------------------
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
-  if (attrs.text) node.textContent = attrs.text;
+  if (attrs.text && tag === "button" && attrs.class === "chip") {
+    const name = document.createElement("span");
+    name.className = "chip-label";
+    name.textContent = attrs.text;
+    node.title = name.textContent;
+    node.append(name);
+  } else if (attrs.text) node.textContent = attrs.text;
   for (const [k, v] of Object.entries(attrs)) {
     if (v === null || v === undefined || v === false || k === "text") continue;
     if (k === "class") node.className = v;
@@ -185,21 +216,25 @@ function mark(btn, on) {
   btn.setAttribute(btn.getAttribute("role") === "tab" ? "aria-selected" : "aria-pressed", on ? "true" : "false");
 }
 
-function applyNameMode(mode) {
+function applyNameMode(mode, save = true) {
   state.nameMode = mode === "pinyin" ? "pinyin" : "hanja";
-  localStorage.setItem(STORAGE_KEYS.nameMode, state.nameMode);
+  if (save) saveChoice(STORAGE_KEYS.nameMode, state.nameMode);
   rerenderActiveView();
 }
 
-function applyReadSize(px) {
+function applyReadSize(px, save = true) {
   state.readSize = ["16", "18", "20"].includes(String(px)) ? String(px) : "16";
-  localStorage.setItem(STORAGE_KEYS.size, state.readSize);
+  if (save) saveChoice(STORAGE_KEYS.size, state.readSize);
   document.documentElement.style.setProperty("--read", `${state.readSize}px`);
 }
 
-function applySpoilerShield(on) {
+function applySpoilerShield(on, save = true) {
   state.spoilerShield = Boolean(on);
-  localStorage.setItem(STORAGE_KEYS.spoiler, state.spoilerShield ? "1" : "0");
+  if (state.spoilerShield) {
+    state.revealedSpoilers.clear();
+    if (!document.getElementById("lightbox-modal").hidden) closeModals();
+  }
+  if (save) saveChoice(STORAGE_KEYS.spoiler, state.spoilerShield ? "1" : "0");
   const btn = document.getElementById("btn-spoiler");
   mark(btn, state.spoilerShield);
   btn.replaceChildren(Look.icon(state.spoilerShield ? "blind" : "eye"));
@@ -213,7 +248,7 @@ function applySpoilerShield(on) {
 /** 인물 설명 · 용어 풀이를 켜고 꺼요. 꺼져 있으면 인물의 이름과 그림만 보여요 */
 function applyNotes(on) {
   state.notesOn = Boolean(on);
-  localStorage.setItem(STORAGE_KEYS.notes, state.notesOn ? "1" : "0");
+  saveChoice(STORAGE_KEYS.notes, state.notesOn ? "1" : "0");
   if (!state.notesOn) {
     state.glossarySub = "speakers";
     state.glossaryCat = "all";
@@ -239,6 +274,11 @@ function paintGlossaryBar() {
     mark(b, b.dataset.glossSub === state.glossarySub);
   }
   document.getElementById("glossary-notes-off").hidden = state.notesOn || !hasNotes();
+  const option = document.getElementById("notes-option");
+  if (option) {
+    option.hidden = !hasNotes();
+    option.querySelector("#sw-notes").setAttribute("aria-checked", String(state.notesOn));
+  }
 }
 
 /** 켤 때는 스포일러가 있다고 먼저 알려요 */
@@ -246,7 +286,7 @@ async function askNotes() {
   const yes = await Look.ask({
     title: "스포일러가 있어요",
     groups: [
-      ["켜면 보이는 것", [`인물 설명 ${state.counts.notes}명`, `용어 풀이 ${state.counts.terms}개`]],
+      ["켜면 보이는 것", [`인물 설명 ${state.counts.notes ?? 0}명`, `용어 풀이 ${state.counts.terms ?? 0}개`]],
       ["미리 알게 될 수 있는 것", ["인물의 정체와 서로의 관계", "숨은 이름과 사건의 뒷이야기"]],
     ],
     note: "게임을 끝까지 본 뒤에 켜는 것이 좋아요. 언제든 다시 끌 수 있어요.",
@@ -254,7 +294,7 @@ async function askNotes() {
     yes: "켜기",
     danger: false,
   });
-  if (yes) applyNotes(true);
+  if (yes && hasNotes()) applyNotes(true);
   openSettings();
   document.getElementById("sw-notes")?.focus({ focusVisible: false });
 }
@@ -277,23 +317,28 @@ function openSettings() {
   } });
   Look.dialog("보기 설정", [
     ...Look.lookPicker(),
+    el("p", { class: "hint", id: "choice-warning", role: "status", hidden: !pendingChoices.size, text: "브라우저에 저장하지 못한 설정은 이 창에서만 유지돼요." }),
     chips("인물 이름 표기", [["hanja", "한국 한자 독음"], ["pinyin", "중국어 발음"]], state.nameMode, applyNameMode),
     chips("읽는 글자 크기", [["16", "보통"], ["18", "크게"], ["20", "아주 크게"]], state.readSize, applyReadSize),
     el("div", { class: "opt" }, el("button", { type: "button", class: "help", "data-help": "아직 안 본 장의 글과 그림을 흐리게 해요. 끄면 끝까지 다 보여요." }, el("span", { text: "뒤쪽 이야기 가리기" })), sw),
-    hasNotes()
-      ? el("div", { class: "opt" },
+    el("div", { class: "opt", id: "notes-option", hidden: !hasNotes() },
           el("button", { type: "button", class: "help", "data-help": "인물이 어떤 사람인지, 낯선 말이 무슨 뜻인지 보여요. 스포일러가 있어서 처음에는 꺼 뒀어요." }, el("span", { text: "인물 설명 · 용어 풀이" })),
           el("button", { type: "button", id: "sw-notes", class: "switch", role: "switch", "aria-checked": String(state.notesOn), "aria-label": "인물 설명과 용어 풀이 보기(스포일러 있음)", onclick: (e) => {
             if (state.notesOn) {
               applyNotes(false);
               e.currentTarget.setAttribute("aria-checked", "false");
             } else askNotes();
-          } }))
-      : null,
+          } })),
   ].filter(Boolean));
 }
 
+const loadTab = { forum: ensureForumLoaded, graph: ensureGraphLoaded, codex: ensureCodexLoaded,
+  glossary: ensureGlossaryLoaded, audio: ensureAudioLoaded };
+const loadingTabs = new Map();
+let tabTurn = 0;
 async function switchTab(tabName) {
+  if (!Object.hasOwn(loadTab, tabName)) return false;
+  const turn = ++tabTurn;
   state.activeTab = tabName;
   document.querySelectorAll(".tab-btn").forEach((b) => {
     const active = b.dataset.tab === tabName;
@@ -306,24 +351,21 @@ async function switchTab(tabName) {
     p.hidden = !active;
   });
 
-  if (tabName === "forum") {
-    await ensureForumLoaded();
-    renderForumList();
-    if (state.selectedForumId !== null) renderForumDetail(state.selectedForumId);
-  } else if (tabName === "graph") {
-    await ensureGraphLoaded();
-    renderGraphList();
-    if (state.selectedStoryId !== null) renderGraphDetail(state.selectedStoryId);
-  } else if (tabName === "codex") {
-    await ensureCodexLoaded();
-    renderCodex();
-  } else if (tabName === "glossary") {
-    await ensureGlossaryLoaded();
-    renderGlossary();
-  } else if (tabName === "audio") {
-    await ensureAudioLoaded();
-    renderAudioList();
+  if (!loadingTabs.has(tabName)) {
+    loadingTabs.set(tabName, loadTab[tabName]().finally(() => loadingTabs.delete(tabName)));
   }
+  const panel = document.getElementById(`tab-${tabName}`);
+  panel.querySelector(".tab-retry")?.remove();
+  try {
+    await loadingTabs.get(tabName);
+  } catch {
+    if (turn === tabTurn) panel.prepend(el("button", { class: "chip tab-retry", type: "button",
+      text: "자료를 열지 못했어요 · 다시 불러오기", onclick: () => switchTab(tabName) }));
+    return false;
+  }
+  if (turn !== tabTurn) return false;
+  rerenderActiveView();
+  return true;
 }
 
 function rerenderActiveView() {
@@ -364,7 +406,7 @@ async function loadHealth() {
     document.getElementById("cnt-graph").textContent = String(c.graph_stories ?? 512);
     document.getElementById("cnt-codex").textContent = `${c.endings ?? 19}·${c.cgs ?? 125}`;
     state.counts = c;
-    state.notesOn = hasNotes() && localStorage.getItem(STORAGE_KEYS.notes) === "1";   // 설명이 없는 옛 한패면 끈 채예요
+    state.notesOn = hasNotes() && readChoice(STORAGE_KEYS.notes) === "1";   // 설명이 없는 옛 한패면 끈 채예요
     paintGlossaryBar();
     if (state.activeTab === "glossary") rerenderActiveView();   // 기다리는 동안 인물 탭을 먼저 연 때예요
     document.getElementById("cnt-audio").textContent = String(c.bgm ?? 71);
@@ -373,7 +415,12 @@ async function loadHealth() {
     state.counts = {};
     state.notesOn = false;   // 스위치를 못 보여 주는 동안은 스포일러도 안 보여요. 고른 값은 남아서 다시 이어지면 돌아와요
     paintGlossaryBar();
-    line.replaceChildren(lamp("warn"), "이어지지 않았어요 ", el("button", { type: "button", class: "chip", text: "다시 연결", onclick: () => location.reload() }));
+    if (state.activeTab === "glossary") rerenderActiveView();
+    line.replaceChildren(lamp("warn"), "이어지지 않았어요 ", el("button", { type: "button", class: "chip", text: "다시 연결", onclick: async (event) => {
+      event.currentTarget.disabled = true;
+      retryChoices();
+      await loadHealth();
+    } }));
   }
 }
 
@@ -576,7 +623,7 @@ function renderForumDetail(storyId) {
   if (s.banner) {
     header.appendChild(
       el("img", {
-        class: "thread-banner",
+        class: "thread-banner", role: "button", tabindex: 0,
         src: assetUrl(s.banner),
         alt: `${title} 게시글 배너`,
         loading: "lazy",
@@ -759,6 +806,7 @@ function renderGraphList() {
         st.name_zh.toLowerCase().includes(q) ||
         st.chapter_title.toLowerCase().includes(q);
       if (hitMeta) return true;
+      if (hideGraphChoices(st)) return false;
       for (const cb of st.choices) {
         for (const o of cb.options) {
           if (o.hanja.toLowerCase().includes(q) || o.pinyin.toLowerCase().includes(q)) return true;
@@ -835,7 +883,12 @@ function selectStoryNode(storyId, pushHistory = true) {
 }
 
 function isLateChapterSpoiler(chapterId) {
-  return chapterId.startsWith("ch2") || chapterId.startsWith("ch3");
+  return typeof chapterId !== "string" || /^ch(?:[2-9]|\d{2,})(?:_|$)/.test(chapterId);
+}
+
+function hideGraphChoices(st) {
+  return state.spoilerShield && !state.revealedSpoilers.has(`graph_${st.story_id}`) &&
+    (st.endings.length > 0 || isLateChapterSpoiler(st.chapter_id));
 }
 
 function renderGraphDetail(storyId) {
@@ -958,10 +1011,7 @@ function renderGraphDetail(storyId) {
   // 2) 중앙: 선택지 + 분기 조건 + 연결된 BGM/엔딩/CG
   const midCol = el("div", { class: "flow-col" });
   const spKey = `graph_${st.story_id}`;
-  const shouldHideSpoiler =
-    state.spoilerShield &&
-    !state.revealedSpoilers.has(spKey) &&
-    (st.endings.length > 0 || isLateChapterSpoiler(st.chapter_id));
+  const shouldHideSpoiler = hideGraphChoices(st);
 
   midCol.appendChild(el("h3", { class: "flow-col-title", text: `선택지 (${st.choices.length}) · 조건 (${st.conditions.length})` }));
 
@@ -971,6 +1021,7 @@ function renderGraphDetail(storyId) {
   });
   const midInner = el("div", {
     class: "spoiler-blur",
+    inert: shouldHideSpoiler, "aria-hidden": shouldHideSpoiler ? "true" : null,
     style: { display: "flex", flexDirection: "column", gap: "8px" },
   });
 
@@ -1097,14 +1148,12 @@ function makeNodeLinkCard(st, kindLabel, count) {
 }
 
 async function jumpToStoryInGraph(storyId) {
-  await ensureGraphLoaded();
-  state.selectedStoryId = storyId;
-  await switchTab("graph");
+  if (!await switchTab("graph")) return;
   selectStoryNode(storyId, true);
 }
 
 async function jumpToForumStory(storyId) {
-  await ensureForumLoaded();
+  if (!await switchTab("forum")) return;
   state.selectedForumId = storyId;
   state.forumKind = "all";
   state.forumTag = "";
@@ -1112,7 +1161,7 @@ async function jumpToForumStory(storyId) {
   document.getElementById("forum-search").value = "";
   document.querySelectorAll("#forum-kind-pills .chip").forEach((b) => mark(b, b.dataset.fkind === "all"));
   document.querySelectorAll("[data-ftag]").forEach((b) => mark(b, b.dataset.ftag === ""));
-  await switchTab("forum");
+  renderForumList();
   document.getElementById("forum-layout").classList.add("mobile-show-detail");
   renderForumDetail(storyId);
 }
@@ -1135,9 +1184,9 @@ function renderCodex() {
     clear(endGrid);
     const items = state.codexData.endings.filter((e) => {
       if (ch !== "all" && e.chapter_id !== ch) return false;
-      if (!q) return true;
+      if (!q || String(e.num) === q) return true;
+      if (state.spoilerShield && !state.revealedSpoilers.has(`end_${e.num}`)) return false;
       return (
-        String(e.num) === q ||
         e.name_hanja.toLowerCase().includes(q) ||
         e.name_pinyin.toLowerCase().includes(q) ||
         e.name_zh.toLowerCase().includes(q) ||
@@ -1154,13 +1203,14 @@ function renderCodex() {
       const hint = pickMode(e, "hint_hanja", "hint_pinyin");
 
       const card = el("article", { class: `ending-card spoiler-box${hidden ? " is-hidden" : ""}` });
-      const inner = el("div", { class: "spoiler-blur", style: { display: "flex", flexDirection: "column", flex: "1" } });
+      const inner = el("div", { class: "spoiler-blur", inert: hidden, "aria-hidden": hidden ? "true" : null,
+        style: { display: "flex", flexDirection: "column", flex: "1" } });
 
       inner.appendChild(
         el(
           "div",
           {
-            class: "ending-img-wrap",
+            class: "ending-img-wrap", role: "button", tabindex: 0,
             onclick: () => openLightbox(assetUrl(e.card_path), `엔딩 ${e.num} 【${name}】`, `${e.chapter_title} · #${e.story_id} ${storyName}`, { storyId: e.story_id }),
           },
           el("img", { src: assetUrl(e.card_path), alt: `엔딩 ${e.num} 카드`, loading: "lazy" })
@@ -1216,10 +1266,9 @@ function renderCodex() {
     clear(cgGrid);
     const items = state.codexData.cgs.filter((c) => {
       if (ch !== "all" && c.chapter_id !== ch) return false;
-      if (!q) return true;
+      if (!q || String(c.num) === q || String(c.ex_id) === q) return true;
+      if (state.spoilerShield && !state.revealedSpoilers.has(`cg_${c.ex_id}`)) return false;
       return (
-        String(c.num) === q ||
-        String(c.ex_id) === q ||
         c.name_hanja.toLowerCase().includes(q) ||
         c.name_pinyin.toLowerCase().includes(q) ||
         c.name_zh.toLowerCase().includes(q) ||
@@ -1234,14 +1283,14 @@ function renderCodex() {
       const storyName = pickMode(c, "story_name_hanja", "story_name_pinyin");
 
       const card = el("article", { class: `cg-card spoiler-box${hidden ? " is-hidden" : ""}` });
-      const inner = el("div", { class: "spoiler-blur" });
+      const inner = el("div", { class: "spoiler-blur", inert: hidden, "aria-hidden": hidden ? "true" : null });
 
       const frames = [c.full_path, ...(c.extra_paths || [])].filter(Boolean);
       inner.appendChild(
         el(
           "div",
           {
-            class: "cg-thumb-wrap",
+            class: "cg-thumb-wrap", role: "button", tabindex: 0,
             onclick: () =>
               openLightbox(
                 assetUrl(c.full_path || c.thumb_path),
@@ -1250,7 +1299,7 @@ function renderCodex() {
                 { storyId: c.story_id, frames }
               ),
           },
-          el("img", { src: assetUrl(c.thumb_path || c.full_path), alt: name, loading: "lazy" })
+          el("img", { src: assetUrl(c.thumb_path || c.full_path), alt: hidden ? "" : name, loading: "lazy" })
         )
       );
       inner.appendChild(
@@ -1375,6 +1424,7 @@ function renderGlossary() {
 
     const card = el("article", {
       class: `gloss-card${hasSp ? " has-sprite" : ""}`,
+      role: hasSp ? "button" : null, tabindex: hasSp ? 0 : null,
       onclick: hasSp ? () => openSpriteModal(row) : null,
     });
 
@@ -1418,8 +1468,8 @@ function renderGlossary() {
 function openSpriteModal(speaker) {
   state.spriteSpeaker = speaker;
   state.spriteVariantIdx = 0;
-  document.getElementById("sprite-modal").hidden = false;
   renderSpriteModal();
+  showPicture(document.getElementById("sprite-modal"));
 }
 
 function renderSpriteModal() {
@@ -1628,6 +1678,7 @@ function updatePlayerUI() {
   const loopBtn = document.getElementById("player-loop");
   loopBtn.replaceChildren(Look.icon(state.loopMode === "one" ? "loop1" : "loop"));
   loopBtn.title = state.loopMode === "one" ? "한 곡 반복 중" : "전체 연속 재생 중";
+  mark(loopBtn, state.loopMode === "one");
 }
 
 // ---------------------------------------------------------------------------
@@ -1674,13 +1725,26 @@ function openLightbox(src, title, sub = "", opts = {}) {
     framesWrap.hidden = true;
   }
 
+  showPicture(modal);
+}
+
+let pictureFocus = null;
+let activePicture = null;
+function showPicture(modal) {
+  if (!activePicture) pictureFocus = document.activeElement;
+  if (activePicture && activePicture !== modal) activePicture.hidden = true;
+  activePicture = modal;
   modal.hidden = false;
+  modal.querySelector(".win-head .ib")?.focus({ preventScroll: true });
 }
 
 function closeModals() {
   document.getElementById("lightbox-modal").hidden = true;
   document.getElementById("sprite-modal").hidden = true;
   state.spriteSpeaker = null;
+  activePicture = null;
+  if (pictureFocus?.isConnected) pictureFocus.focus({ preventScroll: true });
+  pictureFocus = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1899,11 +1963,27 @@ function bindEvents() {
     if (e.target === e.currentTarget) closeModals();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeModals();
+    if (e.key === "Escape") { closeModals(); return; }
+    const opener = e.target.closest?.(".thread-banner,.ending-img-wrap,.cg-thumb-wrap,.gloss-card.has-sprite");
+    if (opener && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      if (!e.repeat) opener.click();
+      return;
+    }
+    if (!activePicture || e.key !== "Tab") return;
+    const buttons = [...activePicture.querySelectorAll("button:not([disabled])")].filter(b => b.offsetParent);
+    const i = buttons.indexOf(document.activeElement);
+    if (buttons.length && (i < 0 || (e.shiftKey ? i === 0 : i === buttons.length - 1))) {
+      e.preventDefault();
+      buttons[e.shiftKey ? buttons.length - 1 : 0].focus();
+    }
   });
 }
 
 function syncLayoutOffsets() {
+  const visible = window.visualViewport;
+  if (visible && visible.scale === 1) document.documentElement.style.setProperty("--cp-vh", Math.ceil(visible.height) + "px");
+  else document.documentElement.style.removeProperty("--cp-vh");
   const header = document.getElementById("app-header");
   if (header && header.offsetHeight > 0) {
     document.documentElement.style.setProperty("--header-h", `${Math.ceil(header.offsetHeight)}px`);
@@ -1917,20 +1997,21 @@ function observeLayoutOffsets() {
     const ro = new ResizeObserver(() => syncLayoutOffsets());
     const header = document.getElementById("app-header");
     if (header) ro.observe(header);
+    ro.observe(document.getElementById("audio-player"));
   }
+  window.visualViewport?.addEventListener("resize", syncLayoutOffsets);
   window.addEventListener("resize", syncLayoutOffsets);
   window.addEventListener("load", syncLayoutOffsets);
 }
 
 async function init() {
-  applyReadSize(state.readSize);
-  applyNameMode(state.nameMode);
-  applySpoilerShield(state.spoilerShield);
+  // 새 판이 기억한 낯선 설정을 화면에 들어오기만 해도 덮어쓰지 않아요.
+  applyReadSize(state.readSize, false);
+  applyNameMode(state.nameMode, false);
+  applySpoilerShield(state.spoilerShield, false);
   observeLayoutOffsets();
   bindEvents();
-  await loadHealth();
-  syncLayoutOffsets();
-  await switchTab("forum");
+  await Promise.all([loadHealth(), switchTab("forum")]);
   syncLayoutOffsets();
 }
 

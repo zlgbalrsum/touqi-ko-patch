@@ -8,6 +8,8 @@ import sys
 sys.dont_write_bytecode = True
 
 import json
+import contextlib
+import io
 import re
 import tempfile
 import threading
@@ -15,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 COMPANION_DIR = Path(__file__).resolve().parent
 DATA_DIR = COMPANION_DIR / "data"
@@ -38,6 +41,72 @@ def http_get(url: str, headers: dict[str, str] | None = None) -> tuple[int, dict
     except urllib.error.HTTPError as e:
         hdrs = {k.lower(): v for k, v in e.headers.items()}
         return e.code, hdrs, e.read()
+
+
+def test_generated_files_stay_together() -> None:
+    """가짜 자료를 만들다가 멈춰도 앞의 자료가 남고, 한 장이라도 손상됐으면 다시 만들어요."""
+    with tempfile.TemporaryDirectory(prefix="touqi_index_") as tmp:
+        root, data = Path(tmp), Path(tmp) / "data"
+        stamp = "한패 기본판"
+
+        def make(_src, stage, steam_dir=None):
+            for filename, lists in server.DATA_LISTS.items():
+                obj = {"meta": {"source_sha256": stamp}, **{k: [] for k in lists}}
+                (stage / filename).write_text(json.dumps(obj), encoding="utf-8")
+
+        def fail(_src, stage, steam_dir=None):
+            (stage / "forum.json").write_text("{}", encoding="utf-8")
+            raise OSError("모의 중단")
+
+        with (patch.object(server.ko_patch, "companion_source_sha", side_effect=lambda _: stamp),
+              patch.object(build_data, "build_all", side_effect=make) as builder,
+              contextlib.redirect_stdout(io.StringIO())):
+            assert server.ensure_companion_data(root, data)
+            assert not server.ensure_companion_data(root, data)
+            for bad in (b"", b"{}"):
+                (data / "audio.json").write_bytes(bad)
+                assert server.ensure_companion_data(root, data)
+            old = {f: f.read_bytes() for f in data.iterdir()}
+            stamp = "한패 다음판"
+            builder.side_effect = fail
+            try:
+                server.ensure_companion_data(root, data)
+                raise AssertionError("중단을 성공으로 처리했어요")
+            except OSError:
+                pass
+            assert old == {f: f.read_bytes() for f in data.iterdir()}
+            builder.side_effect = make
+            replace = Path.replace
+
+            def locked(src, dest):
+                if dest == data / "graph.json":
+                    raise PermissionError("두 번째 자료 교체 중단")
+                return replace(src, dest)
+
+            with patch.object(Path, "replace", locked):
+                try:
+                    server.ensure_companion_data(root, data)
+                    raise AssertionError("교체 실패를 놓쳤어요")
+                except PermissionError:
+                    pass
+            assert old == {f: f.read_bytes() for f in data.iterdir()}
+            assert server.ensure_companion_data(root, data)
+
+
+def test_no_browser_after_shutdown() -> None:
+    app = Mock()
+    app.server_address = ("127.0.0.1", 50000)
+    app.resolver.get_health_info.return_value = {"steam_connected": False, "available_packs": [], "map_entries": 0, "patch_images_count": 0}
+    app.serve_forever.side_effect = KeyboardInterrupt
+    with (patch.object(sys, "argv", ["server.py", "--open"]), patch.object(server, "_touqi_dir_problem", return_value=None),
+          patch.object(server, "_harden_stdio"), patch.object(server, "ensure_companion_data"),
+          patch.object(server, "create_server", return_value=app), patch.object(server.threading, "Timer") as timer,
+          patch.object(server.webbrowser, "open") as browser, contextlib.redirect_stdout(io.StringIO())):
+        assert server.main() == 0
+        timer.return_value.start.assert_called_once()
+        timer.return_value.cancel.assert_called_once()
+        app.server_close.assert_called_once()
+        browser.assert_not_called()
 
 
 def verify_no_copied_game_media() -> None:
@@ -142,7 +211,9 @@ def verify_data_integrity() -> None:
     app = (WEB_DIR / "app.js").read_text(encoding="utf-8")
     lost = app.split("async function loadHealth()", 1)[1].split("} catch (err) {", 1)[1].split("\n}\n", 1)[0]
     assert "state.notesOn = false" in lost and "localStorage" not in lost, "서버와 못 이어지면 끌 스위치가 없으니 설명도 숨기고, 고른 값은 남겨야 해요"
-    assert 'localStorage.getItem(STORAGE_KEYS.notes) === "1"' in app and app.count("note_hanja") == 1, "설명이 처음부터 보일 수 있어요"
+    assert 'readChoice(STORAGE_KEYS.notes) === "1"' in app and app.count("note_hanja") == 1, "설명이 처음부터 보일 수 있어요"
+    assert app.count("localStorage.") == 2, "브라우저 저장소는 읽기와 쓰기 실패를 견디는 공용 함수로만 다뤄요"
+    assert "state.revealedSpoilers.clear()" in app, "가림을 다시 켜면 개별로 본 카드도 가려야 해요"
     with_sp = sum(1 for sp in speakers if sp["sprite"])
     assert with_sp >= 80, f"스탠딩 매칭 화자 수 부족: {with_sp}"
     print(f"[PASS] 4. glossary.json 무결성 통과 (화자 404명 중 스탠딩 {with_sp}명 매칭, 용어 148개, 설명 있는 인물 {noted}명, 누락 0건)")
@@ -254,6 +325,8 @@ def main() -> int:
         except Exception:
             pass
     print("=== 두칠 컴패니언 통합 검증 시작 ===")
+    test_generated_files_stay_together()
+    test_no_browser_after_shutdown()
     # 데이터 최신화 확인 (없으면 자동 빌드)
     server.ensure_companion_data(build_data.DEFAULT_TOUQI_DIR)
     glossary = DATA_DIR / "glossary.json"
@@ -266,7 +339,7 @@ def main() -> int:
     verify_no_copied_game_media()
     verify_data_integrity()
     verify_http_server()
-    print("=== 모든 검증 항목 13/13 통과! ===")
+    print("=== 컴패니언 통합 시험을 통과했어요. ===")
     return 0
 
 

@@ -16,11 +16,13 @@ import sys
 sys.dont_write_bytecode = True
 
 import argparse
+import hashlib
 import json
 import mimetypes
 import os
 import re
 import socket
+import tempfile
 import threading
 import urllib.parse
 import webbrowser
@@ -36,6 +38,7 @@ MODS_ROOT = COMPANION_DIR.parent
 
 sys.path.insert(0, str(MODS_ROOT))
 import ko_patch  # noqa: E402
+import safe_io  # noqa: E402
 
 _env_path = ko_patch.env_path
 
@@ -62,11 +65,15 @@ DEFAULT_TOUQI_DIR = _discover_default_touqi_dir()
 from look import look  # noqa: E402  (색 · 아이콘 · 부품은 모드 창과 같은 것을 써요)
 
 ALLOWED_ASSET_PREFIXES = ("Graphics/", "Audio/", "Font/")
-ALLOWED_DATA_FILES = frozenset(
-    {"forum.json", "graph.json", "endings_codex.json", "glossary.json", "audio.json"}
-)
+DATA_LISTS = {
+    "forum.json": ("stories",), "graph.json": ("stories", "chapters"),
+    "endings_codex.json": ("endings", "cgs"), "audio.json": ("bgm", "bgs", "voice"),
+    "glossary.json": ("speakers", "terms"),
+}
+ALLOWED_DATA_FILES = frozenset(DATA_LISTS)
 ALLOWED_WEB_FILES = frozenset({"style.css", "app.js"})
 CHUNK_SIZE = 65536
+MAX_PORT = 65535
 
 
 _ensure_touqi_tools = ko_patch.ensure_tools_on_path
@@ -213,7 +220,11 @@ class AssetResolver:
         mf_path = self.patch_img_dir / "manifest.json"
         if not mf_path.is_file():
             return
-        data = json.loads(mf_path.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(mf_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            print("[안내] 한패 그림 목록을 읽지 못해 게임에 있는 그림으로 보여 드려요.", file=sys.stderr)
+            return
         items = data.get("files", data) if isinstance(data, dict) else {}
         if not isinstance(items, dict):
             return
@@ -613,6 +624,11 @@ class CompanionHandler(BaseHTTPRequestHandler):
         self._send_json(look.save(ko_patch.mod_state_dir(self.server.resolver.touqi_dir), raw), 200)  # type: ignore[attr-defined]
 
 
+def _check_port(port: int) -> None:
+    if type(port) is not int or not 0 <= port <= MAX_PORT:
+        raise ValueError(f"포트는 0부터 {MAX_PORT}까지의 정수로 적어 주세요. 0이면 빈 포트를 찾아요.")
+
+
 def create_server(
     port: int = 8765,
     touqi_dir: Path = DEFAULT_TOUQI_DIR,
@@ -622,6 +638,7 @@ def create_server(
     auto_fallback_port: bool = True,
 ) -> CompanionHTTPServer:
     """컴패니언 HTTP 서버 인스턴스를 생성합니다."""
+    _check_port(port)
     wdir = web_dir or (COMPANION_DIR / "web")
     ddir = data_dir or (COMPANION_DIR / "data")
     resolver = AssetResolver(
@@ -639,7 +656,7 @@ def create_server(
         return _bind(port)
 
     last_err: OSError | None = None
-    for cand_port in range(port, port + 20):
+    for cand_port in range(port, min(port + 20, MAX_PORT + 1)):
         try:
             return _bind(cand_port)
         except OSError as exc:
@@ -653,10 +670,27 @@ def create_server(
         raise last_err
 
 
+def _data_hashes(ddir: Path) -> dict[str, str]:
+    return {name: hashlib.sha256((ddir / name).read_bytes()).hexdigest() for name in DATA_LISTS if name != "glossary.json"}
+
+
 def _data_current(touqi_dir: Path, ddir: Path) -> bool:
     try:
-        meta = json.loads((ddir / "glossary.json").read_text(encoding="utf-8"))["meta"]
-        return meta["source_sha256"] == ko_patch.companion_source_sha(touqi_dir)
+        table = json.loads((ddir / "glossary.json").read_text(encoding="utf-8"))
+        meta = table["meta"]
+        if meta["source_sha256"] != ko_patch.companion_source_sha(touqi_dir):
+            return False
+        if not all(isinstance(table[key], list) for key in DATA_LISTS["glossary.json"]):
+            return False
+        if "companion_hashes" in meta:
+            return meta["companion_hashes"] == _data_hashes(ddir)
+        # 이전 판에서 이미 만든 자료는 다시 만들 필요가 없으면 그대로 써요.
+        for name, keys in DATA_LISTS.items():
+            if name != "glossary.json":
+                obj = json.loads((ddir / name).read_text(encoding="utf-8"))
+                if not all(isinstance(obj[key], list) for key in keys):
+                    return False
+        return True
     except (OSError, ValueError, KeyError, TypeError):
         return False
 
@@ -675,7 +709,40 @@ def ensure_companion_data(
     import build_data  # type: ignore
 
     print("[준비] 컴패니언 데이터가 없거나 옛것이라 Steam 《頭七》 및 한패 데이터에서 자동 생성하고 있어요...", flush=True)
-    build_data.build_all(touqi_dir, ddir, steam_dir=steam_dir)
+    ddir.mkdir(parents=True, exist_ok=True)
+    with safe_io.lock_folders(ddir), tempfile.TemporaryDirectory(prefix=".companion-", dir=ddir.parent) as tmp:
+        if _data_current(touqi_dir, ddir):
+            return False
+        # 중간에 멈춰도 앞서 만든 자료와 섞이지 않게 다섯 파일이 갖춰진 뒤에만 교체해요.
+        stage = Path(tmp)
+        build_data.build_all(touqi_dir, stage, steam_dir=steam_dir)
+        if not _data_current(touqi_dir, stage):
+            raise ValueError("컴패니언 자료가 완성되지 않았어요. 한패 폴더를 확인한 뒤 다시 열어 주세요.")
+        glossary = stage / "glossary.json"
+        table = json.loads(glossary.read_text(encoding="utf-8"))
+        table["meta"]["companion_hashes"] = _data_hashes(stage)
+        glossary.write_text(json.dumps(table, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        previous = {}
+        try:
+            for name in DATA_LISTS:  # 마지막에 전체 자료를 확인할 수 있는 용어집을 놓아요.
+                target = ddir / name
+                if target.is_symlink():
+                    raise ValueError("컴패니언 자료 폴더 안의 바로 가기를 바꾸지 않아요.")
+                saved = stage / (name + ".previous") if target.is_file() else None
+                if saved is not None:
+                    safe_io.keep_copy(target, saved)
+                (stage / name).replace(target)
+                previous[target] = saved
+        except BaseException:
+            for target, saved in reversed(previous.items()):
+                try:
+                    if saved is None:
+                        target.replace(stage / target.name)
+                    else:
+                        safe_io.replace_file(saved, target)
+                except OSError:
+                    print(f"[안내] {target.name}을 되돌리지 못했어요. 다른 창을 닫고 다시 열어 주세요.", file=sys.stderr)
+            raise
     print("[준비] 컴패니언 데이터 생성을 마쳤어요!", flush=True)
     return True
 
@@ -688,6 +755,11 @@ def main() -> int:
     ap.add_argument("--open", action="store_true", dest="open_browser", help="시작 시 기본 브라우저 자동 열기")
     args = ap.parse_args()
     _harden_stdio()
+
+    try:
+        _check_port(args.port)
+    except ValueError as exc:
+        ap.error(str(exc))
 
     problem = _touqi_dir_problem(args.touqi_dir)
     if problem:
@@ -702,6 +774,9 @@ def main() -> int:
             "(다른 드라이브라면 환경변수 TOUQI_STEAM_DIR · TOUQI_KO_DIR 로 지정).",
             file=sys.stderr,
         )
+        return 1
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"[오류] 컴패니언 자료를 갱신하지 못했어요. 잠시 뒤 다시 열어 주세요. {exc}", file=sys.stderr)
         return 1
 
     try:
@@ -730,14 +805,17 @@ def main() -> int:
     print("  종료하려면 이 창을 닫거나 Ctrl+C를 눌러 주세요.")
     print("============================================================", flush=True)
 
-    if args.open_browser:
-        threading.Timer(0.35, lambda: webbrowser.open(url)).start()
+    opener = threading.Timer(0.35, lambda: webbrowser.open(url)) if args.open_browser else None
+    if opener is not None:
+        opener.start()
 
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         print("\n컴패니언 서버를 종료할게요.")
     finally:
+        if opener is not None:
+            opener.cancel()
         srv.server_close()
     return 0
 
