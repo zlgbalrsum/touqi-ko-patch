@@ -5,22 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>두칠 컴패니언</title>
   <!--look-->
+  <link rel="stylesheet" href="/paper.css">
   <link rel="stylesheet" href="/style.css">
 </head>
-<body class="app">
+<body class="app magazine patch-window">
+  <div class="webbing" aria-hidden="true"></div>
   <header id="app-header" class="tq-top">
-    <div class="tq-brand"><!--seal--><b>두칠 컴패니언</b><span class="ver">이 PC 에서만 열려요</span><span id="health-badge" class="ver health" role="status"></span></div>
-    <div class="tq-tools">
-      <button type="button" id="btn-spoiler" class="ib" aria-pressed="true" aria-label="뒤쪽 이야기 가리기"><i data-ic="blind"></i></button>
-      <button type="button" id="btn-settings" class="ib" aria-label="보기 설정" title="보기 설정"><i data-ic="brush"></i></button>
+    <div class="issue-time" aria-hidden="true">
+      <time id="clock-time"></time>
+      <span id="clock-date"></span>
     </div>
+    <div class="tq-brand">
+      <span class="lantern" aria-hidden="true"></span>
+      <strong aria-hidden="true">頭七</strong>
+      <h1>두칠 컴패니언</h1>
+    </div>
+    <div class="local-status"><span class="ver">이 PC에서만 열려요</span><span id="health-badge" class="ver health" role="status"></span></div>
     <nav id="main-tabs" class="tabs" role="tablist" aria-label="갈래">
-      <button type="button" class="tab tab-btn" role="tab" aria-selected="true" data-tab="forum"><i data-ic="chat"></i>포럼 <span id="cnt-forum" class="n num">150</span></button>
-      <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="graph"><i data-ic="branch"></i>분기 <span id="cnt-graph" class="n num">512</span></button>
-      <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="codex"><i data-ic="scroll"></i>엔딩 · 그림 <span id="cnt-codex" class="n num">19·125</span></button>
-      <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="glossary"><i data-ic="tablet"></i>인물 <span id="cnt-glossary" class="n num">404</span></button>
-      <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="audio"><i data-ic="note"></i>음악 <span id="cnt-audio" class="n num">71</span></button>
+      <button type="button" class="tab tab-btn" role="tab" aria-selected="true" data-tab="forum" aria-controls="tab-forum"><i data-ic="chat"></i><span>포럼</span><span id="cnt-forum" class="n num">150</span></button>
+      <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="graph" aria-controls="tab-graph" tabindex="-1"><i data-ic="branch"></i><span>분기</span><span id="cnt-graph" class="n num">512</span></button>
+      <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="codex" aria-controls="tab-codex" tabindex="-1"><i data-ic="scroll"></i><span>엔딩·그림</span><span id="cnt-codex" class="n num">19·125</span></button>
+      <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="glossary" aria-controls="tab-glossary" tabindex="-1"><i data-ic="tablet"></i><span class="gloss-caption">인물</span><span id="cnt-glossary" class="n num">404</span></button>
+      <button type="button" class="tab tab-btn" role="tab" aria-selected="false" data-tab="audio" aria-controls="tab-audio" tabindex="-1"><i data-ic="note"></i><span>음악</span><span id="cnt-audio" class="n num">71</span></button>
     </nav>
+    <div class="tq-tools">
+      <button type="button" id="btn-spoiler" class="ib" aria-pressed="true" aria-label="뒤쪽 이야기 가리기"><i data-ic="blind"></i><span class="tool-caption">뒤쪽 가림</span></button>
+      <button type="button" id="btn-settings" class="ib" aria-label="보기 설정" title="보기 설정 · 버튼 소리" aria-description="버튼 소리도 바꿀 수 있어요."><i data-ic="brush"></i><span class="tool-caption">보기 설정</span></button>
+    </div>
   </header>
 
   <main id="app-main" class="cp-main">
@@ -39,8 +50,11 @@
               <button type="button" class="chip" aria-pressed="false" data-fkind="dm">개인 쪽지 <span id="fkind-dm">57</span></button>
               <button type="button" class="chip" aria-pressed="false" data-fkind="other">편지 <span id="fkind-other">13</span></button>
             </div>
-            <div class="chips scroll" id="forum-tag-chips" role="group" aria-label="말머리"></div>
-            <div id="forum-match-info" class="hint">불러오는 중이에요…</div>
+            <div class="tag-panel">
+              <div class="chips" id="forum-tag-chips" role="group" aria-label="말머리"></div>
+              <button type="button" id="forum-tag-more" class="chip" hidden aria-expanded="false" aria-controls="forum-tag-chips">더 보기</button>
+            </div>
+            <div id="forum-match-info" class="hint" role="status">불러오는 중이에요…</div>
           </div>
           <div id="forum-list" class="item-list" role="listbox" aria-label="글과 쪽지 목록"></div>
         </aside>
@@ -65,7 +79,7 @@
               <button type="button" class="chip" aria-pressed="false" data-gfilter="ending"><i data-ic="scroll" class="s"></i>엔딩 · 그림</button>
               <button type="button" class="chip" aria-pressed="false" data-gfilter="forum"><i data-ic="chat" class="s"></i>포럼</button>
             </div>
-            <div id="graph-match-info" class="hint">불러오는 중이에요…</div>
+            <div id="graph-match-info" class="hint" role="status">불러오는 중이에요…</div>
           </div>
           <div id="graph-list" class="item-list" role="listbox" aria-label="스토리 목록"></div>
         </aside>
@@ -77,6 +91,7 @@
 
     <section id="tab-codex" class="tab-panel" role="tabpanel" aria-label="엔딩과 그림" hidden>
       <div class="win panel-bar">
+        <h2 class="section-title">엔딩 · 그림</h2>
         <div class="chips" role="group" aria-label="볼 것">
           <button type="button" class="chip" aria-pressed="true" data-codex-sub="endings"><i data-ic="scroll" class="s"></i>엔딩 19</button>
           <button type="button" class="chip" aria-pressed="false" data-codex-sub="cgs"><i data-ic="eye" class="s"></i>그림 125</button>
@@ -93,6 +108,7 @@
 
     <section id="tab-glossary" class="tab-panel" role="tabpanel" aria-label="인물" hidden>
       <div class="win panel-bar">
+        <h2 class="section-title">인물</h2>
         <div class="chips" role="group" aria-label="볼 것">
           <button type="button" class="chip" aria-pressed="true" data-gloss-sub="speakers"><i data-ic="tablet" class="s"></i>인물 404</button>
           <button type="button" class="chip" aria-pressed="false" data-gloss-sub="terms" hidden><i data-ic="book" class="s"></i>용어 148</button>
@@ -108,6 +124,7 @@
 
     <section id="tab-audio" class="tab-panel" role="tabpanel" aria-label="음악" hidden>
       <div class="win panel-bar">
+        <h2 class="section-title">음악</h2>
         <div class="chips" role="group" aria-label="볼 것">
           <button type="button" class="chip" aria-pressed="true" data-audio-sub="bgm"><i data-ic="note" class="s"></i>음악 71</button>
           <button type="button" class="chip" aria-pressed="false" data-audio-sub="bgs"><i data-ic="rain" class="s"></i>둘레 소리 12</button>

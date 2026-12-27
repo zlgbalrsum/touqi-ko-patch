@@ -6,8 +6,8 @@
 
 사용 예:
   python -B mod_manager.py status
-  python -B mod_manager.py preview --theme eyeease --timeout-mult 2.0
-  python -B mod_manager.py apply --theme eyeease --font serif --timeout-mult 2.0 --caution-hints --puzzle-moves --calm-events soft
+  python -B mod_manager.py preview --theme meok --timeout-mult 2.0
+  python -B mod_manager.py apply --theme meok --font serif --timeout-mult 2.0 --caution-hints --puzzle-moves --calm-events soft
   python -B mod_manager.py restore --target ko
   python -B mod_manager.py restore --target original
 """
@@ -119,6 +119,7 @@ def build_ingame_default_cfg(
         qte_mult = min(3, max(1, int(round(timeout_mult))))
     return {
         "theme": theme,
+        "shape": settings.SKIN["shape"] if theme == settings.SKIN["theme"] else "original",
         "replaceEyes": bool(replace_eyes),
         "horrorCalm": horror_calm,
         "qteMult": qte_mult,
@@ -174,7 +175,7 @@ def _is_game_target(rel: str) -> bool:
     # 설치기와 모드팩을 따로 받은 옛 판에서는 공용 도구가 없을 수 있어요.
     if any(not part or part.endswith((".", " ")) or ":" in part for part in rel.split("/")):
         return False
-    return (rel in _PACK_TARGETS or rel in ("Asset/font/msyh.ttc", "Asset/script/engine.cg")
+    return (rel in _PACK_TARGETS or rel in ("Asset/font/msyh.ttc", "Asset/font/msyi.ttf", "Asset/script/engine.cg")
             or rel.startswith("Asset/shader/") and rel.endswith(".cmgl"))
 
 STEAM_VERIFY_HELP = ko_patch.STEAM_VERIFY
@@ -837,7 +838,7 @@ def _read_installed_ko_name_mode(touqi_dir: Path = TOUQI_DIR) -> str:
     return "hanja"
 
 
-def _save_ko_name_mode(touqi_dir: Path, name_mode: str, log: LogFn = print) -> None:
+def _save_ko_name_mode(touqi_dir: Path, name_mode: str, log: LogFn = print, *, buildid: str | None = None) -> None:
     """고른 이름 표기를 한패의 설치 기록에도 적어요. 여기에 없으면 자동 업데이트와 원복이 옛 표기로 돌아가요."""
     fp = _touqi_backups_dir(touqi_dir) / "installed-version.json"
     if not fp.is_file():
@@ -847,11 +848,32 @@ def _save_ko_name_mode(touqi_dir: Path, name_mode: str, log: LogFn = print) -> N
     except RuntimeError:
         log("[경고] 설치 기록을 읽을 수 없어 선택한 이름 표기를 저장하지 못했어요. 기존 파일은 보존했어요.")
         return
-    if record.get("name_mode") != name_mode:
+    # 원작 복구 뒤 모드 창에서 한패를 다시 얹었어요. 원작 표시를 남기면 다음 실행 때 업데이트를 건너뛰어요.
+    reapplied = record.get("restored") is True or record.get("partial_restore") is True
+    if reapplied:
+        for key in ("restored", "restored_at_utc", "partial_restore", "missing_backups"):
+            record.pop(key, None)
+        version = ko_patch.pack_version(touqi_dir)
+        if version == "알 수 없음":
+            version = ko_patch.pack_version()
+        record.update(version=version if version != "알 수 없음" else "", steam_buildid=buildid or record.get("steam_buildid") or "",
+                      installed_at_utc=_utc_now())
+    if reapplied or record.get("name_mode") != name_mode:
         try:
             _atomic_write_json(fp, {**record, "name_mode": name_mode})
-        except OSError as exc:  # 게임 파일은 이미 다 바뀌었어요. 기록 하나 때문에 실패로 끝내지 않아요
+        except OSError as exc:
+            # 이름만 못 적었을 때는 안내해요. 원작 표시가 남으면 업데이트가 막히므로 중단 기록을 남겨요.
+            if reapplied:
+                raise RuntimeError("다시 얹은 한패의 판 번호를 기록하지 못했어요. 창을 닫고 install.bat 을 다시 눌러 주세요.") from exc
             log(f"[경고] 고른 이름 표기를 설치 기록에 적지 못했어요. 다음 업데이트 때 표기가 돌아가면 다시 골라 주세요: {exc}")
+
+
+def _require_finished_install(touqi_dir: Path, mod_backups_dir: Path, game_dir: Path) -> None:
+    """첫 설치 도중에는 엔진과 셰이더 원본을 아직 백업하지 않았을 수 있어요."""
+    link = _mods_link()
+    roots = dict.fromkeys((_touqi_backups_dir(touqi_dir), Path(mod_backups_dir).parent))
+    if hasattr(link, "interrupted") and any(link.interrupted(root, game_dir) == "install" for root in roots):
+        raise RuntimeError("한국어 패치 설치가 도중에 끊겼어요. install.bat 을 먼저 끝낸 뒤 모드를 적용해 주세요.")
 
 
 def _mod_build(manifest: dict) -> str:
@@ -923,9 +945,8 @@ def _known_mod_shader_variant(rel_under_shader: str, data: bytes) -> str | None:
         raise RuntimeError("셰이더를 확인할 도구가 없어요. 같은 판의 모드팩을 모두 풀고 다시 시도해 주세요.")
     try:
         if rel_under_shader == "normal.cmgl":
-            for theme in getattr(shader_mod, "THEMES", ()):
-                if theme != "original" and shader_mod.build_normal_shader(b"", theme) == data:
-                    return f"테마 {theme}"
+            theme = shader_mod.old_normal_theme(data)
+            return f"테마 {theme}" if theme else None
         elif rel_under_shader in getattr(shader_mod, "EFFECT_SHADERS", ()):
             for level in getattr(shader_mod, "HORROR_CALM_LEVELS", ()):
                 if level != "off" and shader_mod.build_effect_shader(rel_under_shader, b"", level) == data:
@@ -1328,6 +1349,7 @@ def _prepare_and_apply_engine_and_msyh(
     dry_run: bool,
     log: LogFn,
     rollback: list[tuple[Path, bytes]] | None = None,
+    font_src: Path | None = None,
 ) -> list[tuple[Path, bytes]]:
     """한패의 `engine.cg` 및 `msyh.ttc` 상태를 유지/적용합니다.
 
@@ -1365,25 +1387,26 @@ def _prepare_and_apply_engine_and_msyh(
                     raise IOError("Asset/script/engine.cg 적용 후 SHA-256 검증 실패")
                 log(f"  -> 적용됨: Asset/script/engine.cg ({len(spec.patches)}곳 Δ=0 패치)")
 
-    # 2) Asset/font/msyh.ttc (malgun.ttf 복제 유지)
+    # 2) Asset/font/msyh.ttc — 고른 화면 글꼴을 그대로 복사해요(안 골랐으면 게임에 든 malgun.ttf)
     msyh_path = game_dir / "Asset" / "font" / "msyh.ttc"
-    malgun_path = game_dir / "Asset" / "font" / "malgun.ttf"
+    malgun_path = font_src or game_dir / "Asset" / "font" / "malgun.ttf"
+    font_name = "고른 화면 글꼴" if font_src else "malgun.ttf"
     if msyh_path.is_file() and malgun_path.is_file() and malgun_path.stat().st_size > 0:
         if _sha256_file(msyh_path) == _sha256_file(malgun_path):
-            log("  -> Asset/font/msyh.ttc: 한패(malgun.ttf) 상태 유지")
+            log(f"  -> Asset/font/msyh.ttc: {font_name} 상태 유지")
         else:
             bk_root = _touqi_backups_dir(touqi_dir)
             backed = any((bk_root / rel).is_file() for rel in ("msyh.ttc", "original/msyh.ttc"))
             if not backed and _sha256_file(msyh_path) != EXPECTED_MSYH_SHA256:
                 log("  -> Asset/font/msyh.ttc: 원본 백업이 없는 다른 글꼴이라 바꾸지 않고 그대로 둬요")
             elif dry_run:
-                log("  -> [미리보기] Asset/font/msyh.ttc <- malgun.ttf 복제 예정")
+                log(f"  -> [미리보기] Asset/font/msyh.ttc <- {font_name} 복제 예정")
             else:
                 if not backed:
                     _atomic_copy2(msyh_path, bk_root / "msyh.ttc")
                 touched_rollback.append((msyh_path, msyh_path.read_bytes()))
                 _atomic_copy2(malgun_path, msyh_path)
-                log("  -> 적용됨: Asset/font/msyh.ttc (malgun.ttf 복제)")
+                log(f"  -> 적용됨: Asset/font/msyh.ttc ({font_name} 복제)")
 
     return touched_rollback
 
@@ -1494,7 +1517,14 @@ def _read_active_mods(mod_backups_dir: Path = MOD_BACKUPS_DIR) -> dict[str, Any]
         obj = json.loads(fp.read_text(encoding="utf-8-sig"))
     except Exception:
         return None
-    return obj if isinstance(obj, dict) else None
+    if not isinstance(obj, dict):
+        return None
+    for key in ("options", "last_options"):  # 옛 판의 스킨 이름을 지금 이름으로 읽어요
+        options = obj.get(key)
+        if isinstance(options, dict) and ("theme" in options or "shape" in options):
+            options["theme"] = settings.picked_skin(options)
+            options.pop("shape", None)
+    return obj
 
 
 def _menu_wanted(active: dict[str, Any] | None, available: bool) -> bool:
@@ -1519,11 +1549,20 @@ def _installed_version(backup_root: Path) -> str | None:
     return version if version not in ("", "0.0.0") else None
 
 
-def new_skins(game_dir: Path | None) -> list[str]:
-    """스킨 그림을 깔아 쓰는 게임에 아직 없는 색 스킨 · 꼴 스킨의 이름들. 스킨을 하나도 안 깔았으면(모드를 안 켬 · 굽는 방식) 빈 목록이에요."""
+def new_skins(game_dir: Path | None, mod_backups_dir: Path | None = None) -> list[str]:
+    """스킨 그림을 깔아 쓰는 게임에 아직 없는 스킨의 이름. 스킨을 안 쓰면(모드를 안 켬 · 원작 · 굽는 방식) 빈 목록이에요."""
     root = Path(game_dir) / "Asset" / "mod" if game_dir else None
-    if root is None or not any(d.is_dir() for d in (*root.glob("skin_*"), *root.glob("shape_*"))):
+    if root is None or not root.is_dir():
         return []
+    if not any(d.is_dir() for d in (*root.glob("skin_*"), *root.glob("shape_*"))):
+        # 없앤 스킨을 쓰던 분은 자동 업데이트 뒤 그림이 하나도 없어요. 고른 값을 보고 알려요
+        try:
+            active = json.loads(((mod_backups_dir or MOD_BACKUPS_DIR) / "active-mods.json").read_text(encoding="utf-8"))
+            picked = active["options"]["theme"] if active["mode"] == "modded" and active["options"]["ingame_menu"] else "original"
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+        if picked in ("", None, "original"):
+            return []
     missing = [
         p["label"]
         for p in settings.palettes()["palettes"]
@@ -1535,7 +1574,7 @@ def new_skins(game_dir: Path | None) -> list[str]:
             sdir = root / f"shape_{sid}"
             if not sdir.is_dir() or not any(sdir.glob("*/*.png")):
                 missing.append(shape["name"])
-    return missing
+    return list(dict.fromkeys(missing))  # 색과 꼴이 한 스킨이면 이름은 한 번만
 
 
 def get_status(
@@ -1612,7 +1651,7 @@ def get_status(
         # 깔려 있는 스킨 그림이 옛 판 것인지. 바꾼 것이 없어도 [적용]을 누를 수 있게 해요
         "old_skin_art": bool(resolved_game and hasattr(link, "has_old_skin_art") and link.has_old_skin_art(resolved_game)),
         # 새 판에서 생겨서 아직 그림을 안 깐 스킨. 있으면 바꾼 것이 없어도 [적용]을 누를 수 있게 해요
-        "new_skins": new_skins(resolved_game),
+        "new_skins": new_skins(resolved_game, mod_backups_dir),
         "installed_version": _installed_version(backup_root),
         "game_update": news if news and news["buildid"] == game_build else None,
         "game_update_line": link.news_line(game_build, seen) if build_ok is False and hasattr(link, "news_line") else "",
@@ -1623,6 +1662,7 @@ def get_status(
         },
         "default_name_mode": _read_installed_ko_name_mode(touqi_dir),
         "active_mods": active_mods,
+        "own_font": _own_font_label(),
         "ingame_cfg": _read_ingame_save_cfg(resolved_game),
     }
 
@@ -1654,16 +1694,16 @@ def _ensure_ingame_loose_caches(
         )
     shapes_mod = _optional_import("skins.shapes")
     if shapes_mod is not None and shapes_mod.usable():
-        log("  -> 꼴 스킨 그림 확인 중")
+        log("  -> 스킨 창 그림 확인 중")
         try:
-            shapes_mod.build(skins_cache_dir)
+            shapes_mod.build(skins_cache_dir, game=skins_mod.game_reader(touqi_dir, resolved_game) if hasattr(skins_mod, "game_reader") else None)
         except ImportError as exc:
             log(
-                f"  -> [안내] 그림 부품({exc.name or exc})이 없어 꼴 스킨 그림은 건너뛰어요. "
-                "「모드-설정.bat」에서 부품을 받으면 꼴 스킨도 쓸 수 있어요."
+                f"  -> [안내] 그림 부품({exc.name or exc})이 없어 스킨 창 그림은 건너뛰어요. "
+                "「모드-설정.bat」에서 부품을 받으면 두칠 테마 스킨도 쓸 수 있어요."
             )
         except (ValueError, OSError) as exc:
-            log(f"  -> [안내] 꼴 스킨 그림을 만들지 못해 건너뛰어요: {exc}")
+            log(f"  -> [안내] 두칠 테마 스킨 그림을 만들지 못해 건너뛰어요: {exc}")
 
 
 def _read_ingame_save_cfg(game_dir: Path | None) -> dict[str, Any] | None:
@@ -1681,6 +1721,12 @@ def _read_ingame_save_cfg(game_dir: Path | None) -> dict[str, Any] | None:
     except (OSError, ValueError):
         return None
     return settings.normalize(obj) if isinstance(obj, dict) else None
+
+
+def _own_font_label() -> str:
+    """「내 글꼴 넣기」로 넣어 둔 글꼴의 이름. 없으면 빈칸이에요."""
+    mod = _optional_import("ingame.screen_font")
+    return mod.own_label(MOD_BACKUPS_DIR) if mod and mod.own_file(MOD_BACKUPS_DIR) else ""
 
 
 def _sync_ingame_save_cfg(
@@ -1730,6 +1776,8 @@ def _sync_ingame_save_cfg(
                 "reason": str(exc),
             }
 
+    if "theme" in keep:  # 스킨은 두 칸이 한 벌이에요(settings.link_skin)
+        keep = (*keep, "shape")
     patch = {k: v for k, v in default_cfg.items() if existing_obj is None or k not in keep}
     new_cfg = settings.merge(existing_obj or {}, patch)
     plain_json = json.dumps(new_cfg, ensure_ascii=False, separators=(",", ":"))
@@ -1788,6 +1836,7 @@ def apply_mods(
     cute_audio: str = "off",
     ingame_menu: bool = True,
     keep_ingame: tuple[str, ...] = (),
+    screen_font: str = "malgun",
     dry_run: bool = False,
     log: LogFn | None = None,
 ) -> dict[str, Any]:
@@ -1869,6 +1918,12 @@ def apply_mods(
             text_outline_mode=text_outline_mode,
             cute_audio=cute_audio,
         )
+    screen_font = str(screen_font or "malgun").strip().lower()
+    screen_mod = _optional_import("ingame.screen_font") if ingame_menu else None
+    font_src = screen_mod.source(screen_font, mod_backups_dir) if screen_mod else None
+    screen = {"engineFont": screen_mod.index_entry(screen_font, mod_backups_dir)} if screen_mod else None
+    if screen and (screen["engineFont"] or {}).get("clash"):
+        emit("[안내] 넣은 글꼴에 한자가 아주 많아서, 게임 안 [글자]의 나머지 글꼴과 함께 쓸 수 없어요. 조선굴림이나 맑은 고딕을 고르면 다시 고를 수 있어요.")
 
     resolved_game = discover_steam_game_dir(game_dir)
     if resolved_game is None or not _has_game_data(resolved_game):
@@ -1876,6 +1931,8 @@ def apply_mods(
 
     mode_label = "인게임 실시간 메뉴 모드" if ingame_menu else "정적 팩 베이킹 모드(V1)"
     emit(f"[1/6] 게임 폴더 확인: {resolved_game} ({mode_label})")
+    if not dry_run:
+        _require_finished_install(touqi_dir, mod_backups_dir, resolved_game)
     if ingame_menu:
         check_child(resolved_game, resolved_game / "Asset" / "save" / settings.STORAGE_KEY)
         check_child(resolved_game, resolved_game / "Asset" / "mod")
@@ -2070,7 +2127,7 @@ def apply_mods(
         emit(f"  -> 스테이징 빌드·검증 완료: 변경 팩 {written_packs}")
 
         if dry_run:
-            _prepare_and_apply_engine_and_msyh(resolved_game, touqi_dir, dry_run=True, log=emit)
+            _prepare_and_apply_engine_and_msyh(resolved_game, touqi_dir, dry_run=True, log=emit, font_src=font_src)
             loose_assets_report: dict[str, Any] | None = None
             ingame_runtime_report: dict[str, Any] | None = None
             save_cfg_sync: dict[str, Any] | None = None
@@ -2083,6 +2140,7 @@ def apply_mods(
                     mod_backups_dir,
                     default_cfg=default_cfg,
                     dry_run=True,
+                    screen=screen,
                 )
                 loose_assets_report = dict(ingame_runtime_report["assets"])
                 save_cfg_sync = _sync_ingame_save_cfg(
@@ -2117,11 +2175,13 @@ def apply_mods(
                     "caution_hints": caution_hints,
                     "puzzle_moves": puzzle_moves,
                     "font_preset": font_preset,
+                    "screen_font": screen_font,
                     "name_mode": name_mode,
                     "text_outline": text_outline_mode,
                     "cute_audio": cute_audio,
                     "ingame_menu": ingame_menu,
                 },
+                "screen_font_sha256": _sha256_file(font_src) if font_src else "",
                 "default_cfg": default_cfg,
                 "layer_counts": layer_counts,
                 "skin_status": skin_status,
@@ -2175,7 +2235,7 @@ def apply_mods(
 
             # 6-b) engine.cg · msyh.ttc 한패 정돈 (기존 런타임 주입이 있으면 먼저 깨끗한 한패로)
             _prepare_and_apply_engine_and_msyh(
-                resolved_game, touqi_dir, dry_run=False, log=emit, rollback=rollback_snapshots
+                resolved_game, touqi_dir, dry_run=False, log=emit, rollback=rollback_snapshots, font_src=font_src
             )
 
             # 6-c) 셰이더: 항상 깨끗한 원본 셰이더에서 출발해 잔여 테마/정적 이펙트 셰이더 완전 제거
@@ -2204,6 +2264,7 @@ def apply_mods(
                     default_cfg=default_cfg,
                     dry_run=False,
                     before_replace=loose_swap.protect,
+                    screen=screen,
                 )
                 loose_assets_report = dict(ingame_runtime_report["assets"])
                 emit(
@@ -2240,11 +2301,10 @@ def apply_mods(
                     shader_report = shader_mod.apply_shaders(
                         resolved_game,
                         mod_backups_dir,
-                        theme=theme,
                         horror_calm=horror_calm,
                         text_outline=text_outline_mode,
                     )
-                    emit(f"  -> 셰이더 패치 적용 완료: theme={theme}, calm={horror_calm}, outline={text_outline_mode}")
+                    emit(f"  -> 셰이더 패치 적용 완료: calm={horror_calm}, outline={text_outline_mode}")
                 else:
                     shader_report = _apply_vanilla_bitmap_outline(
                         resolved_game,
@@ -2270,11 +2330,13 @@ def apply_mods(
                     "caution_hints": caution_hints,
                     "puzzle_moves": puzzle_moves,
                     "font_preset": font_preset,
+                    "screen_font": screen_font,
                     "name_mode": name_mode,
                     "text_outline": text_outline_mode,
                     "cute_audio": cute_audio,
                     "ingame_menu": ingame_menu,
                 },
+                "screen_font_sha256": _sha256_file(font_src) if font_src else "",  # 한패를 다시 깔 때 이 글꼴이 우리 것인지 알아봐요
                 "default_cfg": default_cfg,
                 "layer_counts": layer_counts,
                 "skin_status": skin_status,
@@ -2313,7 +2375,7 @@ def apply_mods(
 
     if _REMOVING.get():
         return active_state
-    _save_ko_name_mode(touqi_dir, name_mode, emit)
+    _save_ko_name_mode(touqi_dir, name_mode, emit, buildid=backup_build or game_build)
     _mark_finish(mod_backups_dir)
     # 새 설정과 게임 파일을 맞춘 뒤에만 옛 꾸미기를 걷어요.
     if hasattr(link, "remove_retired"):
@@ -2455,6 +2517,8 @@ def restore_mods(
         raise FileNotFoundError("Steam 《頭七》 설치 폴더를 찾지 못했습니다. --game-dir로 지정해 주세요.")
 
     if not dry_run:
+        if target == "ko":
+            _require_finished_install(touqi_dir, mod_backups_dir, resolved_game)
         _stop_if_running(touqi_dir)
 
     # 게임이 업데이트됐으면 옛 백업으로 덮지 않아요(적용과 같은 규칙)
@@ -2540,7 +2604,7 @@ def restore_mods(
             if last:
                 res["last_options"] = last
             _atomic_write_json(mod_backups_dir / "active-mods.json", res)
-            _save_ko_name_mode(touqi_dir, eff_name_mode, emit)
+            _save_ko_name_mode(touqi_dir, eff_name_mode, emit, buildid=backup_build or game_build)
             # 상태를 먼저 적고 그림을 지워요. 지우다 끊겨도 게임은 멀쩡하고, 다시 누르면 마저 지워요
             try:
                 removed = cleanup_tool.remove_assets(resolved_game, settings=not keep_settings)
@@ -2768,6 +2832,7 @@ def _add_apply_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--caution-hints", action="store_true", help="죽음/중요 선택지 10곳 [신중] 표식 추가")
     p.add_argument("--puzzle-moves", action="store_true", help="오장 퍼즐 이동 횟수 5회 -> 9회 확대")
     p.add_argument("--font", choices=VALID_FONT_PRESETS, default="pixel", help="게임 본문 비트맵 폰트")
+    p.add_argument("--screen-font", choices=("malgun", "chosungu", "own"), default="malgun", help="대화방 · 모드 창 글꼴(malgun: 맑은 고딕 | chosungu: 조선굴림 | own: 내 글꼴)")
     p.add_argument("--name-mode", choices=VALID_NAME_MODES, default="hanja", help="인물 이름 표기")
     p.add_argument(
         "--text-outline",
@@ -2853,6 +2918,7 @@ def main(argv: list[str] | None = None) -> int:
                 caution_hints=bool(args.caution_hints),
                 puzzle_moves=bool(args.puzzle_moves),
                 font_preset=args.font,
+                screen_font=args.screen_font,
                 name_mode=args.name_mode,
                 text_outline="off" if bool(args.no_text_outline) else args.text_outline,
                 cute_audio=args.cute_audio,

@@ -55,7 +55,9 @@ const state = {
   // 포럼 상태
   forumKind: "all",
   forumTag: "",
+  forumOrder: [],
   forumQuery: "",
+  pickedForumId: null,
   selectedForumId: null,
 
   // 분기 지도 상태
@@ -237,8 +239,10 @@ function applySpoilerShield(on, save = true) {
   if (save) saveChoice(STORAGE_KEYS.spoiler, state.spoilerShield ? "1" : "0");
   const btn = document.getElementById("btn-spoiler");
   mark(btn, state.spoilerShield);
-  btn.replaceChildren(Look.icon(state.spoilerShield ? "blind" : "eye"));
+  btn.replaceChildren(Look.icon(state.spoilerShield ? "blind" : "eye"),
+    el("span", { class: "tool-caption", text: state.spoilerShield ? "뒤쪽 가림" : "모두 보임" }));
   btn.title = state.spoilerShield ? "뒤쪽 이야기를 가려 뒀어요 · 누르면 보여요" : "다 보여 주고 있어요 · 누르면 가려요";
+  btn.setAttribute("aria-description", "뒤쪽 장의 선택지와 조건, 엔딩과 그림을 가려요. 포럼 글은 가리지 않아요.");
   document.getElementById("codex-spoiler-hint").textContent = state.spoilerShield
     ? "뒤쪽 이야기는 가려 뒀어요. 가려진 카드를 누르면 그것만 보여요."
     : "가림을 풀어서 엔딩과 그림이 바로 보여요.";
@@ -263,7 +267,8 @@ function paintGlossaryBar() {
   const c = state.counts;
   const terms = state.notesOn && c.terms > 0;
   document.getElementById("cnt-glossary").textContent = terms ? `${c.speakers}·${c.terms}` : String(c.speakers ?? "");
-  document.querySelector("[data-tab=glossary]").childNodes[1].textContent = terms ? "인물 · 용어 " : "인물 ";
+  document.querySelector(".gloss-caption").textContent = terms ? "인물·용어" : "인물";
+  document.querySelector("#tab-glossary .section-title").textContent = terms ? "인물 · 용어" : "인물";
   document.getElementById("tab-glossary").setAttribute("aria-label", terms ? "인물과 용어" : "인물");
   const search = document.getElementById("glossary-search");
   search.setAttribute("aria-label", terms ? "인물과 용어 찾기" : "인물 찾기");
@@ -320,9 +325,9 @@ function openSettings() {
     el("p", { class: "hint", id: "choice-warning", role: "status", hidden: !pendingChoices.size, text: "브라우저에 저장하지 못한 설정은 이 창에서만 유지돼요." }),
     chips("인물 이름 표기", [["hanja", "한국 한자 독음"], ["pinyin", "중국어 발음"]], state.nameMode, applyNameMode),
     chips("읽는 글자 크기", [["16", "보통"], ["18", "크게"], ["20", "아주 크게"]], state.readSize, applyReadSize),
-    el("div", { class: "opt" }, el("button", { type: "button", class: "help", "data-help": "아직 안 본 장의 글과 그림을 흐리게 해요. 끄면 끝까지 다 보여요." }, el("span", { text: "뒤쪽 이야기 가리기" })), sw),
+    el("div", { class: "opt" }, el("button", { type: "button", class: "help", "aria-expanded": "false", "data-help": "뒤쪽 장의 선택지와 조건, 엔딩과 그림을 가려요. 가린 부분을 누르면 그 부분만 볼 수 있어요." }, el("span", { text: "뒤쪽 이야기 가리기" })), sw),
     el("div", { class: "opt", id: "notes-option", hidden: !hasNotes() },
-          el("button", { type: "button", class: "help", "data-help": "인물이 어떤 사람인지, 낯선 말이 무슨 뜻인지 보여요. 스포일러가 있어서 처음에는 꺼 뒀어요." }, el("span", { text: "인물 설명 · 용어 풀이" })),
+          el("button", { type: "button", class: "help", "aria-expanded": "false", "data-help": "인물이 어떤 사람인지, 낯선 말이 무슨 뜻인지 보여요. 스포일러가 있어서 처음에는 꺼 뒀어요." }, el("span", { text: "인물 설명 · 용어 풀이" })),
           el("button", { type: "button", id: "sw-notes", class: "switch", role: "switch", "aria-checked": String(state.notesOn), "aria-label": "인물 설명과 용어 풀이 보기(스포일러 있음)", onclick: (e) => {
             if (state.notesOn) {
               applyNotes(false);
@@ -336,9 +341,10 @@ const loadTab = { forum: ensureForumLoaded, graph: ensureGraphLoaded, codex: ens
   glossary: ensureGlossaryLoaded, audio: ensureAudioLoaded };
 const loadingTabs = new Map();
 let tabTurn = 0;
-async function switchTab(tabName) {
+async function switchTab(tabName, openTarget) {
   if (!Object.hasOwn(loadTab, tabName)) return false;
   const turn = ++tabTurn;
+  if (state.activeTab !== tabName) window.scrollTo(0, 0);
   state.activeTab = tabName;
   document.querySelectorAll(".tab-btn").forEach((b) => {
     const active = b.dataset.tab === tabName;
@@ -356,22 +362,28 @@ async function switchTab(tabName) {
   }
   const panel = document.getElementById(`tab-${tabName}`);
   panel.querySelector(".tab-retry")?.remove();
+  const notice = panel.querySelector("[id$='-match-info']");
   try {
     await loadingTabs.get(tabName);
   } catch {
-    if (turn === tabTurn) panel.prepend(el("button", { class: "chip tab-retry", type: "button",
-      text: "자료를 열지 못했어요 · 다시 불러오기", onclick: () => switchTab(tabName) }));
+    if (turn === tabTurn) {
+      if (notice) notice.textContent = "자료를 열지 못했어요.";
+      panel.prepend(el("button", { class: "chip tab-retry", type: "button",
+        text: notice ? "다시 불러오기" : "자료를 열지 못했어요 · 다시 불러오기",
+        onclick: () => switchTab(tabName, openTarget) }));
+    }
     return false;
   }
   if (turn !== tabTurn) return false;
-  rerenderActiveView();
+  // 다 읽기 전에 다른 탭으로 갔으면 건너뛰고, 다시 불러올 때도 고른 글로 돌아와요.
+  if (openTarget) openTarget();
+  else rerenderActiveView();
   return true;
 }
 
 function rerenderActiveView() {
   if (state.activeTab === "forum" && state.forumData) {
     renderForumList();
-    if (state.selectedForumId !== null) renderForumDetail(state.selectedForumId);
   } else if (state.activeTab === "graph" && state.graphData) {
     renderGraphList();
     if (state.selectedStoryId !== null) renderGraphDetail(state.selectedStoryId);
@@ -455,11 +467,51 @@ async function ensureForumLoaded() {
     });
   wrap.appendChild(mkChip("말머리 전체", ""));
   for (const t of Array.from(tags)) wrap.appendChild(mkChip(t, t));
+  foldTags(wrap);
 
   if (state.selectedForumId === null && state.forumData.stories.length > 0) {
     const firstForum = state.forumData.stories.find((s) => s.kind === "forum") || state.forumData.stories[0];
-    state.selectedForumId = firstForum.story_id;
+    state.pickedForumId = firstForum.story_id;
   }
+}
+
+// 말머리 하나만 다음 줄로 밀려도 글 목록을 가리지 않게, 한 줄에 들어갈 만큼만 먼저 내놓아요.
+function foldTags(wrap) {
+  const panel = wrap.parentElement;
+  const more = document.getElementById("forum-tag-more");
+  const tags = [...wrap.children];
+  let open = false, measured = 0;
+  function layout() {
+    measured = panel.clientWidth;
+    if (!measured) return;
+    for (const tag of tags) tag.hidden = false;
+    more.hidden = false;
+    more.textContent = "더 보기";
+    const gap = parseFloat(getComputedStyle(wrap).columnGap) || 0;
+    const widths = tags.map(t => t.offsetWidth + gap);
+    more.hidden = widths.reduce((n, w) => n + w, -gap) <= measured;
+    if (more.hidden) open = false;
+    else if (!open) {
+      let available = measured - more.offsetWidth - (parseFloat(getComputedStyle(panel).columnGap) || 0) + gap;
+      // 접은 뒤에도 선택한 말머리는 남겨요.
+      const selected = tags.findIndex(tag => tag.getAttribute("aria-pressed") === "true");
+      if (selected > 0) available -= widths[selected];
+      for (let i = 0; i < tags.length; i++) {
+        if (selected > 0 && i === selected) continue;
+        if (i && widths[i] > available) tags[i].hidden = true;
+        else available -= widths[i];
+      }
+    }
+    more.setAttribute("aria-expanded", String(open));
+    more.textContent = open ? "접기" : "더 보기";
+  }
+  more.addEventListener("click", () => { open = !open; layout(); });
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(() => { if (panel.clientWidth !== measured) layout(); });
+    observer.observe(panel);
+  }
+  document.fonts?.ready.then(layout);
+  layout();
 }
 
 async function ensureGraphLoaded() {
@@ -483,6 +535,10 @@ async function ensureGraphLoaded() {
 async function ensureCodexLoaded() {
   if (state.codexData) return;
   state.codexData = await fetchJson("/data/endings_codex.json");
+  const { endings, cgs } = state.codexData;
+  document.querySelector("[data-codex-sub=endings]").lastChild.textContent = `엔딩 ${endings.length}`;
+  document.querySelector("[data-codex-sub=cgs]").lastChild.textContent = `그림 ${cgs.length}`;
+  document.getElementById("cnt-codex").textContent = `${endings.length}·${cgs.length}`;
   const sel = document.getElementById("codex-chapter-filter");
   clear(sel);
   sel.appendChild(el("option", { value: "all", text: "전체 챕터" }));
@@ -503,6 +559,10 @@ async function ensureGlossaryLoaded() {
 async function ensureAudioLoaded() {
   if (state.audioData) return;
   state.audioData = await fetchJson("/data/audio.json");
+  for (const [id, label] of [["bgm", "음악"], ["bgs", "둘레 소리"], ["voice", "목소리"]]) {
+    document.querySelector(`[data-audio-sub=${id}]`).lastChild.textContent = `${label} ${state.audioData[id].length}`;
+  }
+  document.getElementById("cnt-audio").textContent = String(state.audioData.bgm.length);
 }
 
 // ---------------------------------------------------------------------------
@@ -540,11 +600,21 @@ function getFilteredForumStories() {
   return out;
 }
 
+// 목록 한 곳은 Tab 한 번으로 지나가고 안에서는 화살표로 옮겨요.
+function placeItems(list, fragment) {
+  const items = fragment.querySelectorAll("[role=option]");
+  const active = fragment.querySelector("[aria-selected=true]") || items[0];
+  for (const item of items) item.tabIndex = item === active ? 0 : -1;
+  list.appendChild(fragment);
+}
+
 function renderForumList() {
   if (!state.forumData) return;
+  document.getElementById("forum-tag-chips").parentElement.hidden = !["all", "forum"].includes(state.forumKind);
   const listEl = document.getElementById("forum-list");
   const infoEl = document.getElementById("forum-match-info");
   const filtered = getFilteredForumStories();
+  state.forumOrder = filtered.map(({story}) => story.story_id);
   const q = state.forumQuery.trim();
 
   infoEl.textContent = q
@@ -553,9 +623,17 @@ function renderForumList() {
 
   clear(listEl);
   if (filtered.length === 0) {
+    state.selectedForumId = null;
+    document.getElementById("forum-reader").replaceChildren(
+      el("div", { class:"empty-state", icon:"chat", text:"검색어나 말머리를 바꿔 보세요." })
+    );
     listEl.appendChild(el("div", { class: "empty-state", text: "찾는 글이 없어요." }));
     return;
   }
+
+  // 검색을 풀면 직접 골랐던 글로 돌아와요. 글의 순번도 매번 같은 목록에서 정해요.
+  state.selectedForumId = state.forumOrder.includes(state.pickedForumId)
+    ? state.pickedForumId : state.forumOrder[0];
 
   const frag = document.createDocumentFragment();
   for (const { story: s, hitCount } of filtered) {
@@ -568,17 +646,12 @@ function renderForumList() {
         class: `list-item${isSel ? " is-selected" : ""}`,
         role: "option",
         "aria-selected": isSel ? "true" : "false",
-        onclick: () => {
-          state.selectedForumId = s.story_id;
-          document.getElementById("forum-layout").classList.add("mobile-show-detail");
-          renderForumList();
-          renderForumDetail(s.story_id);
-        },
+        onclick: () => readForum(s.story_id),
       },
       el(
         "div",
         { class: "list-item-top" },
-        el("span", { class: "tag-pill", text: s.tag || (s.kind === "forum" ? "포럼" : s.kind) }),
+        el("span", { class: "tag-pill", text: s.tag || ({forum:"포럼", dm:"개인 쪽지", letter:"편지", special:"기타"})[s.kind] || "기타" }),
         s.badge ? el("span", { class: "tag-pill live", text: s.badge }) : null,
         el("span", { class: "list-item-meta", text: `메시지 ${s.message_count}` })
       ),
@@ -594,7 +667,38 @@ function renderForumList() {
     appendHighlighted(item.querySelector(".list-item-title"), title, q);
     frag.appendChild(item);
   }
-  listEl.appendChild(frag);
+  placeItems(listEl, frag);
+  renderForumDetail(state.selectedForumId);
+}
+
+// 새 글을 고를 때만 첫 줄로 이동해요. 검색 강조나 글자 크기를 바꿀 때는 읽던 곳을 지켜요.
+function openPage(tab) {
+  const area = document.getElementById(`${tab}-layout`);
+  area.classList.add("mobile-show-detail");
+  area.querySelector(".detail-pane").scrollTop = 0;
+  window.scrollTo(0, 0);
+  const back = area.querySelector(".mobile-back-btn");
+  if (back?.offsetWidth) back.focus({preventScroll:true});
+  else {
+    const picked = area.querySelector(".is-selected");
+    picked?.focus({preventScroll:true});
+    picked?.scrollIntoView({block:"nearest"});
+  }
+}
+
+function returnToIndex(tab) {
+  const area = document.getElementById(`${tab}-layout`);
+  area.classList.remove("mobile-show-detail");
+  window.scrollTo(0, 0);
+  const target = area.querySelector(".is-selected") || area.querySelector("input");
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView({block:"nearest"});
+}
+
+function readForum(id) {
+  state.pickedForumId = id;
+  renderForumList();
+  openPage("forum");
 }
 
 function renderForumDetail(storyId) {
@@ -615,7 +719,7 @@ function renderForumDetail(storyId) {
     class: "btn mobile-back-btn",
     icon: "back",
     text: "목록으로",
-    onclick: () => document.getElementById("forum-layout").classList.remove("mobile-show-detail"),
+    onclick: () => returnToIndex("forum"),
   });
 
   const header = el("div", { class: "thread-header" }, backBtn);
@@ -750,6 +854,20 @@ function renderForumDetail(storyId) {
   }
 
   reader.appendChild(stream);
+  // 읽던 목록의 검색과 말머리를 그대로 두고 앞뒤 글을 열어요.
+  const index = state.forumOrder.indexOf(storyId);
+  if (index !== -1 && state.forumOrder.length > 1) {
+    const neighbor = (step, label) => el("button", {
+      type: "button", class: "btn", disabled: state.forumOrder[index + step] == null, text: label,
+      onclick: () => {
+        const pos = state.forumOrder.indexOf(storyId);
+        if (pos >= 0 && state.forumOrder[pos + step] != null) readForum(state.forumOrder[pos + step]);
+      },
+    });
+    reader.appendChild(el("nav", { class:"post-turn", "aria-label":"글 넘기기" },
+      neighbor(-1, "이전 글"), el("span", { class:"num", text:`${index + 1} / ${state.forumOrder.length}` }),
+      neighbor(1, "다음 글")));
+  }
 }
 
 function makeMsgThumb(m, caption) {
@@ -786,36 +904,66 @@ function getStoryDepth(st) {
   return depth;
 }
 
+const graphChecks = {
+  choice: (st) => st.choice_count > 0,
+  ending: (st) => st.endings.length > 0 || st.cgs.length > 0,
+  forum: (st) => st.has_forum,
+};
+
+function matchesGraphQuery(st, q) {
+  if (q) {
+    const hitMeta =
+      String(st.story_id) === q ||
+      `#${st.story_id}` === q ||
+      st.name_hanja.toLowerCase().includes(q) ||
+      st.name_pinyin.toLowerCase().includes(q) ||
+      st.name_zh.toLowerCase().includes(q) ||
+      st.chapter_title.toLowerCase().includes(q);
+    if (hitMeta) return true;
+    if (hideGraphChoices(st)) return false;
+    for (const cb of st.choices) {
+      for (const o of cb.options) {
+        if (o.hanja.toLowerCase().includes(q) || o.pinyin.toLowerCase().includes(q)) return true;
+      }
+    }
+    return false;
+  }
+  return true;
+}
+
+// 다른 글에서 건너오면 새 글을 가리는 조건만 풀어요. 맞는 조건은 그대로 둬요.
+function revealStory(st) {
+  if (!st) return;
+  if (state.graphChapter !== "all" && st.chapter_id !== state.graphChapter) {
+    state.graphChapter = "all";
+    document.getElementById("graph-chapter-select").value = "all";
+  }
+  for (const btn of document.querySelectorAll("[data-gfilter]")) {
+    const key = btn.dataset.gfilter;
+    if (state.graphFilters[key] && !graphChecks[key](st)) {
+      state.graphFilters[key] = false;
+      mark(btn, false);
+    }
+  }
+  if (!matchesGraphQuery(st, state.graphQuery.trim().toLowerCase())) {
+    state.graphQuery = "";
+    document.getElementById("graph-search").value = "";
+    document.getElementById("graph-search-clear").hidden = true;
+  }
+}
+
 function renderGraphList() {
   if (!state.graphData) return;
   const listEl = document.getElementById("graph-list");
   const infoEl = document.getElementById("graph-match-info");
   const q = state.graphQuery.trim().toLowerCase();
 
-  const filtered = state.graphData.stories.filter((st) => {
-    if (state.graphChapter !== "all" && st.chapter_id !== state.graphChapter) return false;
-    if (state.graphFilters.choice && st.choice_count === 0) return false;
-    if (state.graphFilters.ending && st.endings.length === 0 && st.cgs.length === 0) return false;
-    if (state.graphFilters.forum && !st.has_forum) return false;
-    if (q) {
-      const hitMeta =
-        String(st.story_id) === q ||
-        `#${st.story_id}` === q ||
-        st.name_hanja.toLowerCase().includes(q) ||
-        st.name_pinyin.toLowerCase().includes(q) ||
-        st.name_zh.toLowerCase().includes(q) ||
-        st.chapter_title.toLowerCase().includes(q);
-      if (hitMeta) return true;
-      if (hideGraphChoices(st)) return false;
-      for (const cb of st.choices) {
-        for (const o of cb.options) {
-          if (o.hanja.toLowerCase().includes(q) || o.pinyin.toLowerCase().includes(q)) return true;
-        }
-      }
-      return false;
-    }
-    return true;
-  });
+  const enabled = Object.keys(graphChecks).filter((key) => state.graphFilters[key]);
+  const filtered = state.graphData.stories.filter((st) =>
+    (state.graphChapter === "all" || st.chapter_id === state.graphChapter) &&
+    enabled.every((key) => graphChecks[key](st)) &&
+    matchesGraphQuery(st, q)
+  );
 
   infoEl.textContent = `표시 중 ${filtered.length} / 전체 ${state.graphData.stories.length}개 스토리`;
   clear(listEl);
@@ -841,7 +989,9 @@ function renderGraphList() {
       {
         type: "button",
         class: `list-item story-tree-item${st.is_folder ? " is-folder" : ""}${isSel ? " is-selected" : ""}`,
-        style: { marginLeft: `${depth * 10}px`, width: `calc(100% - ${depth * 10}px)` },
+        role: "option", "aria-selected": String(isSel),
+        style: { paddingInlineStart: `${24 + depth * 10}px` },
+        dataset: { depth },
         onclick: () => selectStoryNode(st.story_id, true),
       },
       el(
@@ -866,10 +1016,11 @@ function renderGraphList() {
     );
     frag.appendChild(item);
   }
-  listEl.appendChild(frag);
+  placeItems(listEl, frag);
 }
 
 function selectStoryNode(storyId, pushHistory = true) {
+  revealStory(state.storyIndex.get(storyId));
   state.selectedStoryId = storyId;
   if (pushHistory) {
     if (state.graphHistory[state.graphHistory.length - 1] !== storyId) {
@@ -877,9 +1028,9 @@ function selectStoryNode(storyId, pushHistory = true) {
       if (state.graphHistory.length > 14) state.graphHistory.shift();
     }
   }
-  document.getElementById("graph-layout").classList.add("mobile-show-detail");
   renderGraphList();
   renderGraphDetail(storyId);
+  openPage("graph");
 }
 
 function isLateChapterSpoiler(chapterId) {
@@ -893,6 +1044,7 @@ function hideGraphChoices(st) {
 
 function renderGraphDetail(storyId) {
   const detail = document.getElementById("graph-detail");
+  pathMeasure?.disconnect();
   clear(detail);
   const st = state.storyIndex.get(storyId);
   if (!st) {
@@ -906,7 +1058,7 @@ function renderGraphDetail(storyId) {
       class: "btn mobile-back-btn",
       icon: "back",
       text: "목록으로",
-      onclick: () => document.getElementById("graph-layout").classList.remove("mobile-show-detail"),
+      onclick: () => returnToIndex("graph"),
     })
   );
 
@@ -1013,7 +1165,7 @@ function renderGraphDetail(storyId) {
   const spKey = `graph_${st.story_id}`;
   const shouldHideSpoiler = hideGraphChoices(st);
 
-  midCol.appendChild(el("h3", { class: "flow-col-title", text: `선택지 (${st.choices.length}) · 조건 (${st.conditions.length})` }));
+  midCol.appendChild(el("h3", { class: "flow-col-title", text: `선택지 묶음 (${st.choices.length}) · 조건 (${st.conditions.length})` }));
 
   const midBody = el("div", {
     class: `spoiler-box${shouldHideSpoiler ? " is-hidden" : ""}`,
@@ -1126,6 +1278,48 @@ function renderGraphDetail(storyId) {
 
   flowGrid.append(inCol, midCol, outCol);
   detail.appendChild(flowGrid);
+  joinPaths(flowGrid, inCol, midCol, outCol);
+}
+
+// 화살표를 먼저 얹지 않고, 줄바꿈 뒤 실제 카드 높이에서 실의 양 끝을 이어요.
+let pathMeasure;
+function joinPaths(grid, incoming, center, outgoing) {
+  const ns = document.querySelector("#app-header svg").namespaceURI;
+  const line = document.createElementNS(ns, "svg");
+  line.setAttribute("class", "route-threads");
+  line.setAttribute("aria-hidden", "true");
+  grid.appendChild(line);
+  function paint() {
+    const box = grid.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const mid = center.getBoundingClientRect();
+    const across = mid.x > box.x + 4;
+    const paths = [];
+    for (const col of [incoming, outgoing]) {
+      const left = col === incoming;
+      for (const tag of col.querySelectorAll(".node-link-card")) {
+        const rect = tag.getBoundingClientRect();
+        const y = rect.top - box.top + rect.height / 2;
+        const path = document.createElementNS(ns, "path");
+        if (across) {
+          const a = (left ? rect.right : rect.left) - box.x;
+          const b = (left ? mid.left : mid.right) - box.x;
+          const x = (a + b) / 2, end = mid.y - box.y + 12;
+          path.setAttribute("d", `M${a} ${y} C${x} ${y},${x} ${end},${b} ${end}`);
+        } else {
+          const a = rect.left - box.x, end = (left ? mid.top : mid.bottom) - box.y;
+          path.setAttribute("d", `M${a} ${y} H4 V${end} H${a}`);
+        }
+        paths.push(path);
+      }
+    }
+    line.replaceChildren(...paths);
+  }
+  if (typeof ResizeObserver === "function") {
+    pathMeasure = new ResizeObserver(paint);
+    for (const item of [grid, center, ...grid.querySelectorAll(".node-link-card")]) pathMeasure.observe(item);
+  }
+  paint();
 }
 
 function makeNodeLinkCard(st, kindLabel, count) {
@@ -1140,30 +1334,28 @@ function makeNodeLinkCard(st, kindLabel, count) {
       "div",
       { class: "list-item-top" },
       el("span", { class: "tag-pill", text: kindLabel }),
-      el("span", { class: "match-info", text: count > 1 ? `${count}회` : `#${st.story_id}` })
+      count > 1 ? el("span", { class: "match-info", text: `${count}회` }) : null
     ),
     el("div", { class: "list-item-title", text: `#${st.story_id} ${pickMode(st, "name_hanja", "name_pinyin")}` }),
     el("div", { class: "match-info", text: st.chapter_title })
   );
 }
 
-async function jumpToStoryInGraph(storyId) {
-  if (!await switchTab("graph")) return;
-  selectStoryNode(storyId, true);
+function jumpToStoryInGraph(storyId) {
+  return switchTab("graph", () => selectStoryNode(storyId, true));
 }
 
-async function jumpToForumStory(storyId) {
-  if (!await switchTab("forum")) return;
-  state.selectedForumId = storyId;
-  state.forumKind = "all";
-  state.forumTag = "";
-  state.forumQuery = "";
-  document.getElementById("forum-search").value = "";
-  document.querySelectorAll("#forum-kind-pills .chip").forEach((b) => mark(b, b.dataset.fkind === "all"));
-  document.querySelectorAll("[data-ftag]").forEach((b) => mark(b, b.dataset.ftag === ""));
-  renderForumList();
-  document.getElementById("forum-layout").classList.add("mobile-show-detail");
-  renderForumDetail(storyId);
+function jumpToForumStory(storyId) {
+  return switchTab("forum", () => {
+    state.forumKind = "all";
+    state.forumTag = "";
+    state.forumQuery = "";
+    document.getElementById("forum-search").value = "";
+    document.getElementById("forum-search-clear").hidden = true;
+    document.querySelectorAll("[data-fkind]").forEach((b) => mark(b, b.dataset.fkind === "all"));
+    document.querySelectorAll("[data-ftag]").forEach((b) => mark(b, b.dataset.ftag === ""));
+    readForum(storyId);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1446,7 +1638,7 @@ function renderGlossary() {
         { class: "list-item-top" },
         el("h3", { class: "gloss-name", text: mainName })
       ),
-      el(
+      row.zh === "\\t[1]" ? null : el(
         "div",
         { class: "gloss-alt" },
         `원문: ${row.zh}${altName && altName !== mainName ? ` · ${altLabel}: ${altName}` : ""}`
@@ -1462,6 +1654,7 @@ function renderGlossary() {
     card.appendChild(info);
     frag.appendChild(card);
   }
+  if (!filtered.length) frag.appendChild(el("p", { class:"empty-state", text:"찾는 이름이 없어요." }));
   grid.appendChild(frag);
 }
 
@@ -1479,7 +1672,7 @@ function renderSpriteModal() {
   const curPath = variants[state.spriteVariantIdx] || sp.sprite;
 
   const mainName = pickMode(sp, "ko_hanja", "ko_pinyin");
-  document.getElementById("sprite-title").textContent = `${mainName} (${sp.zh})`;
+  document.getElementById("sprite-title").textContent = sp.zh === "\\t[1]" ? mainName : `${mainName} (${sp.zh})`;
   document.getElementById("sprite-sub").textContent = `그림 ${state.spriteVariantIdx + 1} / ${variants.length}`;
   document.getElementById("sprite-note").textContent = noteOf(sp);
 
@@ -1565,12 +1758,13 @@ function renderAudioList() {
         el(
           "div",
           { class: "audio-meta" },
-          el("div", { class: "audio-title", text: `${String(t.num).padStart(2, "0")}. ${t.title_ko}` }),
+          el("div", { class: "audio-title", text: t.title_ko }),
           el("div", { class: "audio-sub", text: `${t.title_zh} · ${formatBytes(t.size)} · 등장 ${t.story_count}곳` })
         )
       )
     );
 
+    card.prepend(el("span", { class: "track-no", text: String(t.num).padStart(2, "0") }));
     if (t.stories.length > 0) {
       const chips = el("div", { class: "chips" });
       for (const s of t.stories.slice(0, 6)) {
@@ -1593,6 +1787,7 @@ function renderAudioList() {
 
     frag.appendChild(card);
   }
+  if (!filtered.length) frag.appendChild(el("p", { class:"empty-state", text:"찾는 소리가 없어요." }));
   listEl.appendChild(frag);
 }
 
@@ -1751,14 +1946,35 @@ function closeModals() {
 // 이벤트 바인딩 & 초기화
 // ---------------------------------------------------------------------------
 function bindEvents() {
+  // 긴 글 목록에서도 방향키로 제목을 훑고, Enter로 읽을 글만 열어요.
+  document.querySelectorAll(".item-list[role=listbox]").forEach((box) => {
+    box.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+      const items = [...box.querySelectorAll("[role=option]")];
+      const index = items.indexOf(e.target);
+      if (index < 0) return;
+      e.preventDefault();
+      const last = items.length - 1;
+      const next = e.key === "Home" ? 0 : e.key === "End" ? last
+        : Math.min(last, Math.max(0, index + (e.key === "ArrowDown" ? 1 : -1)));
+      items[index].tabIndex = -1;
+      items[next].tabIndex = 0;
+      items[next].focus({preventScroll:true});
+      items[next].scrollIntoView({block:"nearest"});
+    });
+  });
   document.getElementById("btn-settings").addEventListener("click", openSettings);
   document.getElementById("btn-notes-settings").addEventListener("click", openSettings);
   document.getElementById("main-tabs").addEventListener("keydown", (e) => {
-    if (!/^Arrow(Left|Right)$/.test(e.key)) return;
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (!/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) return;
+    e.preventDefault();
     const all = [...document.querySelectorAll(".tab-btn")];
-    const next = all[(all.indexOf(document.activeElement) + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length];
+    const next = e.key === "Home" ? all[0] : e.key === "End" ? all.at(-1)
+      : all[(all.indexOf(document.activeElement) + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length];
     next.focus();
-    next.click();
+    Look.activate(e, next);
   });
   document.getElementById("player-close").addEventListener("click", () => {
     audioEl.pause();
@@ -1786,14 +2002,12 @@ function bindEvents() {
     state.forumQuery = fSearch.value;
     fClear.hidden = !fSearch.value;
     renderForumList();
-    if (state.selectedForumId !== null) renderForumDetail(state.selectedForumId);
   });
   fClear.addEventListener("click", () => {
     fSearch.value = "";
     state.forumQuery = "";
     fClear.hidden = true;
     renderForumList();
-    if (state.selectedForumId !== null) renderForumDetail(state.selectedForumId);
   });
   document.querySelectorAll("[data-fkind]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1956,18 +2170,30 @@ function bindEvents() {
   // 모달 닫기
   document.getElementById("lightbox-close").addEventListener("click", closeModals);
   document.getElementById("sprite-close").addEventListener("click", closeModals);
-  document.getElementById("lightbox-modal").addEventListener("click", (e) => {
-    if (e.target === e.currentTarget) closeModals();
-  });
-  document.getElementById("sprite-modal").addEventListener("click", (e) => {
-    if (e.target === e.currentTarget) closeModals();
-  });
+  for (const id of ["lightbox-modal", "sprite-modal"]) {
+    const veil = document.getElementById(id);
+    let outside = false;
+    veil.addEventListener("pointerdown", e => { outside = e.target === veil; });
+    veil.addEventListener("pointercancel", () => { outside = false; });
+    veil.addEventListener("click", e => {
+      if (outside && e.target === veil) { Look.sound(e, "return"); closeModals(); }
+      outside = false;
+    });
+  }
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { closeModals(); return; }
+    if (e.key === "Escape") {
+      if (e.defaultPrevented || document.querySelector(".veil .dialog")) return;
+      if (activePicture) { Look.sound(e, "return"); closeModals(); }
+      else if (document.querySelector(".tab-panel:not([hidden]) .mobile-back-btn")?.offsetWidth) {
+        Look.sound(e, "return");
+        returnToIndex(state.activeTab);
+      }
+      return;
+    }
     const opener = e.target.closest?.(".thread-banner,.ending-img-wrap,.cg-thumb-wrap,.gloss-card.has-sprite");
     if (opener && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
-      if (!e.repeat) opener.click();
+      if (!e.repeat) Look.activate(e, opener);
       return;
     }
     if (!activePicture || e.key !== "Tab") return;
@@ -2004,7 +2230,17 @@ function observeLayoutOffsets() {
   window.addEventListener("load", syncLayoutOffsets);
 }
 
+function showPrintTime() {
+  const now = new Date();
+  const digits = (n) => String(n).padStart(2, "0");
+  document.getElementById("clock-time").textContent = `${digits(now.getHours())}:${digits(now.getMinutes())}`;
+  document.getElementById("clock-date").textContent =
+    now.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" });
+  setTimeout(showPrintTime, 60000 - now.getSeconds() * 1000 - now.getMilliseconds());
+}
+
 async function init() {
+  showPrintTime();
   // 새 판이 기억한 낯선 설정을 화면에 들어오기만 해도 덮어쓰지 않아요.
   applyReadSize(state.readSize, false);
   applyNameMode(state.nameMode, false);

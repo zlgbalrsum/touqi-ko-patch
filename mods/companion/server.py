@@ -72,6 +72,39 @@ DATA_LISTS = {
 }
 ALLOWED_DATA_FILES = frozenset(DATA_LISTS)
 ALLOWED_WEB_FILES = frozenset({"style.css", "app.js"})
+PAPER_ART = {
+    **{f"/files/assets/{name}.svg": MODS_ROOT / "assets" / f"{name}.svg"
+       for name in ("mark", "moon-pass", "burst", "spark", "filaments", "scatter", "help-tag")},
+    **{f"/files/assets/ink-{num}.webp": MODS_ROOT / "assets" / f"ink-{num}.webp" for num in (0, 1, 2)},
+    **{f"/{name}.woff2": MODS_ROOT / "gui" / f"{name}.woff2" for name in ("clock", "paper", "title-han")},
+}
+PAPER_TYPES = {".svg": "image/svg+xml", ".webp": "image/webp", ".woff2": "font/woff2"}
+
+
+def paper_style() -> bytes:
+    """색과 종이 단면은 설정 창의 원본 한 곳에서 읽어요."""
+    gui = MODS_ROOT / "gui"
+    names = ("ground", "white", "shadow", "secondary", "border", "scarlet", "gold", "lit")
+    cuts = {"--leaves", "--proof-shape", "--strip-cut", "--ink-cut", "--tag-cut", "--rag"}
+    try:
+        values = json.loads((gui / "skins.json").read_text(encoding="utf-8"))["_window"]
+        rules = {f"--sk-{name}": values[name] for name in names if re.fullmatch(r"#[0-9a-fA-F]{6}", values[name])}
+        rows = (gui / "gui.css").read_text(encoding="utf-8").splitlines()
+    except (OSError, KeyError, ValueError, TypeError):
+        # 설치 도중 한 장이 빠져도 나머지 기록을 읽을 수 있게 두칠 색표를 써요.
+        rules, rows = {}, []
+    for line in rows:
+        name, _, value = line.strip().partition(":")
+        value = value.strip().removesuffix(";")
+        if name in cuts and re.fullmatch(r"polygon\([0-9.%, pxcalc()+-]+\)", value):
+            rules[name] = value
+    if len(rules) != len(names) + len(cuts):
+        fallback = ("strip", "strip-text", "strip", "strip-muted", "line2", "main", "strip-pair", "strip-icon")
+        for name, color in zip(names, fallback):
+            rules.setdefault(f"--sk-{name}", f"var(--{color})")
+    return (":root{" + ";".join(f"{key}:{value}" for key, value in rules.items()) + "}").encode("utf-8")
+
+
 CHUNK_SIZE = 65536
 MAX_PORT = 65535
 
@@ -518,6 +551,20 @@ class CompanionHandler(BaseHTTPRequestHandler):
         if path == "/api/look":
             self._send_json(look.read(state_dir), 200)
             return
+        # 설치 창과 같은 원본을 읽어요. 주소에 적힌 파일명을 경로로 조립하지 않아요.
+        if path == "/paper.css":
+            self._send_bytes("text/css; charset=utf-8", paper_style())
+            return
+        if path in PAPER_ART:
+            file = PAPER_ART[path]
+            try:
+                if file.resolve(strict=True) == file and file.is_file():
+                    self._send_bytes(PAPER_TYPES[file.suffix], file.read_bytes())
+                    return
+            except (OSError, RuntimeError):
+                pass
+            self._send_error_json(404, "창 그림을 찾지 못했어요.")
+            return
         made = look.asset(path)
         if made is None and path in ("/", "/index.html"):
             page = (srv.web_dir / "index.html").read_text(encoding="utf-8")
@@ -571,13 +618,7 @@ class CompanionHandler(BaseHTTPRequestHandler):
             return
 
         # 5) 정적 웹 UI 서빙 (/style.css, /app.js)
-        if path == "/favicon.ico":
-            self.send_response(HTTPStatus.NO_CONTENT)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
-        else:
-            rel_web = path.lstrip("/")
+        rel_web = path.lstrip("/")
 
         if "/" in rel_web or "\\" in rel_web or ".." in rel_web or rel_web not in ALLOWED_WEB_FILES:
             self._send_error_json(404, "페이지를 찾지 못했어요.")

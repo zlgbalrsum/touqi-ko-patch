@@ -46,27 +46,37 @@ BUNDLE_SCRIPTS = (
     "apply_translations.py",
     "restore.py",
     "mods_link.py",
+    "modal-icons.json",  # 옛 모드 창의 아이콘을 바꿔도 되는지 새 그림의 지문과 대조해요
     "install.py",
     # 모드팩이 불러 쓰는 도구 (한패 설치만 할 때는 안 써요)
     "build_font.py",
     "render_posts.py",
 )
-# 모드팩에서 ZIP 에 안 넣는 것: 시험과 저장소용 파일
-MODS_SKIP_RE = re.compile(r"(^|/)(tests/|docs/|test_[^/]*\.py$|\.git[^/]*$)")
+# 시험, 저장소 전용 파일, 두칠 독립 전에 쓰던 치수 사본은 ZIP에서 빼요.
+MODS_SKIP_RE = re.compile(r"(^|/)(tests/|docs/|test_[^/]*\.py$|\.git[^/]*$)|^look/design-shared\.(css|json)$")
 MODS_REQUIRED = (
     "LICENSE", "requirements.txt", "ko_patch.py", "mod_manager.py", "mod_gui.py", "safe_io.py",
     "companion/server.py", "companion/build_data.py", "companion/web/index.html",
-    "ingame/patch_ingame_menu.py", "ingame/settings.py", "ingame/modal_look.py", "assets/preview/look-jusa-seal.png", "ingame/horror_sounds.py",
+    "companion/web/app.js", "companion/web/style.css",
+    # 두 창에서 함께 읽는 그림, 글꼴과 사용권을 모두 확인해요.
+    "assets/burst.svg", "assets/filaments.svg", "assets/help-tag.svg", "assets/scatter.svg", "assets/spark.svg",
+    "assets/ink-0.webp", "assets/ink-1.webp", "assets/ink-2.webp",
+    "gui/clock.woff2", "gui/paper.woff2", "gui/title-han.woff2", "gui/OFL-gowunbatang.txt", "gui/OFL-hanja.txt",
+    "ingame/patch_ingame_menu.py", "ingame/settings.py", "ingame/modal_look.py", "assets/preview/look-jusa-seal.png", "ingame/horror_sounds.py", "ingame/screen_font.py",
+    "assets/screen-fonts/chosungu/ChosunGu.TTF", "assets/screen-fonts/chosungu/LICENSE.txt",
+    "assets/screen-fonts/faces/faces.ttf", "assets/screen-fonts/faces/faces.json", "assets/screen-fonts/faces/LICENSE.txt",
     "ingame/palettes.json", "ingame/options/10-skin.json",
     "ingame/runtime/00-base.js", "ingame/runtime/21-shape.js", "ingame/runtime/22-density.js",
     "ingame/runtime/44-face.js", "ingame/runtime/47-dialog-plan.js", "ingame/runtime/48-shape-layout.js", "ingame/runtime/90-bridge.js",
-    "look/design-shared.css", "look/design-shared.json",
     "look/look.py", "look/look.json", "look/icons.json", "look/base.css", "look/look.js", "look/font-400.woff2", "look/font-700.woff2",
+    "look/icons.css", "look/lantern-jusa.ico", "look/lantern-jijeon.ico", "look/lantern-ikki.ico",
+    "look/tap.wav", "look/slide.wav", "look/press.wav", "look/return.wav",
+    "gui/icons.json", "assets/mark.svg", "assets/moon-pass.svg", "assets/strips.svg",
+    "assets/thread.svg", "look/title.woff2", "look/OFL-kirang.txt",
     "gui/index.html", "gui/gui.js", "gui/gui.css", "gui/skins.json",
     "assets/find-python.cmd", "assets/fonts/fonts.json", "assets/preview/font-pixel.png", "assets/audio/silence.mp3",
-    "assets/fonts/notosanshd/52.xfi", "assets/fonts/notosanshd/LICENSE.txt",
     "assets/fonts/notoserifhd/52.xfi", "assets/fonts/notoserifhd/LICENSE.txt",
-    "qol/patch_qol.py", "qol/font_preset.py", "skins/build_skins.py", "skins/calm_skins.py", "skins/shapes.py",
+    "qol/patch_qol.py", "qol/font_preset.py", "skins/build_skins.py", "skins/calm_skins.py", "skins/shapes.py", "skins/game_art.py",
     "skins/patch_shaders.py",
 )
 
@@ -208,8 +218,8 @@ def _check_shape_bundle(
     for sid, shape in ready.items():
         d = shape["density"]
         for art in shape["art"].values():
-            for layer in art["layers"]:
-                if layer["draw"] == "mask":
+            for layer in shapes.flat_layers(art["layers"]):
+                if layer.get("file"):
                     rel = f"skins/{sid}/art/{layer['file']}"
                 elif layer["draw"] == "text":
                     rel = f"skins/{sid}/art/{shapes.text_file(layer, d)}"
@@ -251,8 +261,8 @@ def _mod_files(work_dir: Path) -> dict[str, Path]:
     names = _git(mods, "ls-files", "--cached").splitlines()
     files = {n: mods / n for n in sorted(names) if not MODS_SKIP_RE.search(n) and (mods / n).is_file()}
     missing = [n for n in MODS_REQUIRED if n not in files]
-    if missing or not any(n.endswith(".bat") for n in files) or not any(n.startswith("assets/raw/") for n in files):
-        raise RuntimeError(f"모드팩에 빠진 파일이 있어요: {missing or '실행 파일 또는 그림'}")
+    if missing or not any(n.endswith(".bat") for n in files):
+        raise RuntimeError(f"모드팩에 빠진 파일이 있어요: {missing or '실행 파일'}")
     shapes = _shapes_module()
     expected_ready = {sid for sid, s in shapes.load(mods / "skins", strict=True).items() if s["status"] == "ready"}
     _check_shape_bundle(set(files), lambda rel: files[rel].read_bytes(), expected_ready=expected_ready)
@@ -598,7 +608,7 @@ def _render_readme(meta: dict) -> str:
             f"  (engine.cg 가 다른 도구로 바뀌어 있으면 안전하게 중단되며, --force-version 시 "
             f"엔진 UI 패치만 건너뛰고 설치할 수 있습니다.)\n"
             f"  ※ 팝업 본문 한글 표시를 위해 로컬에 기본 설치된 Asset/font/malgun.ttf를 복제해 "
-            f"Asset/font/msyh.ttc에 적용합니다(배포 ZIP에 폰트 파일 미포함, 백업/원복 포함).\n"
+            f"Asset/font/msyh.ttc에 적용합니다(맑은 고딕 파일은 배포 ZIP에 없어요, 백업/원복 포함).\n"
         )
     else:
         engine_note = (
@@ -626,7 +636,7 @@ def _render_readme(meta: dict) -> str:
     if github_repo:
         update_section = (
             f"3-1. 업데이트 방법\n"
-            f"  - install.bat을 다시 더블클릭하면 https://github.com/{github_repo}에서 최신 버전을\n"
+            f"  - install.bat을 다시 더블클릭하면 최신 버전을\n"
             f"    자동으로 확인·다운로드하고 SHA-256 무결성을 검증한 뒤 업데이트합니다.\n"
             f"  - 인터넷에 연결되지 않은 환경에서는 자동으로 건너뛰고 현재 버전으로 진행합니다.\n"
             f"  - 업데이트 확인을 건너뛰려면 명령 프롬프트에서 install.bat --no-update 를 실행합니다.\n"
@@ -779,6 +789,11 @@ def _audit_zip(zip_path: Path, expect_fonts: bool, *, expected_meta: dict | None
         for key in ("github_repo", "included_images", "included_images_hanja", "hanja_delta_items", "included_mod_files"):
             if not meta_obj.get(key):
                 raise ValueError(f"배포본에 빠진 것이 있어요: meta.json {key}")
+        # 저장소 주소와 계정 이름은 자동 업데이트가 읽는 meta.json 한 곳에만 둬요. 사람이 읽는 글에는 넣지 않아요
+        owner = str(meta_obj["github_repo"]).split("/")[0].encode("utf-8").lower()
+        told = [n for n in names if n != "patch-data/meta.json" and not n.startswith("python/") and owner in zf.read(n).lower()]
+        if told:
+            raise ValueError(f"계정 이름이 든 파일이 있어요: {told[:5]}")
         for folder in ("images", "images-hanja"):
             listed = json.loads(zf.read(f"patch-data/{folder}/manifest.json").decode("utf-8"))
             lost = sorted({v for v in listed.values() if f"patch-data/{folder}/{v}" not in name_set})

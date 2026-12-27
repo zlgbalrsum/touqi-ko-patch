@@ -62,8 +62,7 @@ SYSTEM_SENTINELS: frozenset[str] = frozenset(
 PUZZLE_SLOT_ID = 31
 VALID_CALM_MODES: frozenset[str] = frozenset({"off", "soft", "zero"})
 
-FLASH_RGB_SOFT_PRINCESS = "210,150,175"
-FLASH_RGB_SOFT_DEFAULT = "120,105,115"
+FLASH_RGB_SOFT = "120,105,115"
 FLASH_RGB_ZERO = "18,16,20"
 
 DEFAULT_QOL_OPTS: dict[str, Any] = {
@@ -71,7 +70,6 @@ DEFAULT_QOL_OPTS: dict[str, Any] = {
     "calm_events": "off",
     "caution_hints": False,
     "puzzle_moves": False,
-    "theme": "dark",
 }
 
 
@@ -160,7 +158,7 @@ def _apply_qte_timeout(doc: Any, timeout_mult: float) -> dict[str, int]:
     }
 
 
-def _apply_calm_events(doc: Any, mode: str, theme: str) -> dict[str, int]:
+def _apply_calm_events(doc: Any, mode: str) -> dict[str, int]:
     """op=302(화면 흔들기)와 op=303(화면 플래시) 강도·지속시간을 완화합니다."""
     if mode not in VALID_CALM_MODES:
         raise ValueError(f"지원하지 않는 calm_events 모드입니다: {mode!r} (허용: off, soft, zero)")
@@ -176,10 +174,6 @@ def _apply_calm_events(doc: Any, mode: str, theme: str) -> dict[str, int]:
     shake_modified = 0
     flash_processed = 0
     flash_modified = 0
-
-    soft_flash_rgb = (
-        FLASH_RGB_SOFT_PRINCESS if theme.strip().lower() == "princess" else FLASH_RGB_SOFT_DEFAULT
-    )
 
     for st in doc.stories:
         for ei, ev in enumerate(st.events):
@@ -219,7 +213,7 @@ def _apply_calm_events(doc: Any, mode: str, theme: str) -> dict[str, int]:
                     )
                 orig_frames = int(frames_str)
                 if mode == "soft":
-                    new_rgb = soft_flash_rgb
+                    new_rgb = FLASH_RGB_SOFT
                     new_frames = min(10, max(1, orig_frames // 2))
                 else:  # zero (원본에 0프레임 플래시가 없어 0 나눗셈 방지용 최소 안전값 '1' + 무해 어두운 RGB)
                     new_rgb = FLASH_RGB_ZERO
@@ -352,7 +346,6 @@ def apply_qol_to_orgdat(doc: Any, opts: dict[str, Any] | None = None) -> dict[st
       - `calm_events` (`"off"` | `"soft"` | `"zero"`, 기본 `"off"`): 흔들림/플래시 완화
       - `caution_hints` (bool, 기본 False): BE/사망 플래그 10곳 경고 표식 추가
       - `puzzle_moves` (bool, 기본 False): 오장 퍼즐 이동 횟수 5 -> 9 (CustomUI 슬롯 31 Δ=0)
-      - `theme` (str, 기본 `"dark"`): `"princess"`일 때 soft 플래시를 로즈 핑크로 조정
     """
     cfg = dict(DEFAULT_QOL_OPTS)
     if opts:
@@ -362,7 +355,6 @@ def apply_qol_to_orgdat(doc: Any, opts: dict[str, Any] | None = None) -> dict[st
     calm_events = str(cfg.get("calm_events", "off") or "off").strip().lower()
     caution_hints = bool(cfg.get("caution_hints", False))
     puzzle_moves = bool(cfg.get("puzzle_moves", False))
-    theme = str(cfg.get("theme", "dark") or "dark").strip().lower()
 
     report: dict[str, Any] = {
         "opts": {
@@ -370,12 +362,11 @@ def apply_qol_to_orgdat(doc: Any, opts: dict[str, Any] | None = None) -> dict[st
             "calm_events": calm_events,
             "caution_hints": caution_hints,
             "puzzle_moves": puzzle_moves,
-            "theme": theme,
         }
     }
 
     report.update(_apply_qte_timeout(doc, timeout_mult))
-    report.update(_apply_calm_events(doc, calm_events, theme))
+    report.update(_apply_calm_events(doc, calm_events))
 
     if caution_hints:
         report.update(_apply_caution_hints(doc))

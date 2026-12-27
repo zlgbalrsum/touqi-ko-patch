@@ -55,7 +55,7 @@ class RepairState(unittest.TestCase):
         self.mod = self.bak / "mods"
         self.src = self.root / "material"
         self.active = self.mod / "active-mods.json"
-        self.old = {"mode": "modded", "options": {"theme": "princess", "name_mode": "pinyin", "ingame_menu": True}}
+        self.old = {"mode": "modded", "options": {"theme": "meok", "name_mode": "pinyin", "ingame_menu": True}}
         record(self.active, self.old)
         put(self.app / "tools/pack.py", b"")
         self.before = pack.serialize_filemap([pack.FileMapEntry("before", "", 0, 0, 1, 0)])
@@ -121,7 +121,7 @@ class RepairState(unittest.TestCase):
 
         fake = SimpleNamespace(install_ingame_runtime=install)
         codec = SimpleNamespace(derive_key_from_paths=lambda **kw: None, pingpong_xor=lambda data, _: data)
-        shade = SimpleNamespace(apply_shaders=empty)
+        shade = SimpleNamespace(apply_shaders=empty, old_normal_theme=lambda _: None)
         modules = {"ingame.patch_ingame_menu": fake, "ingame.xor_codec": codec, "skins.patch_shaders": shade}
         stop(patch.object(mm, "_optional_import", side_effect=modules.get))
 
@@ -172,7 +172,83 @@ class RepairState(unittest.TestCase):
         result = mm.repair_mods(**self.common)
         self.assertTrue(result["repaired"])
         saved = json.loads(self.cfg.read_bytes())
-        self.assertEqual(("daylight", 1), (saved["theme"], saved["my"]))
+        self.assertEqual(("meok", "maedan", 1), (saved["theme"], saved["shape"], saved["my"]), "없앤 색 스킨은 두칠 테마 스킨으로 읽어요")
+
+    def test_incomplete_install_stops_apply_and_ko_restore_before_any_swap(self) -> None:
+        link.begin(self.bak, "install")
+        before = [p.read_bytes() for p in (self.active, self.cfg, self.filemap)]
+        for action in (mm.apply_mods, lambda **kw: mm.restore_mods(target="ko", **kw)):
+            with self.subTest(action=action.__name__), patch.object(mm, "recover_interrupted_swap") as swap:
+                with self.assertRaisesRegex(RuntimeError, "install.bat"):
+                    action(**self.common)
+                swap.assert_not_called()
+                self.assertEqual(link.interrupted(self.bak, self.game), "install")
+                self.assertEqual([p.read_bytes() for p in (self.active, self.cfg, self.filemap)], before)
+        mm._prepare_and_apply_engine_and_msyh.assert_not_called()
+
+    def test_reapplying_after_restore_records_the_running_patch(self) -> None:
+        state = self.bak / "installed-version.json"
+        record(self.app / "patch-data/meta.json", {"patch_version": "1.5.0"})
+        for partial, action in ((False, mm.apply_mods), (True, lambda **kw: mm.restore_mods(target="ko", **kw))):
+            with self.subTest(partial=partial):
+                record(state, {"mod_menu": False, "name_mode": "pinyin"})
+                link.mark_restored(self.bak, ["Asset/font/msyh.ttc"] if partial else None)
+                action(name_mode="pinyin", **self.common)
+                actual = json.loads(state.read_bytes())
+                self.assertEqual(actual["version"], "1.5.0")
+                self.assertEqual(actual["steam_buildid"], "10")
+                self.assertFalse(actual["mod_menu"])
+                self.assertEqual(actual["name_mode"], "pinyin")
+                self.assertFalse({"restored", "partial_restore", "restored_at_utc", "missing_backups"} & actual.keys())
+                self.assertFalse(link.is_restored(self.bak))
+
+    def test_locked_version_after_reapply_leaves_a_repair_path(self) -> None:
+        link.mark_restored(self.bak)
+        save = mm._atomic_write_json
+
+        def locked(path, obj):
+            if path == self.bak / "installed-version.json":
+                raise PermissionError("잠김")
+            return save(path, obj)
+
+        with patch.object(mm, "_atomic_write_json", side_effect=locked), self.assertRaisesRegex(RuntimeError, "install.bat"):
+            mm.apply_mods(**self.common)
+        self.assertTrue(link.is_restored(self.bak))
+        self.assertEqual(link.interrupted(self.bak, self.game), "apply")
+
+    def test_separate_mod_folder_cannot_skip_a_pending_patch(self) -> None:
+        link.begin(self.bak, "install")
+        elsewhere = self.root / "other/mods"
+        with patch.object(mm, "recover_interrupted_swap") as swap, self.assertRaisesRegex(RuntimeError, "install.bat"):
+            mm.apply_mods(**(self.common | {"mod_backups_dir": elsewhere}))
+        swap.assert_not_called()
+        self.assertEqual(link.interrupted(self.bak, self.game), "install")
+
+    def test_reapply_keeps_known_build_when_older_backup_has_no_number(self) -> None:
+        state = self.bak / "installed-version.json"
+        record(state, {"restored": True, "version": "0.0.0", "steam_buildid": "10"})
+        mm._save_ko_name_mode(self.app, "pinyin", self.logs.append)
+        actual = json.loads(state.read_bytes())
+        self.assertEqual("10", actual["steam_buildid"])
+        self.assertEqual(mm.ko_patch.pack_version(), actual["version"])
+
+    def test_ko_restore_locked_record_can_be_repaired(self) -> None:
+        link.mark_restored(self.bak)
+        save = mm._atomic_write_json
+
+        def locked(path, obj):
+            if path == self.bak / "installed-version.json":
+                raise PermissionError("잠김")
+            return save(path, obj)
+
+        with patch.object(mm, "_atomic_write_json", side_effect=locked), self.assertRaisesRegex(RuntimeError, "install.bat"):
+            mm.restore_mods(target="ko", **self.common)
+        self.assertEqual("restore-ko", link.interrupted(self.bak, self.game))
+        self.assertTrue(mm._read_active_mods(self.mod)["leftovers"])
+        self.assertTrue(mm.repair_mods(**self.common)["repaired"])
+        self.assertFalse(mm._read_active_mods(self.mod)["leftovers"])
+        self.assertFalse(link.interrupted(self.bak, self.game))
+        self.assertFalse(link.is_restored(self.bak))
 
     def test_invalid_state_cannot_turn_into_removal(self) -> None:
         link.begin(self.bak, "apply")
@@ -416,7 +492,7 @@ class RepairState(unittest.TestCase):
             self.assertEqual("11", mm.read_steam_buildid("."))
 
     def test_unknown_shader_reader_never_marks_known_files_clean(self) -> None:
-        for broken in (None, SimpleNamespace(THEMES=("day",), build_normal_shader=lambda *_: 1 / 0)):
+        for broken in (None, SimpleNamespace(old_normal_theme=lambda _: 1 / 0)):
             with self.subTest(missing=broken is None), patch.object(mm, "_optional_import", return_value=broken):
                 with self.assertRaisesRegex(RuntimeError, "셰이더"):
                     mm._known_mod_shader_variant("normal.cmgl", b"unknown")
@@ -486,7 +562,7 @@ class RepairState(unittest.TestCase):
         rel = "Asset/shader/normal.cmgl"
         put(self.game / rel, b"clean")
         orphan = put(self.mod / "original" / rel, b"mod")
-        shader = SimpleNamespace(THEMES=("night",), build_normal_shader=lambda *_: b"mod")
+        shader = SimpleNamespace(old_normal_theme=lambda data: "night" if data == b"mod" else None)
         with patch.object(mm, "_optional_import", return_value=shader):
             _ensure_real(self.game, self.app, self.mod)
         self.assertEqual(b"clean", orphan.read_bytes())

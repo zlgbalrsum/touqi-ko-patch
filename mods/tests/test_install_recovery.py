@@ -264,6 +264,26 @@ class InstallCase(unittest.TestCase):
         app._carry_known_originals(self.backup, self.game, {"expected_msyh_sha256": digest(b"font")}, self.pdata)
         self.assertEqual((self.backup / "msyh.ttc").read_bytes(), b"font")
 
+    def test_screen_font_from_mods_is_ours(self):
+        old = self.home / "backup-10"
+        self.manifest(old, "10")
+        put(old / "msyh.ttc", b"font")
+        put(self.game / "Asset/font/malgun.ttf", b"alt")
+        target = put(self.game / "Asset/font/msyh.ttc", b"mine")
+        carry = lambda: app._carry_known_originals(self.backup, self.game, {"expected_msyh_sha256": digest(b"font")}, self.pdata)  # noqa: E731
+        carry()
+        self.assertFalse((self.backup / "msyh.ttc").exists())
+        self.assertIsNone(app.mods_link.screen_font_original(old, self.game))
+        for hint, data in (("active-mods.json", {"screen_font_sha256": digest(b"mine")}), ("own-font/own.ttf", b"mine")):
+            fp = put(old / "mods" / hint, data)  # 적용 기록에 적힌 지문 · 사용자가 넣어 둔 글꼴
+            self.assertEqual(app.mods_link.screen_font_original(old, self.game), old / "msyh.ttc")
+            carry()
+            self.assertEqual((self.backup / "msyh.ttc").read_bytes(), b"font")
+            (self.backup / "msyh.ttc").unlink()
+            fp.unlink()
+        target.write_bytes((Path(app.__file__).parents[1] / "mods/assets/screen-fonts/chosungu/ChosunGu.TTF").read_bytes())
+        self.assertEqual(app.mods_link.screen_font_original(old, self.game), old / "msyh.ttc")
+
     def test_missing_font_accepts_verified_backup(self):
         put(self.backup / "msyh.ttc", b"font")
         put(self.game / "Asset/font/malgun.ttf", b"alt")
@@ -327,6 +347,71 @@ class InstallCase(unittest.TestCase):
         self.assertEqual(app._read_installed_name_mode(self.backup), "pinyin")
         self.assertFalse(app._wants_mod_menu(self.args))
         self.assertIsNone(app._read_installed_version(self.backup))
+
+    def test_backup_can_be_checked_through_steam_library_alias(self):
+        self.manifest(self.backup)
+        library = self.game.parent / "library"
+        if sys.platform == "win32":
+            run_python(["cmd", "/d", "/c", "mklink", "/J", str(library), str(self.game)],
+                       capture_output=True, check=True, creationflags=app.subprocess.CREATE_NO_WINDOW)
+        else:
+            library.symlink_to(self.game, target_is_directory=True)
+        via_parent = self.home / ".." / self.home.name / "backup"
+        for backup, game in ((self.backup, library), (via_parent, self.game),
+                             (self.backup, self.home / ".." / self.game.name)):
+            with self.subTest(backup=backup, game=game):
+                original = app._init_or_verify_backup(backup, game, self.meta, dry_run=True)
+                self.assertEqual((original / "filemap.bin").read_bytes(), b"orig")
+
+    def test_game_update_preserves_private_font_without_copying_other_files(self):
+        self.manifest(self.backup, "10")
+        own = self.backup / "mods/own-font"
+        put(own / "own.ttf", b"user font")
+        put(own / "name.txt", b"chosen name")
+        put(own / "own.part", b"incomplete")
+        put(own / "unrelated", b"private")
+        self.assertTrue(app._set_aside_old_build(self.backup, self.game, self.meta, False))
+        self.assertEqual({p.name for p in own.iterdir()}, {"own.ttf", "name.txt"})
+        self.assertEqual((own / "own.ttf").read_bytes(), b"user font")
+        self.assertEqual((own / "name.txt").read_bytes(), b"chosen name")
+        self.assertEqual((self.home / "backup-10/mods/own-font/unrelated").read_bytes(), b"private")
+
+    def test_build_switch_can_retry_after_a_locked_font(self):
+        self.manifest(self.backup, "10")
+        font = put(self.backup / "mods/own-font/own.ttf", b"chosen font")
+        active = put(self.backup / "mods/active-mods.json", {"mode": "modded", "options": {"screen_font": "own"}})
+        copy = app._atomic_copy2
+
+        def locked(src, dst):
+            if src.name == "own.ttf":
+                raise PermissionError("잠김")
+            copy(src, dst)
+
+        with patch.object(app, "_atomic_copy2", side_effect=locked), self.assertRaises((OSError, RuntimeError)):
+            app._set_aside_old_build(self.backup, self.game, self.meta, False)
+        self.assertEqual(b"chosen font", font.read_bytes())
+        self.assertEqual("modded", json.loads(active.read_bytes())["mode"])
+        self.assertTrue(app._set_aside_old_build(self.backup, self.game, self.meta, False))
+        self.assertEqual(b"chosen font", font.read_bytes())
+        self.assertEqual({"mode": "original", "options": {"screen_font": "own"}}, json.loads(active.read_bytes()))
+        self.assertEqual(b"chosen font", (self.home / "backup-10/mods/own-font/own.ttf").read_bytes())
+
+    def test_failed_handoff_returns_the_original_backup_to_its_place(self):
+        self.manifest(self.backup, "10")
+        options = put(self.backup / "mods/active-mods.json", {"mode": "modded"})
+        before = (self.backup / "manifest.json").read_bytes()
+        move = app.os.replace
+
+        def locked(src, dst):
+            if dst == self.backup and Path(src).name == "backup":
+                raise PermissionError("새 폴더 잠김")
+            move(src, dst)
+
+        with patch.object(app.os, "replace", side_effect=locked), self.assertRaisesRegex(RuntimeError, "새 폴더 잠김"):
+            app._set_aside_old_build(self.backup, self.game, self.meta, False)
+        self.assertEqual(before, (self.backup / "manifest.json").read_bytes())
+        self.assertEqual("modded", json.loads(options.read_bytes())["mode"])
+        self.assertTrue(app._set_aside_old_build(self.backup, self.game, self.meta, False))
 
     def test_locked_retired_art_warns_without_losing_success(self):
         plan = {"status": "already_patched", "engine_path": self.game / "Asset/script/engine.cg"}

@@ -1,5 +1,5 @@
 "use strict";
-// 글꼴 바꿔 읽기 · 대사 색 · 자간 · 줄 간격 · 그림자 · 「글자」 탭. 부르는 쪽은 test_fonts.py 예요
+// 대사 색 · 자간 · 줄 간격 · 그림자 · 「글자」 탭. 부르는 쪽은 test_fonts.py 예요
 const assert = require("assert");
 const vm = require("vm");
 const { buildHarness, openTab, plain } = require("./engine_harness.js");
@@ -8,19 +8,6 @@ const save = (obj) => ({ touqi_mod_cfg: JSON.stringify(obj) });
 const tests = {};
 
 const GAME_FONT = "font/Fusion Pixel monospaced";
-const fontDisk = (id, variant, fill) => [
-  `Asset/mod/fonts/${id}/26.xfi`, `Asset/mod/fonts/${id}/18.xfi`,
-  `Asset/mod/fonts/${id}/${variant}/26-1.png`, `Asset/mod/fonts/${id}/${variant}/26-2.png`,
-  `Asset/mod/fonts/${id}/${variant}/18-1.png`, `Asset/mod/fonts/shared/${fill}/${variant}/26-3.png`,
-];
-
-function xfi(cell, count, size = 20 + 14 * count) {
-  const v = new DataView(new ArrayBuffer(size));
-  const n = cell === 26 ? 39 : 56;
-  [n, n, cell, cell, count].forEach((x, i) => v.setInt32(i * 4, x, true));
-  return v.buffer;
-}
-
 // 진짜 엔진의 updateMessage 와 같은 순서로 도는 대사 창. 글자마다: 찾기 → 끼우기(42) → 놓기 → 너비 묻기
 const REAL_MESSAGE = `
   var utils = {
@@ -103,76 +90,6 @@ tests["처음 값이면 글꼴 경로도 대사도 원작 그대로예요"] = ()
   }
 };
 
-tests["고른 글꼴의 여섯 파일이 모두 제자리로 이어져요"] = () => {
-  for (const [id, fill] of Object.entries(JSON.parse(process.env.FONT_FILLS))) {
-    for (const [weight, size, variant] of [["regular", "normal", "regular"], ["bold", "large", "bold-large"]]) {
-      const ctx = buildHarness(save({ font: id, fontWeight: weight, fontSize: size }), fontDisk(id, variant, fill));
-      const got = ["$26.xfi", "$26$1.png", "$26$2.png", "$26$3.png", "$18.xfi", "$18$1.png"].map((f) => ctx.fileListFato(GAME_FONT + f));
-      const base = `Asset/mod/fonts/${id}`;
-      assert.deepStrictEqual(got, [`${base}/26.xfi`, `${base}/${variant}/26-1.png`, `${base}/${variant}/26-2.png`,
-        `Asset/mod/fonts/shared/${fill}/${variant}/26-3.png`, `${base}/18.xfi`, `${base}/${variant}/18-1.png`]);
-      assert.ok(ctx.fileListFato("font/font.list").startsWith("https://"), "목록 파일은 그대로예요");
-    }
-  }
-};
-
-tests["한 벌에서 하나라도 없으면 여섯 다 원래 글꼴이에요"] = () => {
-  const disk = fontDisk("jua", "regular", "sans");
-  for (const missing of disk) {
-    const ctx = buildHarness(save({ font: "jua" }), disk.filter((f) => f !== missing));
-    for (const f of ["$26.xfi", "$26$1.png", "$26$3.png", "$18.xfi", "$18$1.png"]) {
-      assert.ok(ctx.fileListFato(GAME_FONT + f).startsWith("https://"), `${missing} 이 없을 때 ${f}`);
-    }
-    assert.strictEqual(ctx.__TOUQI_MODS__.getStatus().errors.length, 1);
-  }
-};
-
-tests["켜고 나서 글꼴을 바꿔도 이번 실행에는 처음 것을 계속 읽고, 다시 켜라고 알려요"] = () => {
-  const disk = [...fontDisk("jua", "regular", "sans"), ...fontDisk("notoserif", "regular", "serif")];
-  const ctx = buildHarness(save({ font: "jua" }), disk);
-  assert.ok(ctx.fileListFato(GAME_FONT + "$26.xfi").includes("/jua/"));
-  vm.runInContext("oaudio.update()", ctx);
-  ctx.__TOUQI_MODS__.setCfg({ font: "notoserif" });
-  assert.ok(ctx.fileListFato(GAME_FONT + "$18.xfi").includes("/jua/"));
-  assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getStatus().restart), ["font"]);
-  ctx.__TOUQI_MODS__.setCfg({ font: "jua" });
-  assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getStatus().restart), []);
-};
-
-tests["모드를 잠깐 끄면 글꼴도 원래 것이에요"] = () => {
-  const ctx = buildHarness(save({ font: "jua", paused: true, textShadow: "strong" }), fontDisk("jua", "regular", "sans"), null, { before });
-  assert.ok(ctx.fileListFato(GAME_FONT + "$26.xfi").startsWith("https://"));
-};
-
-tests["글꼴 파일이 깨졌거나 못 읽으면 원래 글꼴로 켜져요"] = () => {
-  const cases = {
-    "멀쩡함": [200, xfi(26, 100), true],
-    "못 읽음": [404, null, false],
-    "끝이 잘림": [200, xfi(26, 100, 20 + 14 * 100 - 10), false],
-    "너무 짧음": [200, new ArrayBuffer(8), false],
-    "글자 0개": [200, xfi(26, 0), false],
-    "다른 칸": [200, xfi(18, 100), false],
-    "세 장을 넘는 글자 수": [200, xfi(26, 39 * 39 * 3 + 1), false],
-  };
-  for (const [name, [status, buf, ok]] of Object.entries(cases)) {
-    const ctx = buildHarness(save({ font: "jua" }), fontDisk("jua", "regular", "sans"), null, {
-      before(c) {
-        c.SAL_request = (_u, _m, _t, cb) => cb(status, buf);
-        c.__reads = [];
-        vm.runInContext("function ORead(url, done) { __reads.push(url); done && done(this); }", c);
-      },
-    });
-    const url = ctx.fileListFato(GAME_FONT + "$26.xfi");
-    ctx.__done = 0;
-    ctx.__url = url;
-    vm.runInContext("new ORead(__url, function () { __done += 1; }); new ORead('other.bin');", ctx);
-    assert.strictEqual(ctx.__done, 1, name);
-    assert.strictEqual(ctx.__reads[0] === url, ok, name);
-    assert.strictEqual(ctx.fileListFato(GAME_FONT + "$26$1.png").startsWith("https://"), !ok, name + ": 그림도 같은 쪽이어야 해요");
-    assert.strictEqual(ctx.__reads[1], "other.bin");
-  }
-};
-
 tests["자간은 한글 · 반각 · 빈칸이 같은 비율로 좁아지고 그린 뒤에는 원래 너비로 답해요"] = () => {
   const { ctx, glyphs } = say({ letterSpacing: -2 }, "가a 나");
   assert.deepStrictEqual(pos(glyphs).map((p) => p[0]), [120, 144, 168]); // 26→24, 13→12, 빈칸 13→12
@@ -183,16 +100,15 @@ tests["자간은 한글 · 반각 · 빈칸이 같은 비율로 좁아지고 그
   assert.strictEqual(vm.runInContext("BitmapFont.getInstance().blankSpaceW", ctx), 13);
 };
 
-tests["도트와 큰 글자는 3 까지, 보통 크기 글꼴은 4 까지 좁아져요"] = () => {
+tests["도트는 3 까지만 좁아져요"] = () => {
   assert.deepStrictEqual([-2, -3, -4].map((sp) => say({ letterSpacing: sp }, "가나").glyphs[1].x), [144, 143, 143]);
-  for (const [font, size, sp, x] of [["jua", "normal", -4, 142], ["jua", "large", -3, 143], ["jua", "large", -4, 143], ["presentation", "normal", -3, 143], ["presentation", "normal", -4, 142]]) {
-    const variant = size === "large" ? "regular-large" : "regular";
-    const ctx = buildHarness(save({ letterSpacing: sp, font, fontSize: size }), fontDisk(font, variant, "sans"), null, { before });
-    ctx.fileListFato(GAME_FONT + "$26.xfi");
-    const cm = new ctx.CMessage();
-    cm.Talk(["", "", "가나"]);
-    cm.updateMessage();
-    assert.strictEqual(cm.bitMapFontArr[1].x, x, `${font} ${size} ${sp}`);
+};
+
+tests["고른 글꼴이 무엇이든 게임의 도트 글꼴 파일은 그대로 읽어요"] = () => {
+  for (const font of ["jua", "notosans", "engine"]) {
+    const ctx = buildHarness(save({ font }), ["Asset/mod/fonts/notosans/26.xfi", "Asset/mod/fonts/jua/26.xfi"]);
+    for (const f of ["$26.xfi", "$26$3.png", "$18.xfi", "$18$1.png"]) assert.ok(ctx.fileListFato(GAME_FONT + f).startsWith("https://"), font + f);
+    assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getStatus().restart), [], "다시 켜지 않아도 바뀌어요");
   }
 };
 
@@ -272,31 +188,25 @@ tests["그리다 고장 나도 너비가 좁아진 채 남지 않아요"] = () =
   assert.strictEqual(own, cm.view.setChildIndex);
 };
 
-tests["글자 탭의 견본은 밑그림 위에 그려지고 고른 글꼴 그림을 써요"] = () => {
-  const disk = [...fontDisk("jua", "bold", "sans"), "Asset/mod/preview/font-pixel.png", "Asset/mod/preview/font-jua-bold.png"];
-  const ctx = buildHarness({}, disk);
+tests["글자 탭의 견본은 밑그림 위에 그려지고, 도트면 구워 둔 견본 그림을 써요"] = () => {
+  const ctx = buildHarness({}, ["Asset/mod/preview/font-pixel.png"]);
   vm.runInContext("oaudio.update()", ctx);
   const ui = openTab(ctx, "글자");
   const pics = () => plain(ui.sys._touqiModal.childList.filter((c) => c && c.imageUrl).map((c) => c.imageUrl));
   assert.deepStrictEqual(pics(), ["Asset/mod/preview/font-pixel.png"]);
   assert.ok(ui.texts().some((t) => t.includes("도트")), ui.texts().join("|"));
-  const draft = ui.sys._touqiModalDraft;
-  draft.font = "jua";
-  draft.fontWeight = "bold";
-  ui.press("글자");
-  assert.deepStrictEqual(pics(), ["Asset/mod/preview/font-jua-bold.png"]);
-  assert.ok(ui.texts().some((t) => t.includes("주아")), ui.texts().join("|"));
   assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getStatus().errors), []);
 };
 
 tests["큰 글자 묶음은 한 번에 켜지고 한 번에 풀려요"] = () => {
   const ctx = buildHarness({}, []);
+
   const ui = openTab(ctx, "글자");
   const factory = plain(ctx.__TOUQI_MODS__.getCfg());
   ui.press("★ 폰으로 볼 때 큰 글자").press("적용");
   const big = ctx.__TOUQI_MODS__.getCfg();
   assert.deepStrictEqual([big.font, big.fontWeight, big.fontSize, big.textOutline, big.qteMult, big.cautionHints, big.puzzleMoves],
-    ["notosans", "bold", "large", "strong", 2, true, true]);
+    ["auto", "bold", "large", "strong", 2, true, true], "글꼴 모음이 없는 무대라 글꼴만 그대로예요");
   assert.strictEqual(big.theme, factory.theme, "스킨은 그대로예요");
   ui.press("큰 글자 묶음 풀기").press("적용");
   assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getCfg()), factory);

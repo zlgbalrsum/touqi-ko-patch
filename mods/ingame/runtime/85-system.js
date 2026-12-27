@@ -1,48 +1,10 @@
   // =========================================================================
   // 85. 게임 설정 화면(`SSystem`)에 `[모드 설정]` 단추 달기
-  //   4꼴(자막 띠 · 종이와 패 · 또렷하게 · 원작)마다 돌아가기 · 타이틀로 단추와 한 식구처럼 놓아요
+  //   원작에서는 단추 하나, 두칠 테마 스킨에서는 매달린 띠(78-strips.js)로 놓아요
   // =========================================================================
   function entryButtonSpec(c) {
-    var shape = shapeOf(c);
-    var sid = shape ? shape.id : "original";
-    if (sid === "realda") {
-      // 자막 띠: 돌아가기 [730,68,170x46] · 타이틀로 [730,124,170x46] 바로 아래 10px 간격
-      return {
-        shapeId: "realda",
-        x: 730, y: 180, w: 170, h: 46, r: 0,
-        fill: shapeColor(c, "menu", "soft"), fillAlpha: 178,
-        leftBar: shapeColor(c, "menu", "line"), leftBarW: 2,
-        ink: shapeColor(c, "menu", "text"),
-        align: "left", padX: 18, size: 20
-      };
-    }
-    if (sid === "realna") {
-      // 종이와 패: 돌아가기 [728,66,176x52] · 타이틀로 [728,128,176x52] 바로 아래 10px 간격
-      return {
-        shapeId: "realna",
-        x: 728, y: 190, w: 176, h: 52, inset: 2, r: 0,
-        fill: shapeColor(c, "menu", "soft"), fillAlpha: 245,
-        border: shapeColor(c, "menu", "line"), borderW: 1,
-        leftBar: shapeColor(c, "menu", "pair"), leftBarW: 2,
-        ink: shapeColor(c, "menu", "text"),
-        align: "left", padX: 18, size: 20
-      };
-    }
-    if (sid === "realga") {
-      // 또렷하게: 돌아가기 [728,66,176x52] · 타이틀로 [728,128,176x52] 바로 아래 10px 간격
-      return {
-        shapeId: "realga",
-        x: 728, y: 190, w: 176, h: 52, inset: 5, r: 0,
-        outerFill: shapeColor(c, "menu", "desk"), outerAlpha: 235, outerInset: 2,
-        fill: shapeColor(c, "menu", "paper"), fillAlpha: 245,
-        border: shapeColor(c, "menu", "line"), borderW: 1,
-        leftBar: shapeColor(c, "menu", "accentText"), leftBarW: 2,
-        ink: shapeColor(c, "menu", "text"),
-        align: "left", padX: 16, size: 20
-      };
-    }
     // 원작(순정 设置.png): 꽃 마스코트([755..920, 180..376])와 설정 틀(y=27..388)을 피한 우측 하단
-    var pal = paletteOf(partPaletteId(c, "menu")).modal;
+    var pal = paletteOf(c.theme).modal;
     return {
       shapeId: "original",
       x: 730, y: 412, w: 170, h: 44, r: 0,
@@ -74,7 +36,7 @@
       spec.onClick = function () {
         openModModal(sysInst);
       };
-      var modBtn = makeButton(spec);
+      var modBtn = makeStripEntry(cfg, spec.onClick) || makeButton(spec);
       modBtn._touqiEntryShape = spec.shapeId;
       sysInst.container.addChild(modBtn);
       sysInst._touqiModBtn = modBtn;

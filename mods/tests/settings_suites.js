@@ -8,8 +8,8 @@ const CFG = "touqi_mod_cfg";
 const BOOT = "touqi_mod_boot";
 const stored = (ctx, key = CFG) => JSON.parse(ctx.__storage[key]);
 const save = (obj) => ({ [CFG]: typeof obj === "string" ? obj : JSON.stringify(obj) });
-// 스킨 목록에서 오른쪽으로 한 칸 옮겨 가면 닿는 둘째 스킨. 차례는 palettes.json 이 정해요
-const NEXT_SKIN = require("../ingame/palettes.json").palettes[1].id;
+const NEXT_SKIN = "meok"; // 「원작 그대로」에서 오른쪽으로 한 칸
+const SHORT = { textOutline: "외곽선", textShadow: "그림자" }; // 한 줄에 나란히 두어 짧게 적어요
 const tests = {};
 
 tests["탭 다섯이 나오고, 고르기만 해서는 게임도 저장본도 안 바뀌어요"] = () => {
@@ -18,7 +18,7 @@ tests["탭 다섯이 나오고, 고르기만 해서는 게임도 저장본도 �
   assert.strictEqual(ui.sys._touqiModal.element.zIndex, 6200);
   assert.strictEqual(ui.sys._touqiModal.block, true);
   for (const label of ["스킨", "글자", "화면", "색·효과", "편의"]) ui.press(label);
-  ui.press("스킨").press("공주풍").press("닫기");
+  ui.press("글자").press("연분홍").press("닫기");
   assert.ok(ui.sys._touqiModal && ui.texts().some((t) => t.includes("적용하지 않고 닫아요")));
   ui.press("닫기");
   assert.strictEqual(ctx.__storage[CFG], undefined);
@@ -32,58 +32,62 @@ tests["적용하면 저장되고 떠 있는 그림까지 바로 바뀌어요"] =
   ctx.tv.canvas.GamePictrue.push(pic);
   const cm = new ctx.CMessage();
   ctx.tv.canvas.message.push(cm);
-  const ui = openTab(ctx, "스킨").press("공주풍").press("편의").pick("눈알을 스킨 색으로", "켜짐").pick("제한 시간", "3배").press("적용");
-  assert.strictEqual(stored(ctx).theme, "princess");
+  const ui = openTab(ctx, "스킨").press("두칠 테마 스킨").press("편의").pick("눈알을 스킨 색으로", "켜짐").pick("제한 시간", "3배").press("적용");
+  assert.deepStrictEqual([stored(ctx).shape, stored(ctx).theme], ["maedan", "meok"]);
   assert.strictEqual(stored(ctx).qteMult, 3);
-  assert.strictEqual(stored(ctx).v, 2);
-  assert.strictEqual(pic.imageUrl, "Asset/mod/eyes_princess/34b180a1337d_e451eb37.png");
-  assert.strictEqual(cm.bg.imageUrl, "Asset/mod/skin_princess/skin_dialog.png");
-  assert.strictEqual(ui.sys.bg.imageUrl, "Asset/mod/skin_princess/skin_setting.png");
+  assert.strictEqual(stored(ctx).v, 3);
+  assert.strictEqual(pic.imageUrl, "Asset/mod/eyes_meok/34b180a1337d_e451eb37.png");
+  assert.strictEqual(cm.bg.imageUrl, "Asset/mod/skin_meok/skin_dialog.png");
+  assert.strictEqual(ui.sys.bg.imageUrl, "Asset/mod/skin_meok/skin_setting.png");
   const again = buildHarness(ctx.__storage, FULL_DISK);
   assert.deepStrictEqual(plain(again.__TOUQI_MODS__.getCfg()), stored(ctx));
   assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getStatus().errors), []);
 };
 
 tests["이 탭 초기화는 이 탭만 저장하고, 다른 탭에서 고르다 만 것은 저장하지 않아요"] = () => {
-  const ctx = buildHarness(save({ theme: "pastel", replaceEyes: true, 새항목: 7 }), FULL_DISK);
-  const ui = openTab(ctx, "스킨").press("햇살").press("편의").press("이 탭 초기화");
+  const ctx = buildHarness(save({ textColor: "mint", replaceEyes: true, 새항목: 7 }), FULL_DISK);
+  const ui = openTab(ctx, "글자").press("따뜻한 흰색").press("편의").press("이 탭 초기화");
   assert.strictEqual(stored(ctx).replaceEyes, true, "첫 누름에서는 저장하지 않아요");
   assert.strictEqual(ui.sys._touqiModalDraft.replaceEyes, true);
   ui.press("이 탭 초기화");
   assert.strictEqual(stored(ctx).replaceEyes, false);
-  assert.strictEqual(stored(ctx).theme, "pastel", "고르다 만 햇살이 저장되면 안 돼요");
-  assert.strictEqual(ui.sys._touqiModalDraft.theme, "daylight", "고르던 것은 창에 남아요");
+  assert.strictEqual(stored(ctx).textColor, "mint", "고르다 만 햇살이 저장되면 안 돼요");
+  assert.strictEqual(ui.sys._touqiModalDraft.textColor, "warm", "고르던 것은 창에 남아요");
   assert.strictEqual(stored(ctx).새항목, 7);
 };
 
 tests["전체 초기화는 한 번 더 물어보고, 내 판과 모르는 이름은 남겨요"] = () => {
-  const mine1 = { dialog: "night", name: "original", menu: "original", choice: "original", mark: "original" };
-  const ctx = buildHarness(save({ theme: "pastel", replaceEyes: true, mine1, 새항목: [1] }), FULL_DISK);
+  const looks = { 1: { textColor: "pink" } };
+  const ctx = buildHarness(save({ textColor: "mint", replaceEyes: true, looks, 새항목: [1] }), FULL_DISK);
   const ui = openTab(ctx).press("전체 초기화");
-  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().theme, "pastel");
+  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().textColor, "mint");
   ui.press("스킨").press("전체 초기화"); // 다른 단추를 누르면 물음이 풀려요
-  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().theme, "pastel");
+  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().textColor, "mint");
   ui.press("한 번 더 누르면 초기화");
   const s = stored(ctx);
   assert.strictEqual(s.theme, "original");
   assert.strictEqual(s.replaceEyes, false);
-  assert.deepStrictEqual(s.mine1, mine1);
+  assert.deepStrictEqual(s.looks, looks);
   assert.deepStrictEqual(s.새항목, [1]);
 };
 
 tests["모드 잠깐 끄기는 고른 값을 두고 화면만 원작으로 돌려요"] = () => {
-  const ctx = buildHarness(save({ theme: "princess", replaceEyes: true }), FULL_DISK);
+  const ctx = buildHarness(save({ theme: "meok", replaceEyes: true }), FULL_DISK);
   openTab(ctx, "스킨").pick("모드", "잠깐 끄기").press("적용");
-  assert.strictEqual(stored(ctx).theme, "princess");
+  assert.strictEqual(stored(ctx).theme, "meok");
   assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "https://cdn.orig/graphics/ui/设置.png");
   assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().theme, "original");
   openTab(ctx, "스킨").pick("모드", "쓰기").press("적용");
-  assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "Asset/mod/skin_princess/skin_setting.png");
+  assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "Asset/mod/skin_meok/skin_setting.png");
 };
 
 tests["다시 켜면 적용: 켤 때 먹은 값과 다를 때만 알려요(잠깐 끄기까지 셈해요)"] = () => {
   const ctx = buildHarness(save({ font: "jua" }), FULL_DISK);
   const m = ctx.__TOUQI_MODS__;
+  // 지금은 다시 켜야 하는 항목이 없어요. 새로 생길 때를 위해 글꼴을 그런 항목으로 바꿔 놓고 봐요
+  assert.ok(m.schema.options.every((o) => o.apply !== "restart"));
+  const slow = (c) => { c.__TOUQI_MODS__.schema.options.find((o) => o.key === "font").apply = "restart"; };
+  slow(ctx);
   const waiting = () => plain(m.getStatus().restart);
   ctx.oaudio.update();
   assert.deepStrictEqual(waiting(), []);
@@ -94,6 +98,7 @@ tests["다시 켜면 적용: 켤 때 먹은 값과 다를 때만 알려요(잠�
   m.setCfg({ font: "jua", paused: true });
   assert.deepStrictEqual(waiting(), ["font"]);
   const off = buildHarness(save({ font: "jua", paused: true }), FULL_DISK);
+  slow(off);
   off.oaudio.update();
   assert.deepStrictEqual(plain(off.__TOUQI_MODS__.getStatus().restart), []);
   off.__TOUQI_MODS__.setCfg({ font: "jua" });
@@ -102,8 +107,8 @@ tests["다시 켜면 적용: 켤 때 먹은 값과 다를 때만 알려요(잠�
 
 tests["옛 저장본: 공포 완화 하나를 셋으로 옮기고, 새 이름이 있으면 새 것을 써요"] = () => {
   const read = (o) => plain(buildHarness(save(o), []).__TOUQI_MODS__.getCfg());
-  const a = read({ theme: "mint", horrorCalm: "zero", textOutline: true, qteMult: "2" });
-  assert.deepStrictEqual([a.theme, a.flashCalm, a.shakeCalm, a.effectCalm, a.horrorCalm], ["pastel", "zero", "zero", "zero", "zero"]);
+  const a = read({ textColor: "mint", horrorCalm: "zero", textOutline: true, qteMult: "2" });
+  assert.deepStrictEqual([a.textColor, a.flashCalm, a.shakeCalm, a.effectCalm, a.horrorCalm], ["mint", "zero", "zero", "zero", "zero"]);
   assert.deepStrictEqual([a.textOutline, a.qteMult], ["standard", 2]);
   const b = read({ horrorCalm: "zero", flashCalm: "off" });
   assert.deepStrictEqual([b.flashCalm, b.shakeCalm, b.horrorCalm], ["off", "zero", "soft"]);
@@ -113,28 +118,28 @@ tests["망가진 저장본이어도 처음 값으로 켜져요"] = () => {
   for (const bad of ["null", "[]", "{", "\"글\"", "[{\"theme\":\"princess\"}]", "3"]) {
     const ctx = buildHarness(save(bad), []);
     assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().theme, "original", bad);
-    ctx.__TOUQI_MODS__.setCfg({ theme: "pastel" });
-    assert.strictEqual(stored(ctx).theme, "pastel");
+    ctx.__TOUQI_MODS__.setCfg({ textColor: "mint" });
+    assert.strictEqual(stored(ctx).textColor, "mint");
   }
 };
 
 tests["저장소가 늦게 답해도 값이 먹고, 저장이 안 되면 알려요"] = () => {
-  const ctx = buildHarness(save({ theme: "princess", font: "jua" }), FULL_DISK, null, { asyncStorage: true });
+  const ctx = buildHarness(save({ textColor: "pink", font: "jua" }), FULL_DISK, null, { asyncStorage: true });
   assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().theme, "original");
   while (ctx.__late.length) ctx.__late.shift()();
-  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().theme, "princess");
+  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().textColor, "pink");
   assert.strictEqual(stored(ctx, BOOT).n, 1);
   ctx.oaudio.update();
   assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getStatus().restart), []);
   const broken = buildHarness({}, FULL_DISK, null, { brokenSave: true });
-  const ui = openTab(broken, "스킨").press("공주풍").press("적용");
+  const ui = openTab(broken, "글자").press("연분홍").press("적용");
   assert.ok(ui.texts().some((t) => t.includes("저장하지 못했어요")));
-  assert.strictEqual(broken.__TOUQI_MODS__.getActiveCfg().theme, "princess");
+  assert.strictEqual(broken.__TOUQI_MODS__.getActiveCfg().textColor, "pink");
 };
 
 tests["두 번 잇달아 켜지다 멈추면 세 번째는 모드를 쉬게 하고, 적용을 누르면 풀려요"] = () => {
   const disk = FULL_DISK;
-  let store = save({ theme: "princess" });
+  let store = save({ textColor: "pink" });
   const boot = () => {
     const ctx = buildHarness(store, disk);
     store = ctx.__storage;
@@ -147,19 +152,19 @@ tests["두 번 잇달아 켜지다 멈추면 세 번째는 모드를 쉬게 하�
     const c = boot(); // 쉬는 동안은 몇 번을 켜도 쉬어요
     assert.strictEqual(c.__TOUQI_MODS__.getStatus().safeMode, true);
     assert.strictEqual(c.__TOUQI_MODS__.getActiveCfg().theme, "original");
-    assert.strictEqual(c.__TOUQI_MODS__.getCfg().theme, "princess");
+    assert.strictEqual(c.__TOUQI_MODS__.getCfg().textColor, "pink");
     for (let t = 0; t < 200; t++) c.oaudio.update();
   }
   const ctx = boot();
   const ui = openTab(ctx);
   assert.ok(ui.texts().some((t) => t.includes("쉬게 했어요")));
   ui.press("적용");
-  assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().theme, "princess");
+  assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().textColor, "pink");
   assert.strictEqual(boot().__TOUQI_MODS__.getStatus().safeMode, false);
 };
 
 tests["제대로 켜지면 세던 숫자를 0 으로 돌리고, 아무것도 안 고른 사람은 세지 않아요"] = () => {
-  const ctx = buildHarness(save({ theme: "princess" }), FULL_DISK);
+  const ctx = buildHarness(save({ textColor: "pink" }), FULL_DISK);
   for (let t = 0; t < 90; t++) ctx.oaudio.update();
   assert.strictEqual(stored(ctx, BOOT).n, 0);
   const clean = buildHarness({}, []);
@@ -170,34 +175,34 @@ tests["제대로 켜지면 세던 숫자를 0 으로 돌리고, 아무것도 안
 tests["이상한 숫자나 다른 판의 숫자로는 모드가 꺼지지 않아요"] = () => {
   const v = buildHarness({}, []).__TOUQI_MODS__.version;
   for (const raw of [{ n: "2", v }, { n: null, v }, { n: 2.5, v }, { n: 9, v: "옛판" }, 7, "{"]) {
-    const ctx = buildHarness({ ...save({ theme: "princess" }), [BOOT]: typeof raw === "string" ? raw : JSON.stringify(raw) }, FULL_DISK);
+    const ctx = buildHarness({ ...save({ textColor: "pink" }), [BOOT]: typeof raw === "string" ? raw : JSON.stringify(raw) }, FULL_DISK);
     assert.strictEqual(ctx.__TOUQI_MODS__.getStatus().safeMode, false, JSON.stringify(raw));
   }
 };
 
 tests["재료가 없는 것은 못 고르지만, 이미 고른 값은 지우지 않아요"] = () => {
   const index = { v: 2, eyes: {}, skin: {}, audio: null, have: [] };
-  const ctx = buildHarness(save({ theme: "princess" }), [], index);
-  const ui = openTab(ctx, "스킨").press("파스텔");
-  assert.strictEqual(ui.sys._touqiModalDraft.theme, "princess");
+  const ctx = buildHarness(save({ font: "jua" }), [], index);
+  const ui = openTab(ctx, "글자").press("고운돋움");
+  assert.strictEqual(ui.sys._touqiModalDraft.font, "jua");
   assert.ok(ui.texts().some((t) => t.includes("모드-설정.bat")));
   ui.press("적용");
-  assert.strictEqual(stored(ctx).theme, "princess");
-  assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "https://cdn.orig/graphics/ui/设置.png");
-  ui.press("원작").press("적용");
-  assert.strictEqual(stored(ctx).theme, "original");
+  assert.strictEqual(stored(ctx).font, "jua");
+  ui.press("도트").press("적용");
+  assert.strictEqual(stored(ctx).font, "pixel");
 };
 
 tests["없앤 꾸미기: 옛 저장본에 있으면 버리고, 적용할 때 파일에서도 빠져요"] = () => {
-  const gone = { ribbon: true, cuteParticles: "sparkle", cheekBlush: true, emotionStickers: true, miniMascot: "cat", speakerSymbol: true };
-  const ctx = buildHarness(save({ ...gone, theme: "pastel", cuteAudio: "cute", 새항목: 7 }), FULL_DISK);
+  const gone = { ribbon: true, cuteParticles: "sparkle", cheekBlush: true, emotionStickers: true, miniMascot: "cat", speakerSymbol: true,
+    modalHue: "jusa", modalTone: "day", mine1: { dialog: "night" }, mine2: {}, mine3: null, partDialog: "night", partName: "jusa", partMenu: "auto", partChoice: "mine1" };
+  const ctx = buildHarness(save({ ...gone, textColor: "mint", cuteAudio: "cute", 새항목: 7 }), FULL_DISK);
   assert.deepStrictEqual(Object.keys(gone).sort(), plain(ctx.__TOUQI_MODS__.schema.retired).sort());
   const ui = openTab(ctx, "편의");
   assert.ok(!ui.texts().some((t) => /리본|스티커|마스코트|귀염|벚꽃|하트/.test(t)), ui.texts().join("|"));
   ui.pick("제한 시간", "2배").press("적용");
   const s = stored(ctx);
   for (const k of Object.keys(gone)) assert.ok(!(k in s), k);
-  assert.deepStrictEqual([s.theme, s.cuteAudio, s.qteMult, s.새항목], ["pastel", "mute_horror", 2, 7]);
+  assert.deepStrictEqual([s.textColor, s.cuteAudio, s.qteMult, s.새항목], ["mint", "mute_horror", 2, 7]);
   assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getStatus().errors), []);
 };
 
@@ -271,8 +276,104 @@ const subtabText = (ui) => ui.texts().find((t) => /\(\d+ \/ \d+\)/.test(t)) || "
 
 function guardedStage(extra = {}) {
   const v = buildHarness({}, []).__TOUQI_MODS__.version;
-  return stage({ ...save({ theme: "night", font: "jua", desat: 20 }), [BOOT]: JSON.stringify({ n: 2, v }) }, extra);
+  return stage({ ...save({ textColor: "cool", font: "jua", desat: 20 }), [BOOT]: JSON.stringify({ n: 2, v }) }, extra);
 }
+
+// ---- 「두칠 테마 스킨」 창 -----------------------------------------------------------
+const STRIP_FILES = [...new Set(fs.readFileSync(process.env.ENGINE_HARNESS_RUNTIME, "utf8").match(/"[a-z0-9-]+\.png"/g).map((f) => f.slice(1, -1)))];
+const STRIP_DISK = [...FULL_DISK, ...require("../ingame/palettes.json").palettes.flatMap((p) => STRIP_FILES.map((f) => `Asset/mod/shape_maedan/${p.id}/${f}`))];
+const STRIP_INDEX = { v: 2, eyes: {}, skin: {}, audio: null, have: ["shape_maedan", "skin_meok", "skin_meok", "fonts/notoserifhd"] };
+const THANKS_WORDS = "디자인 허락해 준 두칠 테마 깡에게 정말 고마워!!! 깡싸에 두칠붐 와라!";
+const THANKS_LINKS = ["https://kkangtong.xyz/posts/183981", "https://kkangtong.xyz/posts/183837"];
+const stripStage = (cfg) => {
+  const opened = [];
+  const ctx = stage(save({ shape: "maedan", theme: "meok", ...cfg }), { disk: STRIP_DISK, index: STRIP_INDEX, engine(c) { c.SAL_openWebView = (url) => opened.push(url); c.SAL_setElementScale = () => {}; } });
+  return Object.assign(ctx, { opened });
+};
+
+tests["스킨 창: 다섯 탭의 모든 조각이 화면 안에 있고, 글자는 15 아래로 안 내려가고, 누르는 자리가 안 겹쳐요"] = () => {
+  const ctx = stripStage();
+  const ui = openTab(ctx);
+  const check = (name) => {
+    const pads = [];
+    for (const c of ui.sys._touqiModal.childList) {
+      const [x, y, w, h] = c.rect || [c.x, c.y, c.width || 0, c.height || 0];
+      assert.ok(x >= 0 && y >= 0 && x + w <= 960.5 && y + h <= 540.5, `${name}: ${c._touqiLabel || c.text || "도형"} ${[x, y, w, h]}`);
+      if (c.text && c.size) assert.ok(c.size >= 15, `${name}: ${c.text} ${c.size}`);
+      if (c._touqiLabel) pads.push([c._touqiLabel, x, y, w, h]);
+    }
+    pads.forEach((a, i) => pads.slice(i + 1).forEach((b) => {
+      const over = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]) > 1 && Math.min(a[2] + a[4], b[2] + b[4]) - Math.max(a[2], b[2]) > 1;
+      assert.ok(!over || a[0].split(":")[0] === b[0].split(":")[0] && b[0].endsWith(":list"), `${name}: ${a} / ${b}`);
+    }));
+    assert.ok(pads.length > 9, `${name}: 누르는 자리가 ${pads.length}개뿐이에요`);
+    noErrors(ctx);
+  };
+  for (const id of ["skin", "text", "screen", "effect", "ease"]) { ui.press("tab:" + id); check(id); }
+  ui.press("tab:effect").press("subtab:tone"); check("밝기");
+  ui.press("tab:text").press("font"); check("글꼴 목록");
+  ui.press("listBack");
+};
+
+tests["스킨 창: 고마움 글이 한 글자도 안 바뀌고, 두 주소가 보이고, 누르면 그 주소만 열려요"] = () => {
+  let ctx, ui;
+  for (const cfg of [{ font: "pixel", fontSize: "large", letterSpacing: 10, textWide: 110, lineHeight: 60 }, {}]) { // 한패를 다시 깔아 조선굴림이 빠졌거나 글자를 크게 잡아도 두 줄이에요
+    ctx = stripStage(cfg);
+    ui = openTab(ctx).press("tab:skin");
+    const lines = ui.sys._touqiModal.childList.filter((c) => c.text && THANKS_WORDS.includes(c.text) && c.y > 420);
+    assert.strictEqual(lines.map((c) => c.text).join(" "), THANKS_WORDS);
+    for (const c of lines) assert.ok(c.y + c.size * 1.3 <= 506, `주소와 겹쳐요: ${c.text} ${c.y} ${c.size}`);
+  }
+  const deep = (c) => [c && c.text, ...((c && c.childList) || []).flatMap(deep)].filter(Boolean);
+  const words = ui.sys._touqiModal.childList.flatMap(deep);
+  for (const url of THANKS_LINKS) assert.ok(words.includes(url.replace("https://", "")), url);
+  ui.press("thanks:0").press("thanks:1");
+  assert.deepStrictEqual(ctx.opened, THANKS_LINKS);
+  noErrors(ctx);
+};
+
+tests["스킨은 켜고 끄기 하나예요: 어느 창에서 바꿔도 모양과 색이 한 벌로 움직여요"] = () => {
+  const both = (ui) => [draftOf(ui).shape, draftOf(ui).theme];
+  const off = stage({}, { disk: STRIP_DISK, index: STRIP_INDEX, engine(c) { c.SAL_setElementScale = () => {}; } });
+  let ui = openTab(off, "스킨");
+  assert.deepStrictEqual(both(ui), ["original", "original"], "처음 설치는 원작이에요");
+  assert.deepStrictEqual(both(ui.press("두칠 테마 스킨")), ["maedan", "meok"]);
+  noErrors(off);
+  const on = stripStage();
+  ui = openTab(on).press("tab:skin");
+  assert.deepStrictEqual(both(ui.press("shape:original")), ["original", "original"]);
+  noErrors(on);
+};
+
+tests["옛 저장본: 없앤 꼴 · 색 스킨은 두칠 테마 스킨으로, 원작은 원작으로 읽어요"] = () => {
+  const read = (o) => { const ctx = buildHarness(save(o), FULL_DISK); const c = ctx.__TOUQI_MODS__.getCfg(); noErrors(ctx); return [c.shape, c.theme]; };
+  const on = ["maedan", "meok"], off = ["original", "original"];
+  for (const shape of ["realga", "realna", "realda", "sample"]) for (const theme of ["original", "jijeon"]) assert.deepStrictEqual(read({ v: 2, shape, theme }), on, shape);
+  for (const theme of ["jusa", "jijeon", "ikki", "eyeease", "night", "cheonji", "princess", "daylight", "pastel", "mine1"]) assert.deepStrictEqual(read({ v: 2, theme }), on, theme);
+  for (const cfg of [{}, { v: 2 }, { v: 2, shape: "original", theme: "original" }, { v: 2, theme: "dark" }, { v: 3, shape: "original", theme: "meok" }, { theme: "모르는 이름" }]) assert.deepStrictEqual(read(cfg), off, JSON.stringify(cfg));
+};
+
+tests["글꼴 옛 저장본: 처음 값이던 도트는 「스킨 따라」로, 직접 고른 글꼴은 그대로 읽어요"] = () => {
+  const read = (o) => buildHarness(save(o), FULL_DISK).__TOUQI_MODS__.getCfg().font;
+  assert.deepStrictEqual([read({}), read({ v: 2, font: "pixel" }), read({ v: 2, font: "jua" }), read({ v: 3, font: "pixel" }), read({ v: 3, font: "없는것" })], ["auto", "auto", "jua", "pixel", "auto"]);
+};
+tests["스킨 창: 적용 · 되돌리기 · 내 판 · 키보드가 옛 창과 똑같이 먹어요"] = () => {
+  const ctx = stripStage();
+  const ui = openTab(ctx).press("tab:effect").press("shakeCalm:zero").press("apply");
+  assert.strictEqual(stored(ctx).shakeCalm, "zero");
+  ui.press("tab:skin").press("look1:save");
+  assert.ok(stored(ctx).looks);
+  ui.press("tab:effect").press("resetTab");
+  assert.strictEqual(stored(ctx).shakeCalm, "zero", "한 번 더 물어요");
+  ui.press("resetTab");
+  assert.strictEqual(stored(ctx).shakeCalm, "off");
+  ui.press("shakeCalm:soft");
+  ctx.tap("esc");
+  assert.ok(ui.sys._touqiModal, "고르던 것이 있으면 한 번 더 물어요");
+  ctx.tap("esc");
+  assert.ok(!ui.sys._touqiModal);
+  noErrors(ctx);
+};
 
 tests["같이 온 패드 닫기와 열기는 단추 순서에 관계없이 한 번만 처리해요"] = () => {
   for (const pair of [{ RIGHT_BUMPER: true, B: true }, { B: true, RIGHT_BUMPER: true }]) {
@@ -291,8 +392,8 @@ tests["같이 온 패드 닫기와 열기는 단추 순서에 관계없이 한 �
 };
 
 tests["방향키로 자리를 옮기면 닫기나 초기화를 다시 확인해요"] = () => {
-  const ctx = stage(save({ theme: "night" }));
-  const ui = openTab(ctx, "스킨").press("공주풍");
+  const ctx = stage(save({ textColor: "cool" }));
+  const ui = openTab(ctx, "글자").press("연분홍");
   ctx.tap("esc").tap("down").tap("esc");
   assert.ok(ui.sys._touqiModal);
   ui.press("스킨");
@@ -302,7 +403,7 @@ tests["방향키로 자리를 옮기면 닫기나 초기화를 다시 확인해�
   ctx.tap("up");
   assert.ok(!ui.btn("한 번 더 누르면 초기화"));
   ctx.tap("down").tap("enter");
-  assert.strictEqual(stored(ctx).theme, "night");
+  assert.strictEqual(stored(ctx).textColor, "cool");
   noErrors(ctx);
 };
 
@@ -336,9 +437,9 @@ tests["보호 중에는 탭과 전체 초기화 모두 다른 설정을 다시 �
     const api = ctx.__TOUQI_MODS__;
     assert.strictEqual(api.getStatus().safeMode, true);
     assert.strictEqual(stored(ctx, BOOT).n, 2);
-    assert.strictEqual(api.getActiveCfg().font, "pixel");
+    assert.strictEqual(api.getActiveCfg().font, "auto");
     assert.strictEqual(stored(ctx).theme, "original");
-    assert.strictEqual(stored(ctx).font, all ? "pixel" : "jua");
+    assert.strictEqual(stored(ctx).font, all ? "auto" : "jua");
     ui.press("적용");
     assert.strictEqual(api.getStatus().safeMode, false);
     assert.strictEqual(stored(ctx, BOOT).n, 0);
@@ -352,17 +453,17 @@ tests["보호 중 저장에 실패하면 부팅 실패 횟수와 선택을 지�
     const write = c.SAL_setStorage;
     c.SAL_setStorage = (key, value) => key === CFG && reject ? false : write(key, value);
   } });
-  const ui = openTab(ctx, "스킨").press("햇살").press("적용");
+  const ui = openTab(ctx, "글자").press("따뜻한 흰색").press("적용");
   ctx.tick(180);
   assert.strictEqual(ctx.__TOUQI_MODS__.getStatus().safeMode, true);
   assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().theme, "original");
   assert.strictEqual(stored(ctx, BOOT).n, 2);
-  assert.strictEqual(stored(ctx).theme, "night");
-  assert.strictEqual(draftOf(ui).theme, "daylight");
+  assert.strictEqual(stored(ctx).textColor, "cool");
+  assert.strictEqual(draftOf(ui).textColor, "warm");
   assert.ok(ui.texts().some((t) => t.includes("저장하지 못했어요")));
   reject = false;
   ui.press("적용");
-  assert.strictEqual(stored(ctx).theme, "daylight");
+  assert.strictEqual(stored(ctx).textColor, "warm");
   assert.strictEqual(stored(ctx, BOOT).n, 0);
   noErrors(ctx);
 };
@@ -373,19 +474,19 @@ tests["보호 중 전체 초기화 뒤 다시 켜서 새 값을 직접 적용하
   assert.strictEqual(stored(first, BOOT).n, 2);
   const next = stage(first.__storage);
   assert.strictEqual(next.__TOUQI_MODS__.getActiveCfg().theme, "original");
-  openTab(next, "스킨").press("햇살").press("적용");
+  openTab(next, "글자").press("따뜻한 흰색").press("적용");
   assert.strictEqual(stored(next, BOOT).n, 1);
   next.tick(90);
   assert.strictEqual(stored(next, BOOT).n, 0);
   const last = stage(next.__storage);
   assert.strictEqual(last.__TOUQI_MODS__.getStatus().safeMode, false);
-  assert.strictEqual(last.__TOUQI_MODS__.getActiveCfg().theme, "daylight");
+  assert.strictEqual(last.__TOUQI_MODS__.getActiveCfg().textColor, "warm");
 };
 
 tests["부팅 기록만 응답하지 않아도 재시도할 때 읽지 못했던 값은 보존해요"] = () => {
-  const initial = { theme: "night", font: "jua", desat: 20, looks: { 2: { theme: "pastel" } }, 낯선항목: [4, 5] };
+  const initial = { textColor: "cool", font: "jua", desat: 20, looks: { 2: { textColor: "mint" } }, 낯선항목: [4, 5] };
   const ctx = stage(save(initial), { asyncStorage: true });
-  const ui = openTab(ctx, "스킨").press("햇살");
+  const ui = openTab(ctx, "글자").press("따뜻한 흰색");
   ctx.__late.shift()();
   const lateBoot = ctx.__late.shift();
   ctx.tick(305);
@@ -395,13 +496,13 @@ tests["부팅 기록만 응답하지 않아도 재시도할 때 읽지 못했던
   ui.press("적용");
   lateBoot();
   const result = stored(ctx);
-  assert.deepStrictEqual([result.theme, result.font, result.desat, result.looks, result.낯선항목],
-    ["daylight", "jua", 20, initial.looks, initial.낯선항목]);
+  assert.deepStrictEqual([result.textColor, result.font, result.desat, result.looks, result.낯선항목],
+    ["warm", "jua", 20, initial.looks, initial.낯선항목]);
   noErrors(ctx);
 };
 
 tests["느린 저장소에서 두 번 연속 모드가 멈추면 세 번째에 보호해요"] = () => {
-  let storage = save({ theme: "night" });
+  let storage = save({ textColor: "cool" });
   for (let run = 1; run <= 3; run++) {
     const ctx = stage(storage, { asyncStorage: true });
     ctx.tick(110);
@@ -409,7 +510,7 @@ tests["느린 저장소에서 두 번 연속 모드가 멈추면 세 번째에 �
     storage = ctx.__storage;
     assert.strictEqual(stored(ctx, BOOT).n, Math.min(run, 2));
     assert.strictEqual(ctx.__TOUQI_MODS__.getStatus().safeMode, run === 3);
-    assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().theme, run === 3 ? "original" : "night");
+    assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().textColor, run === 3 ? "auto" : "cool");
     noErrors(ctx);
   }
 };
@@ -417,17 +518,17 @@ tests["느린 저장소에서 두 번 연속 모드가 멈추면 세 번째에 �
 tests["읽기 중 키보드·패드·휠로 다른 항목을 보면 적용 예약을 취소해요"] = () => {
   for (const action of [c => c.tap("tab"), c => c.tap("down"), c => c.pad({ RIGHT_BUMPER: true }),
     c => c.__wheels[0]({ wheelDelta: -120 }), c => c.__wheels[0]({ wheelDelta: 120 })]) {
-    const initial = { theme: "night", font: "jua" };
+    const initial = { textColor: "cool", font: "jua" };
     const ctx = stage(save(initial), { asyncStorage: true });
-    const ui = openTab(ctx, "스킨").press("햇살").press("색·효과").press("적용");
+    const ui = openTab(ctx, "글자").press("따뜻한 흰색").press("색·효과").press("적용");
     action(ctx);
     ctx.tick();
     assert.ok(!ui.texts().some((t) => t.includes("고른 값만 적용해요")));
     while (ctx.__late.length) ctx.__late.shift()();
     assert.deepStrictEqual(stored(ctx), initial);
-    assert.strictEqual(draftOf(ui).theme, "daylight");
+    assert.strictEqual(draftOf(ui).textColor, "warm");
     ui.press("적용");
-    assert.strictEqual(stored(ctx).theme, "daylight");
+    assert.strictEqual(stored(ctx).textColor, "warm");
     noErrors(ctx);
   }
 };
@@ -435,13 +536,13 @@ tests["읽기 중 키보드·패드·휠로 다른 항목을 보면 적용 예�
 tests["패드 두 개가 한두 장면 어긋나도 미적용 닫기가 통과되지 않아요"] = () => {
   for (const frames of [1, 2]) {
     const ctx = stage();
-    const ui = openTab(ctx, "스킨").press("햇살");
+    const ui = openTab(ctx, "글자").press("따뜻한 흰색");
     const send = (one, two) => ctx.OnKeyDown({ joysticks: [{ B: one }, { B: two }] });
     send(true, false);
     ctx.tick(frames);
     send(true, true);
     assert.ok(ui.sys._touqiModal);
-    assert.strictEqual(draftOf(ui).theme, "daylight");
+    assert.strictEqual(draftOf(ui).textColor, "warm");
     send(false, false);
     send(true, false);
     assert.ok(!ui.sys._touqiModal);
@@ -450,7 +551,7 @@ tests["패드 두 개가 한두 장면 어긋나도 미적용 닫기가 통과�
 };
 
 tests["두 패드의 한 번 누른 선택으로 전체 초기화를 확정하지 않아요"] = () => {
-  const ctx = stage(save({ theme: "night" }));
+  const ctx = stage(save({ textColor: "cool" }));
   const ui = openTab(ctx, "스킨");
   for (let i = 0; i < 10 && !ui.btn("한 번 더 누르면 초기화"); i++) {
     ctx.pad({ DPAD_DOWN: true });
@@ -461,7 +562,7 @@ tests["두 패드의 한 번 누른 선택으로 전체 초기화를 확정하�
   assert.ok(ui.btn("한 번 더 누르면 초기화"));
   ctx.tick(1);
   send(false, true);
-  assert.strictEqual(stored(ctx).theme, "night");
+  assert.strictEqual(stored(ctx).textColor, "cool");
   send(false, false);
   send(true, false);
   assert.strictEqual(stored(ctx).theme, "original");
@@ -469,30 +570,30 @@ tests["두 패드의 한 번 누른 선택으로 전체 초기화를 확정하�
 };
 
 tests["저장소가 답하지 않아도 옛 값은 덮지 않고, 재시도 뒤 늦은 답변도 무시해요"] = () => {
-  const initial = { theme: "night", font: "jua", extra: { n: 5 } };
+  const initial = { textColor: "cool", font: "jua", extra: { n: 5 } };
   const ctx = stage(save(initial), { asyncStorage: true });
-  const ui = openTab(ctx, "스킨").press("햇살").press("적용");
+  const ui = openTab(ctx, "글자").press("따뜻한 흰색").press("적용");
   const stale = ctx.__late.shift();
   ctx.tick(305);
   const api = ctx.__TOUQI_MODS__;
   assert.strictEqual(api.getStatus().settingsReadFailed, true);
-  assert.strictEqual(api.applyCfg({ theme: "pastel" }), false);
+  assert.strictEqual(api.applyCfg({ textColor: "mint" }), false);
   assert.deepStrictEqual(stored(ctx), initial);
   ui.press("적용");
   while (ctx.__late.length) ctx.__late.shift()();
   assert.strictEqual(api.getStatus().settingsReadFailed, false);
-  assert.strictEqual(draftOf(ui).theme, "daylight");
+  assert.strictEqual(draftOf(ui).textColor, "warm");
   ui.press("적용");
   stale();
-  assert.strictEqual(api.getCfg().theme, "daylight");
+  assert.strictEqual(api.getCfg().textColor, "warm");
   assert.strictEqual(stored(ctx).font, "jua");
   assert.deepStrictEqual(stored(ctx).extra, { n: 5 });
   noErrors(ctx);
 };
 
 tests["이전 설정을 읽는 동안 초기값 자체를 고른 선택도 남아요"] = () => {
-  const ctx = stage(save({ theme: "night", desat: 20 }), { asyncStorage: true });
-  openTab(ctx, "스킨").press("원작").press("적용");
+  const ctx = stage(save({ theme: "meok", desat: 20 }), { asyncStorage: true });
+  openTab(ctx, "스킨").press("원작 그대로").press("적용");
   while (ctx.__late.length) ctx.__late.shift()();
   assert.strictEqual(stored(ctx).theme, "original");
   assert.strictEqual(stored(ctx).desat, 20);
@@ -504,7 +605,7 @@ tests["설정 저장소 읽기가 실패해도 원본과 부팅 횟수를 덮지
   const ctx = stage(save(old), { engine(c) {
     c.SAL_getStorage = () => { throw new Error("읽기 실패"); };
   } });
-  const ui = openTab(ctx, "스킨").press("공주풍").press("적용");
+  const ui = openTab(ctx, "글자").press("연분홍").press("적용").press("스킨");
   ui.pick("내 판 1", "지금 모습 담기");
   assert.strictEqual(ctx.__TOUQI_MODS__.getStatus().settingsReadFailed, true);
   assert.deepStrictEqual(stored(ctx), old);
@@ -718,7 +819,7 @@ tests["키보드·패드 원본은 자료형과 부가 정보, 나머지 인자�
 tests["같은 누름과 자동 반복은 미적용 닫기 확인을 대신하지 않아요"] = () => {
   for (const first of [0, 1]) {
     const ctx = stage();
-    const ui = openTab(ctx, "스킨").press("햇살");
+    const ui = openTab(ctx, "글자").press("따뜻한 흰색");
     ctx.key("esc", first);
     ctx.key("esc", first);
     ctx.key("esc", 2);
@@ -733,7 +834,7 @@ tests["같은 누름과 자동 반복은 미적용 닫기 확인을 대신하지
 
 tests["한 묶음의 두 선택이나 두 패드로 확인을 통과하지 않아요"] = () => {
   const ctx = stage();
-  const ui = openTab(ctx, "스킨").press("햇살");
+  const ui = openTab(ctx, "글자").press("따뜻한 흰색");
   ctx.OnKeyDown({ data: [{ key: "Escape", status: 1 }, { key: 256, status: 1 }] });
   assert.ok(ui.sys._touqiModal);
   ui.press("스킨");
@@ -744,7 +845,7 @@ tests["한 묶음의 두 선택이나 두 패드로 확인을 통과하지 않�
 
 tests["패드 소식이 한동안 끊겨도 계속 누르고 있는 단추가 닫기 확인을 대신하지 않아요"] = () => {
   const ctx = stage();
-  const ui = openTab(ctx, "스킨").press("공주풍");
+  const ui = openTab(ctx, "글자").press("연분홍");
   ctx.pad({ B: true });
   ctx.tick(120);
   ctx.pad({ B: true });
@@ -792,10 +893,10 @@ tests["키보드와 패드가 함께 온 묶음의 패드도 처리해요"] = ()
 };
 
 tests["늦은 설정 읽기는 고르던 값만 합치고 아직 못 읽은 글꼴과 내 판을 지켜요"] = () => {
-  const initial = { theme: "night", font: "jua", looks: { 1: { theme: "pastel" } }, 다음판: [2, 4] };
+  const initial = { textColor: "cool", font: "jua", looks: { 1: { textColor: "mint" } }, 다음판: [2, 4] };
   for (const before of [true, false]) {
     const ctx = stage(save(initial), { asyncStorage: true });
-    const ui = openTab(ctx, "스킨").press("햇살");
+    const ui = openTab(ctx, "글자").press("따뜻한 흰색");
     if (before) {
       ui.press("적용");
       assert.deepStrictEqual(stored(ctx), initial, "기존 값을 확인하기 전에는 쓰지 않아요");
@@ -803,7 +904,7 @@ tests["늦은 설정 읽기는 고르던 값만 합치고 아직 못 읽은 글�
     while (ctx.__late.length) ctx.__late.shift()();
     if (!before) ui.press("적용");
     const now = stored(ctx);
-    assert.deepStrictEqual([now.theme, now.font, now.looks["1"].theme, now.다음판], ["daylight", "jua", "pastel", [2, 4]]);
+    assert.deepStrictEqual([now.textColor, now.font, now.looks["1"].textColor, now.다음판], ["warm", "jua", "mint", [2, 4]]);
     assert.strictEqual(draftOf(ui).font, "jua");
     assert.deepStrictEqual(plain(ctx.__TOUQI_MODS__.getCfg()), now);
     noErrors(ctx);
@@ -812,35 +913,35 @@ tests["늦은 설정 읽기는 고르던 값만 합치고 아직 못 읽은 글�
 
 tests["불러오기 전에 적용을 눌러도 마음을 바꾸거나 그냥 닫으면 늦게 저장하지 않아요"] = () => {
   for (const leave of [false, true]) {
-    const initial = { theme: "night", looks: { 1: { theme: "princess" } } };
+    const initial = { textColor: "cool", looks: { 1: { textColor: "pink" } } };
     const ctx = stage(save(initial), { asyncStorage: true });
-    const ui = openTab(ctx, "스킨").press("햇살").press("적용");
+    const ui = openTab(ctx, "글자").press("따뜻한 흰색").press("적용");
     if (leave) ui.press("닫기").press("닫기");
-    else ui.press("파스텔");
+    else ui.press("연민트");
     while (ctx.__late.length) ctx.__late.shift()();
     assert.deepStrictEqual(stored(ctx), initial);
-    if (!leave) assert.strictEqual(draftOf(ui).theme, "pastel");
+    if (!leave) assert.strictEqual(draftOf(ui).textColor, "mint");
     noErrors(ctx);
   }
 };
 
 tests["내 판 저장과 초기화는 기존 설정이 도착하기 전에는 허용하지 않아요"] = () => {
-  const initial = { theme: "night", looks: { 1: { theme: "daylight" } } };
+  const initial = { textColor: "cool", looks: { 1: { textColor: "warm" } } };
   const ctx = stage(save(initial), { asyncStorage: true });
-  const ui = openTab(ctx, "스킨").press("공주풍").pick("내 판 1", "지금 모습 담기");
+  const ui = openTab(ctx, "글자").press("연분홍").press("스킨").pick("내 판 1", "지금 모습 담기");
   ui.press("이 탭 초기화").press("이 탭 초기화");
   assert.deepStrictEqual(stored(ctx), initial);
   while (ctx.__late.length) ctx.__late.shift()();
-  assert.strictEqual(draftOf(ui).theme, "princess");
-  assert.strictEqual(draftOf(ui).looks["1"].theme, "daylight");
+  assert.strictEqual(draftOf(ui).textColor, "pink");
+  assert.strictEqual(draftOf(ui).looks["1"].textColor, "warm");
   noErrors(ctx);
 };
 
 tests["늦게 온 부팅 실패 두 번 기록은 보호 모드를 켜고 사용자의 재확인을 기다려요"] = () => {
   const v = buildHarness({}, []).__TOUQI_MODS__.version;
   for (const delay of [1, 110]) {
-    const ctx = stage({ ...save({ theme: "night" }), [BOOT]: JSON.stringify({ n: 2, v }) }, { asyncStorage: true });
-    const ui = openTab(ctx, "스킨").press("햇살").press("적용");
+    const ctx = stage({ ...save({ textColor: "cool" }), [BOOT]: JSON.stringify({ n: 2, v }) }, { asyncStorage: true });
+    const ui = openTab(ctx, "글자").press("따뜻한 흰색").press("적용");
     ctx.tick(delay);
     ctx.__late.shift()();
     assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().theme, "original");
@@ -848,16 +949,16 @@ tests["늦게 온 부팅 실패 두 번 기록은 보호 모드를 켜고 사용
     assert.strictEqual(stored(ctx, BOOT).n, 2);
     assert.strictEqual(ctx.__TOUQI_MODS__.getStatus().safeMode, true);
     assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().theme, "original");
-    assert.strictEqual(stored(ctx).theme, "night");
+    assert.strictEqual(stored(ctx).textColor, "cool");
     ui.press("적용");
-    assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().theme, "daylight");
+    assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().textColor, "warm");
     assert.strictEqual(stored(ctx, BOOT).n, 0);
     noErrors(ctx);
   }
 };
 
 tests["늦은 설정이 실제 적용된 다음부터 정상 실행 90장면을 세요"] = () => {
-  const ctx = stage(save({ theme: "night" }), { asyncStorage: true });
+  const ctx = stage(save({ textColor: "cool" }), { asyncStorage: true });
   ctx.tick(110);
   while (ctx.__late.length) ctx.__late.shift()();
   assert.strictEqual(stored(ctx, BOOT).n, 1);
@@ -865,26 +966,26 @@ tests["늦은 설정이 실제 적용된 다음부터 정상 실행 90장면을 
   assert.strictEqual(stored(ctx, BOOT).n, 1);
   ctx.tick();
   assert.strictEqual(stored(ctx, BOOT).n, 0);
-  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().theme, "night");
+  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().textColor, "cool");
 };
 
 tests["초기 설정의 즉시 반환과 늦은 알림이 겹쳐도 저장한 값을 되감지 않아요"] = () => {
-  const ctx = stage(save({ theme: "night" }), { engine(c) {
+  const ctx = stage(save({ textColor: "cool" }), { engine(c) {
     c.SAL_getStorage = (key, done) => {
       const value = c.__storage[key] || "";
       c.__late.push(() => done(value));
       return value;
     };
   } });
-  openTab(ctx, "스킨").press("햇살").press("적용");
+  openTab(ctx, "글자").press("따뜻한 흰색").press("적용");
   while (ctx.__late.length) ctx.__late.shift()();
-  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().theme, "daylight");
-  assert.strictEqual(stored(ctx).theme, "daylight");
+  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().textColor, "warm");
+  assert.strictEqual(stored(ctx).textColor, "warm");
 };
 
 tests["저장 실패 반환과 부팅 횟수 지우기 실패를 놓치지 않아요"] = () => {
   let rejected = 0;
-  const ctx = stage(save({ theme: "night" }), { engine(c) {
+  const ctx = stage(save({ textColor: "cool" }), { engine(c) {
     const write = c.SAL_setStorage;
     c.SAL_setStorage = (key, value) => {
       if (key === CFG) return false;
@@ -894,32 +995,30 @@ tests["저장 실패 반환과 부팅 횟수 지우기 실패를 놓치지 않�
   } });
   ctx.tick(155);
   assert.strictEqual(stored(ctx, BOOT).n, 0);
-  const ui = openTab(ctx, "스킨").press("공주풍").press("적용");
-  assert.strictEqual(stored(ctx).theme, "night");
+  const ui = openTab(ctx, "글자").press("연분홍").press("적용");
+  assert.strictEqual(stored(ctx).textColor, "cool");
   assert.ok(ui.texts().some((t) => t.includes("저장하지 못했어요")));
 };
 
 tests["진단 반환값과 입력을 바꿔도 설정에 남긴 내 판은 달라지지 않아요"] = () => {
   const ctx = stage();
   const api = ctx.__TOUQI_MODS__;
-  const source = { mine1: { dialog: "night" }, looks: { 1: { theme: "night" } } };
+  const source = { looks: { 1: { textColor: "cool" } } };
   const set = api.setCfg(source);
   source.looks[1].theme = "original";
   for (const exposed of [set, api.getCfg(), api.getActiveCfg()]) {
-    exposed.looks[1].theme = "pastel";
-    exposed.mine1.dialog = "original";
+    exposed.looks[1].textColor = "mint";
   }
   const fresh = api.getCfg();
-  assert.deepStrictEqual([fresh.mine1.dialog, fresh.looks[1].theme], ["night", "night"]);
+  assert.strictEqual(fresh.looks[1].textColor, "cool");
 };
 
 tests["내 판에 담은 뒤 화면에서 남은 선택을 바꿔도 보관한 정보가 함께 바뀌지 않아요"] = () => {
-  const ctx = stage(save({ theme: "pastel", partDialog: "mine1" }));
+  const ctx = stage(save({ textColor: "mint" }));
   const api = ctx.__TOUQI_MODS__;
-  assert.strictEqual(api.getCfg().partDialog, "auto", "부위마다 고를 수 있는 것에는 내 판이 없어요");
-  const ui = openTab(ctx, "스킨").press("햇살").pick("내 판 1", "지금 모습 담기");
-  assert.strictEqual(stored(ctx).theme, "pastel");
-  assert.strictEqual(stored(ctx).looks["1"].theme, "daylight");
+  const ui = openTab(ctx, "글자").press("따뜻한 흰색").press("스킨").pick("내 판 1", "지금 모습 담기");
+  assert.strictEqual(stored(ctx).textColor, "mint");
+  assert.strictEqual(stored(ctx).looks["1"].textColor, "warm");
   for (const step of ["담기", "다시 열기", "적용"]) {
     if (step === "다시 열기") {
       ui.press("닫기").press("닫기");
@@ -927,44 +1026,32 @@ tests["내 판에 담은 뒤 화면에서 남은 선택을 바꿔도 보관한 �
     } else if (step === "적용") ui.press("적용");
     const current = api.getCfg();
     assert.notStrictEqual(draftOf(ui).looks["1"], current.looks["1"], step);
-    assert.notStrictEqual(draftOf(ui).mine1, current.mine1, step);
   }
-  noErrors(ctx);
-};
-
-tests["옛 저장본의 내 판이 현재 스킨이면 새로 담은 색을 설정 밖에도 바로 반영해요"] = () => {
-  const ctx = stage(save({ theme: "mine1", mine1: { dialog: "night", menu: "night" } }));
-  const ui = openTab(ctx, "스킨").press("햇살");
-  const before = ui.sys._touqiModBtn;
-  ui.pick("내 판 1", "지금 모습 담기");
-  assert.strictEqual(stored(ctx).theme, "mine1");
-  assert.strictEqual(stored(ctx).mine1.dialog, "daylight");
-  assert.notStrictEqual(before, ui.sys._touqiModBtn);
   noErrors(ctx);
 };
 
 tests["색·효과 초기화는 두 쪽을 알리고 따로 고르던 값과 저장 여부를 지켜요"] = () => {
   for (const brokenSave of [true, false]) {
-    const ctx = stage(save({ theme: "pastel", shakeCalm: "soft", desat: 30 }), { brokenSave });
-    const ui = openTab(ctx, "스킨").press("햇살").press("색·효과").press("밝기·색조").press("이 탭 초기화");
+    const ctx = stage(save({ textColor: "mint", shakeCalm: "soft", desat: 30 }), { brokenSave });
+    const ui = openTab(ctx, "글자").press("따뜻한 흰색").press("색·효과").press("밝기·색조").press("이 탭 초기화");
     assert.ok(ui.texts().some((t) => t.includes("두 쪽")));
     assert.strictEqual(draftOf(ui).desat, 30);
     ui.press("이 탭 초기화");
     for (const key of ["shakeCalm", "desat"]) assert.strictEqual(draftOf(ui)[key], ctx.__TOUQI_MODS__.getCfg()[key]);
     assert.strictEqual(stored(ctx).desat, brokenSave ? 30 : 0);
     assert.strictEqual(stored(ctx).shakeCalm, brokenSave ? "soft" : "off");
-    assert.strictEqual(stored(ctx).theme, "pastel");
-    assert.strictEqual(draftOf(ui).theme, "daylight");
+    assert.strictEqual(stored(ctx).textColor, "mint");
+    assert.strictEqual(draftOf(ui).textColor, "warm");
     noErrors(ctx);
   }
 };
 
 tests["같은 설정 단추를 또 누르면 미적용 초안이 남고 창과 휠은 하나예요"] = () => {
   const ctx = stage();
-  const ui = openTab(ctx, "스킨").press("공주풍");
+  const ui = openTab(ctx, "글자").press("연분홍");
   const overlay = ui.sys._touqiModal;
   ui.sys._touqiModBtn._touqiClick();
-  assert.strictEqual(draftOf(ui).theme, "princess");
+  assert.strictEqual(draftOf(ui).textColor, "pink");
   assert.strictEqual(ui.sys._touqiModal, overlay);
   assert.strictEqual(ctx.__wheels.length, 1);
   noErrors(ctx);
@@ -972,15 +1059,15 @@ tests["같은 설정 단추를 또 누르면 미적용 초안이 남고 창과 �
 
 tests["다른 설정 화면이 열리면 이전 창은 닫히고 뒤늦은 적용도 무시해요"] = () => {
   const ctx = stage();
-  const first = openTab(ctx, "스킨").press("공주풍");
+  const first = openTab(ctx, "글자").press("연분홍");
   const late = first.btn("적용");
-  const next = openTab(ctx, "스킨").press("햇살");
+  const next = openTab(ctx, "글자").press("따뜻한 흰색");
   assert.ok(!first.sys._touqiModal);
   assert.strictEqual(ctx.__wheels.length, 1);
   late._touqiClick();
   assert.strictEqual(ctx.__storage[CFG], undefined);
   next.press("적용");
-  assert.strictEqual(stored(ctx).theme, "daylight");
+  assert.strictEqual(stored(ctx).textColor, "warm");
   first.sys.dispose();
   assert.ok(next.sys._touqiModal);
   next.sys.dispose();
@@ -1014,15 +1101,13 @@ tests["다시 초기화해 단추와 종료 함수가 교체된 화면도 한 �
   noErrors(ctx);
 };
 
-tests["저장에 실패하면 재시작이 필요한 글꼴과 바로 적용되는 색을 구별해 알려요"] = () => {
+tests["저장에 실패하면 이번에 켠 동안만 먹는다고 알려요"] = () => {
   const ctx = stage({}, { brokenSave: true });
   ctx.tick();
-  const ui = openTab(ctx, "글자").press("주아").press("적용");
-  assert.ok(ui.texts().some((t) => t.includes("저장하지 못했어요") && t.includes("재시작")));
+  const ui = openTab(ctx, "글자").press("따뜻한 흰색").press("적용");
+  assert.ok(ui.texts().some((t) => t.includes("저장하지 못했어요") && t.includes("이번에 켠 동안만")));
   assert.strictEqual(ctx.__storage[CFG], undefined);
-  ui.press("도트").press("스킨").press("햇살").press("적용");
-  assert.ok(ui.texts().some((t) => t.includes("이번에 켠 동안만")));
-  assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().theme, "daylight");
+  assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().textColor, "warm");
   noErrors(ctx);
 };
 
@@ -1082,8 +1167,8 @@ tests["기존 생성자를 보관한 화면도 모드 단추는 한 개이고 �
 };
 
 tests["미적용 닫기와 초기화는 따로 물어요. 패드로 되돌아와도 선택이 남아요"] = () => {
-  const ctx = stage(save({ theme: "night", replaceEyes: true }));
-  const ui = openTab(ctx, "스킨").press("햇살");
+  const ctx = stage(save({ textColor: "cool", replaceEyes: true }));
+  const ui = openTab(ctx, "글자").press("따뜻한 흰색");
   const tapBack = () => { ctx.pad({ B: true }); ctx.pad({ B: false }); };
   tapBack();
   assert.ok(ui.sys._touqiModal && ui.texts().some((t) => t.includes("적용하지 않고 닫아요")));
@@ -1092,15 +1177,15 @@ tests["미적용 닫기와 초기화는 따로 물어요. 패드로 되돌아와
   tapBack();
   assert.ok(ui.sys._touqiModal);
   ui.press("적용");
-  assert.deepStrictEqual([stored(ctx).theme, stored(ctx).replaceEyes], ["daylight", true]);
+  assert.deepStrictEqual([stored(ctx).textColor, stored(ctx).replaceEyes], ["warm", true]);
   tapBack();
   assert.strictEqual(ui.sys._touqiModal, null);
   noErrors(ctx);
 };
 
 tests["다른 탭을 초기화해도 적용 단추가 아직 고르고 있는 수를 보여 줘요"] = () => {
-  const ctx = stage(save({ theme: "night", replaceEyes: true }));
-  const ui = openTab(ctx, "스킨").press("햇살").press("편의").press("이 탭 초기화").press("이 탭 초기화");
+  const ctx = stage(save({ textColor: "cool", replaceEyes: true }));
+  const ui = openTab(ctx, "글자").press("따뜻한 흰색").press("편의").press("이 탭 초기화").press("이 탭 초기화");
   assert.ok(ui.btn("적용").childList.some((n) => n.text === "적용 (1)"));
   ui.press("전체 초기화").press("한 번 더 누르면 초기화");
   assert.deepStrictEqual(plain(draftOf(ui)), stored(ctx));
@@ -1177,18 +1262,6 @@ tests["잠깐 끄기를 적용하기 전에는 네 탭에서도 원작 견본임
   noErrors(ctx);
 };
 
-tests["진하기는 글줄 바깥에 있고 세로 이름패에서도 고른 색 이름을 볼 수 있어요"] = () => {
-  for (const shape of ["original", "realna", "realda"]) {
-    const ctx = stage(save({ shape, partName: "jijeon", letterSpacing: 10 }));
-    const ui = openTab(ctx, "화면");
-    const nodes = ui.sys._touqiModal.childList;
-    const badge = nodes.find((n) => n.text && n.text.startsWith("진하기 "));
-    assert.ok(badge && badge.y + badge.textHeight < Math.min(...nodes.filter((n) => n.useBitmapFont).map((n) => n.y)));
-    assert.ok(ui.texts().some((t) => t.includes("지전 금빛")), shape);
-    noErrors(ctx);
-  }
-};
-
 tests["선택지 자간도 음수·0·양수 모두 한 글자씩 계산하고 견본 칸을 지켜요"] = () => {
   let before = 0;
   for (const space of [-2, 0, 2, 10]) {
@@ -1212,34 +1285,6 @@ tests["즉시 속도는 한 번에 띄우고 되풀이 경계에서도 한 글�
   for (let frame = 0; frame < 185; frame++) {
     ctx.tick();
     assert.ok(letters.every((c) => c.visible), frame + "번째 갱신에서 견본이 꺼졌어요");
-  }
-};
-
-tests["밝은 스킨의 자막 이름과 배경은 명암비 4.5 이상이에요"] = () => {
-  const lum = (c) => {
-    const [r, g, b] = [c.r, c.g, c.b].map((x) => x / 255).map((x) => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  for (const theme of ["daylight", "princess", "pastel"]) {
-    const ctx = stage(save({ shape: "realda", theme }));
-    const ui = openTab(ctx, "화면");
-    const nodes = ui.sys._touqiModal.childList;
-    const label = nodes.find((n) => n.text && n.text.startsWith("이름표 · "));
-    const base = nodes.find((n) => n._kind === "graphic" && n.rect[2] > 870 && n.rect[2] < 884 && n.rect[3] > 180);
-    assert.ok(label && base, theme);
-    const [low, high] = [lum(base.color), lum(label.element.color)].sort((a, b) => a - b);
-    assert.ok((high + 0.05) / (low + 0.05) >= 4.5, theme);
-    noErrors(ctx);
-  }
-};
-
-tests["꼴 배지는 해당 색의 그림이 준비된 때에만 한 번 나와요"] = () => {
-  const path = "Asset/mod/shape_realga/original/window.png";
-  for (const [shape, disk, count] of [["realga", [], 0], ["original", [path], 0], ["realga", [path], 1]]) {
-    const ctx = stage(save({ shape }), { disk });
-    const ui = openTab(ctx, "스킨");
-    assert.strictEqual(ui.texts().filter((v) => v === "꼴 준비").length, count);
-    noErrors(ctx);
   }
 };
 
@@ -1287,24 +1332,15 @@ tests["준비 중인 항목까지 다 켜도 4탭 1쪽 완결 · 색·효과 2�
       check(tab);
     }
   }
-  for (const o of ctx.__TOUQI_MODS__.schema.options) if (o.type !== "parts") assert.ok(seen.has(o.label), `${o.label} 줄이 안 보여요`);
-  ui.press("화면").press("스킨 따라");
-  check("펼친 목록");
-  assert.ok(ui.btn("돌아가기") && ui.btn("밤 판"));
-  ui.press("밤 판").press("돌아가기");
-  assert.strictEqual(draftOf(ui).partDialog, "night");
+  for (const o of ctx.__TOUQI_MODS__.schema.options) if (o.key !== "shape" && o.key !== "theme") assert.ok(seen.has(o.label) || seen.has(SHORT[o.key]), `${o.label} 줄이 안 보여요`);
   noErrors(ctx);
 };
-
-// 고를 꼴이 있으면 「모드」 와 「색 스킨」 사이에 「꼴」 줄이 있어요.
-const hasShapeRow = (ctx) => ctx.__TOUQI_MODS__.schema.options.some((o) => o.key === "shape" && o.values.length > 1);
 
 tests["키보드: 누름 번호가 0 이든 1 이든 한 번에 하나씩 가고, 창이 열린 동안 게임으로 안 넘어가요"] = () => {
   for (const first of [0, 1]) {
     const ctx = stage();
     const ui = openTab(ctx, "스킨");
     ctx.tap("down", first); // 첫 키는 자리만 보여 줘요
-    if (hasShapeRow(ctx)) ctx.tap("down", first);
     ctx.tap("down", first).tap("right", first).tap("enter", first);
     assert.strictEqual(draftOf(ui).theme, NEXT_SKIN, `누름 ${first}`);
     ctx.tap("tab", first);
@@ -1354,7 +1390,7 @@ tests["패드: 바뀔 때만 알려 줘도, 매 장면 알려 줘도 한 번 누
       ctx.pad({ [name]: false });
       ctx.tick(3);
     };
-    for (const b of ["DPAD_DOWN", "DPAD_DOWN", ...(hasShapeRow(ctx) ? ["DPAD_DOWN"] : []), "DPAD_RIGHT", "A"]) press(b);
+    for (const b of ["DPAD_DOWN", "DPAD_DOWN", "DPAD_RIGHT", "A"]) press(b);
     assert.strictEqual(draftOf(ui).theme, NEXT_SKIN, `매 장면 ${every}`);
     press("X");
     assert.strictEqual(stored(ctx).theme, NEXT_SKIN);
@@ -1524,34 +1560,33 @@ tests["터치가 끊기면 쪽을 넘기지 않아요. 창을 열다 틀어지�
 
 tests["내 판: 담으면 그 자리만 저장하고, 불러오면 적용해야 먹어요"] = () => {
   const ctx = stage(save({ qteMult: 3, 새항목: 7 }));
-  let ui = openTab(ctx, "스킨").press("공주풍").press("색·효과").pick("대사 속도", "빠르게").press("스킨");
+  let ui = openTab(ctx, "글자").press("연분홍").press("색·효과").pick("대사 속도", "빠르게").press("스킨");
   ui.pick("내 판 2", "지금 모습 담기");
   const s = stored(ctx);
-  assert.strictEqual(s.theme, "original", "고르다 만 것은 저장하지 않아요");
+  assert.strictEqual(s.textColor, "auto", "고르다 만 것은 저장하지 않아요");
   assert.strictEqual(s.새항목, 7);
-  assert.deepStrictEqual([s.looks["2"].theme, s.looks["2"].textSpeed, s.looks["2"].qteMult, s.looks["2"].paused], ["princess", "fast", undefined, undefined]);
-  assert.strictEqual(s.mine2.dialog, "princess");
+  assert.deepStrictEqual([s.looks["2"].textColor, s.looks["2"].textSpeed, s.looks["2"].qteMult, s.looks["2"].paused], ["pink", "fast", undefined, undefined]);
   const again = stage(ctx.__storage);
   ui = openTab(again, "스킨").pick("내 판 2", "불러오기");
-  assert.strictEqual(draftOf(ui).theme, "princess");
+  assert.strictEqual(draftOf(ui).textColor, "pink");
   assert.strictEqual(draftOf(ui).qteMult, 3, "편의 기능은 안 바꿔요");
-  assert.strictEqual(again.__TOUQI_MODS__.getActiveCfg().theme, "original");
+  assert.strictEqual(again.__TOUQI_MODS__.getActiveCfg().textColor, "auto");
   ui.press("적용");
   assert.strictEqual(stored(again).textSpeed, "fast");
   ui.press("전체 초기화").press("한 번 더 누르면 초기화");
-  assert.strictEqual(stored(again).looks["2"].theme, "princess", "처음 값으로 돌려도 내 판은 남아요");
+  assert.strictEqual(stored(again).looks["2"].textColor, "pink", "처음 값으로 돌려도 내 판은 남아요");
   noErrors(again);
 };
 
 tests["내 판: 덮어쓸 때 한 번 더 묻고, 망가진 자리는 빈 자리로 봐요"] = () => {
-  const ctx = stage(save({ theme: "pastel", looks: { 1: { theme: "princess", textSpeed: "없는값", dim: "글" }, 2: [], 3: "x" } }));
+  const ctx = stage(save({ textColor: "mint", looks: { 1: { textColor: "pink", textSpeed: "없는값", dim: "글" }, 2: [], 3: "x" } }));
   const ui = openTab(ctx, "스킨");
   ui.pick("내 판 1", "지금 모습 담기");
-  assert.strictEqual(stored(ctx).looks["1"].theme, "princess");
-  ui.press("파스텔"); // 다른 단추를 누르면 물음이 풀려요
+  assert.strictEqual(stored(ctx).looks["1"].textColor, "pink");
+  ui.press("원작 그대로"); // 다른 단추를 누르면 물음이 풀려요
   assert.ok(!ui.btn("덮어쓸까요? 한 번 더"));
   ui.pick("내 판 1", "불러오기");
-  assert.deepStrictEqual([draftOf(ui).theme, draftOf(ui).textSpeed, draftOf(ui).dim], ["princess", "original", 0]);
+  assert.deepStrictEqual([draftOf(ui).textColor, draftOf(ui).textSpeed, draftOf(ui).dim], ["pink", "original", 0]);
   ui.pick("내 판 2", "불러오기");
   assert.ok(ui.texts().some((t) => t.includes("담아 둔 것이 없어요")));
   ui.pick("내 판 1", "지금 모습 담기").press("덮어쓸까요? 한 번 더");
@@ -1562,9 +1597,9 @@ tests["내 판: 덮어쓸 때 한 번 더 묻고, 망가진 자리는 빈 자리
 
 tests["내 판: 재료가 없는 판은 지금 것을 두고 알려요. 저장이 안 돼도 알려요"] = () => {
   const index = { v: 2, eyes: {}, skin: {}, audio: null, have: [] };
-  const ctx = stage(save({ looks: { 1: { theme: "princess", textSpeed: "slow" } } }), { index, disk: [] });
+  const ctx = stage(save({ looks: { 1: { font: "jua", textSpeed: "slow" } } }), { index, disk: [] });
   const ui = openTab(ctx, "스킨").pick("내 판 1", "불러오기");
-  assert.deepStrictEqual([draftOf(ui).theme, draftOf(ui).textSpeed], ["original", "slow"]);
+  assert.deepStrictEqual([draftOf(ui).font, draftOf(ui).textSpeed], ["auto", "slow"]);
   assert.ok(ui.texts().some((t) => t.includes("재료가 없는 것")));
   const broken = stage({}, { brokenSave: true });
   const b = openTab(broken, "스킨").pick("내 판 1", "지금 모습 담기");
@@ -1619,7 +1654,7 @@ tests["묶음: 재료가 없는 글꼴은 빼고 나머지만 골라요"] = () =
   const ctx = buildHarness({}, [], none, { before: (c) => { c.OnKeyDown = () => {}; } });
   const ui = openTab(ctx, "글자");
   ui.press("★ 폰으로 볼 때 큰 글자");
-  assert.strictEqual(ui.sys._touqiModalDraft.font, "pixel");
+  assert.strictEqual(ui.sys._touqiModalDraft.font, "auto");
   assert.strictEqual(ui.sys._touqiModalDraft.fontSize, "large");
 };
 
@@ -1746,14 +1781,9 @@ tests["글자 탭의 글자 색 · 그림자 · 자간 · 줄 간격은 적용 �
   noErrors(ctx);
 };
 
-tests["진입 버튼 4꼴(realda · realna · realga · original) 자리 · 크기 · 꽃 마스코트 비겹침"] = () => {
-  const expected = {
-    original: [730, 412, 170, 44],
-    realda: [730, 180, 170, 46],
-    realna: [728, 190, 176, 52],
-    realga: [728, 190, 176, 52],
-  };
-  const have = ["shape_realda", "shape_realna", "shape_realga"];
+tests["원작 설정 화면의 진입 버튼 자리 · 크기 · 꽃 마스코트 비겹침"] = () => {
+  const expected = { original: [730, 412, 170, 44] };
+  const have = [];
   for (const [sid, box] of Object.entries(expected)) {
     const idx = { v: 2, eyes: {}, skin: {}, audio: null, have };
     const ctx = buildHarness(save({ shape: sid, theme: "original" }), FULL_DISK, idx);
@@ -1772,7 +1802,7 @@ tests["진입 버튼 4꼴(realda · realna · realga · original) 자리 · 크�
   }
 };
 
-tests["안 B 글자 탭 실시간 미리보기: 자간 한계 · 꼴 글꼴 환산 · 자동 줄바꿈 · 줄 간격 32~60 무클램프"] = () => {
+tests["안 B 글자 탭 실시간 미리보기: 자간 한계 · 자동 줄바꿈 · 줄 간격 32~60 무클램프"] = () => {
   const sampleOf = (cfg, extra = {}) => {
     const ctx = stage(save(cfg), extra);
     const ui = openTab(ctx, "글자");
@@ -1781,22 +1811,11 @@ tests["안 B 글자 탭 실시간 미리보기: 자간 한계 · 꼴 글꼴 환�
     const row0 = glyphs.filter((g) => g.y === ys[0]).sort((a, b) => a.x - b.x);
     return { width: row0.at(-1).x - row0[0].x, ys, row0Text: row0.map((g) => g.text).join(""), count: glyphs.length };
   };
-  // 보통 크기 모드 글꼴은 -4 와 -3 이 구별되고, 도트 글꼴은 외곽선 닿음 방지로 -3 에서 멈춰요
-  const n4 = sampleOf({ font: "notosans", letterSpacing: -4, lineHeight: 39 });
-  const n3 = sampleOf({ font: "notosans", letterSpacing: -3, lineHeight: 39 });
-  const n2 = sampleOf({ font: "notosans", letterSpacing: -2, lineHeight: 39 });
+  // 도트 글꼴은 외곽선 닿음 방지로 -3 에서 멈춰요
   const p4 = sampleOf({ font: "pixel", letterSpacing: -4, lineHeight: 39 });
   const p3 = sampleOf({ font: "pixel", letterSpacing: -3, lineHeight: 39 });
   const p2 = sampleOf({ font: "pixel", letterSpacing: -2, lineHeight: 39 });
-  assert.ok(n4.width < n3.width && n3.width < n2.width, `보통 글꼴 -4(${n4.width}) < -3(${n3.width}) < -2(${n2.width})`);
   assert.ok(p4.width === p3.width && p3.width < p2.width, `도트 -4(${p4.width})==-3(${p3.width}) < -2(${p2.width})`);
-  // 꼴 스킨의 자체 글꼴(notosanshd)은 게임처럼 음수 자간을 절반 환산해요(-4 -> -2)
-  const faceIdx = { v: 2, eyes: {}, skin: {}, audio: null, have: ["shape_realda", "fonts/notosanshd"] };
-  const shapeM4 = sampleOf({ shape: "realda", font: "pixel", letterSpacing: -4, lineHeight: 39 }, { index: faceIdx });
-  const shapeM2 = sampleOf({ shape: "realda", font: "pixel", letterSpacing: -2, lineHeight: 39 }, { index: faceIdx });
-  assert.strictEqual(shapeM4.width, n2.width, "꼴 자체 글꼴 -4 미리보기가 게임 환산(-2)과 일치해야 해요");
-  assert.ok(shapeM4.width < shapeM2.width, "꼴 자체 글꼴 -4 와 -2 가 구별돼야 해요");
-
   // 자간 +8 자동 줄바꿈이 일어나도 maxLines=2 를 유지해 줄 간격 60 이 멈추지 않아요
   const g32 = sampleOf({ letterSpacing: 0, lineHeight: 32 });
   const g60 = sampleOf({ letterSpacing: 0, lineHeight: 60 });
@@ -1808,14 +1827,13 @@ tests["안 B 글자 탭 실시간 미리보기: 자간 한계 · 꼴 글꼴 환�
   assert.strictEqual(wide60.ys[1] - wide60.ys[0], 60, "자간을 넓혀도 줄 간격 60 미리보기가 35 로 눌리지 않아야 해요");
 };
 
-tests["재시작·재료 안내 복원 · 미리보기 예외 격리 · 슬라이더 손잡이 대비 · 시연 비반복 · 화면 탭 라벨"] = () => {
-  // 1) 굵기 · 크기 변경 시 재시작 필요, 재료 없는 편의 항목에 재료 필요 표시
+tests["재료 안내 복원 · 미리보기 예외 격리 · 슬라이더 손잡이 대비 · 시연 비반복 · 화면 탭 라벨"] = () => {
+  // 1) 재료 없는 편의 항목에 재료 필요 표시
   const ctx1 = stage({}, { index: { v: 2, eyes: {}, skin: {}, audio: null, have: [] }, disk: [] });
   ctx1.tick();
   const ui1 = openTab(ctx1, "글자");
-  assert.ok(ui1.texts().filter((t) => t === "재시작").length >= 3, "글꼴 · 굵기 · 크기에 재시작 안내가 있어야 해요");
   ui1.pick("굵기", "굵게").press("적용");
-  assert.ok(ui1.texts().includes("재시작 필요"), "굵기만 바꿔도 재시작 필요가 나와야 해요");
+  assert.ok(!ui1.texts().some((t) => t.includes("재시작")), "글꼴 · 굵기 · 크기는 바로 바뀌어서 재시작 안내가 없어야 해요");
   ui1.press("편의");
   assert.ok(ui1.texts().filter((t) => t === "재료 필요").length >= 2, "재료 없는 눈알 · 소리에 재료 필요가 나와야 해요");
   noErrors(ctx1);
@@ -1831,22 +1849,21 @@ tests["재시작·재료 안내 복원 · 미리보기 예외 격리 · 슬라�
       c.OText.prototype = OrigOText.prototype;
     },
   });
-  const ui2 = openTab(ctx2, "스킨");
-  assert.ok(ui2.btn("공주풍") && ui2.btn("적용"), "미리보기 오류 때도 옵션과 적용 단추가 남아야 해요");
-  ui2.press("공주풍").press("적용");
-  assert.strictEqual(stored(ctx2).theme, "princess");
+  const ui2 = openTab(ctx2, "글자");
+  assert.ok(ui2.btn("연분홍") && ui2.btn("적용"), "미리보기 오류 때도 옵션과 적용 단추가 남아야 해요");
+  ui2.press("연분홍").press("적용");
+  assert.strictEqual(stored(ctx2).textColor, "pink");
   assert.ok(ctx2.__TOUQI_MODS__.getStatus().errors.some((e) => e.startsWith("preview:")));
 
   // 3) 슬라이더 손잡이 색이 mainIcon 이고, 자간 · 줄 간격 막대 판정이 안 겹쳐요
-  const ctx3 = stage(save({ modalHue: "jusa", modalTone: "night" }));
+  const ctx3 = stage({});
   const ui3 = openTab(ctx3, "글자");
   const knobs = ui3.sys._touqiModal.childList.filter((c) => c._kind === "graphic" && c.rect && c.rect[2] === 8 && c.rect[3] === 14);
-  assert.strictEqual(knobs.length, 2);
-  // jusa night mainIcon = #ec8676 -> [236, 134, 118]
+  assert.strictEqual(knobs.length, 3); // 자간 · 장평 · 줄 간격
   knobs.forEach((k) => assert.deepStrictEqual([k.color.r, k.color.g, k.color.b], [236, 134, 118]));
-  const lineKnob = knobs.sort((a, b) => a.rect[1] - b.rect[1])[1];
-  const lineTopY = lineKnob.rect[1] - 7; // 줄 간격 막대 맨 위 경계
-  ctx3.drag(ui3, [[lineKnob.rect[0] + 40, lineTopY], [lineKnob.rect[0] + 60, lineTopY]]);
+  const lineKnob = knobs.sort((a, b) => a.y - b.y)[2];
+  const lineTopY = lineKnob.y - 7; // 줄 간격 막대 맨 위 경계
+  ctx3.drag(ui3, [[lineKnob.x + 40, lineTopY], [lineKnob.x + 60, lineTopY]]);
   assert.strictEqual(draftOf(ui3).letterSpacing, 0, "줄 간격 막대 맨 위를 눌러도 자간이 잡히면 안 돼요");
   assert.ok(draftOf(ui3).lineHeight > 39, "줄 간격이 바뀌어야 해요");
 
@@ -1863,13 +1880,10 @@ tests["재시작·재료 안내 복원 · 미리보기 예외 격리 · 슬라�
   const after = ui4.sys._touqiModal.childList.filter((c) => c.text && c.text.includes("흔들림:")).map((c) => c.x);
   assert.deepStrictEqual(after, snap, "소탭 스와이프 뒤 흔들림 시연이 다시 돌면 안 돼요");
 
-  // 5) 화면 탭 jusa/jijeon/ikki 라벨에 undefined 없음 + 부위 맞추기 문구 + 모든 ready 키가 자기 탭에 존재
-  const ctx5 = stage(save({ partDialog: "jusa", partName: "jijeon", partMenu: "ikki", partChoice: "jusa" }));
+  // 5) 화면 탭 이름표에 undefined 없음 + 모든 ready 키가 자기 탭에 존재
+  const ctx5 = stage({});
   const ui5 = openTab(ctx5, "화면");
   assert.ok(!ui5.texts().some((t) => String(t).includes("undefined")), ui5.texts().join("|"));
-  assert.ok(ui5.texts().some((t) => t.includes("주사")) && ui5.texts().some((t) => t.includes("지전 금빛")));
-  ui5.press("네 부위 모두 스킨 따라로 맞추기");
-  assert.ok(ui5.texts().some((t) => t.includes("적용을 눌러야 먹어요")), ui5.texts().join("|"));
   const byTab = {};
   for (const t of ctx5.__TOUQI_MODS__.schema.tabs) {
     ui5.press(t.label);
@@ -1882,8 +1896,8 @@ tests["재시작·재료 안내 복원 · 미리보기 예외 격리 · 슬라�
     byTab[t.id] = seen;
   }
   for (const opt of ctx5.__TOUQI_MODS__.schema.options) {
-    if (opt.ready === false || opt.type === "parts") continue;
-    assert.ok(byTab[opt.tab].has(opt.label), `${opt.tab} 탭에 ${opt.key}(${opt.label}) 가 빠져 있어요`);
+    if (opt.ready === false || ["shape", "theme"].includes(opt.key)) continue;
+    assert.ok(byTab[opt.tab].has(opt.label) || byTab[opt.tab].has(SHORT[opt.key]), `${opt.tab} 탭에 ${opt.key}(${opt.label}) 가 빠져 있어요`);
   }
   noErrors(ctx5);
 };

@@ -7,19 +7,30 @@
 <!--look-->
 <style>/*__GUI_CSS__*/</style>
 </head>
-<body class="app">
+<body class="app patch-window">
+<div class="loom" aria-hidden="true"><span></span><span></span><span></span></div>
 <header class="tq-top mid">
-  <div class="tq-brand"><!--seal--><b>두칠 한국어 패치</b><span class="ver num">v__PACK_VERSION__</span></div>
-  <div class="tq-tools"><button type="button" class="ib" id="btn-look" aria-label="색과 낮밤" title="색과 낮밤"><i data-ic="brush"></i></button></div>
-  <div class="tq-state" id="tq-state" role="status"><span><i class="lamp off"></i>상태를 보고 있어요</span></div>
+  <div class="clock" aria-hidden="true"><time id="clock-time"></time><span id="clock-date"></span></div>
   <nav class="tabs" role="tablist" aria-label="할 일">
-    <button type="button" class="tab" role="tab" data-tab="home" aria-controls="tab-home"><i data-ic="install"></i>설치</button>
-    <button type="button" class="tab" role="tab" data-tab="mods" aria-controls="tab-mods"><i data-ic="mods"></i>모드</button>
-    <button type="button" class="tab" role="tab" data-tab="undo" aria-controls="tab-undo"><i data-ic="undo"></i>되돌리기</button>
-    <button type="button" class="tab" role="tab" data-tab="comp" aria-controls="tab-comp"><i data-ic="lantern"></i>컴패니언</button>
+    <button type="button" class="tab" role="tab" data-tab="home" id="choose-home" aria-controls="tab-home"><!--glyph:install--><span>설치</span></button>
+    <button type="button" class="tab" role="tab" data-tab="mods" id="choose-mods" aria-controls="tab-mods"><!--glyph:mods--><span>모드</span></button>
+    <button type="button" class="tab" role="tab" data-tab="undo" id="choose-undo" aria-controls="tab-undo"><!--glyph:undo--><span>되돌리기</span></button>
+    <button type="button" class="tab" role="tab" data-tab="comp" id="choose-comp" aria-controls="tab-comp"><!--glyph:lantern--><span>컴패니언</span></button>
   </nav>
+  <div class="tq-tools"><button type="button" class="ib" id="btn-look" aria-label="색과 낮밤" title="색과 낮밤 · 버튼 소리" aria-description="버튼 소리도 바꿀 수 있어요."><!--glyph:brush--></button></div>
 </header>
-
+<div class="folio">
+  <div class="rail">
+    <div class="emblem">
+      <div class="lantern" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+      <strong class="mast" aria-hidden="true">頭七</strong>
+  <div class="tq-brand"><!--glyph:seal--><b>두칠 한국어 패치</b><span class="ver num">v__PACK_VERSION__</span></div>
+    </div>
+  <div class="tq-state" id="tq-state" role="status"><span><i class="lamp off"></i>상태를 보고 있어요</span></div>
+    <div id="thanks"><b>디자인 원작 · 두칠 테마 깡</b><div class="words">디자인 허락해 준 두칠 테마 깡에게 정말 고마워!!! 깡싸에 두칠붐 와라!</div><div class="sources"><a href="https://kkangtong.xyz/posts/183981" title="kkangtong.xyz/posts/183981" aria-label="원작 글 1" target="_blank" rel="noopener noreferrer"><span class="vh">kkangtong.xyz/posts/183981</span></a><a href="https://kkangtong.xyz/posts/183837" title="kkangtong.xyz/posts/183837" aria-label="원작 글 2" target="_blank" rel="noopener noreferrer"><span class="vh">kkangtong.xyz/posts/183837</span></a></div></div>
+  </div>
+  <div class="sheet">
+    <div class="pages">
 <div class="notices" id="notices"></div>
 <section class="notices" id="job" hidden aria-label="진행">
   <div class="win"><div class="win-head"><h2 id="job-title">하는 중이에요</h2><span class="stripes"></span></div><div class="win-body stack">
@@ -31,15 +42,15 @@
   </div></div>
 </section>
 
-<main class="tq-main" id="tab-home" role="tabpanel" hidden>
+<main class="tq-main" id="tab-home" role="tabpanel" aria-labelledby="choose-home" hidden>
   <div class="stack">
     <h1 class="lead" id="home-lead">한국어 패치를 살펴보고 있어요</h1>
     <section class="win"><div class="win-head"><h2>인물 이름 표기</h2><span class="stripes"></span></div><div class="win-body stack">
       <div class="picks duo" role="radiogroup" aria-label="인물 이름 표기">
-        <button type="button" class="pick-card" role="radio" data-name="hanja" aria-checked="true"><span class="nm"><span class="mark"></span><span>한국 한자 독음</span></span><span class="ds">예: 이우정 · 처음 값이에요</span></button>
-        <button type="button" class="pick-card" role="radio" data-name="pinyin" aria-checked="false"><span class="nm"><span class="mark"></span><span>중국어 발음</span></span><span class="ds">예: 리위팅</span></button>
+        <button type="button" class="pick-card" role="radio" data-name="hanja" aria-checked="true"><span class="nm"><span class="seal-print"><!--glyph:seal--></span><span>한국 한자 독음</span></span><span class="ds">예: 이우정 · 처음 값이에요</span></button>
+        <button type="button" class="pick-card" role="radio" data-name="pinyin" aria-checked="false"><span class="nm"><span class="seal-print"><!--glyph:seal--></span><span>중국어 발음</span></span><span class="ds">예: 리위팅</span></button>
       </div>
-      <div class="cta"><button type="button" class="btn" id="btn-install"><i data-ic="install" class="s"></i><span>한국어 패치 설치</span></button><p class="hint" id="install-hint">1~2분 걸려요 · 세이브는 건드리지 않아요 · 원본은 백업해 둬요</p></div>
+      <div class="cta"><button type="button" class="btn" id="btn-install" disabled><i data-ic="install" class="s"></i><span>한국어 패치 설치</span></button><p class="hint" id="install-hint">1~2분 걸려요 · 세이브는 건드리지 않아요 · 원본은 백업해 둬요</p></div>
     </div></section>
     <section class="win" id="play-win" hidden><div class="win-head"><h2>더 할 수 있는 것</h2><span class="stripes"></span></div><div class="win-body rows">
       <div class="row"><i data-ic="play"></i><div class="t"><b>게임 켜기</b><small id="play-hint">첫 화면 [설정] 아래에 [모드 설정]이 보이면 잘 된 거예요</small></div><button type="button" class="btn" id="btn-play">켜기</button></div>
@@ -49,29 +60,31 @@
   </div>
 </main>
 
-<main class="tq-main" id="tab-mods" role="tabpanel" hidden>
-  <section class="win"><div class="win-head"><h2>스킨</h2><span class="stripes"></span><a id="link-skins" style="display:none" class="btn" href="/preview/skins" target="_blank" rel="noopener">크게 보기</a></div><div class="win-body stack">
-    <div class="picks" id="theme-grid" role="radiogroup" aria-label="스킨"><!--skins--></div>
-    <div class="opt"><button type="button" class="help" data-help="모양과 깜빡임은 원작 그대로 두고 색만 스킨에 맞춰요. 원작 스킨은 그대로예요."><span>눈알을 스킨 색으로</span></button><button type="button" class="switch" role="switch" id="opt-replace-eyes" data-key="replace_eyes" aria-label="눈알을 스킨 색으로"></button></div>
+<main class="tq-main" id="tab-mods" role="tabpanel" aria-labelledby="choose-mods" hidden>
+  <section class="win wardrobe"><div class="win-head"><h2>스킨</h2><span class="preview-caption">미리보기</span><span class="stripes"></span><a id="link-skins" style="display:none" class="btn" href="/preview/skins" target="_blank" rel="noopener">크게 보기</a></div><div class="win-body stack">
+    <!--skins-->
+    <div class="opt"><button type="button" class="help" aria-expanded="false" data-help="모양과 깜빡임은 원작 그대로 두고 색만 스킨에 맞춰요. 원작 스킨은 그대로예요."><span>눈알을 스킨 색으로</span></button><button type="button" class="switch" role="switch" id="opt-replace-eyes" data-key="replace_eyes" aria-label="눈알을 스킨 색으로"><!--glyph:eye-open--><!--glyph:eye-closed--><span aria-hidden="true"></span></button></div>
+    <div class="opt" data-seg="horror_calm"><button type="button" class="help" aria-expanded="false" data-help="번쩍임 · 화면 흔들림 · 일그러짐을 함께 줄여요."><span>무서운 화면</span></button><div class="chips" role="group" aria-label="무서운 화면"><button type="button" class="chip" data-val="off">원작</button><button type="button" class="chip" data-val="soft">부드럽게</button><button type="button" class="chip" data-val="zero">없음</button></div></div>
+    <div class="opt" data-seg="cute_audio"><button type="button" class="help" aria-expanded="false" data-help="비명 · 심장 소리를 끄고, 총성이나 유리 깨지는 소리는 작게 줄여요."><span>무서운 소리</span></button><div class="chips" role="group" aria-label="무서운 소리"><button type="button" class="chip" data-val="off">원작</button><button type="button" class="chip" data-val="mute_horror">공포음 무음</button></div></div>
   </div></section>
 
-  <details class="win fold" id="more"><summary class="win-head"><h2>더 고르기</h2><span class="stripes"></span><span class="hint">무서움 줄이기 · 편의 · 글꼴</span></summary><div class="win-body">
+  <details class="win fold" id="more"><summary class="win-head"><!--glyph:fold--><h2>더 고르기</h2><span class="stripes"></span><span class="hint">글꼴 · 제한 시간 · 편의</span></summary><div class="win-body">
     <p class="hint">글꼴 말고는 게임 안 [설정] → [모드 설정]에서도 바로 바꿀 수 있어요.</p>
-    <div class="opt" id="btn-row-phone"><button type="button" class="help" data-help="Steam Link 처럼 폰 화면으로 볼 때 편한 값으로 바꿔요. 굵고 큰 글꼴 · 제한 시간 2배 · [신중] 표시 · 퍼즐 9회예요. 스킨은 그대로예요."><span>폰으로 누워서 할 때</span></button><button type="button" class="btn" id="btn-phone-set"><i data-ic="phone" class="s"></i>한 번에 맞추기</button></div>
-    <div class="opt" data-seg="horror_calm"><button type="button" class="help" data-help="번쩍임 · 화면 흔들림 · 일그러짐을 함께 줄여요."><span>무서운 화면</span></button><div class="chips" role="group" aria-label="무서운 화면"><button type="button" class="chip" data-val="off">원작</button><button type="button" class="chip" data-val="soft">부드럽게</button><button type="button" class="chip" data-val="zero">없음</button></div></div>
-    <div class="opt" data-seg="cute_audio"><button type="button" class="help" data-help="비명 · 심장 소리를 끄고, 총성이나 유리 깨지는 소리는 작게 줄여요."><span>무서운 소리</span></button><div class="chips" role="group" aria-label="무서운 소리"><button type="button" class="chip" data-val="off">원작</button><button type="button" class="chip" data-val="mute_horror">공포음 무음</button></div></div>
-    <div class="opt" data-seg="text_outline"><button type="button" class="help" data-help="밝은 스킨에서도 흰 글자가 또렷하게 보이게 해요."><span>글자 외곽선</span></button><div class="chips" role="group" aria-label="글자 외곽선"><button type="button" class="chip" data-val="off">꺼짐</button><button type="button" class="chip" data-val="standard">표준</button><button type="button" class="chip" data-val="strong">진하게</button></div></div>
-    <div class="opt" data-seg="timeout_mult"><button type="button" class="help" data-help="시간 안에 눌러야 하는 곳의 시간을 늘려요. 가만히 버텨야 하는 곳은 그대로예요."><span>제한 시간</span></button><div class="chips" role="group" aria-label="제한 시간"><button type="button" class="chip" data-val="1">1배</button><button type="button" class="chip" data-val="2">2배</button><button type="button" class="chip" data-val="3">3배</button><button type="button" class="chip" data-val="0">무제한</button></div></div>
-    <div class="opt"><button type="button" class="help" data-help="바로 죽거나 갈라지는데 원작에는 표시가 없는 선택지 10곳에 [신중]을 붙여요."><span>위험한 선택지 [신중]</span></button><button type="button" class="switch" role="switch" id="opt-caution" data-key="caution_hints" aria-label="위험한 선택지 [신중]"></button></div>
-    <div class="opt"><button type="button" class="help" data-help="오장 퍼즐에서 움직일 수 있는 횟수를 5회에서 9회로 늘려요."><span>퍼즐 여유 (5회→9회)</span></button><button type="button" class="switch" role="switch" id="opt-puzzle" data-key="puzzle_moves" aria-label="퍼즐 여유 (5회→9회)"></button></div>
-    <div class="opt" id="font-grid"><button type="button" class="help" data-help="게임 파일에 들어가는 본문 글꼴이에요. 더 많은 글꼴은 게임 안 [모드 설정] → [글자]에 있어요."><span>본문 글꼴</span></button><div class="chips" role="group" aria-label="본문 글꼴"><button type="button" class="chip" data-font="pixel">도트</button><button type="button" class="chip" data-font="gothic">고딕</button><button type="button" class="chip" data-font="serif">명조</button><button type="button" class="chip" data-font="phone">굵고 큰 고딕</button></div></div>
+    <div class="opt" id="btn-row-phone"><button type="button" class="help" aria-expanded="false" data-help="Steam Link 처럼 폰 화면으로 볼 때 편한 값으로 바꿔요. 굵고 큰 글꼴 · 제한 시간 2배 · [신중] 표시 · 퍼즐 9회예요. 스킨은 그대로예요."><span>폰으로 누워서 할 때</span></button><button type="button" class="btn" id="btn-phone-set"><i data-ic="phone" class="s"></i>한 번에 맞추기</button></div>
+    <div class="opt" data-seg="text_outline"><button type="button" class="help" aria-expanded="false" data-help="밝은 스킨에서도 흰 글자가 또렷하게 보이게 해요."><span>글자 외곽선</span></button><div class="chips" role="group" aria-label="글자 외곽선"><button type="button" class="chip" data-val="off">꺼짐</button><button type="button" class="chip" data-val="standard">표준</button><button type="button" class="chip" data-val="strong">진하게</button></div></div>
+    <div class="opt" data-seg="timeout_mult"><button type="button" class="help" aria-expanded="false" data-help="시간 안에 눌러야 하는 곳의 시간을 늘려요. 가만히 버텨야 하는 곳은 그대로예요."><span>제한 시간</span></button><div class="chips" role="group" aria-label="제한 시간"><button type="button" class="chip" data-val="1">1배</button><button type="button" class="chip" data-val="2">2배</button><button type="button" class="chip" data-val="3">3배</button><button type="button" class="chip" data-val="0">무제한</button></div></div>
+    <div class="opt"><button type="button" class="help" aria-expanded="false" data-help="바로 죽거나 갈라지는데 원작에는 표시가 없는 선택지 10곳에 [신중]을 붙여요."><span>위험한 선택지 [신중]</span></button><button type="button" class="switch" role="switch" id="opt-caution" data-key="caution_hints" aria-label="위험한 선택지 [신중]"></button></div>
+    <div class="opt"><button type="button" class="help" aria-expanded="false" data-help="오장 퍼즐에서 움직일 수 있는 횟수를 5회에서 9회로 늘려요."><span>퍼즐 여유 (5회→9회)</span></button><button type="button" class="switch" role="switch" id="opt-puzzle" data-key="puzzle_moves" aria-label="퍼즐 여유 (5회→9회)"></button></div>
+    <div class="opt" id="font-grid"><button type="button" class="help" aria-expanded="false" data-help="게임 파일에 들어가는 본문 글꼴이에요. 더 많은 글꼴은 게임 안 [모드 설정] → [글자]에 있어요."><span>본문 글꼴</span></button><div class="chips" role="group" aria-label="본문 글꼴"><button type="button" class="chip" data-font="pixel">도트</button><button type="button" class="chip" data-font="gothic">고딕</button><button type="button" class="chip" data-font="serif">명조</button><button type="button" class="chip" data-font="phone">굵고 큰 고딕</button></div></div>
+    <div class="opt" data-seg="screen_font"><button type="button" class="help" aria-expanded="false" data-help="대화방과 [모드 설정] 창처럼 글꼴 파일로 그리는 글자예요. 게임 안 [글자]에서 「조선굴림」을 고르면 대사에도 써요. 자간 · 장평은 게임 안 [모드 설정] → [글자]에서 바꿔요."><span>화면 글꼴</span></button><div class="chips" role="group" aria-label="화면 글꼴"><button type="button" class="chip" data-val="malgun">맑은 고딕</button><button type="button" class="chip" data-val="chosungu">조선굴림</button><button type="button" class="chip" data-val="own" id="own-font" hidden>내 글꼴</button></div></div>
+    <div class="opt"><button type="button" class="help" aria-expanded="false" data-help="한글이 다 든 ttf · otf · ttc 파일 하나를 골라요. 이 PC 에만 두고 어디로도 보내지 않아요. 넣은 뒤 [적용]을 누르면 화면 글꼴로 들어가요."><span>내 글꼴 넣기</span></button><input type="file" id="own-font-file" accept=".ttf,.otf,.ttc" hidden><button type="button" class="btn" id="btn-own-font">파일 고르기</button></div>
+    <p class="hint" id="own-font-say" role="status" hidden></p>
   </div></details>
 
-  <div class="applybar"><div class="inner"><div class="say" role="status"><b id="chg-n">바꾼 것이 없어요</b><span id="chg-t">지금 게임에 들어가 있는 그대로예요</span></div><button type="button" class="btn" id="btn-revert" disabled>고른 것 취소</button><button type="button" class="btn pri" id="btn-apply">적용</button></div></div>
 </main>
 
-<main class="tq-main" id="tab-undo" role="tabpanel" hidden>
-  <section class="win"><div class="win-head"><h2>무엇을 뺄까요</h2><span class="stripes"></span></div><div class="win-body rows">
+<main class="tq-main" id="tab-undo" role="tabpanel" aria-labelledby="choose-undo" hidden>
+  <section class="win"><div class="win-head"><h2>되돌리기</h2><span class="stripes"></span></div><div class="win-body rows">
     <div class="row"><i data-ic="mods"></i><div class="t"><b>모드만 빼기</b><small>스킨 · 편의가 빠져요. 한국어와 게임 안 [모드 설정]은 남아요 · 30초쯤</small></div><button type="button" class="btn" id="btn-restore-ko">모드만 빼기</button></div>
     <div class="row"><i data-ic="undo"></i><div class="t"><b>원작으로 전부 되돌리기</b><small>한국어 패치까지 빠져요. 세이브는 그대로예요 · 10초쯤</small></div><button type="button" class="btn risk" id="btn-restore-orig"><i data-ic="danger" class="s"></i>원작으로</button></div>
     <div class="row"><i data-ic="chest"></i><div class="t"><b>원본 백업</b><small>약 560MB · 되돌리기와 새 판 받기에 써요. 지우지 마세요</small></div><span class="ok" id="backup-ok"></span></div>
@@ -79,7 +92,7 @@
   <p class="hint">되돌린 뒤 play.bat 으로 게임을 켜면 원작 그대로 켤지, 다시 깔지 먼저 물어요. 고른 이름 표기는 기억해 둬요.</p>
 </main>
 
-<main class="tq-main" id="tab-comp" role="tabpanel" hidden>
+<main class="tq-main" id="tab-comp" role="tabpanel" aria-labelledby="choose-comp" hidden>
   <section class="win"><div class="win-head"><h2>두칠 컴패니언</h2><span class="stripes"></span></div><div class="win-body stack">
     <div class="rows">
       <div class="row"><i data-ic="chat"></i><div class="t"><b>포럼 · 쪽지 · 편지</b><small>게임 속 글을 다시 읽어요</small></div></div>
@@ -89,6 +102,10 @@
     <div class="cta"><button type="button" class="btn pri" id="btn-companion"><i data-ic="out" class="s"></i>컴패니언 열기</button><p class="hint">새 탭으로 열려요 · 이 PC 에서만 보여요</p></div>
   </div></section>
 </main>
+    </div>
+  <div class="applybar" hidden><div class="inner"><div class="say" role="status"><b id="chg-n">설정을 불러오고 있어요</b><span id="chg-t"></span></div><button type="button" class="btn" id="btn-revert" disabled><!--glyph:cancel-->고른 것 취소</button><button type="button" class="btn pri" id="btn-apply" disabled><!--glyph:apply--><span>적용</span></button></div></div>
+  </div>
+</div>
 <script>/*__GUI_JS__*/</script>
 </body>
 </html>

@@ -14,7 +14,7 @@
   }
 
   function paintDialogGlyph(el, ink) {
-    paintingDialog(function () { root.SAL_setTextColor(el, ink); });
+    root.SAL_setTextColor(el, ink);
   }
 
   // 한 항목에서 난 오류는 그 항목에서 끝내요. 새로 생긴 항목은 다음 갱신에서 읽어요.

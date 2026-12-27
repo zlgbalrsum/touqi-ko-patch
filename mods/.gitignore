@@ -29,3 +29,7 @@ companion/data/
 *.cmgl
 *.ttc
 *.ttf
+# 직접 만든 글꼴 모음(tools/build_faces.py · OFL)
+!assets/screen-fonts/faces/faces.ttf
+# 조선굴림체는 원본 그대로 나눠 줘도 되는 글꼴이에요(같은 폴더 LICENSE.txt)
+!assets/screen-fonts/chosungu/ChosunGu.TTF

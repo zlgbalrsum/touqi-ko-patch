@@ -108,7 +108,7 @@ const SCENES = {
 const out = {};
 for (const job of jobs) {
   const cfg = { reduceMotion: true, ...job.cfg };
-  const have = cfg.shape ? ["shape_" + cfg.shape, "fonts/notosanshd", "fonts/notoserifhd"] : [];
+  const have = cfg.shape ? ["shape_" + cfg.shape, "fonts/notoserifhd"] : [];
   out[job.id] = {};
   for (const name of job.scenes || Object.keys(SCENES)) {
     const r = buildReal(cfg, { have });

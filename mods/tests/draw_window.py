@@ -1,6 +1,6 @@
 """`[모드 설정]` 창을 게임 없이 그림으로 그려 봐요. 자리 · 겹침 · 색을 볼 때 써요(글자 모양은 게임과 달라요).
 
-  python -B mods/tests/draw_window.py --out 폴더 [--cfg '{"theme":"night"}'] [--no-assets] [--all] [--keys down,down] [--skins 9]
+  python -B mods/tests/draw_window.py --out 폴더 [--cfg '{"shape":"maedan"}'] [--no-assets] [--all] [--keys down,down]
 
 --all 은 아직 못 고르는 항목(ready:false)까지 다 켜서 그려요. --keys 는 탭마다 그 키를 누른 뒤의 모습이에요.
 --skins 는 스킨이 그만큼일 때의 줄 배치를 봐요(모자라는 만큼 밤 판을 이름만 바꿔 더해요).
@@ -30,7 +30,10 @@ DUMP = r"""
 const fs = require("fs");
 const { buildHarness, openTab } = require(process.env.HARNESS);
 const none = { v: 2, eyes: {}, skin: {}, audio: null, have: [] };
-const before = (c) => { c.OnKeyDown = () => {}; };
+const before = (c) => {
+  c.OnKeyDown = () => {};
+  c.SAL_setElementScale = (item, sx, sy) => { item.sx = sx; item.sy = sy; };
+};
 const diskList = process.env.NO_ASSETS ? [] : JSON.parse(fs.readFileSync(process.env.WINDOW_DISK_FILE, "utf8"));
 const ctx = buildHarness({ touqi_mod_cfg: process.env.WINDOW_CFG }, diskList, process.env.NO_ASSETS ? none : null, { before });
 if (process.env.SHOW_ALL) {
@@ -49,18 +52,18 @@ const flat = (list, dx, dy, alpha = 1) => list.filter((c) => c.visible !== false
   if (c._kind === "graphic") {
     const now = c.url ? { rect: c.url.info, shape: c.url.type, color: c.url.color } : c;
     const col = { r: now.color.r, g: now.color.g, b: now.color.b, a: Math.round(now.color.a * ca) };
-    return [{ rect: [now.rect[0] + dx, now.rect[1] + dy, now.rect[2], now.rect[3]], r: now.shape === 4 ? now.rect[4] : 0, color: col }];
+    return [{ rect: [now.rect[0] + dx + (c.x || 0), now.rect[1] + dy + (c.y || 0), now.rect[2] * (c.sx || 1), now.rect[3] * (c.sy || 1)], r: now.shape === 4 ? now.rect[4] : 0, color: col }];
   }
   if (c.childList) return flat(c.childList, dx + c.x, dy + c.y, ca);
   if (c.text !== undefined) return [{ text: c.text, x: c.x + dx, y: c.y + dy, size: c.size, color: c.element.color, a: ca }];
-  return c.imageUrl ? [{ image: c.imageUrl, x: c.x + dx, y: c.y + dy, scale: c.scale_x }] : [];
+  return c.imageUrl ? [{ image: c.imageUrl, x: c.x + dx, y: c.y + dy, scale: c.scale_x, grid: c.grid && [c.width, c.height] }] : [];
 });
 const out = {};
 for (const t of ctx.__TOUQI_MODS__.schema.tabs) {
-  ui.press(t.label);
+  ui.press(ui.btn("tab:" + t.id) ? "tab:" + t.id : t.label);
   (process.env.WINDOW_KEYS || "").split(",").filter(Boolean).forEach(tap);
   for (let i = 0; i < 40; i++) ctx.oaudio.update();
-  const subtabs = ["공포·속도", "밝기·색조"].filter((lbl) => ui.btn(lbl));
+  const subtabs = ["공포·속도", "밝기·색조", "subtab:fx", "subtab:tone"].filter((lbl) => ui.btn(lbl));
   if (subtabs.length > 1) {
     subtabs.forEach((lbl, idx) => {
       ui.press(lbl);
@@ -82,17 +85,6 @@ console.log("{}");
 """
 
 
-def pretend_skins(count: int) -> None:
-    raw = settings.palettes()
-    ready = [p for p in raw["palettes"] if p["status"] == "ready"]
-    night = next(p for p in ready if p["id"] == "night")
-    for i in range(count - len(ready)):
-        raw["palettes"].insert(1 + i, {**night, "id": "test" + "abcdefghi"[i], "label": ["주사", "지전 금빛", "이끼 초록"][i % 3]})
-    text = json.dumps(raw, ensure_ascii=False)
-    settings._palettes_json = lambda: text
-    settings._schema_json.cache_clear()
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description="설정 창 그려 보기")
     ap.add_argument("--out", type=Path, required=True)
@@ -100,14 +92,11 @@ def main() -> int:
     ap.add_argument("--no-assets", action="store_true", help="그림 재료가 하나도 없는 PC 처럼")
     ap.add_argument("--all", action="store_true", help="아직 준비 중인 항목까지 다 켜서")
     ap.add_argument("--keys", default="", help="탭마다 누를 키(up,down,left,right,ok)")
-    ap.add_argument("--skins", type=int, default=0, help="스킨이 이만큼 있는 것처럼")
     a = ap.parse_args()
-    if a.skins:
-        pretend_skins(a.skins)
     a.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="touqi_draw_") as tmp:
         js, dump, disk_fp = Path(tmp) / "dump.js", Path(tmp) / "dump.json", Path(tmp) / "disk.json"
-        made = shapes.build(Path(tmp) / "cache")  # TOUQI_SHAPE_SAMPLES=1 이면 견본 꼴까지
+        made = shapes.build(Path(tmp) / "cache")
         art = {n: Image.open(p).convert("RGBA") for m in made.values() for n, p in m.items()}
         js.write_text(DUMP, encoding="utf-8")
         disk_fp.write_text(json.dumps([f"Asset/mod/preview/{p.name}" for p in PREVIEWS.glob("*.png")] + sorted({f"Asset/mod/{n}" for m in made.values() for n in m})), encoding="utf-8")
@@ -121,6 +110,8 @@ def main() -> int:
         for n in nodes:
             if "rect" in n:
                 x, y, w, h = n["rect"]
+                if w < 1 or h < 1:
+                    continue
                 layer = Image.new("RGBA", img.size)
                 box = (x, y, x + w - 1, y + h - 1)
                 c = n["color"]
@@ -132,7 +123,8 @@ def main() -> int:
             elif (key := n["image"].split("Asset/mod/")[-1]) in art:
                 src = art[key]
                 k = n["scale"] / shapes.load()[key.split("/")[0][6:]]["density"]  # 게임에서는 22-density.js 가 나눠요
-                src = src.resize((round(src.width * k), round(src.height * k)), Image.Resampling.LANCZOS)
+                size = tuple(n["grid"]) if n.get("grid") else (round(src.width * k), round(src.height * k))
+                src = src.resize(size, Image.Resampling.LANCZOS)
                 img.paste(src, (round(n["x"]), round(n["y"])), src)
             elif (pic := PREVIEWS / Path(n["image"]).name).is_file():
                 src = Image.open(pic).convert("RGBA")

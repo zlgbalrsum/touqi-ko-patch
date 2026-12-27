@@ -24,6 +24,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 import time
 import traceback
 import urllib.error
@@ -1108,24 +1109,37 @@ def _set_aside_old_build(backup_root: Path, game_dir: Path, meta: dict, dry_run:
     aside = backup_root.with_name(f"{backup_root.name}-{old_bid or 'old'}")
     if aside.exists():
         aside = aside.with_name(f"{aside.name}-{time.strftime('%Y%m%d-%H%M%S')}")
-    mods_link.release_old_locks(backup_root)
-    try:
+    # 백업을 옮기기 전에 선택과 글꼴부터 준비해요. 복사 중 끊기거나 잠겨도 다음에 그대로 다시 읽어요.
+    with tempfile.TemporaryDirectory(prefix=".touqi-prepare-", dir=backup_root.parent) as temp:
+        ready = Path(temp) / "backup"
+        try:
+            _write_installed_version(ready, {"name_mode": name_mode, "mod_menu": mod_menu})
+            options = resolve_safe_rel(backup_root, "mods/active-mods.json", "이전 모드 선택")
+            if options.is_file():
+                _atomic_copy2(options, ready / "mods/active-mods.json")
+                mods_link.mark_state(ready / "mods", "original")
+            for name in ("own.ttf", "own.otf", "own.ttc", "name.txt"):
+                rel = f"mods/own-font/{name}"
+                src = resolve_safe_rel(backup_root, rel, "이전 내 글꼴")
+                if src.is_file():
+                    _atomic_copy2(src, ready / rel)
+        except OSError as exc:
+            raise RuntimeError(f"모드 설정과 글꼴을 복사하지 못해 이전 백업을 그대로 뒀어요. {exc}") from exc
+        mods_link.release_old_locks(backup_root)
         try:
             os.replace(backup_root, aside)
+            try:
+                os.replace(ready, backup_root)
+            except BaseException:
+                os.replace(aside, backup_root)
+                raise
         except OSError as exc:
             raise RuntimeError(
-                f"예전 백업 폴더를 옆으로 옮기지 못했어요. 그 폴더를 연 창을 닫고 다시 실행해 주세요: {backup_root} ({exc})"
+                f"백업 폴더를 옮기지 못했어요. 폴더를 연 창을 닫고 다시 실행해 주세요: {backup_root} ({exc})"
             ) from exc
+        finally:
+            mods_link.refresh_old_locks(backup_root)
         print(f"[안내] 게임이 업데이트돼서 예전 백업을 옮겨 두고 새로 백업해요: {aside}")
-        # 적용 도중에 멈춰도 다음 실행에서 선택을 다시 읽어요. 성공하기 전에는 판 번호를 적지 않아요.
-        _write_installed_version(backup_root, {"name_mode": name_mode, "mod_menu": mod_menu})
-        options = aside / "mods" / "active-mods.json"
-        if options.is_file():
-            (backup_root / "mods").mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(options, backup_root / "mods" / "active-mods.json")
-            mods_link.mark_state(backup_root / "mods", "original")
-    finally:
-        mods_link.refresh_old_locks(backup_root)
     return True
 
 
@@ -1144,7 +1158,7 @@ def _carry_known_originals(backup_root: Path, game_dir: Path, meta: dict, pdata:
     known: dict[str, str] = {"msyh.ttc": str(meta.get("expected_msyh_sha256") or EXPECTED_MSYH_SHA256)}
     font = game_dir / "Asset/font/msyh.ttc"
     alt = font.with_name("malgun.ttf")
-    fonts = {known["msyh.ttc"]}
+    fonts = {known["msyh.ttc"]}.union(*(mods_link.screen_font_hashes(d / "mods") for d in (root, *asides)))  # 조선굴림 · 내 글꼴도 우리가 놓은 것이에요
     if alt.is_file() and alt.stat().st_size:
         fonts.add(sha256_file(alt))
     ours["msyh.ttc"] = not font.is_file() or sha256_file(font) in fonts
@@ -1247,7 +1261,7 @@ _KIT_EXTRA = (
     "patch-data/meta.json", "patch-data/engine-ui.json", "mods/safe_io.py", "mods/skins/patch_shaders.py",
     # 업데이트 폴더가 사라져도 남아 있는 모드 셰이더를 가릴 수 있게 색·설정 원본을 함께 둬요.
     "mods/ingame/settings.py", "mods/ingame/palettes.json", "mods/look/look.py", "mods/look/look.json",
-    "mods/skins/shapes.py",
+    "mods/skins/shapes.py", "mods/skins/game_art.py",
 )
 
 
@@ -1479,7 +1493,8 @@ def _init_or_verify_backup(
             assert_distinct_paths(fp, gdst, str(entry.get("name") or "backup"))
             name = entry["name"]
             if name in expected and (entry["sha256"] != expected[name]["sha256"]
-                                     or fp != (orig_dir / name).resolve() or gdst != (asset_data / name).resolve()):
+                                     or fp.resolve() != (orig_dir / name).resolve()
+                                     or gdst.resolve() != (asset_data / name).resolve()):
                 raise ValueError(f"백업 경로나 내용이 이 판의 원본과 달라요: {name}")
             if not fp.is_file() or fp.stat().st_size != entry["size"] or sha256_file(fp) != entry["sha256"]:
                 raise RuntimeError(f"백업 파일이 손상되었습니다: {entry['name']}")
@@ -2425,7 +2440,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
                 force_version=args.force_version,
                 dry_run=args.dry_run,
                 expected_sha=str(meta.get("expected_msyh_sha256") or EXPECTED_MSYH_SHA256),
-                mod_original=mod_files.get("Asset/font/msyh.ttc"),
+                mod_original=mod_files.get("Asset/font/msyh.ttc") or mods_link.screen_font_original(args.backup_dir, game_dir),
             )
         )
         shader_plan = (
@@ -2517,6 +2532,8 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
     # 도중에 끊겨도 다음 시도에서 원래 선택과 모드 해제 여부를 알 수 있도록 마지막에 한 번만 적어요.
     want_menu = _wants_mod_menu(args)
     has_menu = want_menu and _add_mod_menu(args, game_dir, engine_plan, shader_plan)
+    if not want_menu:
+        mods_link.restore_faces(game_dir)  # 설정 화면을 빼면 게임 안에서 고르는 글꼴도 빠져요
     # 엔진을 새로 깔았으면 이 그림을 찾는 코드가 없어요. 엔진을 건너뛴 설치는 옛 코드가 남아 있어서 두고 가요.
     # 설정 화면을 얹은 뒤에 해요 — 옛 적용이 끊겨 우리 표시(mod-index.json)가 없던 폴더도 그때는 알아볼 수 있어요
     if engine_plan.get("status") in ("ready", "already_patched"):
@@ -2554,6 +2571,8 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         print("  쓰던 모드도 이어서 얹었어요." + (" 「모드-설정.bat」 에서 고른 글꼴은 빠졌으니, 쓰려면 그 창에서 「적용」을 눌러 주세요." if dropped else ""))
     elif was_modded:
         print("  쓰던 모드는 빠졌어요. 「모드-설정.bat」을 열어 「적용」을 누르면 새 판 위에 다시 얹어요(골라 둔 옵션은 그대로예요).")
+    if alive and has_menu and mods_link.lacks_skin_art(mod_state, game_dir):
+        print("  쓰던 스킨은 이제 「두칠 테마 스킨」으로 이어져요. 「모드-설정.bat」 에서 「적용」을 한 번 누르면 그림이 깔려요.")
     if mods_link.has_old_skin_art(game_dir):
         print("  깔려 있는 스킨 그림은 옛 판 것이에요. 「모드-설정.bat」 에서 「적용」을 한 번 누르면 새 그림(스킨 색 눈알 등)으로 바뀌어요.")
     print("  폰으로 하려면: 폰으로-하기.bat (그림 안내)")

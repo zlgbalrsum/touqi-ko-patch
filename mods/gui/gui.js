@@ -9,11 +9,33 @@ const state = {
   caution_hints: true,
   puzzle_moves: true,
   font_preset: "pixel",
+  screen_font: "malgun",
   name_mode: "hanja",
   text_outline: "standard",
   cute_audio: "off",
 };
 const FIRST = { ...state };
+let checkingStart = true, readingFont = false, pickedFont = false;
+let opened = null;    // 처음 모드를 넣는 경우에도 [고른 것 취소]로 돌아와요
+const clock = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const today = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "long" });
+function tickClock() {
+  const now = new Date();
+  $("#clock-time").textContent = clock.format(now);
+  $("#clock-date").textContent = today.format(now);
+  setTimeout(tickClock, 60000 - (now.getTime() % 60000));
+}
+tickClock();
+const narrow = matchMedia("(max-width:900px)");
+function placeCredit() {
+  const note = $("#thanks");
+  if (narrow.matches) $("#tab-mods").append(note);
+  else $(".rail").append(note);
+}
+narrow.addEventListener("change", placeCredit);
+placeCredit();
+
+
 const PICKS = Object.keys(state).filter(k => k !== "name_mode");   // 「바꾼 것 n가지」로 세는 것
 let loaded = false;  // 지금 게임의 값을 다 읽어서 고를 수 있는지
 let was = null;      // 지금 게임에 들어가 있는 값. 아직 모드를 안 켰으면 null
@@ -43,7 +65,7 @@ function useOptions(o) {
   if ($$("[data-theme]").some(el => el.dataset.theme === o.theme)) state.theme = o.theme;
   for (const k of ["replace_eyes", "caution_hints", "puzzle_moves"]) if (typeof o[k] === "boolean") state[k] = o[k];
   if (typeof o.timeout_mult === "number") state.timeout_mult = o.timeout_mult;
-  for (const k of ["horror_calm", "font_preset", "name_mode"]) if (o[k]) state[k] = o[k];
+  for (const k of ["horror_calm", "font_preset", "screen_font", "name_mode"]) if (o[k]) state[k] = o[k];
   if (typeof o.text_outline === "string") state.text_outline = o.text_outline;
   else if (typeof o.text_outline === "boolean") state.text_outline = o.text_outline ? "standard" : "off";
   if (o.cute_audio) state.cute_audio = o.cute_audio === "off" ? "off" : "mute_horror";  // 옛 판의 「귀엽게」 는 없어졌어요
@@ -52,10 +74,16 @@ function useOptions(o) {
 // 카드에 적힌 이름 그대로 보여 줘요
 const themeName = id => $(`[data-theme="${CSS.escape(id || "")}"] .nm > span:last-child`)?.textContent || "직접 고른 조합";
 
-function changes() {
-  if (!was) return 0;
+const changeLabel = {
+  theme: "스킨", replace_eyes: "눈 색", horror_calm: "무서운 화면", cute_audio: "무서운 소리",
+  timeout_mult: "제한 시간", caution_hints: "신중 표시", puzzle_moves: "퍼즐", font_preset: "본문 글꼴",
+  screen_font: "화면 글꼴", text_outline: "글자 외곽선",
+};
+function changedPicks() {
+  const base = was || opened;
+  if (!base) return [];
   const picked = kept.filter(k => !keepIngame.has(k)).map(k => k === "theme" ? "theme" : "horror_calm");
-  return PICKS.filter(k => state[k] !== was[k] || picked.includes(k)).length;
+  return PICKS.filter(k => state[k] !== base[k] || picked.includes(k));
 }
 
 function syncUI() {
@@ -67,18 +95,28 @@ function syncUI() {
     const kept = row.dataset.seg === "horror_calm" && keepIngame.has("horrorCalm");
     for (const b of $$("[data-val]", row)) b.setAttribute("aria-pressed", !kept && b.dataset.val === String(state[row.dataset.seg]));
   }
+  for (const el of $$("[data-scene]")) el.hidden = el.dataset.scene !== state.theme;
+  $(".proof").classList.toggle("with-eyes", state.replace_eyes);
+  $(".preview-caption").textContent = keepIngame.has("theme") ? "직접 고른 조합 · 예시" : "미리보기";
   for (const el of $$(".pv i")) el.textContent = state.name_mode === "hanja" ? "이우정" : "리위팅";
   for (const g of $$("[role=radiogroup]")) {   // 고르는 묶음은 Tab 한 번에 하나만 서요
     const all = $$("[role=radio]", g), on = all.find(r => r.getAttribute("aria-checked") === "true") || all[0];
     for (const r of all) r.tabIndex = r === on ? 0 : -1;
   }
-  for (const el of $$("[data-theme],[data-name],[data-font],.switch[data-key],[data-seg] [data-val],#btn-phone-set")) el.disabled = !loaded || busy || !!(status?.lost || status?.unread);   // 다 읽기 전에 고르면 읽은 값에 덮여요
-  const n = changes(), on = was !== null, stale = on && !n && staleNote();
-  const [say, more] = whyLocked() || stale || [recalled ? "빼기 전 조합을 불러왔어요" : !on ? "아직 모드를 안 켰어요" : n ? `바꾼 것 ${n}가지` : "바꾼 것이 없어요",
-    !on || n ? "[적용]을 눌러야 게임에 들어가요" : "지금 게임에 들어가 있는 그대로예요"];
+  $("#own-font").hidden = !status?.own_font;
+  $("#own-font").textContent = status?.own_font || "내 글꼴";
+  for (const el of $$("[data-theme],[data-name],[data-font],.switch[data-key],[data-seg] [data-val],#btn-phone-set,#btn-own-font")) el.disabled = !loaded || busy || readingFont || !!(status?.lost || status?.unread);   // 다 읽기 전에 고르면 읽은 값에 덮여요
+  const edits = changedPicks(), n = edits.length;
+  const summary = edits.slice(0, 3).map(k => changeLabel[k]).join(" · ") + (n > 3 ? " 외 " + (n - 3) + "가지" : "");
+  const [say, more] = whyLocked() || (!n && was && staleNote()) || (
+    n ? [`바꾼 것 ${n}가지`, summary] :
+    recalled ? ["빼기 전 조합을 불러왔어요", "[적용]을 눌러야 게임에 들어가요"] :
+    !was ? ["아직 모드를 안 켰어요", "[적용]을 눌러야 게임에 들어가요"] :
+    ["바꾼 것이 없어요", "지금 게임에 들어가 있는 그대로예요"]
+  );
   $("#chg-n").textContent = say;
   $("#chg-t").textContent = more;
-  $("#btn-revert").disabled = busy || !n;
+  $("#btn-revert").disabled = busy || readingFont || !n;
   lockButtons();
 }
 
@@ -86,7 +124,7 @@ function syncUI() {
 function staleNote() {
   if (status?.old_skin_art) return ["스킨 그림이 옛 판 것이에요", "[적용]을 누르면 새 그림으로 바뀌어요"];
   if (status?.new_skins?.length) return ["새 스킨이 생겼어요", "[적용]을 누르면 게임 안에서도 고를 수 있어요"];
-  if (status?.active_mods?.dropped_font) return ["전에 고른 글꼴은 빠졌어요", "[적용]을 누르면 지금 고른 글꼴로 정해요"];
+  if (status?.active_mods?.dropped_font || status?.active_mods?.dropped_screen_font) return ["전에 고른 글꼴은 빠졌어요", "[적용]을 누르면 지금 고른 글꼴로 정해요"];
   return null;
 }
 
@@ -95,6 +133,7 @@ function whyLocked() {
   const st = status;
   if (st?.unread) return ["상태를 읽지 못했어요", "맨 위에서 다시 확인해 주세요"];
   if (st?.lost) return ["연결이 끊겼어요", "맨 위 안내대로 다시 열어 주세요"];
+  if (readingFont) return ["글꼴을 살펴보고 있어요", "끝나면 이어서 고를 수 있어요"];
   if (busy) return ["하는 중이에요", "끝나면 이어서 고를 수 있어요"];
   if (!loaded) return ["지금 값을 읽고 있어요", "다 읽으면 고를 수 있어요"];
   if (st.touqi_running_error) return ["게임 실행 상태를 읽지 못했어요", "게임을 닫고 맨 위에서 다시 확인해 주세요"];
@@ -109,18 +148,18 @@ function whyLocked() {
 }
 /** 누르면 게임 파일이 바뀌는 단추를 지금 눌러도 되는지. 까닭은 위 알림이 말해 줘요 */
 function lockButtons() {
-  const st = status || {}, wait = busy || !loaded || st.lost || st.unread;
+  const st = status || {}, wait = busy || readingFont || !loaded || st.lost || st.unread;
   const noPlay = wait || !st.game_found || st.interrupted || st.touqi_running || st.touqi_running_error;
   const stop = !!noPlay || st.steam_build_ok === false;
   const noKo = !st.touqi_backup_ok || st.restored;
   $("#btn-install").disabled = stop;
-  $("#btn-apply").disabled = Boolean(whyLocked()) || (was !== null && !changes() && !staleNote());
+  $("#btn-apply").disabled = Boolean(whyLocked()) || (was !== null && !changedPicks().length && !staleNote());
   $("#btn-restore-ko").disabled = stop || noKo || Boolean(st.missing_packages_help);   // 한국어 패치를 다시 굽는 데 부품이 필요해요
   $("#btn-restore-orig").disabled = stop || !st.touqi_backup_ok || (st.restored && !st.leftovers);
   $("#btn-play").disabled = Boolean(noPlay);
   $("#btn-companion").disabled = Boolean(wait || st.interrupted);
   if (wait) $("#btn-revert").disabled = true;
-  for (const b of $$("[data-needs-idle]")) b.disabled = busy;
+  for (const b of $$("[data-needs-idle]")) b.disabled = busy || readingFont;
 }
 
 // ── 위 상태 줄과 알림 ──
@@ -165,7 +204,7 @@ function showNotices(st) {
       busy ? null : { text: "지금 받기", pri: true, run: () => startRequest("/api/packages", {}) }]);
     if (st.leftovers && !st.interrupted && !st.touqi_running && st.steam_build_ok !== false && !busy) list.push(["info", "undo", "모드 그림이 조금 남아 있어요", "원작으로 되돌릴 때 다른 프로그램이 쥐고 있어서 못 지웠어요. 게임에는 영향이 없어요.",
       { text: "마저 지우기", run: () => startRequest("/api/restore", { target: "original" }) }]);
-    if (st.game_found && !st.touqi_backup_ok && !st.interrupted && !busy) list.push(["info", "install", "한국어 패치가 아직 없어요", "「설치」에서 한 번 누르면 깔려요.", tab === "home" ? null : { text: "설치로 가기", run: () => go("home") }]);
+    if (tab !== "home" && st.game_found && !st.touqi_backup_ok && !st.interrupted && !busy) list.push(["info", "install", "한국어 패치가 아직 없어요", "「설치」에서 한 번 누르면 깔려요.", { text: "설치로 가기", run: () => go("home") }]);
   }
   const key = JSON.stringify(list.map(l => [l[2], l[3], l[4]?.text, l[5]]));
   if (key === noticeKey) return;   // 같은 알림을 다시 그리면 화면 낭독기가 또 읽어요
@@ -206,6 +245,7 @@ function loadPicks(st) {
     if (st.ingame_cfg) useIngameCfg(st.ingame_cfg);
     was = { ...state };
     if (act.dropped_font) state.font_preset = act.dropped_font;   // 덮어 깔면서 빠진 글꼴이에요. [적용]만 누르면 돌아오게 골라 둬요
+    if (act.dropped_screen_font) state.screen_font = act.dropped_screen_font;
   } else {
     // 게임 안에서 정할 수 없는 글꼴 묶음은 빼기 전 조합에서 가져와요.
     if (act.last_options) {
@@ -217,16 +257,27 @@ function loadPicks(st) {
     if (st.ingame_cfg) useIngameCfg(st.ingame_cfg);
   }
   kept = [...keepIngame];
+  opened = { ...state };
+  $("#own-font-say").hidden = true;
+  // 이전에 스킨 기본값과 다른 글꼴을 따로 고른 경우에는 미리보기를 바꿔도 지켜요.
+  const stored = was ? act.options : act.last_options;
+  pickedFont = !!(stored?.screen_font || act.dropped_screen_font) &&
+    state.screen_font !== (state.theme === "original" ? "malgun" : "chosungu");
 }
 
 let asked = 0;
 async function refreshStatus(fresh) {
   const me = ++asked;
   try {
-    const response = await fetch(`/api/status${fresh ? "?fresh=1" : ""}`);
+    // 새로고침해도 진행 중인 일을 확인하기 전에는 저장 단추가 풀리지 않아요.
+    const first = checkingStart;
+    const [response, task] = await Promise.all([
+      fetch(`/api/status${fresh ? "?fresh=1" : ""}`),
+      first ? fetch("/api/job").then(r => r.ok ? r.json() : null).catch(() => null) : null,
+    ]);
     const st = await response.json().catch(() => null);
     if (me !== asked) return;   // 그 사이 폴더를 바꿔 다시 물었으면 늦게 온 옛 답은 버려요
-    if (!response.ok || !st || st.error || typeof st.game_found !== "boolean") {
+    if (!response.ok || !st || st.error || typeof st.game_found !== "boolean" || (first && typeof task?.running !== "boolean")) {
       status = { unread: true };
       stateLine("warn", "게임 상태를 읽지 못했어요");
       showNotices(status);
@@ -234,10 +285,12 @@ async function refreshStatus(fresh) {
       return;
     }
     status = st;
+    if (first) { checkingStart = false; busy = task.running; }
     if (!loaded) { loaded = true; loadPicks(st); if (!tab) go(location.hash.slice(1) || (st.touqi_backup_ok && !st.restored ? "mods" : "home")); }
     showStatus(st);
     showNotices(st);
     syncUI();
+    if (task?.running) startPolling();
   } catch (e) {
     if (me !== asked) return;
     console.error(e);
@@ -315,6 +368,7 @@ async function startRequest(url, payload) {
   syncUI();
   try {
     await post(url, payload);
+    $(".pages").scrollTop = 0;
     scrollTo({ top: 0 });
     showNotices(status);
     await startPolling();
@@ -335,17 +389,40 @@ function go(name) {
   tab = $(`#tab-${CSS.escape(name)}`) ? name : "home";
   for (const b of $$(".tab")) { const on = b.dataset.tab === tab; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; if (on) b.scrollIntoView({ block: "nearest", inline: "nearest" }); }
   for (const p of $$("[role=tabpanel]")) p.hidden = p.id !== `tab-${tab}`;
+  $(".applybar").hidden = tab !== "mods";
+  document.body.dataset.page = tab;
+  $(".pages").scrollTop = 0;
+  window.scrollTo({ top: 0 });
   history.replaceState(null, "", `#${tab}`);
   if (status) showNotices(status);
 }
+// 표를 펼칠 때 맨 위 항목이 드러나고, 줄을 접으면 방금 누른 제목으로 돌아와요.
+$("#more").addEventListener("toggle", () => {
+  if (tab !== "mods" || document.activeElement?.closest("#more > .win-body")) return;
+  $("#more > summary").scrollIntoView({ block: $("#more").open ? "start" : "nearest" });
+});
 for (const b of $$(".tab")) b.addEventListener("click", () => go(b.dataset.tab));
 $(".tabs").addEventListener("keydown", e => {
-  if (!/^Arrow(Left|Right)$/.test(e.key)) return;
-  const all = $$(".tab"), next = all[(all.indexOf(document.activeElement) + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length];
+  const tabs = $$(".tab");
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[e.key];
+  if (!step && e.key !== "Home" && e.key !== "End") return;
+  e.preventDefault();
+  const next = e.key === "Home" ? tabs[0] : e.key === "End" ? tabs.at(-1) :
+    tabs[(tabs.indexOf(document.activeElement) + step + tabs.length) % tabs.length];
   next.focus();
-  next.click();
+  Look.activate(e, next);
 });
-for (const card of $$("[data-theme]")) card.addEventListener("click", () => { state.theme = card.dataset.theme; keepIngame.delete("theme"); recalled = false; syncUI(); });
+for (const card of $$("[data-theme]")) card.addEventListener("click", () => {
+  const before = state.theme;
+  state.theme = card.dataset.theme;
+  if (state.theme !== before && !pickedFont) {   // 화면 글꼴까지 한 벌이에요. 직접 넣은 글꼴은 그대로 둬요
+    const [from, to] = state.theme === "original" ? ["chosungu", "malgun"] : ["malgun", "chosungu"];
+    if (state.screen_font === from) state.screen_font = to;
+  }
+  keepIngame.delete("theme");
+  recalled = false;
+  syncUI();
+});
 for (const card of $$("[data-name]")) card.addEventListener("click", () => { state.name_mode = card.dataset.name; syncUI(); });
 for (const b of $$("[data-font]")) b.addEventListener("click", () => { state.font_preset = b.dataset.font; recalled = false; syncUI(); });
 for (const b of $$(".switch[data-key]")) b.addEventListener("click", () => { state[b.dataset.key] = !state[b.dataset.key]; recalled = false; syncUI(); });
@@ -354,6 +431,7 @@ for (const row of $$("[data-seg]")) {
     const key = row.dataset.seg;
     state[key] = key === "timeout_mult" ? Number(b.dataset.val) : b.dataset.val;
     if (key === "horror_calm") keepIngame.delete("horrorCalm");
+    if (key === "screen_font") { pickedFont = true; $("#own-font-say").hidden = true; }
     recalled = false;
     syncUI();
   });
@@ -366,7 +444,37 @@ document.getElementById("btn-phone-set").addEventListener("click", () => {
   recalled = false;
   syncUI();
 });
-$("#btn-revert").addEventListener("click", () => { loadPicks(status); syncUI(); });
+$("#btn-own-font").addEventListener("click", () => $("#own-font-file").click());
+$("#own-font-file").addEventListener("change", async e => {
+  const file = e.target.files[0], say = $("#own-font-say");
+  e.target.value = "";
+  if (!file || readingFont || $("#btn-own-font").disabled) return;
+  readingFont = true;
+  syncUI();
+  say.hidden = false;
+  say.textContent = "글꼴을 살펴보고 있어요";
+  try {
+    const res = await fetch("/api/font", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Font-Name": encodeURIComponent(file.name) }, body: file });
+    const got = await res.json();
+    if (!res.ok) throw new Error(got.error);
+    status.own_font = got.name;
+    if (was?.screen_font === "own") was.screen_font = "";   // 같은 자리의 파일이 바뀌었으니 다시 적용할 것이 생겼어요
+    state.screen_font = "own";
+    pickedFont = true;
+    say.textContent = `「${got.name}」을 골랐어요. [적용]을 누르면 게임에 들어가요`;
+  } catch (err) {
+    say.textContent = err.message || "글꼴을 넣지 못했어요";
+  } finally {
+    readingFont = false;
+    syncUI();
+  }
+});
+$("#btn-revert").addEventListener("click", () => {
+  const name = state.name_mode;   // 모드 탭의 취소는 설치 탭에서 고른 이름 표기까지 취소하지 않아요.
+  loadPicks(status);
+  state.name_mode = name;
+  syncUI();
+});
 $("#btn-apply").addEventListener("click", () => startRequest("/api/apply", buildPayload()));
 $("#btn-install").addEventListener("click", () => startRequest("/api/install", { name_mode: state.name_mode }));
 $("#btn-restore-ko").addEventListener("click", async () => {
@@ -420,14 +528,11 @@ function askFolder() {
     } finally { ok.disabled = false; }
   };
   ok.addEventListener("click", send);
-  input.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.isComposing && !e.repeat && !ok.disabled) { Look.sound(e, "press"); send(); }
+  });
 }
 
 syncUI();
 if (location.hash) go(location.hash.slice(1));   // 새로 고치면 보던 갈래가 바로 나와요
-(async () => {
-  await refreshStatus();
-  try {   // 새로 고쳐도 하던 일을 이어서 보여 줘요
-    if ((await (await fetch("/api/job")).json()).running) startPolling();
-  } catch (e) { console.error(e); }
-})();
+refreshStatus();

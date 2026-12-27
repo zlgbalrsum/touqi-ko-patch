@@ -3,7 +3,7 @@
   python -B tools/build_phone_guide.py          # mods/assets/phone/guide.html 만들기
   python -B tools/build_phone_guide.py --check  # 바꾸지 않고, 오프라인 안내가 원고와 다르면 실패
 
-색은 `mods/look/look.json`(두칠 색 원본)의 기본 색에서 받아요. 그림 속 색도 아래 `ART_COLORS` 로 그때그때 바꿔 넣어요.
+색은 `mods/look/look.json`(두칠 색 원본)의 기본 색에서 받아요. 그림의 꼴과 색은 `build_readme_art.restyle` 이 그때그때 바꿔 넣어요.
 그림까지 파일 하나에 담아서 인터넷 없이 열려요. `docs/play-on-phone/*.png` 는 GitHub 에서 보이는 그림이에요.
 SVG 나 색을 고치면 `picture()` 가 돌려주는 그림을 브라우저에서 1.5배로 찍어 같은 이름의 PNG 도 바꿔 주세요.
 """
@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 from xml.etree import ElementTree
 
+import build_readme_art
 from mods_link import write_atomic
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,11 +31,6 @@ OUT = ROOT / "mods" / "assets" / "phone" / "guide.html"
 
 sys.path.insert(0, str(ROOT / "mods"))
 from look import look  # noqa: E402
-
-# 그림 원고(SVG)에 적힌 자리 색 → 두칠 색 원본의 이름
-ART_COLORS = {"#A83F6F": "main", "#2B2230": "text", "#665A66": "muted", "#CFC3CC": "line2", "#CDBFC9": "line2", "#35303A": "strip",
-              "#F6F2F5": "soft", "#F1EBEF": "soft", "#F6E3EC": "sel", "#E6DEE4": "line", "#E9E1E7": "line", "#FFFFFF": "paper"}
-
 
 def _root(tone: str) -> str:
     c = look.colors(look.source()["default"]["hue"], tone)
@@ -76,7 +72,7 @@ def _inline(text: str) -> str:
 
 
 def picture(name: str) -> bytes:
-    """그림 원고 한 장을 두칠 색으로. QR 은 찍혀야 하니 그대로 둬요."""
+    """그림 원고 한 장을 README 와 같은 꼴로. QR 은 찍혀야 하니 그대로 둬요."""
     text = (ART / f"{name}.svg").read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
     try:
         if ElementTree.fromstring(text).tag.rsplit("}", 1)[-1] != "svg":
@@ -85,13 +81,14 @@ def picture(name: str) -> bytes:
         raise ValueError(f"{name}.svg가 손상됐어요.") from exc
     if name == "qr":
         return text.encode("utf-8")
-    c = look.colors(look.source()["default"]["hue"], "day")
-    return re.sub(r"#[0-9A-Fa-f]{6}\b", lambda m: c[ART_COLORS[m[0].upper()]] if m[0].upper() in ART_COLORS else m[0], text).encode("utf-8")
+    return build_readme_art.restyle(text, int(name.split("-")[1]) if name.startswith("step-") else 1).encode("utf-8")
 
 
 def _image(alt: str, src: str) -> str:
     raw = picture(Path(src).stem)
-    return f'<img alt="{html.escape(alt)}" src="data:image/svg+xml;base64,{base64.b64encode(raw).decode("ascii")}">'
+    code = base64.b64encode(raw).decode("ascii")
+    code = "\n".join(code[i:i + 2000] for i in range(0, len(code), 2000))  # 브라우저는 줄바꿈을 건너뛰어요. 한 줄로 두면 이름 맞추기 도구가 몇 분씩 걸려요
+    return f'<img alt="{html.escape(alt)}" src="data:image/svg+xml;base64,{code}">'
 
 
 def _block(block: str) -> str:
@@ -119,7 +116,7 @@ def _block(block: str) -> str:
 
 
 def render_html() -> str:
-    blocks = [b for b in re.split(r"\n{2,}", SOURCE.read_text(encoding="utf-8-sig").strip()) if b.strip()]
+    blocks = [b for b in re.split(r"\n{2,}", SOURCE.read_text(encoding="utf-8-sig").strip()) if b.strip() and not b.startswith("<")]  # < 로 시작하는 덩이는 GitHub 에서만 보이는 꾸밈이에요
     if not blocks:
         raise ValueError("폰 안내 원고가 비었어요.")
     body = "\n".join(_block(b) for b in blocks)

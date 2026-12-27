@@ -53,7 +53,7 @@ def run_js(picked: str | None, empty: bool = False) -> int:
 
 
 def test_window_follows_source_and_picked_hue() -> None:
-    assert run_js(None) == run_js("jijeon") == run_js("nope") >= 7
+    assert run_js(None) == run_js("jijeon") == run_js("nope") >= 6
     assert run_js(None, empty=True) == 1
 
 
@@ -64,7 +64,7 @@ def test_contrast_in_all_six() -> None:
     marks = [("stamp", "sel"), ("mainIcon", "paper"), ("mainIcon", "sel"), ("mainIcon", "field"), ("focus", "paper"),
              ("stripIcon", "strip"), ("stripIcon", "tabOn"), ("knob", "swOn")]
     for hue in modal_look.window_source()["hues"]:
-        for tone in modal_look.TONES:
+        for tone in (modal_look.TONE,):
             c = modal_look.colors(hue, tone)
             assert all(re.fullmatch(r"#[0-9a-f]{6}", v) for v in c.values()), (hue, tone)
             for need, pairs in ((4.5, texts), (3, marks)):
@@ -85,7 +85,7 @@ def test_one_change_in_look_json_reaches_the_window() -> None:
         settings._schema_json.cache_clear()
         with mock.patch.object(look, "LOOK_DIR", Path(tmp)):
             js = settings.load_runtime_js()
-            assert '"paper":"#112233"' in js and '"text":"새 이름"' in js and '"veil":"#010203","veilAlpha":128' in js
+            assert '"paper":"#112233"' in js and '"veil":"#010203","veilAlpha":128' in js
             assert modal_look.colors("jusa", "night")["tabOn"] == raw["hues"][0]["night"]["strip-icon"] and "--mix-tab-on:100%" in look.css()
             assert icons.fingerprint(icons.jobs()) == json.loads(icons.STATE.read_text(encoding="utf-8"))["source"], "종이 색은 그림과 상관없어요"
             raw["hues"][0]["night"]["stamp"] = "#abcdef"
@@ -93,7 +93,7 @@ def test_one_change_in_look_json_reaches_the_window() -> None:
             assert any("다시 굽지" in p for p in icons.problems())
     settings._schema_json.cache_clear()
     js = settings.load_runtime_js()
-    assert '"paper":"#112233"' not in js and "새 이름" not in js
+    assert '"paper":"#112233"' not in js
 
 
 def test_no_color_is_written_in_the_window_code() -> None:

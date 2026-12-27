@@ -50,10 +50,11 @@
       var length = tall ? node.textHeight - node.lineHeight : node.textWidth - Math.max(0, now.spacing);
       var small = !now.face || now.size <= (least || 14);
       if (length <= room) return { look: now, length: length };
-      if (now.spacing > 0) now = { face: now.face, size: now.size, spacing: Math.max(0, now.spacing - 1), line: now.line };
-      else if (!small) now = { face: now.face, size: now.size - 1, spacing: now.spacing, line: now.line };
-      else if (now.spacing > (now.face ? FACE_TIGHTEST : -2)) now = { face: now.face, size: now.size, spacing: now.spacing - 0.5, line: now.line };
-      else if (now.face && now.size > 14) now = { face: now.face, size: now.size - 1, spacing: now.spacing, line: now.line };
+      if (now.spacing > 0) now = { face: now.face, size: now.size, spacing: Math.max(0, now.spacing - 1), line: now.line, wide: now.wide };
+      else if (now.wide > 1) now = { face: now.face, size: now.size, spacing: now.spacing, line: now.line, wide: 1 };
+      else if (!small) now = { face: now.face, size: now.size - 1, spacing: now.spacing, line: now.line, wide: now.wide };
+      else if (now.spacing > (now.face ? FACE_TIGHTEST : -2)) now = { face: now.face, size: now.size, spacing: now.spacing - 0.5, line: now.line, wide: now.wide };
+      else if (now.face && now.size > 14) now = { face: now.face, size: now.size - 1, spacing: now.spacing, line: now.line, wide: now.wide };
       else return { look: now, length: length };
     }
   }
@@ -69,12 +70,37 @@
   }
 
   // ---- 이름 ----
+  // 이름표 종이. 대사 판 그림은 인물 뒤에 있어서, 이름표만 이름 글 바로 밑(인물 앞)에 따로 놓아요
+  function placeTag(msg, rect) {
+    var art = rect && stripArt(cfg, "tag");
+    var tag = msg._touqiTag;
+    if (!art || !msg.view || typeof msg.view.setChildIndex !== "function") {
+      if (tag) tag.setVisible(false);
+      return;
+    }
+    if (!tag) {
+      tag = msg._touqiTag = stripPicture(art, 0, 0);
+      msg.view.setChildIndex(tag, 29); // 엔진은 이름 글을 30 에 둬요
+    }
+    tag.setPosition(rect[0] - 14, rect[1] - 12);
+    tag.setVisible(true);
+  }
+
+  // 그림(여럿도)을 이미 있는 조각 바로 밑에 끼워요. 엔진은 늘 맨 위에만 더해서, 위의 것들을 떼었다 다시 붙여요
+  function slipUnder(box, pic, node) {
+    var above = box.childList.slice(box.childList.indexOf(node));
+    above.forEach(function (n) { box.removeRelationship(n); });
+    [].concat(pic).forEach(function (n) { box.addChild(n); });
+    above.forEach(function (n) { box.addChild(n); });
+  }
+
   function placeName(msg, talk, look) {
     var node = msg.nameText;
-    if (!node || !node.text || !talk || !talk[0]) return;
+    if (!node || !node.text || !talk || !talk[0]) return placeTag(msg, null);
     var shape = shapeOf(cfg);
     var tag = shape && shapeWindowShown(shape, msg) ? shape.name_tag : null;
     var rect = tag && tag[node.x + node.textWidth / 2 >= 480 ? "right" : "left"];
+    placeTag(msg, rect);
     if (!rect) {
       if (!look) return;
       keepInk(node, look);
@@ -91,14 +117,17 @@
     var columns = 1;
     if (tag.vertical && text.length > 3 && (fit.look.size < tag.least || fit.length > room)) {
       columns = 2;
-      fit = fitFlowText(node, twoColumns(text), { face: use.face, size: Math.min(use.size, Math.floor((rect[2] - 6) / 2)), spacing: 0 }, room, true, 14);
+      fit = fitFlowText(node, twoColumns(text), { face: use.face, size: Math.min(use.size, Math.floor((rect[2] - 6) / 2)), spacing: 0, wide: use.wide }, room, true, 14);
     }
     var wide = tag.vertical ? fit.look.size + (columns - 1) * node.lineHeight : fit.length;
     var high = tag.vertical ? fit.length : fit.look.size;
     node.setPosition(Math.round(rect[0] + (tag.align === "left" ? 0 : (rect[2] - wide) / 2)), Math.round(rect[1] + (rect[3] - high) / 2));
-    var ground = shapeColor(cfg, "name", "soft");
+    var ground = shapeColor(cfg, tag.ground);
     var told = talk[1] ? String(talk[1]).split(",").map(Number) : null;
-    var rgb = told && told.length === 3 && told.every(isFinite) ? readableOn(told, ground, 4.5) : shapeColor(cfg, "name", tag.color);
+    var given = told && told.length === 3 && told.every(isFinite);
+    // 이야기가 흰색 · 회색으로 적은 이름은 바탕에 묻히면 옅은 회색 대신 이름표의 글자색으로 적어요
+    var plain = given && Math.max.apply(null, told) - Math.min.apply(null, told) < 24 && contrastOf(told, ground) < 4.5;
+    var rgb = given && !plain ? readableOn(told, ground, 4.5) : shapeColor(cfg, tag.color);
     paintingFramed(function () { node.setColor(engineColor(rgb)); });
   }
 
@@ -123,9 +152,9 @@
   if (typeof root.CMessage === "function") {
     var LayoutOrigCMessage = root.CMessage;
     root.CMessage = function () {
-      // 엔진은 대사 판을 효과판(960×540 으로 먼저 그리는 판)으로 만들어요. 꼴 스킨일 때만 보통 판으로 바꿔야 2배 글자가 또렷해요
+      // 엔진은 대사 판을 효과판(960×540 으로 먼저 그리는 판)으로 만들어요. 꼴 스킨이나 게임에 넣은 글꼴일 때는 보통 판으로 바꿔야 글자가 또렷해요
       var effectView = root.OShowContainer;
-      var swap = Boolean(shapeOf(cfg)) && typeof effectView === "function" && typeof root.OContainer === "function";
+      var swap = Boolean(shapeOf(cfg) || fileFaceOf(cfg)) && typeof effectView === "function" && typeof root.OContainer === "function";
       if (swap) root.OShowContainer = root.OContainer;
       try {
         LayoutOrigCMessage.apply(this, arguments);
@@ -181,52 +210,92 @@
   // ---- 선택지 ----
   // 번호는 글과 따로 놓아요. 그래서 자간을 바꿔도 번호 칸과 글 시작 자리가 안 움직여요
   function numberChoice(box, plate, number, k, look) {
-    var own = { face: look.face, size: look.face ? number.size : GAME_CELL, spacing: 0, apart: true };
+    var own = { face: look.face, size: look.face ? number.size : GAME_CELL, spacing: 0, wide: look.wide, apart: true };
     var node = withInk(own, function () { return new root.OFlowText(number.glyphs.charAt(k) || String(k + 1), true); });
     keepInk(node, own);
     box.addChild(node);
     node.setPosition(Math.round(number.x - node.textWidth / 2), Math.round((plate.height - own.size) / 2));
-    paintingFramed(function () { node.setColor(engineColor(shapeColor(cfg, "choice", number.color))); });
+    paintingFramed(function () { node.setColor(engineColor(shapeColor(cfg, number.color))); });
+  }
+
+  var PLAIN_CHOICE_PAD = 60; // 원작 단추 그림은 양옆이 비어 있고 테두리가 두꺼워요
+  // 원작 모습 그대로일 때는 단추 밖으로 나가는 글만 줄여서 가운데에 둬요
+  function fitPlainChoice(rows, look) {
+    rows.forEach(function (item) {
+      var box = item.btn;
+      var plate = box.btn || box;
+      var label = box.label;
+      if (!label || label.text === undefined || !plate.width || label.textWidth <= plate.width - PLAIN_CHOICE_PAD) return;
+      var fit = fitFlowText(label, label.text, look, plate.width - PLAIN_CHOICE_PAD, false, 18);
+      label.setPosition(Math.round((plate.width - fit.length) / 2), label.y);
+      box.setPosition(Math.round((960 - plate.width) / 2), box.y);
+    });
   }
 
   function layoutChoice(tc, look) {
     tc._touqiPlaced = false;
     var shape = shapeOf(cfg);
     var rows = tc.usedList.filter(function (item) { return item && item.btn && !item.btnPos; }); // 자리가 정해진 단추(퍼즐 등)는 그대로예요
-    if (!shape || !rows.length) return;
+    if (!rows.length) return;
+    if (!shape) return fitPlainChoice(rows, look);
     var pick = shape.choice;
     var plates = rows.map(function (item) { return item.btn.btn || item.btn; });
     if (!plates.every(function (b) { return hasOwn(shape.files, normLogicalPath(b._touqiUpLogical)); })) return;
     tc._touqiPlaced = true;
-    var tall = plates.reduce(function (sum, b) { return sum + b.height; }, 0);
+    var own = pick.rows.length && pick.rows.every(function (r) { return stripArt(cfg, r.art); }) ? pick.rows : null; // 줄마다 다른 종이
+    var high = function (b) { return own ? pick.row : b.height; };
+    var tall = plates.reduce(function (sum, b) { return sum + high(b); }, 0);
     var many = rows.length;
     var gap = many > 1 ? Math.max(0, Math.min(pick.gap, Math.floor((pick.bottom - pick.top - tall) / (many - 1)))) : 0;
     var y = Math.max(8, Math.round((pick.top + pick.bottom - tall - gap * (many - 1)) / 2));
-    var rgb = shapeColor(cfg, "choice", pick.color);
+    var rgb = shapeColor(cfg, pick.color);
     rows.forEach(function (item, k) {
       var plate = plates[k];
       var box = item.btn;
       var x = pick.x === null ? Math.round((960 - plate.width) / 2) : pick.x;
       var label = box.label;
+      var row = own && own[k % own.length];
+      var pad = row ? row.pad : pick.pad;
+      var step = high(plate);
       if (label && label.text !== undefined) {
         var text = pick.prefix.replace("{n}", String(k + 1)) + label.text;
-        var fit = fitFlowText(label, text, look, plate.width - pick.pad - (pick.tail === null ? pick.pad : pick.tail), false, 18);
-        label.setPosition(pick.align === "left" ? pick.pad : Math.round((plate.width - fit.length) / 2), Math.round((plate.height - fit.look.size) / 2));
+        var room = row ? row.room[0] : plate.width - pad - (pick.tail === null ? pad : pick.tail);
+        var long = Boolean(row && row.long) && fitFlowText(label, text, look, 9999, false, 18).length > room;
+        var art = row && stripArt(cfg, long ? row.long : row.art);
+        var over = row && stripArt(cfg, (long ? row.long : row.art) + "-on");
+        if (art && over) plate.setInfo(art.path, over.path, "");
+        var fit = fitFlowText(label, text, look, long ? row.room[1] : room, false, 18);
+        label.setPosition(pick.align === "left" ? pad : Math.round((plate.width - fit.length) / 2), Math.round((plate.height - fit.look.size) / 2));
         paintingFramed(function () { label.setColor(engineColor(rgb)); });
         if (pick.number) numberChoice(box, plate, pick.number, k, look);
       }
-      box.setPosition(x, y);
-      if (item.icon) item.icon.setPosition(x, y + (plate.height - item.icon.height) / 2);
+      var top = y - Math.round((plate.height - step) / 2);
+      if (!k && own) hangThreads(tc, x, y + 14);
+      box.setPosition(x, top);
+      if (item.icon) item.icon.setPosition(x, y + (step - item.icon.height) / 2);
       var move = shape.motion.choice;
       if (move && !cfg.reduceMotion && typeof box.fadeTo === "function" && typeof box.moveTo === "function") {
         var ms = move.ms + move.step * k;
         box.setAlpha(0);
-        box.setPosition(x + move.from[0], y + move.from[1]);
+        box.setPosition(x + move.from[0], top + move.from[1]);
         box.fadeTo(1, ms);
-        box.moveTo(x, y, ms);
+        box.moveTo(x, top, ms);
       }
-      y += plate.height + gap;
+      y += step + gap;
     });
+  }
+
+  // 화면 위에서 첫 줄 뒤로 떨어지는 실. 첫 줄이 너무 낮으면 실이 허공에서 시작하니 안 걸어요
+  function hangThreads(tc, x, y) {
+    var art = stripArt(cfg, "pick-threads");
+    var first = tc.sp && tc.sp.childList && tc.sp.childList[0];
+    if (!art || !first || y > art.h) return;
+    var pic = tc._touqiThreads = stripPicture(art, x, y - art.h);
+    slipUnder(tc.sp, pic, first);
+    if (!cfg.reduceMotion && typeof pic.fadeTo === "function") {
+      pic.setAlpha(0);
+      pic.fadeTo(1, 260);
+    }
   }
 
   if (typeof root.CTextChoice === "function") {
@@ -239,6 +308,12 @@
       var updateBar = tc.updateTimeBar;
       var closeBar = tc.closeTimeBar;
       if (typeof init !== "function") return;
+      var clear = tc.disposeChoice;
+      if (typeof clear === "function") tc.disposeChoice = function () {
+        if (tc._touqiThreads && isLiveNode(tc._touqiThreads)) tc.sp.removeChild(tc._touqiThreads);
+        tc._touqiThreads = null;
+        return clear.apply(tc, arguments);
+      };
       tc.initChoice = function () {
         var args = arguments;
         var look = inkFor(cfg, "choice") || (shapeOf(cfg) ? { face: null, size: GAME_CELL, spacing: 0 } : null);
@@ -296,14 +371,14 @@
 
   onApply(function (c, before) {
     var now = shapeOf(c);
-    var changed = now !== shapeOf(before) || readyFace(c) !== readyFace(before);
-    var dialogPalChanged = partPaletteId(c, "dialog") + "|" + partPaletteId(c, "name") !== partPaletteId(before, "dialog") + "|" + partPaletteId(before, "name");
+    var changed = now !== shapeOf(before) || readyFace(c) !== readyFace(before) || c.textWide !== before.textWide || (fileFaceOf(c) && (c.fontSize !== before.fontSize || c.fontWeight !== before.fontWeight));
+    var dialogPalChanged = c.theme !== before.theme;
     var recolored = Boolean(now) ? dialogPalChanged : !sameValue(dialogRgb(c, true), dialogRgb(before, true));
     var textChanged = c.letterSpacing !== before.letterSpacing || c.lineHeight !== before.lineHeight ||
       c.textColor !== before.textColor || c.textShadow !== before.textShadow;
     if (changed || recolored || textChanged) rebuildMessages();
     var choiceChanged = changed || c.letterSpacing !== before.letterSpacing || c.textColor !== before.textColor ||
-      c.textShadow !== before.textShadow || partPaletteId(c, "choice") !== partPaletteId(before, "choice");
+      c.textShadow !== before.textShadow || dialogPalChanged;
     rebuildChoice(choiceChanged);
   });
 
@@ -348,6 +423,105 @@
     return look;
   }
 
+  // 화면에 늘 떠 있는 글(대화방의 이름 목록 · 제목 · 쪽 번호). 고른 글꼴 · 장평 · 자간으로 적어요. 원래 폭보다 많이 길어지면 자간을 줄여 칸을 지켜요
+  var FLOAT_SPARE = 30;
+  var floatKey = "";
+  function dressFloat(node) {
+    if (!node || !node.tag || (node.tag.type !== 1 && node.tag.type !== 2) || typeof node.setText !== "function" || node._touqiPlainText) return;
+    var plain = node._touqiPlainText = node.setText;
+    node.setText = function () {
+      var args = arguments;
+      var look = inkFor(cfg, "float");
+      node._touqiFloatLook = lookKey(look);
+      if (!look) return plain.apply(node, args);
+      patchFontMeasure();
+      for (var gap = look.spacing; ; gap = Math.max(0, gap - 0.5)) {
+        withInk({ face: look.face, size: look.size, spacing: gap, wide: look.wide }, function () { plain.apply(node, args); });
+        var kids = node.childList;
+        if (gap <= 0 || !Array.isArray(kids)) return undefined;
+        var was = textAdvance(kids.map(function (k) { return k.text; }).join(""), { face: null, size: GAME_CELL, spacing: 0 });
+        if (node.textWidth - gap <= was + FLOAT_SPARE) return undefined;
+      }
+    };
+    redressFloat(node);
+  }
+
+  function lookKey(look) {
+    return look ? [look.face ? "face" : "", look.size, look.spacing, look.wide].join() : "";
+  }
+
+  function redressFloat(node) {
+    if (!node._touqiPlainText || node._touqiFloatLook === lookKey(inkFor(cfg, "float"))) return;
+    if (!node._touqiFloatLook && !inkFor(cfg, "float")) return;
+    try { paintingFloat(function () { node.setText(node.text); }); } catch (_e) {}
+  }
+
+  onTick(function () { // 설정을 바꾸거나 글꼴이 다 읽히면 떠 있는 글도 바로 따라가요
+    var box = root.tv && root.tv.canvas && root.tv.canvas.sFloatButton;
+    if (!box || !box._touqiItems || !isLiveNode(box)) return;
+    var key = lookKey(inkFor(cfg, "float"));
+    if (key === floatKey) return;
+    floatKey = key;
+    box._touqiItems().forEach(function (node) { if (isLiveNode(node)) redressFloat(node); });
+  });
+
+  function saveLook() {
+    var face = readyFace(cfg);
+    var engine = Boolean(face && face.engine);
+    var spacing = joinSpacing(pickedSpacing(cfg), 0, engine, cfg);
+    if (engine) return { face: face, size: 17, spacing: spacing * 17 / GAME_CELL, keep: true };
+    return spacing || dotWideOf(cfg) !== 1 ? { face: null, size: GAME_CELL, spacing: spacing, wide: dotWideOf(cfg) } : null;
+  }
+
+  // 저장 칸의 글은 통글자라 자간이 안 먹어요. 자간을 골랐을 때만 한 글자씩 놓는 글로 만들어요. 칸(쪽 번호는 화살표 사이)을 넘으면 자간을 줄여요
+  var SAVE_ROOM = 196;
+  var SAVE_OWN_ROOM = 160;
+  var SAVE_PAGE_ROOM = 72;
+  function withSaveText(look, fn) {
+    var Plain = root.OText;
+    if (!look || !look.spacing && !(look.face && look.face.slots) || typeof root.OFlowText !== "function") return withInk(look, fn);
+    function plainly(run) {
+      var before = root.OText;
+      root.OText = Plain;
+      try { return run(); } finally { root.OText = before; }
+    }
+    function ownFont(node, name, gap) {
+      var x = 0;
+      node.childList.forEach(function (kid) {
+        kid.setBitmapFont(name);
+        kid.setPosition(x, kid.y);
+        x += root.SAL_getTextSize(kid.element)[0] * look.wide + gapAfter(kid.text, gap) * look.wide;
+      });
+      node.textWidth = x;
+    }
+    root.OText = function (text, bitmap) {
+      if (!bitmap) return new Plain(text, bitmap, arguments[2]);
+      var node = plainly(function () { return new root.OFlowText("", true); });
+      var put = node.setText;
+      var own = null;
+      node.setText = function (t) {
+        plainly(function () {
+          var room = /^\d+ \/ \d+$/.test(t) ? SAVE_PAGE_ROOM : own || !shapeOf(cfg) ? SAVE_OWN_ROOM : SAVE_ROOM;
+          var size = look.size;
+          for (var gap = look.spacing; ; gap > 0 ? gap = Math.max(0, gap - 0.5) : size -= 0.5) {
+            withInk({ face: look.face, size: size, spacing: gap, wide: look.wide, keep: look.keep }, function () {
+              put.call(node, t);
+              if (own) ownFont(node, own, gap);
+            });
+            if (node.textWidth - gap <= room || gap <= 0 && (!look.face || size <= 13)) break; // 자간을 다 줄여도 넘치면 글자를 줄여요
+          }
+        });
+      };
+      node.setBitmapFont = function (name) { // 원작 저장 화면은 제 글꼴이 따로 있어요. 폭도 그 글꼴로 다시 재요
+        own = look.face ? null : name;
+        node.setText(node.text);
+      };
+      if (text) node.setText(text);
+      return node;
+    };
+    try { return withInk(look, fn); } finally { root.OText = Plain; }
+  }
+
   // 엔진은 대사 기록의 긴 줄을 글자에서 뚝 끊어요. 같은 폭으로 띄어쓰기에서 다시 나눠요
   function rewrapLog(scene, look) {
     var width = scene.data.viewport.width;
@@ -356,7 +530,9 @@
     var whole;
     try { whole = scene.makeText(); } finally { scene.data = data; }
     var rows = [];
-    whole.forEach(function (text) {
+    scene._touqiNames = {}; // 말한 이의 이름이 적힌 줄. 기록은 (이름) · 말 · 빈 줄 차례로 쌓여요
+    whole.forEach(function (text, i) {
+      if (text.trim() && (!i || !whole[i - 1].trim()) && whole[i + 1] && whole[i + 1].trim()) scene._touqiNames[rows.length] = true;
       var line = text.split("").map(function (ch) { return { ch: ch }; });
       wrapLine(line, look, width).forEach(function (row) { rows.push(row.map(function (g) { return g.ch; }).join("")); });
     });
@@ -372,11 +548,12 @@
     var shape = shapeOf(cfg);
     if (scene.str.length && typeof scene.makeText === "function" && typeof scene.addText === "function") rewrapLog(scene, look);
     if (shape && shape.log.color) {
-      var rgb = shapeColor(cfg, "menu", shape.log.color);
+      var rgb = shapeColor(cfg, shape.log.color);
+      var names = scene._touqiNames || {};
       paintingFramed(function () {
-        view.childList.forEach(function (line) {
+        view.childList.forEach(function (line, i) {
           keepInk(line, look);
-          line.setColor(engineColor(rgb));
+          line.setColor(engineColor(names[i] ? shapeColor(cfg, "accentText") : rgb));
         });
       });
     }
@@ -388,11 +565,11 @@
   var saveInk = null;
   function paintingSave(fn) {
     var shape = shapeOf(cfg);
-    if (!shape || !hasOwn(shape.files, "graphics/ui/档案.png")) return fn();
+    if (!shape || !hasOwn(shape.files, "graphics/ui/档案.png")) return withSaveText(saveLook(), fn);
     var before = saveInk;
-    saveInk = shapeColor(cfg, "menu", "text");
+    saveInk = shapeColor(cfg, "text");
     try {
-      return paintingFramed(fn);
+      return withSaveText(saveLook(), function () { return paintingFramed(fn); }); // 저장 칸의 이름 · 날짜도 고른 글꼴로 적어요
     } finally {
       saveInk = before;
     }
@@ -404,6 +581,73 @@
       var ui = now && root.tv.data.System.FontUiColor;
       return beforeSaveInk.call(this, el, ui && now.r === ui.R && now.g === ui.G && now.b === ui.B ? makeSALColor(saveInk[0], saveInk[1], saveInk[2], now.a) : color);
     };
+  }
+
+  // 저장 · 불러오기 화면에 우리 종이를 얹어요: 제목 · 큰 쪽 번호 · 칸마다 다른 달 · 찬 칸을 다섯 조각으로 덮는 틀 · 칸 번호
+  function putDigits(box, kind, words, x, y, end) {
+    return words.split("").map(function (ch) {
+      var art = stripArt(cfg, kind + "-" + (ch === "/" ? "of" : ch) + (end || ""));
+      if (!art) return null;
+      var pic = stripPicture(art, x, y);
+      box.addChild(pic);
+      x += (art.w - 8) * (ch === "1" ? 0.72 : 1);
+      return pic;
+    }).filter(Boolean);
+  }
+
+  var SLOT_AT = [20, 40]; // 칸을 담은 판은 밖으로 나간 그림을 잘라요. 판을 이만큼 넓게 잡고(skin.json 의 save) 칸을 그만큼 옮겨요
+  function dressSlot(scene, item, data) {
+    if (!item._touqiDressed) {
+      item._touqiDressed = true;
+      item._touqiAt = Math.round(item.y / data.spanRow) * data.column + Math.round(item.x / data.spanCol);
+      item.setPosition(item.x + SLOT_AT[0], item.y + SLOT_AT[1]);
+    }
+    var n = ((scene._touqiPage || 1) - 1) * 6 + item._touqiAt;
+    if (!item._touqiNo) {
+      var plate = stripArt(cfg, "slot-" + (n % 6 + 1));
+      if (plate) item.btn.setInfo(plate.path, plate.path, "");
+      paintingFramed(function () { item.text1.setColor(engineColor(shapeColor(cfg, "muted"))); });
+      item.text1.setPosition(14, 137);
+      item._touqiNo = putDigits(item, "num", String(n + 1), 196 - 11 * String(n + 1).length, 113, "-empty");
+    }
+    if (!item.hasSaveData) return;
+    paintingFramed(function () {
+      item.text1.setColor(engineColor(shapeColor(cfg, "soft")));
+      item.text2.setColor(engineColor(shapeColor(cfg, "desk")));
+    });
+    item.text1.setPosition(data.dateX, data.dateY);
+    if (!item._touqiCover) {
+      var frame = stripArt(cfg, "slot-full-" + (n % 3 + 1));
+      if (!frame) return;
+      item._touqiCover = stripPicture(frame, -14, -44);
+      slipUnder(item, item._touqiCover, item.text1);
+      item._touqiNo.forEach(function (pic) { item.removeChild(pic); });
+      item._touqiNo = putDigits(item, "num", String(n + 1), 188 - 11 * String(n + 1).length, 120, "-full");
+    }
+  }
+
+  function dressSave(scene) {
+    var shape = shapeOf(cfg);
+    var data = shape && shape.screens.save;
+    if (!data || !data.viewport || !stripArt(cfg, "slot-1") || !Array.isArray(scene.childList)) return;
+    try {
+      scene.childList.forEach(function (box) {
+        if (box && Array.isArray(box.childList)) box.childList.slice().forEach(function (item) {
+          if (item && item.btn && item.text1 && item.image) dressSlot(scene, item, data);
+        });
+      });
+      var number = scene.childList.filter(function (n) { return n && /^\d+ \/ \d+$/.test(n.text || ""); })[0];
+      if (!number) return;
+      if (!scene._touqiTitle) {
+        var title = stripArt(cfg, scene.IsSave ? "title-save" : "title-load");
+        if (title) scene.addChild(scene._touqiTitle = stripPicture(title, 12, 150));
+      }
+      if (scene._touqiShown === number.text) return;
+      scene._touqiShown = number.text;
+      (scene._touqiPages || []).forEach(function (pic) { scene.removeChild(pic); });
+      scene._touqiPages = putDigits(scene, "page", number.text.replace(/ /g, ""), 24, 8);
+      if (scene._touqiPages.length) number.setVisible(false);
+    } catch (err) { hookErrors.push("save: " + err.message); }
   }
 
   Object.keys(SCREEN_DATA).forEach(function (name) {
@@ -421,16 +665,24 @@
         });
       }
       build(Orig, arguments);
+      if (name === "SSavefile") dressSave(self);
       // 그림을 읽느라 화면이 나중에 만들어질 때도 있어요
       var init = self.init;
-      if (typeof init === "function") self.init = function () { return build(init, arguments); };
+      if (typeof init === "function") self.init = function () {
+        var res = build(init, arguments);
+        if (name === "SSavefile") dressSave(self);
+        return res;
+      };
       // 저장 칸은 자료를 읽은 뒤나 쪽을 넘길 때 다시 적혀요
       if (name === "SSavefile") ["drawButtonInfo", "changePage", "callback"].forEach(function (key) {
         var draw = self[key];
         if (typeof draw !== "function") return;
         self[key] = function () {
           var args = arguments;
-          return paintingSave(function () { return draw.apply(self, args); });
+          if (key === "changePage") self._touqiPage = Number(args[0]) || 1;
+          var res = paintingSave(function () { return draw.apply(self, args); });
+          if (key !== "callback") dressSave(self); // 저장 자료는 나중에 읽힐 때도 있어요
+          return res;
         };
       });
     };

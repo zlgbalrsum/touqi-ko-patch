@@ -66,6 +66,7 @@ tempfile.tempdir = str(TMP_ROOT / "temp")
 class Skip(Exception):
     pass
 
+OLD_SKIN_SHADER = b"// normal.cmgl of a retired skin\r\n"  # 진짜 옛 셰이더는 이제 해시로만 알아봐요
 
 def _tmp(name: str) -> Path:
     d = TMP_ROOT / name
@@ -137,12 +138,12 @@ def test_01_strip_recovers_half_injected_tail() -> None:
 
 def test_02_inject_twice_thrice_and_replaces_old_runtime() -> None:
     base = _syn_engine_js("idem")
-    one = pim.inject_mod_runtime(base, runtime_js="var RT=2;", default_cfg={"theme": "princess"})
-    two = pim.inject_mod_runtime(one, runtime_js="var RT=2;", default_cfg={"theme": "princess"})
-    three = pim.inject_mod_runtime(two, runtime_js="var RT=2;", default_cfg={"theme": "princess"})
+    one = pim.inject_mod_runtime(base, runtime_js="var RT=2;", default_cfg={"theme": "meok"})
+    two = pim.inject_mod_runtime(one, runtime_js="var RT=2;", default_cfg={"theme": "meok"})
+    three = pim.inject_mod_runtime(two, runtime_js="var RT=2;", default_cfg={"theme": "meok"})
     assert one == two == three
     old = pim.inject_mod_runtime(base, runtime_js="var RT_OLD=1;")
-    new = pim.inject_mod_runtime(old, runtime_js="var RT=2;", default_cfg={"theme": "princess"})
+    new = pim.inject_mod_runtime(old, runtime_js="var RT=2;", default_cfg={"theme": "meok"})
     assert new == one, "이전 판 런타임 위에 새 판을 넣으면 처음부터 넣은 것과 같아야 해요"
     assert "RT_OLD" not in new and new.count(pim.MARKER_BEGIN) == 1
     assert pim.strip_mod_runtime(new) == base
@@ -291,7 +292,8 @@ def test_10_backup_refuses_modded_shaders_and_accepts_clean() -> None:
     shader = game / "Asset" / "shader"
     clean_normal = b'#include "vertex.cmgl"\r\n// plain original-like shader\r\n'
     (shader / "vertex.cmgl").write_bytes(b"// vertex\r\n")
-    (shader / "normal.cmgl").write_bytes(ps.build_normal_shader(clean_normal, "princess"))
+    ps.OLD_NORMAL_SHA256[ps.sha256_bytes(OLD_SKIN_SHADER)] = "시험"
+    (shader / "normal.cmgl").write_bytes(OLD_SKIN_SHADER)
     (shader / "effect" / "shake.cmgl").write_bytes(b"// shake original-like\r\n")
     (shader / "bitmap.cmgl").write_bytes(pim.generate_dynamic_bitmap_shader())
     bk = root / "mod_backups"
@@ -1008,11 +1010,13 @@ def test_32_existing_skin_caches_are_checked_every_time() -> None:
     """캐시 파일이 「있기만」 해도 넘어가면 새 스킨 그림이 기존 사용자에게 안 닿아요."""
     root = _tmp("t32")
     skins = root / "skins" / "cache"
-    for theme in ("princess", "daylight", "pastel"):
+    for theme in ("meok", "dotsoft"):
         _write(skins / theme / "cache_manifest.json", b'{"schema_version": 1}')
     skin_calls: list[tuple[str, bool]] = []
 
     class FakeSkins:
+        THEMES = ("meok", "dotsoft", "dotstrong")
+
         @staticmethod
         def build_skin_overrides(theme, _touqi, _steam, _cache, replace_eyes=False, force=False):  # noqa: ANN001
             skin_calls.append((theme, replace_eyes))
@@ -1024,7 +1028,7 @@ def test_32_existing_skin_caches_are_checked_every_time() -> None:
     mm.MODS_DIR = root  # type: ignore[assignment]
     try:
         mm._ensure_ingame_loose_caches(touqi_dir=root, resolved_game=root, skins_cache_dir=skins, log=lambda _m: None)
-        assert skin_calls == [(t, True) for t in ("jusa", "jijeon", "ikki", "eyeease", "night", "princess", "daylight", "pastel")], skin_calls
+        assert skin_calls == [(t, True) for t in ("meok", "dotsoft", "dotstrong")], skin_calls
     finally:
         mm._optional_import, mm.MODS_DIR = saved  # type: ignore[assignment]
 
@@ -1173,7 +1177,8 @@ def test_39_original_restore_refuses_known_mod_shader_without_backup() -> None:
     w = _World("t39", mod_manifest=False)
     for rel in ("Asset/data/data00.bin", "Asset/data/data01.bin", "Asset/shader/effect/shake.cmgl"):
         (w.game / rel).write_bytes(w.orig[rel])
-    (w.game / "Asset/shader/normal.cmgl").write_bytes(ps.build_normal_shader(b"", "princess"))
+    ps.OLD_NORMAL_SHA256[ps.sha256_bytes(OLD_SKIN_SHADER)] = "시험"
+    (w.game / "Asset/shader/normal.cmgl").write_bytes(OLD_SKIN_SHADER)
     before = _snapshot(w.game)
     exc = _raises(RuntimeError, w.restore)
     assert "normal.cmgl" in str(exc) and _snapshot(w.game) == before, exc
@@ -1240,7 +1245,8 @@ def test_43_original_restore_finds_font_backup_or_says_it_did_not() -> None:
 def test_44_old_backup_holding_mod_shader_is_not_used_as_original() -> None:
     import skins.patch_shaders as ps
 
-    modded = ps.build_normal_shader(b"", "princess")
+    modded = OLD_SKIN_SHADER
+    ps.OLD_NORMAL_SHA256[ps.sha256_bytes(modded)] = "시험"
     rel = "Asset/shader/normal.cmgl"
 
     def poison(w: _World) -> None:

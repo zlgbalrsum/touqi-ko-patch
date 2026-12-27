@@ -5,7 +5,7 @@
   python -B tools/preview_shapes.py --out 폴더 --colors              # 꼴 × 색 스킨
   python -B tools/preview_shapes.py --out 폴더 --tune                # 자간 · 줄 간격의 처음 값과 끝 값
   python -B tools/preview_shapes.py --out 폴더 --edge                # 끝자리 대사 · 긴 이름
-  (더하기) --shape realna   --scale 1.196
+  (더하기) --shape maedan   --scale 1.196
 
 원본 백업(`TOUQI_KO_DIR` 이나 저장소의 `backups/original`)의 엔진 대본이 있어야 해요. 원작 그림은 싣지 않고 자리만 칸으로 보여 줘요.
 """
@@ -34,7 +34,6 @@ from skins import screens, shapes  # noqa: E402
 
 FONTS = MODS / "assets" / "fonts"
 ORIGINALS = Path(os.environ.get("TOUQI_KO_DIR") or ROOT) / "backups" / "original"
-BEST = {"realga": "original", "realna": "jijeon", "realda": "jijeon"}
 TITLES = {"short": "짧은 대사", "three": "세 줄 대사", "four": "네 줄 대사", "fourwide": "네 줄 대사(오른쪽)", "name12": "가장 긴 이름", "name8": "여덟 자 이름", "farleft": "왼쪽에서 시작하는 대사",
           "wide": "넓은 해설", "narrow": "이름 없는 해설", "live": "생방송", "ghost": "귀왕 장면", "choice2": "선택지 · 남은 시간 절반", "choice4": "선택지 넷", "log": "대사 기록",
           "menu": "메뉴", "save": "저장", "setting": "설정"}
@@ -83,7 +82,7 @@ class Painter:
     def __init__(self, data: dict, scale: float):
         self.data, self.k = data, scale
         self.files = {n: p for files in shapes.build(MODS / "skins" / "cache").values() for n, p in files.items()}
-        self.fonts = {n: Letters(FONTS / n / "52.xfi", str(FONTS / n / "52-{}.png"), 52) for n in ("notosanshd", "notoserifhd")}
+        self.fonts = {n: Letters(FONTS / n / "52.xfi", str(FONTS / n / "52-{}.png"), 52) for n in ("notoserifhd",)}
         self.fonts["game"] = Letters(FONTS / "notosans" / "26.xfi", str(FONTS / "notosans" / "regular" / "26-{}.png"), 26)
         self.missing: set[str] = set()
 
@@ -109,7 +108,7 @@ class Painter:
             canvas[b:d, a:c] = canvas[b:d, a:c] * (1 - part[..., 3:] / 255) + part[..., :3]
 
     def words(self, canvas, it: dict, box=None) -> None:
-        letters = self.fonts["notoserifhd" if "notoserif" in it["face"] else "notosanshd" if it["face"] else "game"]
+        letters = self.fonts["notoserifhd" if it["face"] else "game"]
         shrink = 1 if it["face"] else min(1, it["size"] / 26)  # 게임 글꼴은 부른 크기(18 · 26)대로 놓아요
         x, color = it["x"], (it["c"]["r"], it["c"]["g"], it["c"]["b"])
         for ch in it["text"]:
@@ -281,11 +280,11 @@ def main(argv: list[str] | None = None) -> int:
         tunes = (("자간 -4", {"letterSpacing": -4}), ("처음 값", {}), ("자간 10", {"letterSpacing": 10}), ("줄 간격 32", {"lineHeight": 32}), ("줄 간격 60", {"lineHeight": 60}))
         wanted = a.scenes or ["three", "name8", "choice4", "log"]
         for sid in ids:
-            p = run([(t, {"shape": sid, "theme": BEST.get(sid, "original")} | c) for t, c in tunes], wanted)
+            p = run([(t, {"shape": sid, "theme": settings.SKIN["theme"]} | c) for t, c in tunes], wanted)
             save(grid([label(p.draw(t, s), f"{t} · {TITLES[s]}", 15) for s in wanted for t, _ in tunes], len(tunes)), f"자간-줄간격-{names.get(sid, sid)}.png")
     else:
         wanted = a.scenes or (["four", "fourwide", "name12", "name8", "farleft", "wide", "narrow", "live", "ghost"] if a.edge else ["three", "choice2", "choice4", "menu", "save", "setting", "log"])
-        p = run([("original", {"theme": "original"})] + [(s, {"shape": s, "theme": BEST.get(s, "original")}) for s in ids], wanted)
+        p = run([("original", {"theme": "original"})] + [(s, {"shape": s, "theme": settings.SKIN["theme"]}) for s in ids], wanted)
         for sid in ids:
             save(grid([im for s in wanted for im in (label(p.draw("original", s), f"원작(자리만 표시) · {TITLES[s]}"), label(p.draw(sid, s), f"{names.get(sid, sid)} · {TITLES[s]}"))], 2),
                  f"{'끝자리' if a.edge else '견줌'}-{names.get(sid, sid)}.png")
@@ -295,5 +294,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    os.environ["TOUQI_SHAPE_SAMPLES"] = "1"
     raise SystemExit(main())

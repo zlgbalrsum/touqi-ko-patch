@@ -1,15 +1,20 @@
-깡통 안에서만 써 줘! 깡통 안에서는 수정 · 공유 자유, 언급해 주면 나깡이 기뻐함!
+깡통 안에서만 써 줘! 깡통(kkangtong) 안에서는 두칠 한패 수정 · 공유 자유, 언급해 주면 나깡이 기뻐함!
+「두칠 테마 스킨」 디자인은 두칠 테마 깡이 배포해 준 두칠 테마를 바탕으로 만들었음! 두칠 테마 깡 고마워! 혹시 스킨까지 들어 있는 전체 파일을 수정해서 공유할 거라면 두칠 테마 깡한테도 꼭 허락받아 줘!
 
-Copyright (c) 2026 zlgbalrsum
+Copyright (c) 2026 두칠 한국어 패치 제작자
 
 - 깡통 커뮤니티 안에서만 써 주세요. 깡통 밖으로 옮기거나 다시 올리지 말아 주세요.
 - 깡통 안에서는 수정 · 재배포 · 공유 모두 자유예요. 알려 주면 기쁘지만 의무는 아니에요.
+- 다만 「두칠 테마 스킨」(`mods/skins/maedan`)이 들어 있는 전체 파일을 수정해서 공유하려면, 디자인 원작자인 두칠 테마 깡의 허락도 받아 주세요.
 - 있는 그대로 드려요. 보증은 없고, 쓰다 생긴 문제는 만든 사람이 책임지지 않아요.
 - 이 안내가 들어간 판부터 적용돼요. 앞서 MIT 라이선스로 받은 판은 그때 조건 그대로예요.
 
 For use within the Kkangtong community only. Please do not move or re-upload it
 outside the community. Within the community you may freely modify, redistribute
-and share it; a mention is appreciated but not required. This applies from the
+and share it; a mention is appreciated but not required. The "두칠 테마 스킨"
+(mods/skins/maedan) is based on a theme by its original designer: before sharing a
+modified copy of the full package that includes this skin, please also get that
+designer's permission. This applies from the
 first version that carries this notice; copies already received under the MIT
 License keep those terms. The work is provided "as is", without warranty of any
 kind, and the author is not liable for any problems arising from its use.

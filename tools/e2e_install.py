@@ -120,6 +120,7 @@ def make_game(work: Path, game: Path) -> None:
         for n in names:
             shutil.copyfile(orig / n, game / "Asset" / sub / n)
     (game / "Asset" / "font" / "malgun.ttf").write_bytes(b"fake malgun for e2e" * 100)
+    (game / "Asset" / "font" / "msyi.ttf").write_bytes(b"fake yi font for e2e" * 100)  # 게임 안에서 고르는 글꼴이 들어가는 자리
 
 
 def check_packs(game: Path) -> OrgDat:

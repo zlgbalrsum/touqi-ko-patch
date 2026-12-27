@@ -17,10 +17,12 @@ python tools/check_batches.py
 python tools/audit_consistency.py
 python tools/sync_version.py
 python tools/sync_name.py
+python tools/build_readme_art.py --check
 python tools/build_hanja_delta.py --verify
 python tools/build_companion_notes.py --check
 python tools/check_glyphs.py
 python tools/bake_fonts.py --check
+python tools/build_faces.py --check
 python tools/pixel_fill.py --check
 python tools/verify.py
 ```
@@ -40,6 +42,8 @@ python mods/companion/test_companion.py
 ```
 
 `tools/e2e_*.py`는 `--work-dir 재료를-갖춘-작업-폴더`를 붙여요. `python mods/skins/build_skins.py --qa`는 `test_skins.py`가 보는 견본 그림을 만들어요.
+
+README · 폰 안내 · 릴리스 글의 그림은 `tools/build_readme_art.py`가 그려요. 스킨 화면을 바꿔 끼울 때는 `skin-menu.png` · `skin-talk.png` · `skin-choice.png` · `skin-save.png` · `skin-config.png` · `skin-mods.png` 여섯 장(16:9)을 한 폴더에 두고 `python tools/build_readme_art.py --shots 폴더`를 돌려요. 진짜 게임에서 찍은 것만 넣어요(설명에 「게임 화면」이라고 적혀 있어요). 먹 번짐은 `--ink`로 다시 구워요.
 
 이미지 문구를 바꿨다면 먼저 `tools/render_images.py`로 다시 그려 주세요.
 
@@ -61,57 +65,64 @@ python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --sandbox 또-다른
 
 `[ALL PASS]`가 나와야 올려요. 자동 시험은 실제 게임 화면을 대신하지 못하니, 바뀐 화면은 게임에서 직접 봐 주세요.
 
+3. 시험을 마친 ZIP과 그 옆의 `latest.json`으로 소개 글의 용량·SHA-256을 맞춰요. 아래에서 X.Y.Z는 판 번호로 바꾸고 ZIP의 파일 이름은 그대로 둬요. ZIP을 다시 만들면 두 파일을 다시 대조해요.
+
+```bat
+python tools/sync_version.py --zip build/release/touqi-ko-patch-vX.Y.Z.zip
+python tools/sync_version.py --check --zip build/release/touqi-ko-patch-vX.Y.Z.zip
+```
+
+4. 배포 태그를 붙이기 전에 소개 글과 README를 대조해요. 바뀐 스킨 그림은 개인 기록이 없는 시험 사본에서 찍고, README와 게시글 HTML의 내장 그림을 함께 확인해요. 저장 화면에 실제 플레이 기록이 보이면 내보내지 않아요.
+
 ## 3. 릴리스에 올리기
 
 1. [새 릴리스](https://github.com/zlgbalrsum/touqi-ko-patch/releases/new)를 열어요.
 2. `Choose a tag`에 `vX.Y.Z`를 적고 `Create new tag`를 눌러요. 제목도 `vX.Y.Z`로 적어요.
-3. 설명 칸에 아래 글을 붙이고 `X.Y.Z` · 한 줄 요약 · 바뀐 점 · 확인한 것 · SHA-256을 채워요. 말투는 「~합니다 · ~해 주십시오」로 맞춰요. 그림은 새 태그의 `docs/readme/`를 보니, 게시하기 전 미리 보기에서는 안 떠요.
+3. 설명 칸에 아래 글을 붙이고 `X.Y.Z` · 한 줄 요약 · 바뀐 점 · 확인한 것 · ZIP 크기 · SHA-256을 채워요. 이용 문구는 `LICENSE` 첫 두 줄과 맞는지 확인해요. 말투는 「~합니다 · ~해 주십시오」로 맞춰요. 그림은 새 태그의 `docs/readme/`를 보니, 게시하기 전 미리 보기에서는 안 떠요.
 4. **`touqi-ko-patch-vX.Y.Z.zip`과 `latest.json` 두 파일을 함께** 끌어다 놓아요. 하나라도 빠지면 자동 업데이트가 안 돼요.
 5. `Set as the latest release`가 켜져 있는지 보고 `Publish release`를 눌러요.
 
 ```markdown
+<p align="center"><picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/head-phone.svg"><img src="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/head.svg" alt="두칠, 비공식 한국어 패치" width="100%"></picture></p>
+
 <p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/banner-dark.png"><img src="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/banner-light.png" alt="서봉잡지사 · 두칠 포럼 — 《두칠(頭七)》 비공식 한국어 패치" width="720"></picture>
+<a href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/download/vX.Y.Z/touqi-ko-patch-vX.Y.Z.zip"><img src="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/button-zip.svg" alt="touqi-ko-patch-vX.Y.Z.zip 받기" width="300"></a>
 </p>
 
-<h2 align="center">《두칠(頭七)》 비공식 한국어 패치 vX.Y.Z</h2>
+<h2 align="center">《두칠(頭七)》<br>비공식 한국어 패치 vX.Y.Z</h2>
 
 <p align="center">이번 판을 한 줄로 적습니다.</p>
-
-<p align="center">
-<a href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/download/vX.Y.Z/touqi-ko-patch-vX.Y.Z.zip"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/button-zip-dark.png"><img src="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/button-zip-light.png" alt="touqi-ko-patch-vX.Y.Z.zip 받기" width="156"></picture></a>
-</p>
 
 `Assets`에서 <b>`touqi-ko-patch-vX.Y.Z.zip`</b> 하나만 받아 주십시오. 한국어 패치와 모드팩이 같이 들어 있습니다. (`latest.json`은 자동 업데이트용이므로 받지 않으셔도 됩니다.)
 
 > **꼭 해야 할 일이 있으면 여기에 적습니다.** 없으면 이 줄을 지웁니다.
 
-### 바뀐 점
+<h3><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/tag-change-dark.svg"><img src="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/tag-change-light.svg" alt="바뀐 점"></picture></h3>
 
 - 
 
 <details>
-<summary><b>처음 설치하기</b></summary>
-<br>
+<summary><picture><img src="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/slip-star.svg" alt="펼치기" height="44" align="left"></picture><b>처음 설치하기</b><br clear="left"></summary>
 
 1. 게임을 끄고 ZIP의 압축을 풀어 주십시오. 파이썬은 따로 설치하지 않으셔도 됩니다.
 2. `install.bat`을 더블클릭해 주십시오.
 3. 모드도 쓰시려면 `모드-설정.bat`을 열어 주십시오. 처음 한 번은 화면 맨 위의 `지금 받기`로 부품(약 70MB)을 받고, 옵션을 고른 뒤 `적용`을 누릅니다.
 
-`Windows의 PC 보호` 창이 뜨면 `추가 정보` → `실행`을 눌러 주십시오.
+`Windows의 PC 보호` 창이 뜨면 실행을 멈추고 ZIP의 출처와 아래 SHA-256을 확인해 주십시오. 값이 다르거나 위험 경고가 계속 뜨면 실행하지 마십시오.
 
 </details>
 
 <details>
-<summary><b>이미 쓰고 있다면</b></summary>
-<br>
+<summary><picture><img src="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/slip-star.svg" alt="펼치기" height="44" align="left"></picture><b>이미 쓰고 있다면</b><br clear="left"></summary>
 
 - 쓰던 폴더의 `play.bat`이나 `install.bat`을 실행하시면 업데이트됩니다.
+- 모드만 빼고 한국어 패치를 남기시려면 `원복.bat`을 실행하고 `1`을 고릅니다.
 - 원본으로 돌아가시려면 `restore.bat`을 실행해 주십시오. 모드도 같이 빠집니다.
+- 원본 복구와 업데이트에 쓰는 `backup` 폴더는 지우지 마십시오.
 
 </details>
 
-### 확인한 것과 못 한 것
+<h3><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/tag-check-dark.svg"><img src="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/tag-check-light.svg" alt="확인한 것과 못 한 것"></picture></h3>
 
 - 확인한 것: 
 - 못 한 것: 
@@ -120,13 +131,20 @@ python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --sandbox 또-다른
 | 항목 | 값 |
 |---|---|
 | Steam | `AppID 3686930` |
+| ZIP 크기 | `ZIP의 크기` |
 | 기준 빌드 | `26153083` |
 | SHA-256 | `ZIP의 SHA-256` |
+
+> 깡통 안에서만 써 줘! 깡통(kkangtong) 안에서는 두칠 한패 수정 · 공유 자유, 언급해 주면 나깡이 기뻐함!
+>
+> 「두칠 테마 스킨」 디자인은 두칠 테마 깡이 배포해 준 두칠 테마를 바탕으로 만들었음! 두칠 테마 깡 고마워! 혹시 스킨까지 들어 있는 전체 파일을 수정해서 공유할 거라면 두칠 테마 깡한테도 꼭 허락받아 줘!
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/foot-dark.svg"><img src="https://raw.githubusercontent.com/zlgbalrsum/touqi-ko-patch/vX.Y.Z/docs/readme/foot-light.svg" alt="향에서 피어오르는 연기" width="100%"></picture></p>
 ```
 
 ## 4. 올린 뒤 확인하기
 
-- `python tools/sync_version.py --zip 올린.zip`으로 `docs/`의 게시글 HTML에 용량·SHA-256을 맞춰 넣고, 이미지 장수가 바뀌었으면 README와 함께 고쳐요.
+- 릴리스에서 ZIP과 `latest.json`을 새 폴더에 다시 받아요. `python tools/sync_version.py --check --zip 받은폴더/touqi-ko-patch-vX.Y.Z.zip`으로 판 번호, 파일 이름, 용량, 주소, SHA-256과 게시글 표시를 대조해요. 받은 두 파일은 올리기 전 파일과 각각 같은지 확인해요.
 - 이전 판 폴더에서 `play.bat`을 실행해 업데이트가 되는지 봐요.
 
 ## 주의사항

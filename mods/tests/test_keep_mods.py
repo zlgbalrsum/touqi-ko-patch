@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -20,14 +22,17 @@ sys.path[:0] = [str(MODS_DIR), str(MODS_DIR.parent / "tools")]
 import mod_gui  # noqa: E402
 import mods_link  # noqa: E402
 
-OPTIONS = {"theme": "princess", "replace_eyes": True, "horror_calm": "off", "timeout_mult": 2.0, "caution_hints": True, "puzzle_moves": True,
+OPTIONS = {"theme": "meok", "replace_eyes": True, "horror_calm": "off", "timeout_mult": 2.0, "caution_hints": True, "puzzle_moves": True,
            "font_preset": "pixel", "name_mode": "hanja", "text_outline": "standard", "cute_audio": "mute_horror", "ingame_menu": True}
 
 
 def _state(root: Path, **over: object) -> Path:
     state = {"mode": "modded", "ingame_menu": True, "options": dict(OPTIONS)} | over
     (root / "active-mods.json").write_text(json.dumps(state), encoding="utf-8")
-    (root / "manifest.json").write_text('{"files": []}', encoding="utf-8")
+    raw = b"engine"  # 백업 목록이 비면 「이어질 모드」로 보지 않아요
+    (root / "engine.cg").write_bytes(raw)
+    entry = {"game_rel_path": "Asset/script/engine.cg", "backup_rel_path": "engine.cg", "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    (root / "manifest.json").write_text(json.dumps({"files": [entry]}), encoding="utf-8")
     (root / "Asset" / "mod").mkdir(parents=True, exist_ok=True)
     return root
 
@@ -44,6 +49,23 @@ def test_reinstall_keeps_mods_on() -> None:
         for _ in range(2):  # 적용을 안 누르고 두 번 덮어 깔아도 빠진 글꼴을 기억해요
             assert mods_link.keep_modded(root, "hanja") == "jua"
         assert json.loads((root / "active-mods.json").read_text(encoding="utf-8"))["options"]["font_preset"] == "pixel"
+
+        _state(root, options=OPTIONS | {"screen_font": "chosungu"})
+        for _ in range(2):  # 화면 글꼴(조선굴림)도 똑같이 기억해요
+            assert mods_link.keep_modded(root, "hanja") == "chosungu"
+        now = json.loads((root / "active-mods.json").read_text(encoding="utf-8"))
+        assert (now["options"]["screen_font"], now["dropped_screen_font"]) == ("malgun", "chosungu")
+
+
+def test_update_without_skin_art_is_noticed() -> None:
+    with tempfile.TemporaryDirectory(prefix="touqi_art_") as tmp:
+        root = Path(tmp)
+        mod = _state(root) / "Asset" / "mod"
+        (mod / "mod-index.json").write_text('{"v": 2}', encoding="utf-8")
+        assert mods_link.lacks_skin_art(root, root)
+        assert not mods_link.lacks_skin_art(_state(root, options=OPTIONS | {"theme": "original"}), root)
+        (mod / "skin_meok").mkdir()
+        assert not mods_link.lacks_skin_art(_state(root), root)
 
 
 def test_only_living_mods_are_kept() -> None:
@@ -79,7 +101,7 @@ READ = """() => {
     apply: !document.querySelector('#btn-apply').disabled, say: document.querySelector('#chg-n').textContent, more: document.querySelector('#chg-t').textContent,
     top: document.querySelector('#tq-state').textContent};
 }"""
-PICK = "() => { for (const s of ['[data-theme=night]', '[data-seg=horror_calm] [data-val=soft]', '[data-seg=cute_audio] [data-val=off]']) document.querySelector(s).click(); }"
+PICK = "() => { for (const s of ['[data-theme=original]', '[data-seg=horror_calm] [data-val=soft]', '[data-seg=cute_audio] [data-val=off]']) document.querySelector(s).click(); }"
 
 
 def test_picks_are_never_lost_in_the_window() -> None:
@@ -129,13 +151,13 @@ def test_picks_are_never_lost_in_the_window() -> None:
             lost = [k for k in ("theme", "horror_calm", "cute_audio") if picked[k] != early[k] and picked[k] != now[k]]
             assert not lost, f"읽는 동안 고른 값이 말없이 지워졌어요: {lost}"
             assert early["locked"] and "읽고 있어요" in early["say"] and not early["apply"], early
-            assert (now["theme"], now["horror_calm"], now["cute_audio"]) == ("princess", "off", "mute_horror") and not now["locked"], now
-            assert "공주" in now["top"] and not now["apply"], now
+            assert (now["theme"], now["horror_calm"], now["cute_audio"]) == ("meok", "off", "mute_horror") and not now["locked"], now
+            assert "두칠 테마" in now["top"] and not now["apply"], now
 
             # 적용: 화면 값 그대로 들어가고, 하는 동안과 끝나고 다시 읽는 동안에는 못 골라요
             page.evaluate(PICK)
             shown = page.evaluate(READ)
-            assert shown["theme"] == "night" and shown["say"] == "바꾼 것 3가지" and shown["apply"], shown
+            assert shown["theme"] == "original" and shown["say"] == "바꾼 것 3가지" and shown["apply"], shown
             page.click("#btn-apply")
             wait("() => document.querySelector('#chg-n').textContent.includes('하는 중')")
             assert page.evaluate(READ)["locked"]
@@ -158,15 +180,25 @@ def test_picks_are_never_lost_in_the_window() -> None:
             now = page.evaluate(READ)
             assert now["apply"] and "빠졌어요" in now["say"], f"원래 글꼴로 정해도 [적용]이 눌려야 알림이 없어져요: {now}"
 
+            status["active_mods"] = {"mode": "modded", "ingame_menu": True, "options": OPTIONS | {"screen_font": "malgun"}, "dropped_screen_font": "chosungu"}
+            page.goto("about:blank")
+            page.goto(url)
+            now = wait("() => document.querySelector('#chg-n').textContent.includes('1가지')")
+            assert now["apply"] and page.evaluate("() => state.screen_font") == "chosungu", now
+            status["active_mods"] = {"mode": "modded", "ingame_menu": True, "options": dict(OPTIONS), "dropped_font": "serif"}
+            page.goto("about:blank")
+            page.goto(url)
+            wait("() => document.querySelector('#chg-n').textContent.includes('1가지')")
+
             # 고르던 것이 있는데 [설치]를 눌러도 안 지워져요
-            page.evaluate("() => { document.querySelector('[data-theme=night]').click(); status.active_mods.dropped_font = ''; }")
+            page.evaluate("() => { document.querySelector('[data-theme=original]').click(); status.active_mods.dropped_font = ''; }")
             page.evaluate("""async () => {
               const real = fetch;
               window.fetch = (u, o) => u === "/api/job" ? Promise.resolve(new Response(JSON.stringify({kind: "설치", code: "install", status: "done", logs: []}))) : real(u, o);
               await pollJob();
               window.fetch = real;
             }""")
-            assert page.evaluate(READ)["theme"] == "night"
+            assert page.evaluate(READ)["theme"] == "original"
             status["active_mods"].pop("dropped_font")
             status["old_skin_art"] = True
             page.goto("about:blank")
@@ -174,12 +206,26 @@ def test_picks_are_never_lost_in_the_window() -> None:
             now = wait("() => document.querySelector('#chg-n').textContent.includes('옛 판')")
             assert now["apply"], now
             status["old_skin_art"] = False
-            for new in (["주사"], ["또렷하게"], []):  # 새 판에서 색 스킨 · 꼴 스킨이 늘었으면 그대로 [적용]을 눌러 그림만 더 깔 수 있어요
+            for new in (["두칠 테마 스킨"], []):  # 새 판에서 스킨이 늘었으면 그대로 [적용]을 눌러 그림만 더 깔 수 있어요
                 status["new_skins"] = new
                 page.goto("about:blank")
                 page.goto(url)
                 now = wait("() => document.querySelector('#chg-n').textContent.includes('%s')" % ("새 스킨" if new else "바꾼 것이 없어요"))
                 assert now["apply"] == bool(new) and now["theme"] == OPTIONS["theme"], now
+            # 「두칠 테마 스킨」 카드는 스킨과 화면 글꼴을 한 벌로 고르고, 다른 카드로 가면 저절로 고른 것만 돌아와요
+            took = """t => { document.querySelector(`[data-theme="${t}"]`).click(); const p = buildPayload(); return [p.theme, p.screen_font]; }"""
+            assert page.evaluate(took, "original") == ["original", "malgun"]
+            assert page.evaluate(took, "meok") == ["meok", "chosungu"]
+            assert page.evaluate(READ)["theme"] == "meok"
+            page.evaluate("() => { state.screen_font = 'own'; }")
+            assert page.evaluate(took, "original") == ["original", "own"]
+            assert page.evaluate(took, "meok") == ["meok", "own"]
+            thanks = page.inner_text("#thanks")
+            assert "디자인 허락해 준 두칠 테마 깡에게 정말 고마워!!! 깡싸에 두칠붐 와라!" in thanks, thanks
+            assert page.eval_on_selector_all("#thanks a", "all => all.map(a => [a.href, a.textContent])") == [[f"https://kkangtong.xyz/posts/{n}", f"kkangtong.xyz/posts/{n}"] for n in (183981, 183837)]
+            if shot := os.environ.get("TOUQI_SHOT"):
+                page.set_viewport_size({"width": 1180, "height": 900})
+                page.screenshot(path=shot)
             browser.close()
     finally:
         ready.set()
@@ -193,26 +239,25 @@ def test_new_skins_are_noticed() -> None:
     import mod_manager
     from skins import shapes
 
-    ready = [t for t in mod_manager.VALID_THEMES if t != "original"]
-    usable_shapes = shapes.usable()
+    names = [s["name"] for s in shapes.usable().values()]
     with tempfile.TemporaryDirectory(prefix="touqi_new_skin_") as tmp:
         root = Path(tmp) / "Asset" / "mod"
         root.mkdir(parents=True)
-        assert mod_manager.new_skins(None) == mod_manager.new_skins(Path(tmp)) == [], "스킨을 안 깔았으면 알리지 않아요"
-        for t in ready[1:]:
-            (root / f"skin_{t}").mkdir()
-        # 꼴 스킨이 하나도 안 깔렸으면 색 스킨 1개 + 꼴 스킨 전부가 잡혀요
-        assert len(mod_manager.new_skins(Path(tmp))) == 1 + len(usable_shapes)
-        (root / f"skin_{ready[0]}").mkdir()
-        assert set(mod_manager.new_skins(Path(tmp))) == {s["name"] for s in usable_shapes.values()}
-        # 꼴 폴더가 비어 있거나 그림 파일이 없어도 빠진 것으로 잡아요
-        shape_ids = list(usable_shapes)
-        for sid in shape_ids[1:]:
-            (root / f"shape_{sid}" / "original").mkdir(parents=True)
-            (root / f"shape_{sid}" / "original" / "a.png").write_bytes(b"x")
-        (root / f"shape_{shape_ids[0]}" / "original").mkdir(parents=True)
-        assert mod_manager.new_skins(Path(tmp)) == [usable_shapes[shape_ids[0]]["name"]]
-        (root / f"shape_{shape_ids[0]}" / "original" / "a.png").write_bytes(b"x")
+        state = Path(tmp) / "state"
+        state.mkdir()
+        found = lambda: mod_manager.new_skins(Path(tmp), state)  # noqa: E731
+        assert mod_manager.new_skins(None) == found() == [], "스킨을 안 깔았으면 알리지 않아요"
+        for mode, theme, want in (("modded", "original", []), ("ko_vanilla", "princess", []), ("modded", "princess", names)):
+            (state / "active-mods.json").write_text(json.dumps({"mode": mode, "options": {"theme": theme, "ingame_menu": True}}), encoding="utf-8")
+            assert found() == want, "옛 스킨을 쓰다가 자동 업데이트하면 그림이 다 빠져도 알려요"
+        (root / "skin_princess").mkdir()  # 옛 스킨만 깔린 게임
+        assert mod_manager.new_skins(Path(tmp)) == names == ["두칠 테마 스킨"]
+        (root / "skin_meok").mkdir()
+        assert mod_manager.new_skins(Path(tmp)) == names
+        # 폴더가 비어 있거나 그림 파일이 없어도 빠진 것으로 잡아요
+        (root / "shape_maedan" / "meok").mkdir(parents=True)
+        assert mod_manager.new_skins(Path(tmp)) == names
+        (root / "shape_maedan" / "meok" / "a.png").write_bytes(b"x")
         assert mod_manager.new_skins(Path(tmp)) == []
 
 

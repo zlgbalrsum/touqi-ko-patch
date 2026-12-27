@@ -4,8 +4,11 @@ const assert = require("assert");
 const fs = require("fs");
 const { buildReal } = require("./real_engine_harness.js");
 
-const HAVE = ["shape_sample", "fonts/notosanshd", "fonts/notoserifhd"];
-const SAMPLE = { shape: "sample", theme: "princess" };
+const HAVE = ["shape_maedan", "fonts/notoserifhd"];
+const SKIN = { shape: "maedan", theme: "meok" };
+const SHAPE = JSON.parse(process.env.SHAPES).shapes.maedan;
+const KX = SHAPE.text.size * SHAPE.text.wide / 52, KY = SHAPE.text.size / 52; // 52칸 글자를 놓는 배율
+const SKIN_TEXT = JSON.parse(process.env.SHAPES).colors.meok.text.slice(1);
 const tests = {};
 const errors = (r) => assert.deepStrictEqual(Array.from(r.ctx.__TOUQI_MODS__.getStatus().errors || []), []);
 
@@ -111,16 +114,14 @@ tests["자간 · 줄 간격 · 글자 색 · 그림자 · 잠깐 끄기만 바�
   errors(r);
 };
 
-tests["원작 · 별도 글꼴(presentation)에서 자간 -3 / +4 로 바꾸면 1어절 찌꺼기 줄 없이 다시 나누고 의도적 줄바꿈은 지켜요"] = () => {
+tests["원작 · 도트에서 자간 -3 / +4 로 바꾸면 1어절 찌꺼기 줄 없이 다시 나누고 의도적 줄바꿈은 지켜요"] = () => {
   const byRow = (glyphs) => {
     const map = {};
     glyphs.filter(Boolean).forEach((e) => { map[e.y] = (map[e.y] || "") + e.text; });
     return Object.keys(map).map(Number).sort((a, b) => a - b).map((y) => map[y].trim());
   };
   const openPres = (letterSpacing) => {
-    const r = open({ shape: "original", font: "presentation", letterSpacing }, { have: [...HAVE, "fonts/presentation"] });
-    r.run('fileListFato("font/Fusion Pixel monospaced$26.xfi")');
-    return r;
+    return open({ v: 3, shape: "original", font: "pixel", letterSpacing });
   };
   // 1) letterSpacing: 0 원작 기본 상태는 원문 줄바꿈을 100% 보존해요
   const soft3 = "좋은 생각이에요. 옛날에 이 \\n극단이 급히 철수하느라 짐도 \\n미처 못 챙겨 갔거든요.";
@@ -159,24 +160,6 @@ tests["원작 · 별도 글꼴(presentation)에서 자간 -3 / +4 로 바꾸면 
   errors(rWide);
 };
 
-tests["realda + 도트(HD)에서 자간 -2 · -3 · -4의 출력 폭이 서로 구별되고 글자가 겹치지 않아요"] = () => {
-  const sample = "안녕하세요. 오늘 밤 복도 끝에서 발소리가 들렸어요.";
-  const widths = {};
-  for (const sp of [0, -1, -2, -3, -4]) {
-    const r = open({ shape: "realda", font: "pixel", letterSpacing: sp }, { have: [...HAVE, "shape_realda"] });
-    r.run(WINDOW);
-    const g = r.say("장첩첩", sample, NAME16).filter(Boolean);
-    assert.ok(g.every((e) => e.sx === 24 / 52 && e.font && e.font.glyphs), "notosanshd 가 아니에요");
-    assert.strictEqual(rows(g).length, 1, `한 줄이어야 해요: ${sp}`);
-    widths[sp] = g[g.length - 1].x - g[0].x;
-    for (let i = 1; i < g.length; i++) {
-      assert.ok(g[i].x > g[i - 1].x, `${sp} ${i}: 순서가 겹쳤어요`);
-    }
-    errors(r);
-  }
-  assert.ok(widths[0] > widths[-1] && widths[-1] > widths[-2] && widths[-2] > widths[-3] && widths[-3] > widths[-4], JSON.stringify(widths));
-};
-
 tests["자간은 이름 · 선택지 · 대사 기록에도 먹어요"] = () => {
   const width = (cfg) => {
     const r = open(cfg);
@@ -199,75 +182,36 @@ tests["자간은 이름 · 선택지 · 대사 기록에도 먹어요"] = () => 
   assert.ok(b.log > a.log && b.step === 38 && a.step === 26, JSON.stringify([a, b]));
 };
 
-tests["꼴 스킨은 2배 글자를 절반으로 놓고 글자마다 제 폭이에요"] = () => {
-  const r = open(SAMPLE);
+tests["스킨은 2배 글자를 줄여서 놓고 글자마다 제 폭이에요"] = () => {
+  const r = open(SKIN);
   r.run(WINDOW);
   const g = r.say("장첩첩", "안녕, i가 W보다 좁아요.", NAME16).filter(Boolean);
-  assert.ok(g.every((e) => e.sx === 0.5 && e.font && e.font.glyphs), "2배 글자가 아니에요");
+  assert.ok(g.every((e) => Math.abs(e.sx - KX) < 1e-6 && Math.abs(e.sy - KY) < 1e-6 && e.font && e.font.glyphs), "2배 글자가 아니에요");
   const step = Object.fromEntries(g.slice(0, -1).map((e, i) => [e.text, g[i + 1].x - e.x]));
   assert.ok(step.i < 12 && step.i < step["안"] && step["안"] < 26, JSON.stringify(step));
   assert.strictEqual(r.msg().view.element.kind, "container", "대사 판이 효과판이면 또렷하지 않아요");
   const pic = r.ctx.tv.canvas.GamePictrue[10].element;
-  assert.ok(/shape_sample\/princess\//.test(pic.url) && pic.sx === 0.5, pic.url);
+  assert.ok(/shape_maedan\/meok\//.test(pic.url) && pic.sx === 0.5, pic.url);
   const tag = r.msg().nameText;
-  assert.ok(tag.x >= 96 && tag.x + tag.textWidth <= 286 && tag.y >= 366 && tag.y < 400, `${tag.x} ${tag.y}`);
+  const [bx, by, bw, bh] = SHAPE.name_tag.left;
+  assert.ok(tag.x >= bx && tag.x + tag.textWidth <= bx + bw && tag.y >= by - 1 && tag.y < by + bh, `${tag.x} ${tag.y}`);
   errors(r);
 };
 
 tests["아주 긴 이름은 이름표 안에 들어갈 때까지 작아져요"] = () => {
-  const r = open(SAMPLE);
+  const r = open(SKIN);
   r.run(WINDOW);
-  r.say("이름이 아주아주 긴 저승사자 나리님", "가", NAME16);
+  r.say("이름이 아주 긴 저승사자", "가", NAME16);
   const n = r.msg().nameText;
-  assert.ok(n.x >= 96 && n.x + n.textWidth <= 288 && n.size !== 0, `${n.x} ${n.textWidth}`);
-  assert.strictEqual(n.text, "이름이 아주아주 긴 저승사자 나리님");
+  assert.ok(n.x >= SHAPE.name_tag.left[0] - 1 && n.x + n.textWidth <= SHAPE.name_tag.left[0] + SHAPE.name_tag.left[2] + 2 && n.size !== 0, `${n.x} ${n.textWidth}`);
+  assert.strictEqual(n.text, "이름이 아주 긴 저승사자");
 };
 
-tests["세로 이름표 · 왼쪽 맞춤 · 번호 · 제한 시간 막대 · 저장과 대사 기록의 자리도 값대로예요"] = () => {
-  const swap = (src, pairs) => pairs.reduce((s, [a, b]) => { assert.ok(s.includes(a), a); return s.replace(a, b); }, src);
-  const at = (src) => src.indexOf('"sample":{'); // 다른 꼴에도 같은 글이 있어서 견본 자리부터만 바꿔요
-  const r = open(SAMPLE, { edit: (src) => src.slice(0, at(src)) + swap(src.slice(at(src)), [
-    ['"vertical":false,"left":[96,366,190,34]', '"vertical":true,"left":[20,360,34,150]'],
-    ['"align":"center","pad":28,"tail":null,"prefix":"","number":null,"timebar":null', '"align":"left","pad":28,"tail":null,"prefix":"{n}. ","number":null,"timebar":[111,222]'],
-    ['"x":null', '"x":480'],
-    ['"screens":{}', '"screens":{"log":{"viewport":{"x":33,"height":300},"closeButton":{"x":7}}}'],
-  ]) });
-  r.run(WINDOW);
-  r.say("장첩첩", "가", NAME16);
-  const n = r.msg().nameText;
-  const ys = n.childList.map((c) => c.y);
-  assert.ok(ys[0] < ys[1] && ys[1] < ys[2] && n.childList.every((c) => c.x === n.childList[0].x), JSON.stringify(ys));
-  assert.ok(n.x >= 20 && n.x <= 34 && n.y >= 360 && n.y + ys[2] + 22 <= 510, `${n.x} ${n.y}`);
-  const before = r.run("JSON.stringify(tv.data)");
-  r.run('tv.canvas.TextChoice.setupChoice([{text:"하나",index:0},{text:"둘",index:1}]); tv.canvas.TextChoice.setupTimeBar("限时条A.png","限时条B.png",100,0,338,420);');
-  const items = labels(r.ctx.tv.canvas.TextChoice);
-  assert.deepStrictEqual(items.map((b) => [b.x, b.label.x, b.label.text]), [[480, 28, "1. 하나"], [480, 28, "2. 둘"]]);
-  assert.ok(JSON.stringify(r.ctx.tv.canvas.TextChoice.sp.element.kids.map((c) => [c.x, c.y])).includes("[111,222]"));
-  r.run('tv.system.replay.replay = ["가나다"]; tv.scene = {}; tv.scene = new SReplay(0);');
-  const s = r.ctx.tv.scene;
-  assert.deepStrictEqual([s.opView.x, s.opView.y, s.opView.width, s.opView.height, s.closeButton.x, s.closeButton.y], [33, 100, 640, 300, 7, 10]);
-  assert.strictEqual(r.run("JSON.stringify(tv.data)"), before, "엔진 자료를 고쳤어요");
-  errors(r);
-};
-
-tests["창이 없는 해설은 원작 자리와 색으로 두어요"] = () => {
+tests["창이 없는 해설은 원작 자리에 두고 스킨 글자색만 입혀요"] = () => {
   const plain = seen(open({}).say("", "창 없는 말"))[0];
-  const g = seen(open({ shape: "sample" }).say("", "창 없는 말"))[0];
+  const g = seen(open({ shape: "maedan", theme: "meok" }).say("", "창 없는 말"))[0];
   assert.strictEqual(g[1], plain[1]);
-  assert.deepStrictEqual(g.slice(5), plain.slice(5));
-};
-
-tests["색 스킨만 바꿔도 꼴은 그대로이고 그림 · 글자색이 같이 바뀌어요"] = () => {
-  const r = open(SAMPLE);
-  r.run(WINDOW);
-  const a = seen(r.say("장첩첩", "가나다", NAME16));
-  apply(r, { theme: "jijeon" });
-  const pic = r.ctx.tv.canvas.GamePictrue[10].element;
-  assert.ok(/shape_sample\/jijeon\//.test(pic.url), pic.url);
-  const b = seen(r.say("장첩첩", "가나다", NAME16));
-  assert.deepStrictEqual(a.map((x) => x.slice(0, 5)), b.map((x) => x.slice(0, 5)));
-  assert.notDeepStrictEqual(a[0].slice(5), b[0].slice(5));
-  errors(r);
+  assert.deepStrictEqual(g.slice(5).map((v) => v.toString(16)).join(""), SKIN_TEXT);
 };
 
 tests["고르면 바로 바뀌고 원작으로 돌리면 흔적이 없어요"] = () => {
@@ -283,11 +227,11 @@ tests["고르면 바로 바뀌고 원작으로 돌리면 흔적이 없어요"] =
   const r = open({});
   const data = r.run("JSON.stringify(tv.data)");
   show(r);
-  apply(r, SAMPLE);
+  apply(r, SKIN);
   // 떠 있던 대사 · 그림 · 선택지가 그 자리에서 바뀌어요
   assert.strictEqual(r.msg().view.element.kind, "container");
   assert.strictEqual(r.ctx.tv.canvas.GamePictrue[10].element.sx, 0.5);
-  assert.ok(/shape_sample/.test(JSON.stringify(labels(r.ctx.tv.canvas.TextChoice).map((b) => (b.btn || b).element.url))));
+  assert.ok(/shape_maedan/.test(JSON.stringify(labels(r.ctx.tv.canvas.TextChoice).map((b) => (b.btn || b).element.url))));
   assert.notStrictEqual(show(r), clean);
   apply(r, { shape: "original", theme: "original" });
   assert.strictEqual(r.msg().view.element.kind, "show");
@@ -299,52 +243,44 @@ tests["고르면 바로 바뀌고 원작으로 돌리면 흔적이 없어요"] =
 };
 
 tests["선택지: 다섯 개 · 긴 글 · 제한 시간 · 자리가 정해진 단추"] = () => {
-  const r = open(SAMPLE);
+  const r = open(SKIN);
   const long = "아주아주 길어서 한 줄에 다 안 들어갈 것 같은 선택지 글이에요";
   const list = [0, 1, 2, 3, 4].map((i) => ({ text: i === 2 ? long : "선택 " + i, index: i }));
   r.ctx.__list = list;
   r.run('tv.canvas.TextChoice.setupChoice(__list); tv.canvas.TextChoice.setupTimeBar("限时条A.png","限时条B.png",100,0,338,420);');
   const items = labels(r.ctx.tv.canvas.TextChoice);
   const plate = (b) => b.btn || b;
+  const { row: high, rows: papers } = SHAPE.choice;
   items.forEach((b, i) => {
-    assert.ok(b.y >= 8 && b.y + plate(b).height <= 392, `${i}: ${b.y}`);
-    if (i) assert.ok(b.y >= items[i - 1].y + plate(items[i - 1]).height, "겹쳐요");
-    assert.strictEqual(plate(b).width, 450);
-    assert.ok(b.label.x >= 20 && b.label.x + b.label.textWidth <= 432, `${i}: ${b.label.x} ${b.label.textWidth}`);
+    const paper = papers[i % papers.length];
+    const top = b.y + (plate(b).height - high) / 2; // 종이는 살짝 기울어서 그림이 줄보다 높아요
+    assert.ok(top >= 8 && top + high <= 392, `${i}: ${top}`);
+    if (i) assert.ok(b.y >= items[i - 1].y + high, "겹쳐요");
+    assert.strictEqual(plate(b).width, 520);
+    assert.ok(b.label.x === paper.pad && b.label.textWidth <= paper.room[1] + 1, `${i}: ${b.label.x} ${b.label.textWidth}`);
+    assert.ok(plate(b).upBtn.endsWith(`/${paper.long && b.label.textWidth > paper.room[0] ? paper.long : paper.art}.png`), `${i}: ${plate(b).upBtn}`);
   });
+  const threads = r.ctx.tv.canvas.TextChoice._touqiThreads;
+  assert.strictEqual(r.ctx.tv.canvas.TextChoice.sp.childList[0], threads, "실은 종이 뒤예요");
   assert.strictEqual(items.map((b) => b.label.text)[2], long);
   r.run('tv.canvas.TextChoice.setupChoice([{text:"퍼즐",index:0,args:"0,77,88,1"}])');
   const fixed = labels(r.ctx.tv.canvas.TextChoice)[0];
   assert.deepStrictEqual([fixed.x, fixed.y], [77, 88]);
+  assert.strictEqual(r.ctx.tv.canvas.TextChoice._touqiThreads, null);
   errors(r);
 };
 
-tests["색 스킨은 꼴을 안 골라도 예전처럼 돌고, 글자 자리를 안 바꿔요"] = () => {
-  const place = (theme) => {
-    const r = open({ theme });
-    r.run(WINDOW);
-    const g = seen(r.say("장첩첩", LINE, NAME16)).map((x) => x.slice(0, 5));
-    errors(r);
-    return [g, r.msg().view.element.kind, r.ctx.tv.canvas.GamePictrue[10].element.sx];
-  };
-  const base = place("original");
-  for (const theme of ["princess", "jusa", "jijeon", "ikki", "night"]) {
-    assert.ok(Object.keys(JSON.parse(process.env.SHAPES).colors).includes(theme), theme);
-    assert.deepStrictEqual(place(theme), base, theme);
-  }
-};
-
 tests["글꼴을 읽는 동안은 원래 글자로 보이고, 다 읽으면 바뀌어요"] = () => {
-  const r = open(SAMPLE, { faceDelay: true });
+  const r = open(SKIN, { faceDelay: true });
   r.run(WINDOW);
   assert.strictEqual(r.say("장첩첩", "가나", NAME16)[0].sx, 1);
   for (let i = 0; i < 3; i++) { r.late.splice(0).forEach((go) => go()); r.tick(); }
-  assert.strictEqual(r.say("장첩첩", "가나", NAME16)[0].sx, 0.5);
+  assert.ok(Math.abs(r.say("장첩첩", "가나", NAME16)[0].sx - KX) < 1e-6);
   errors(r);
 };
 
 tests["재료가 안 깔렸으면 원작 그대로예요"] = () => {
-  const r = buildReal(SAMPLE, { have: [] });
+  const r = buildReal(SKIN, { have: [] });
   r.start();
   r.tick();
   r.run(WINDOW);
@@ -354,12 +290,12 @@ tests["재료가 안 깔렸으면 원작 그대로예요"] = () => {
 };
 
 tests["촘촘한 그림: 배율 · 자리 · 9조각 · 잘라 내기 · 움직임이 함께 맞고, 다른 그림이 되면 돌아가요"] = () => {
-  const r = open(SAMPLE);
+  const r = open(SKIN);
   const url = r.run('fileListFato("Graphics/Button/选项框A.png")');
-  assert.ok(/shape_sample/.test(url), url);
+  assert.ok(/shape_maedan/.test(url), url);
   r.ctx.__u = url;
   const e = r.run("var __s = SALSprite(__u, function () {}); __s");
-  assert.deepStrictEqual([e.sx, r.ctx.SAL_getElementWidth(e), r.ctx.SAL_getElementHeight(e)], [0.5, 450, 52]);
+  assert.deepStrictEqual([e.sx, r.ctx.SAL_getElementWidth(e), r.ctx.SAL_getElementHeight(e)], [0.5, 520, 62]);
   r.ctx.SAL_setElementScale(e, 2, 1);
   assert.deepStrictEqual([e.sx, e.sy], [1, 0.5]);
   r.ctx.SAL_setElementClip(e, 100, 20, 5, 6);
@@ -392,16 +328,16 @@ tests["얼굴 그림 · 206/211 제어문자 · plan.dead 대사에서도 자간
   assert.strictEqual(rFaceDefault.msg()._touqiStyle, null);
 
   // 2) 꼴 스킨 + _touqiHasFace: 2배 글자 자간 · 창 자리 보정(shift) · 줄 간격
-  const rShapeFace = open({ shape: "sample", theme: "princess", letterSpacing: 4 });
+  const rShapeFace = open({ shape: "maedan", theme: "meok", letterSpacing: 4 });
   rShapeFace.run(WINDOW);
   const gShapeFace = sayFace(rShapeFace, "가나\\n다라", NAME16).filter(Boolean);
-  const rShapeFace0 = open({ shape: "sample", theme: "princess", letterSpacing: 0 });
+  const rShapeFace0 = open({ shape: "maedan", theme: "meok", letterSpacing: 0 });
   rShapeFace0.run(WINDOW);
   const gShapeFace0 = sayFace(rShapeFace0, "가나\\n다라", NAME16).filter(Boolean);
   assert.strictEqual(rShapeFace.msg()._touqiStyle.plan, null);
   assert.ok((gShapeFace[1].x - gShapeFace[0].x) > (gShapeFace0[1].x - gShapeFace0[0].x) + 3, `${gShapeFace[1].x - gShapeFace[0].x} vs ${gShapeFace0[1].x - gShapeFace0[0].x}`);
-  assert.strictEqual(gShapeFace[2].y - gShapeFace[0].y, 38);
-  assert.strictEqual(gShapeFace[0].y, 454); // 450 + sample dialog.shift[1](4)
+  assert.strictEqual(gShapeFace[2].y - gShapeFace[0].y, SHAPE.text.line);
+  assert.strictEqual(gShapeFace[0].y, 450 + SHAPE.dialog.shift[1]);
 
   // 3) 211(\k[n]) 제어문자 대사(plan=null): 자간 · 줄 간격 유지
   const r211 = open({ letterSpacing: 5, lineHeight: 46 });
@@ -495,11 +431,8 @@ tests["얼굴 그림 · 206/211 제어문자 · plan.dead 대사에서도 자간
 };
 
 tests["색 효과가 걸린 그림은 꼴 전환 · 크기 변경 · 원작 복귀 때 마스크 배율과 오프셋이 복구돼요"] = () => {
-  const r = open(SAMPLE, {
-    edit: (src) => src.replace(
-      '"graphics/button/选项框a.png":{"file":"choice.png","part":"choice","w":450,"h":52,"at":[0,0]}',
-      '"graphics/button/选项框a.png":{"file":"choice.png","part":"choice","w":450,"h":52,"at":[3,4]}'
-    ),
+  const r = open(SKIN, {
+    edit: (src) => { const out = src.replace(/("file":"pick-1\.png"[^}]*"at":)\[0,0\]/g, "$1[3,4]"); assert.notStrictEqual(out, src); return out; },
   });
   const shapeUrl = r.run('fileListFato("Graphics/Button/选项框A.png")');
   const origUrl = "https://cdn.orig/graphics/ui/姓名框.png";
@@ -511,7 +444,7 @@ tests["색 효과가 걸린 그림은 꼴 전환 · 크기 변경 · 원작 복�
   r.run("SAL_resetElement(__m, __su)");
   assert.deepStrictEqual([e.mask.zoomX, e.mask.zoomY, e.mask.offsetX, e.mask.offsetY], [0.5, 0.5, 13, 24]);
   // 크기를 따로 바꾼 그림(2배 크기 -> scaleRatio = 1)에도 마스크 배율이 따라가요
-  r.run("SAL_setElementSize(__m, 900, 104)");
+  r.run("SAL_setElementSize(__m, 1040, 124)");
   assert.deepStrictEqual([e.mask.zoomX, e.mask.zoomY, e.mask.offsetX, e.mask.offsetY], [1, 1, 13, 24]);
   // 원작 그림으로 되돌리면 원래 마스크 배율 · 오프셋으로 복구돼요
   r.run("SAL_resetElement(__m, __ou)");
@@ -527,7 +460,7 @@ tests["색 효과가 걸린 그림은 꼴 전환 · 크기 변경 · 원작 복�
   errors(r);
 };
 
-const READY = Object.keys(JSON.parse(process.env.SHAPES).shapes).filter((id) => id !== "sample");
+const READY = Object.keys(JSON.parse(process.env.SHAPES).shapes);
 
 tests["줄을 이어 붙이다 만 낱말 하나짜리 줄이 안 남아요"] = () => {
   const text = "좋은 생각이에요. 옛날에 이 \\n극단이 급히 철수하느라 짐도 \\n미처 못 챙겨 갔거든요. 무대 뒤에 \\n그때 남은 물건이 꽤 있을 거예요.";
@@ -577,7 +510,7 @@ tests["글꼴을 따로 고른 네 줄 대사는 원작 자리에서 시작하�
   const text = "(천천히 손을 들어 오른쪽 \\n눈을 가린다) 그런 것 같아요? \\n형의 모습이 이미 제 눈 속에 \\n들어와 사는 것 같아요.";
   const { shapes } = JSON.parse(process.env.SHAPES);
   for (const id of READY) {
-    const r = open({ shape: id, font: "notosans", textShadow: "soft" }, { have: [...HAVE, "shape_" + id] });
+    const r = open({ v: 3, shape: id, font: "pixel", textShadow: "soft" }, { have: [...HAVE, "shape_" + id] });
     r.run(WINDOW);
     const g = r.say("수위안", text, place(370, 395)).filter(Boolean);
     const gaps = rows(g).sort((a, b) => a - b).map((y, i, all) => i ? y - all[i - 1] : 99);
@@ -595,7 +528,7 @@ tests["이름 줄에 맞춘 긴 대사가 물러날 때 왼쪽에 선 인물 안
   const key = require("crypto").createHash("sha1").update("시험.png").digest("hex").slice(0, 8);
   const text = "계단 선생, 남에게 속는 게 얼마나 괴로운지 알아요. 하지만 계속 과거의 고통 속에 살면 버섯 선생의 음모만 이루어질 뿐이에요. 그러니 이제 그만 내려놓고 함께 밖으로 나가요.";
   const first = (id, font, person) => {
-    const r = open({ shape: id, font }, { have: [...HAVE, "shape_" + id], edit: (src) => { assert.ok(src.includes('"edges":{')); return src.replace('"edges":{', `"edges":{"${key}":[360,650],`); } });
+    const r = open({ v: 3, shape: id, font }, { have: [...HAVE, "shape_" + id], edit: (src) => { assert.ok(src.includes('"edges":{')); return src.replace('"edges":{', `"edges":{"${key}":[360,650],`); } });
     r.run(WINDOW);
     if (person) r.run('__pic(15,"立绘/시험.png",-370,0)'); // 오른쪽 끝이 280 이에요
     const x = Math.min(...r.say("", text, "0,0|1,-160,405|0,0,0|0,1,0|0,|0,0,0").filter(Boolean).map((e) => e.x));
@@ -603,7 +536,7 @@ tests["이름 줄에 맞춘 긴 대사가 물러날 때 왼쪽에 선 인물 안
     return x;
   };
   let held = 0;
-  for (const id of READY) for (const font of ["pixel", "notosans"]) {
+  for (const id of READY) for (const font of ["auto", "pixel"]) {
     const box = JSON.parse(process.env.SHAPES).shapes[id].dialog;
     const back = Math.max(100 + box.shift[0], box.left);
     const [free, stood] = [first(id, font, false), first(id, font, true)];
@@ -694,7 +627,7 @@ tests["자간을 바꿔도 띄어쓰기가 남고, 번호 칸과 글 시작 자�
       const r = open({ shape: id, letterSpacing }, { have: [...HAVE, "shape_" + id] });
       const m = r.ctx.__TOUQI_MODS__;
       const g = r.say("", "가 나", NAME16);
-      assert.ok(g[2].x - g[0].x >= JSON.parse(process.env.SHAPES).shapes[id].text.size * 0.92, `${id} ${letterSpacing}: ${g[2].x - g[0].x}`);
+      assert.ok(g[2].x - g[0].x >= JSON.parse(process.env.SHAPES).shapes[id].text.size * (JSON.parse(process.env.SHAPES).shapes[id].text.wide || 1) * 0.92, `${id} ${letterSpacing}: ${g[2].x - g[0].x}`);
       assert.ok(m.readyFace());
       r.run('tv.canvas.TextChoice.setupChoice([{text:"하나",index:0},{text:"둘째는 조금 더 긴 글이에요",index:1}])');
       errors(r);
@@ -702,6 +635,29 @@ tests["자간을 바꿔도 띄어쓰기가 남고, 번호 칸과 글 시작 자�
     });
     if (JSON.parse(process.env.SHAPES).shapes[id].choice.align === "left") starts.forEach((s) => assert.deepStrictEqual(s, starts[0], id));
   }
+};
+
+tests["장평과 자간은 원작 도트에도 스킨에도 먹고, 원작 선택지 단추를 안 넘어요"] = () => {
+  const span = (cfg) => {
+    const r = open(cfg, { have: [...HAVE, ...READY.map((id) => "shape_" + id)] });
+    const g = r.say("", "가나다라", NAME16);
+    errors(r);
+    return g[3].x - g[0].x;
+  };
+  for (const cfg of [{ font: "pixel" }, ...READY.map((shape) => ({ shape, theme: "meok" }))]) {
+    const base = span(cfg);
+    const near = (got, want) => assert.ok(Math.abs(got - want) <= 4, `${JSON.stringify(cfg)} ${got} ${want}`);
+    near(span({ ...cfg, textWide: 70 }), base * 0.7);
+    near(span({ ...cfg, textWide: 110 }), base * 1.1);
+    near(span({ ...cfg, letterSpacing: 10 }), base + 30);
+    assert.ok(span({ ...cfg, letterSpacing: -4 }) <= base - 2, `${JSON.stringify(cfg)} ${span({ ...cfg, letterSpacing: -4 })} ${base}`);
+  }
+  const r = open({ font: "pixel", textWide: 110, letterSpacing: 10 });
+  r.run('tv.canvas.TextChoice.setupChoice([{text:"복도 끝의 불빛을 본다",index:0}])');
+  errors(r);
+  const { box, label } = labels(r.ctx.tv.canvas.TextChoice).map((b) => ({ box: b, label: b.label }))[0];
+  const plate = box.btn || box;
+  assert.ok(label.x >= 0 && label.x + label.textWidth - 10 <= plate.width, `${label.x} ${label.textWidth} ${plate.width}`);
 };
 
 tests["저장 칸 글자는 꼴의 바탕에서 읽히는 색이고, 원작이면 그대로예요"] = () => {
@@ -714,11 +670,23 @@ tests["저장 칸 글자는 꼴의 바탕에서 읽히는 색이고, 원작이�
     let got = null;
     (function walk(e) { if (e.kind === "text" && e.text === "복도") got = e.color; e.kids.forEach(walk); })(r.run("__s").element);
     errors(r);
+    if (cfg.shape) {
+      const s = r.run("__s");
+      const cells = s.childList.flatMap((n) => n.childList || []).filter((n) => n.btn && n.text1);
+      assert.strictEqual(cells.map((c) => Number(Boolean(c._touqiCover))).join(""), "100000", "찬 칸에만 조각 틀을 덮어요");
+      const full = cells[0].childList;
+      assert.ok(full.indexOf(cells[0]._touqiCover) > full.indexOf(cells[0].image) && full.indexOf(cells[0]._touqiCover) < full.indexOf(cells[0].text1), "틀은 그림 위 · 글 아래예요");
+      assert.strictEqual(new Set(cells.map((c) => c.btn.upBtn)).size, 6, "빈 칸마다 달이 달라요");
+      s.changePage(1);
+      assert.strictEqual(s._touqiPages.length, 3, "쪽 번호는 큰 숫자예요");
+      const page = s.childList.filter((n) => /^\d+ \/ \d+$/.test(n.text || ""))[0];
+      assert.strictEqual(page.visible, false);
+    }
     return [got.r, got.g, got.b];
   };
   const plain = ink({});
-  for (const id of READY) for (const theme of ["original", "daylight"]) {
-    const want = JSON.parse(process.env.SHAPES).colors[theme].text;
+  for (const id of READY) for (const theme of ["meok"]) {
+    const want = JSON.parse(process.env.SHAPES).colors[theme].desk; // 찬 칸은 밝은 종이예요
     const hex = "#" + ink({ shape: id, theme }).map((v) => v.toString(16).padStart(2, "0")).join("");
     assert.strictEqual(hex, want.toLowerCase(), `${id} ${theme}`);
   }
@@ -728,7 +696,7 @@ tests["저장 칸 글자는 꼴의 바탕에서 읽히는 색이고, 원작이�
 // ---- 게임의 모든 대사 · 이름 · 선택지 ----
 function everyLine() {
   const all = JSON.parse(fs.readFileSync(process.env.ALL_LINES, "utf8"));
-  const out = { lines: all.lines.length, names: all.names.length, choices: all.choices.length, runs: 0, squeezed: 0, air: 3, tight: {}, over_person: 0, shapes: ["sample", ...READY] };
+  const out = { lines: all.lines.length, names: all.names.length, choices: all.choices.length, runs: 0, squeezed: 0, air: 3, tight: {}, over_person: 0, shapes: READY };
   const bad = [];
   const count = {};
   const note = (why, text) => { count[why[0]] = (count[why[0]] || 0) + 1; if (count[why[0]] <= 4) bad.push([...why, text]); };
@@ -739,12 +707,12 @@ function everyLine() {
   for (const id of out.shapes) for (const [spacing, step] of [[0, null], [-3, null], [10, 60]]) looks.push([id, spacing, step, true]); // 글꼴을 따로 고르면 26칸 글자예요
   const real = {};
   for (const id of out.shapes) {
-    real[id] = open({ shape: id, theme: "princess" }, { have: [...HAVE, "shape_" + id] });
+    real[id] = open({ shape: id, theme: "meok" }, { have: [...HAVE, "shape_" + id] });
     assert.ok(real[id].ctx.__TOUQI_MODS__.readyFace(), "2배 글꼴을 못 읽었어요");
   }
   for (const [id, wantSpacing, wantStep, plain] of looks) {
     out.runs++;
-    const m = real[id || "sample"].ctx.__TOUQI_MODS__;
+    const m = real[id || READY[0]].ctx.__TOUQI_MODS__;
     const box = id && source[id].dialog;
     const size = id && !plain ? source[id].text.size : 26;
     const spacing = wantSpacing === null ? source[id].text.spacing : wantSpacing;
@@ -878,25 +846,29 @@ function everyTimed() {
   return out;
 }
 
-function realdaOverlapCheck() {
-  const sentences = [
-    "안녕하세요. 오늘 밤 복도 끝에서 발소리가 들렸어요.",
-    "가나다라마바사아자차카타파하",
-    "계단 선생, 남에게 속는 게 얼마나 괴로운지 알아요.",
-  ];
-  const out = {};
-  for (const sp of [-2, -3, -4]) {
-    const r = open({ shape: "realda", font: "pixel", letterSpacing: sp }, { have: [...HAVE, "shape_realda"] });
-    r.run(WINDOW);
-    out[String(sp)] = sentences.map((s) => r.say("장첩첩", s, NAME16).filter(Boolean).map((e) => [e.text, e.x, e.y, e.sx]));
-    errors(r);
-  }
-  return out;
-}
+tests["대화방의 이름 목록 · 제목도 글꼴 · 장평 · 자간을 따라가고, 되돌리면 원작과 같아요"] = () => {
+  const r = open({});
+  r.run('tv.data.DFloatButton = [{ x: 0, y: 0, event: [], DFloatItem: [{ type: 1, x: 10, y: 20, stringIndex: 1, color: new OColorVal(158, 34, 20) }] }]; tv.canvas.sFloatButton = new SFloatButton;');
+  const node = () => r.ctx.tv.canvas.sFloatButton._touqiItems()[0];
+  const look = () => [node().textWidth, ...Array.from(node().childList).map((k) => [k.text, k.x, k.element.sx])];
+  const plain = look();
+  assert.strictEqual(plain[0], 52);
+  apply(r, { textWide: 70 });
+  assert.ok(Math.abs(node().textWidth - 52 * 0.7) < 1.5 && node().childList[0].element.sx === 0.7, JSON.stringify(look()));
+  apply(r, { textWide: 100, letterSpacing: 4 });
+  assert.strictEqual(node().childList[1].x, 30);
+  apply(r, { letterSpacing: 0 });
+  assert.deepStrictEqual(look(), plain);
+  apply(r, SKIN);
+  r.tick();
+  assert.ok(node().childList[0].element.sx < 1 && node().textWidth < 52, JSON.stringify(look()));
+  errors(r);
+};
 
 let failed = 0;
-const wanted = process.env.ALL_LINES || process.env.ALL_TIMED || process.env.REALDA_OVERLAP ? {} : tests;
+const wanted = process.env.ALL_LINES || process.env.ALL_TIMED ? {} : tests;
 for (const [name, fn] of Object.entries(wanted)) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) continue;
   try {
     fn();
   } catch (err) {
@@ -905,4 +877,68 @@ for (const [name, fn] of Object.entries(wanted)) {
   }
 }
 if (failed) process.exit(1);
-console.log(JSON.stringify(process.env.ALL_LINES ? everyLine() : process.env.ALL_TIMED ? everyTimed() : process.env.REALDA_OVERLAP ? realdaOverlapCheck() : { tests: Object.keys(tests).length }));
+// ---- 글꼴 모음의 글꼴로 놓은 모든 대사 · 이름 · 선택지. 글자마다의 진짜 폭으로 셈해요 ----
+function everyFace() {
+  const all = JSON.parse(fs.readFileSync(process.env.ALL_LINES, "utf8"));
+  const out = { faces: {}, lines: all.lines.length };
+  const bad = [];
+  const count = {};
+  const note = (why, text) => { const k = why.slice(0, 2).join(); count[k] = (count[k] || 0) + 1; if (count[k] <= 2) bad.push([...why, text]); };
+  for (const font of process.env.FACE_IDS.split(",")) {
+    out.faces[font] = { shrunk: 0, dots: 0 };
+    for (const shape of [READY[0], "original"]) {
+      const skin = shape !== "original";
+      const r = open(skin ? { shape, theme: "meok", font } : { font }, { faces: true });
+      const m = r.ctx.__TOUQI_MODS__;
+      const face = m.readyFace();
+      assert.ok(face && face.slots, font);
+      const { dialog: box, text: t, name_tag: tag } = JSON.parse(process.env.SHAPES).shapes[READY[0]];
+      for (const [size, spacing, step] of skin ? [[t.size, 0, t.line], [Math.round(t.size * 1.15), 10, 60]] : [[24, 0, 39], [28, -2, 32]]) {
+        for (const [text, x0, y0, right, left] of all.lines) {
+          const boxed = skin && m.inShapeWindow(box, x0, y0);
+          const o = { x0, y0, left, x: x0, y: y0, look: { face, size, spacing }, step, right: boxed ? box.right : 806, top: boxed ? box.top : 405, bottom: boxed ? box.bottom : 534, limit: right - (spacing > 0 || skin ? 8 : 0), reflow: true, boxed };
+          if (boxed) Object.assign(o, m.dialogStart(box, x0, y0, left));
+          const p = m.planDialog(text, o);
+          if (!p) { note(["셈을 못 해요", font, shape], text); continue; }
+          if (!skin && left && x0 >= left - 8 && y0 >= 340 && p.at[0][0] < left) note(["왼쪽 인물 겹침", font, shape, x0, left], text);
+          let low = 0, far = 0;
+          p.at.forEach((at, i) => {
+            if (p.chars[i] === " ") return;
+            if (!Object.prototype.hasOwnProperty.call(face.adv, p.chars[i])) out.faces[font].dots++;
+            low = Math.max(low, at[1]);
+            far = Math.max(far, at[0] + m.glyphAdvance(p.chars[i], { ...p.look, spacing: 0 }));
+          });
+          const was = x0 + Math.max(...text.replace(/\/[cC]\[[^\]]*\]|\\[cCwWsS]\[[^\]]*\]/g, "").split(/\\n/).map((l) => [...l.trimEnd()].reduce((n, c) => n + m.glyphAdvance(c, { face: null, size: 26, spacing: 0 }), 0)));
+          if (far > (boxed ? box.right : Math.max(was, Math.min(o.right, o.limit))) + 1.5) note(["오른쪽 넘침", font, shape, size, far], text);
+          if (low + p.look.size > (boxed ? box.bottom + 1 : 540)) note(["아래 넘침", font, shape, size, low + p.look.size], text);
+          if (boxed && p.lines > 1 && p.step < p.look.size + 2) note(["줄이 겹쳐요", font, shape, p.step], text);
+          if (p.look.size < size) out.faces[font].shrunk++;
+        }
+      }
+      for (const patch of [{ letterSpacing: 0 }, { letterSpacing: 4, fontSize: "large" }]) {
+        apply(r, patch);
+        if (skin) {
+          r.run(WINDOW);
+          for (const [side, at] of [["left", 195], ["right", 550]]) for (const name of all.names) {
+            r.say(name, "가", NAME16.replace("195", at));
+            const n = r.msg().nameText;
+            const [x, , w] = tag[side];
+            if (n.x < x - 1 || n.x + n.textWidth - Math.max(0, n._touqiInk.spacing) > x + w + 1) note(["이름 넘침", font, side, n.textWidth], name);
+          }
+        }
+        for (let i = 0; i < all.choices.length; i += 4) {
+          r.ctx.__list = all.choices.slice(i, i + 4).map((text, index) => ({ text, index }));
+          r.run("tv.canvas.TextChoice.setupChoice(__list)");
+          labels(r.ctx.tv.canvas.TextChoice).forEach((b, k) => {
+            const plate = (b.btn || b).width;
+            if (!b.label || b.label.x < 14 || b.label.x + b.label.textWidth > plate - 10) note(["선택지 넘침", font, shape, b.label && b.label.textWidth, plate], all.choices[i + k]);
+          });
+        }
+      }
+      errors(r);
+    }
+  }
+  assert.deepStrictEqual([bad, count], [[], {}]);
+  return out;
+}
+console.log(JSON.stringify(process.env.FACE_IDS ? everyFace() : process.env.ALL_LINES ? everyLine() : process.env.ALL_TIMED ? everyTimed() : { tests: Object.keys(tests).length }));

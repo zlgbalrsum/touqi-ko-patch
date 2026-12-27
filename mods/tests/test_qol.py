@@ -46,8 +46,7 @@ from qol.font_preset import BITMAP_FONT_FILES, build_font_preset
 from qol.patch_qol import (
     CAUTION_SUFFIX,
     CAUTION_TARGETS,
-    FLASH_RGB_SOFT_DEFAULT,
-    FLASH_RGB_SOFT_PRINCESS,
+    FLASH_RGB_SOFT,
     FLASH_RGB_ZERO,
     PUZZLE_SLOT_ID,
     QTE_BAR_IMAGE,
@@ -145,9 +144,9 @@ def test_qte_timeout(orig_game_raw: bytes, maps: tuple) -> None:
 
 
 def test_calm_events(orig_game_raw: bytes, maps: tuple) -> None:
-    # 1) soft + princess
+    # 1) soft
     doc_p = _load_translated_doc(orig_game_raw, maps)
-    rep_p = apply_qol_to_orgdat(doc_p, {"calm_events": "soft", "theme": "princess"})
+    rep_p = apply_qol_to_orgdat(doc_p, {"calm_events": "soft"})
     assert rep_p["shake_processed"] == 588, rep_p
     assert rep_p["flash_processed"] == 100, rep_p
     for st in doc_p.stories:
@@ -158,22 +157,13 @@ def test_calm_events(orig_game_raw: bytes, maps: tuple) -> None:
                 exp_sum = f"{ev.args[0]},{ev.args[1]},循环" if ev.args[2] == "1" else f"{ev.args[0]},{ev.args[1]},@{ev.args[3]}"
                 assert ev.args[4] == exp_sum, f"op=302 요약 불일치: {ev.args}"
             elif ev.opcode == 303:
-                assert ev.args[0] == FLASH_RGB_SOFT_PRINCESS, ev.args
+                assert ev.args[0] == FLASH_RGB_SOFT, ev.args
                 assert int(ev.args[1]) <= 10, ev.args
                 assert ev.args[2] == f"({ev.args[0]}),@{ev.args[1]}", ev.args
 
-    # 2) soft + dark
-    doc_d = _load_translated_doc(orig_game_raw, maps)
-    rep_d = apply_qol_to_orgdat(doc_d, {"calm_events": "soft", "theme": "dark"})
-    assert rep_d["shake_processed"] == 588 and rep_d["flash_processed"] == 100
-    for st in doc_d.stories:
-        for ev in st.events:
-            if ev.opcode == 303:
-                assert ev.args[0] == FLASH_RGB_SOFT_DEFAULT, ev.args
-
-    # 3) zero
+    # 2) zero
     doc_z = _load_translated_doc(orig_game_raw, maps)
-    rep_z = apply_qol_to_orgdat(doc_z, {"calm_events": "zero", "theme": "princess"})
+    rep_z = apply_qol_to_orgdat(doc_z, {"calm_events": "zero"})
     assert rep_z["shake_processed"] == 588 and rep_z["flash_processed"] == 100
     for st in doc_z.stories:
         for ev in st.events:
@@ -183,7 +173,7 @@ def test_calm_events(orig_game_raw: bytes, maps: tuple) -> None:
             elif ev.opcode == 303:
                 assert ev.args[0] == FLASH_RGB_ZERO and ev.args[1] == "1", ev.args
                 assert ev.args[2] == f"({FLASH_RGB_ZERO}),@1", ev.args
-    print("[PASS] 2/7 calm_events(soft/zero): op=302 588건, op=303 100건(princess/dark/zero) 정상 변환")
+    print("[PASS] 2/7 calm_events(soft/zero): op=302 588건, op=303 100건(soft/zero) 정상 변환")
 
 
 def test_caution_hints(orig_game_raw: bytes, maps: tuple) -> None:
@@ -267,7 +257,6 @@ def test_combined_dlc_and_roundtrip(orig_game_raw: bytes, maps: tuple) -> None:
             "calm_events": "soft",
             "caution_hints": True,
             "puzzle_moves": True,
-            "theme": "princess",
         },
     )
 
@@ -347,7 +336,7 @@ def test_manager_dry_run_and_gui() -> None:
     # skins 사전 캐시가 이미 존재하므로 실제 계층 합성(한패 -> 스킨)까지 통합 검증!
     if st["game_found"]:
         res = mod_manager.apply_mods(
-            theme="princess",
+            theme="meok",
             replace_eyes=True,
             horror_calm="soft",
             calm_events="soft",
@@ -365,13 +354,18 @@ def test_manager_dry_run_and_gui() -> None:
         assert res["ingame_menu"] is False
         assert res["qol_report"]["qte_changed"] == 195
         assert res["qol_report"]["puzzle_moves_replaced"] == 2
-        assert res["layer_counts"]["skins"] == 230
+        # 어긋난 달의 틈이 말할 때도 남도록 귀 · 코 · 입 14장이 더 들어가요.
+        from skins.build_skins import FACE_LINES
+
+        frame = json.loads((MODS_DIR / "skins/cache/meok/cache_manifest.json").read_text(encoding="utf-8"))
+        assert len(FACE_LINES) == 20 and set(FACE_LINES) <= set(frame["overrides"])
+        assert res["layer_counts"]["skins"] == len(frame["overrides"]) == 241
         assert set(res["layer_counts"]) >= {"skins"} and "ribbon" not in res["layer_counts"]
         assert "data04.bin" in res["repack"]["written_files"]
         assert "data05.bin" in res["repack"]["written_files"]
-        # 테마 별칭(sunshine->daylight, mint->pastel, dark->original) 정규화도 확인
-        assert mod_manager.normalize_theme("sunshine") == "daylight"
-        assert mod_manager.normalize_theme("mint") == "pastel"
+        # 테마 별칭(sunshine · mint->meok, dark->original) 정규화도 확인
+        assert mod_manager.normalize_theme("sunshine") == "meok"
+        assert mod_manager.normalize_theme("mint") == "meok"
         assert mod_manager.normalize_theme("dark") == "original"
         assert mod_manager.normalize_text_outline(True) == "standard"
         assert mod_manager.normalize_text_outline(False) == "off"
@@ -383,16 +377,14 @@ def test_manager_dry_run_and_gui() -> None:
     th.start()
     try:
         with urllib.request.urlopen(url + "favicon.ico", timeout=5) as resp:
-            assert resp.status == 204
+            assert resp.status == 200 and resp.headers.get_content_type() == "image/x-icon"
+            assert resp.read(4) == b"\x00\x00\x01\x00"
         with urllib.request.urlopen(url, timeout=5) as resp:
             assert resp.status == 200
             html_text = resp.read().decode("utf-8")
-            assert "공주풍" in html_text
-            assert "햇살" in html_text
-            assert "파스텔" in html_text
-            assert "눈 편한 판" in html_text
+            assert "두칠 테마 스킨" in html_text and "디자인 원작: 두칠 테마 깡" in html_text
             assert "게임 안 [모드 설정]" in html_text
-            for gone in ("리본", "귀염", "스티커", "마스코트", "볼터치", "홍조", "깜냥이", "벚꽃"):
+            for gone in ("공주풍", "햇살", "파스텔", "눈 편한 판", "매단 띠", "리본", "귀염", "스티커", "마스코트", "볼터치", "홍조", "깜냥이", "벚꽃"):
                 assert gone not in html_text, gone
             assert "공포음 무음" in html_text
         with urllib.request.urlopen(url + "api/status", timeout=5) as resp:
@@ -438,7 +430,7 @@ def test_ingame_menu_dry_run() -> None:
 
     # default_cfg qteMult 경계값 매핑 검증
     cfg0 = mod_manager.build_ingame_default_cfg(
-        theme="princess", replace_eyes=True,
+        theme="meok", replace_eyes=True,
         horror_calm="soft", timeout_mult=0.0, caution_hints=True,
         puzzle_moves=True, text_outline_mode="strong",
         cute_audio="mute_horror",
@@ -455,7 +447,7 @@ def test_ingame_menu_dry_run() -> None:
 
     if st["game_found"]:
         res = mod_manager.apply_mods(
-            theme="princess",
+            theme="meok",
             replace_eyes=True,
             horror_calm="soft",
             calm_events="soft",
@@ -483,9 +475,10 @@ def test_ingame_menu_dry_run() -> None:
         assert res["qol_report"]["puzzle_moves_replaced"] == 0
         assert "data00.bin" not in res["repack"]["written_files"], res["repack"]["written_files"]
 
-        # 2) default_cfg 8개 키 매핑 확인(옛 「귀엽게」 소리는 공포음 무음으로 이어져요)
+        # 2) default_cfg 9개 키 매핑 확인(옛 「귀엽게」 소리는 공포음 무음으로 이어져요)
         assert res["default_cfg"] == {
-            "theme": "princess",
+            "theme": "meok",
+            "shape": "maedan",  # 스킨은 꼴과 색이 한 벌이에요
             "replaceEyes": True,
             "horrorCalm": "soft",
             "qteMult": 2,
@@ -498,9 +491,19 @@ def test_ingame_menu_dry_run() -> None:
         # 3) 느슨한 에셋 & 인게임 런타임 & touqi_mod_cfg 포맷 검증
         la = res["loose_assets"]
         assert la is not None and la["dry_run"] is True
-        assert la["skin_count"] == 503, la
+        # 원래 눈빛 6장은 스킨에, 물들인 것은 눈알에 따로 있어야 해요.
+        from skins.build_skins import FACE_LINES
+
+        cache = MODS_DIR / "skins/cache/meok"
+        frame = json.loads((cache / "cache_manifest.json").read_text(encoding="utf-8"))
+        eyes = {name for name in FACE_LINES if "眼-90%" in name}
+        assert len(eyes) == 6 and eyes == set(frame["plain_eyes"])
+        for name in eyes:
+            normal, tinted = cache / frame["plain_eyes"][name], cache / frame["overrides"][name]
+            assert normal.read_bytes() != tinted.read_bytes(), name
+        assert la["skin_count"] == 498, la
         assert la["eyes_count"] == 44, la
-        assert set(la["skin_themes"]) == {"jusa", "jijeon", "ikki", "eyeease", "night", "princess", "daylight", "pastel"}, la
+        assert set(la["skin_themes"]) == {"meok", "dotsoft", "dotstrong"}, la
 
         rt = res["ingame_runtime"]
         assert rt is not None and rt["dry_run"] is True

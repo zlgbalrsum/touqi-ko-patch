@@ -20,7 +20,7 @@ import math
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "mods")]
@@ -39,6 +39,57 @@ HD_FONTS = {
     "notoserifhd": ("notoserif", bake._NSR, 560, bake._gf("notoserifkr/OFL.txt")),
 }
 
+ART_FONTS = {v[0]: v[1] for v in HD_FONTS.values()} | {"gowunbatang": bake._gf("gowunbatang/GowunBatang-Regular.ttf"), "kiranghaerang": bake.KIRANG}  # 그림 속 글자에 쓰는 글꼴
+
+
+def shaped(canvas: np.ndarray, layer: dict, density: int) -> np.ndarray:
+    """글을 기울여요(`turn` 도 · 시계 방향). 가운데는 그대로예요."""
+    if not layer.get("turn"):
+        return canvas
+    big = Image.fromarray(canvas).resize((canvas.shape[1] * 3, canvas.shape[0] * 3), Image.Resampling.BICUBIC)
+    big = big.rotate(-layer["turn"], Image.Resampling.BICUBIC, expand=True)
+    size = tuple(math.ceil(v / 6) * 2 for v in big.size)
+    out = Image.new("L", (size[0] * 3, size[1] * 3))
+    out.paste(big, ((out.width - big.width) // 2, (out.height - big.height) // 2))
+    return np.asarray(out.resize(size, Image.Resampling.LANCZOS))
+
+
+def tall_text(font, layer: dict, density: int) -> bytes:
+    """세로로 늘린 손글씨 제목 · 숫자. 글자마다 조금씩 삐뚤고(`seed`), `edge` 를 적으면 그만큼 굵은 테예요. 밑줄은 그림 높이의 0.72 자리예요."""
+    import random
+
+    big, px, k = 3, layer["size"] * density, layer["tall"]
+    face, r = font.font_variant(size=px * big), random.Random(layer.get("seed", 0))
+    grow = layer.get("edge", 0) * density
+    x, spots = 0.0, []
+    for ch in layer["text"]:
+        spots.append((ch, x, r.uniform(-1.5, 1.5) * layer["size"] / 56, r.uniform(-2, 2)))
+        x += face.getlength(ch) / big + layer.get("spacing", 0) * density
+    side = math.ceil(px * 0.12 + 14 * density)
+    w, h = math.ceil(x) + side * 2, math.ceil(px * k * 1.6 / 2) * 2
+    base = h * 0.72
+    canvas = np.zeros((h * big, w * big), np.uint8)
+    for ch, at, dy, turn in spots:
+        if ch == " ":
+            continue
+        one = Image.new("L", (int(px * big * 2), int(px * big * 2)))
+        ImageDraw.Draw(one).text((px * big * 0.5, px * big * 1.5), ch, font=face, fill=255, anchor="ls")
+        one = one.resize((one.width, round(one.height * k)), Image.Resampling.LANCZOS)
+        ox, oy = px * big * 0.5, px * big * 1.5 * k
+        one = one.rotate(-turn, Image.Resampling.BICUBIC, center=(ox, oy))
+        left, top = round((side + at) * big - ox), round((base + dy * density) * big - oy)
+        page = Image.new("L", (canvas.shape[1], canvas.shape[0]))
+        page.paste(one, (left, top))
+        np.maximum(canvas, np.asarray(page), out=canvas)
+    if grow:
+        import cv2
+
+        far = cv2.distanceTransform((canvas < 128).astype(np.uint8), cv2.DIST_L2, 5)
+        canvas = (np.clip(grow * big - far + 0.5, 0, 1) * 255).astype(np.uint8)
+    data = io.BytesIO()
+    Image.fromarray(canvas).resize((w, h), Image.Resampling.LANCZOS).save(data, format="PNG", optimize=True)
+    return data.getvalue()
+
 
 def bake_text(source_dir: Path, *, pending: dict[Path, bytes] | None = None) -> int:
     count = 0
@@ -46,10 +97,14 @@ def bake_text(source_dir: Path, *, pending: dict[Path, bytes] | None = None) -> 
     for shape_id, shape in shapes.load(strict=True).items():
         art_dir = shapes.HERE / shape_id / "art"
         for layer, density in wanted_text(shape):
-            url = {v[0]: v[1] for v in HD_FONTS.values()}[layer["font"]]
-            face = bake.Face(source_dir, bake._src(url, wght=layer.get("weight", 500)))
+            url = ART_FONTS[layer["font"]]
+            face = bake.Face(source_dir, bake._src(url, **({"wght": layer.get("weight", 500)} if "[" in url else {})))
             px, gap = layer["size"] * density, layer.get("spacing", 0) * density
             font, glyphs, x = face.pil(px), [], 0.0
+            if layer.get("tall"):
+                outputs[art_dir / shapes.text_file(layer, density)] = tall_text(font, layer, density)
+                count += 1
+                continue
             for ch in layer["text"]:
                 glyph = face.draw(ch, px)
                 if glyph is None and ord(ch) not in bake.BLANK_OK:
@@ -78,6 +133,7 @@ def bake_text(source_dir: Path, *, pending: dict[Path, bytes] | None = None) -> 
                 top = min(max(top, 0), height - ink.shape[0])
                 part = canvas[top:top + ink.shape[0], left:left + ink.shape[1]]
                 np.maximum(part, ink, out=part)
+            canvas = shaped(canvas, layer, density)
             if not canvas.any():
                 raise ValueError(f"{shape_id}의 글자 가림판이 비어 있어요.")
             data = io.BytesIO()
@@ -90,7 +146,7 @@ def bake_text(source_dir: Path, *, pending: dict[Path, bytes] | None = None) -> 
 
 
 def wanted_text(shape: dict) -> list[tuple[dict, int]]:
-    return [(layer, shape["density"]) for art in shape["art"].values() for layer in art["layers"] if layer["draw"] == "text"]
+    return [(layer, shape["density"]) for art in shape["art"].values() for layer in shapes.flat_layers(art["layers"]) if layer["draw"] == "text"]
 
 
 def bake_hd(source_dir: Path, *, pending: dict[Path, bytes] | None = None) -> None:
@@ -145,7 +201,7 @@ def check() -> list[str]:
         art_dir = shapes.HERE / shape_id / "art"
         have = {p.name for p in art_dir.glob("*.png")} if art_dir.is_dir() else set()
         want = {shapes.text_file(layer, d) for layer, d in wanted_text(shape)}
-        used = want | {layer["file"] for art in shape["art"].values() for layer in art["layers"] if layer["draw"] == "mask"}
+        used = want | {layer["file"] for art in shape["art"].values() for layer in shapes.flat_layers(art["layers"]) if layer.get("file")}
         problems += [f"{shape_id}: {n} 이 없어요" for n in sorted(used - have)] + [f"{shape_id}: {n} 은 아무도 안 써요" for n in sorted(have - used)]
         problems += [f"{shape_id}: {n} 그림이 손상됐어요" for n in sorted(used & have) if not shapes._intact_png(art_dir / n)]
     for folder in HD_FONTS:

@@ -19,12 +19,140 @@ from ingame import patch_ingame_menu as menu
 class LegacyProof(unittest.TestCase):
     setUp = s.RestoreGuard.setUp
 
+    def _preview_pair(self, area="scripts"):
+        package = self.root / "new-kit"
+        source = package / "mods"
+        name = "look-ikki-close.png"
+        art = put(source / "assets/preview" / name, b"new icon")
+        prev = put(self.assets / "preview" / name, b"released icon")
+        doc(package / area / "modal-icons.json", {"files": {name: link.sha256_file(art)}})
+        self.enterContext(patch.object(link, "__file__", str(package / area / "mods_link.py")))
+        self.enterContext(patch.dict(menu._PREVIEW_143, {name: link.sha256_file(prev)}, clear=True))
+        return source, prev, art
+
+    def test_old_preview_uses_both_fingerprints_and_survives_interruption(self):
+        source, prev, art = self._preview_pair()
+        rel = "preview/" + prev.name
+        marker = doc(self.assets / "mod-index.json", {"v": 2, "have": ["preview"]})
+        before = marker.read_bytes()
+        menu.deploy_loose_assets(source.parent, self.game, source, skins=False, dry_run=True)
+        self.assertEqual((before, b"released icon"), (marker.read_bytes(), prev.read_bytes()))
+
+        def interrupt(path):
+            if path == prev:
+                raise OSError("중단")
+
+        with self.assertRaisesRegex(OSError, "중단"):
+            menu.deploy_loose_assets(source.parent, self.game, source, skins=False, before_replace=interrupt)
+        pending = json.loads(marker.read_bytes())
+        self.assertEqual(link.sha256_file(prev), pending["installed_files"][rel])
+        self.assertEqual(link.sha256_file(art), pending["pending_files"][rel])
+        menu.deploy_loose_assets(source.parent, self.game, source, skins=False)
+        self.assertEqual(art.read_bytes(), prev.read_bytes())
+        self.assertEqual({rel: link.sha256_file(art)}, json.loads(marker.read_bytes())["installed_files"])
+
+    def test_separate_patch_can_verify_the_old_preview(self):
+        source, prev, art = self._preview_pair()
+        separate = self.root / "other/mods"
+        put(separate / "assets/preview" / art.name, art.read_bytes())
+        doc(self.assets / "mod-index.json", {"v": 2, "have": ["preview"]})
+        menu.deploy_loose_assets(source.parent, self.game, separate, skins=False)
+        self.assertEqual(art.read_bytes(), prev.read_bytes())
+
+    def test_half_replaced_icons_are_recorded_under_their_new_hashes(self):
+        source, first, art = self._preview_pair()
+        second = put(first.parent / "look-jusa-close.png", b"released two")
+        new_two = put(art.parent / second.name, b"new two")
+        doc(self.assets / "mod-index.json", {"v": 2, "have": ["preview"]})
+        doc(source.parent / "scripts/modal-icons.json",
+            {"files": {p.name: link.sha256_file(p) for p in (art, new_two)}})
+
+        def interrupt(path):
+            if path == second:
+                raise OSError("두 번째 그림")
+
+        with patch.dict(menu._PREVIEW_143, {second.name: link.sha256_file(second)}), self.assertRaises(OSError):
+            menu.deploy_loose_assets(source.parent, self.game, source, skins=False, before_replace=interrupt)
+        self.assertEqual((b"new icon", b"released two"), (first.read_bytes(), second.read_bytes()))
+        menu.deploy_loose_assets(source.parent, self.game, source, skins=False)
+        marker = json.loads((self.assets / "mod-index.json").read_bytes())
+        self.assertNotIn("pending_files", marker)
+        self.assertEqual({"preview/" + p.name: link.sha256_file(p) for p in (art, new_two)}, marker["installed_files"])
+
+    def test_incomplete_new_skin_keeps_existing_tinted_eyes(self):
+        source = self.root / "kit/mods"
+        key = "Graphics/Oafs/眼-90%/1.png"
+        name = "6556146e0623_0123abcd.png"
+        eye = put(self.assets / "eyes_meok" / name, b"tinted")
+        mine = put(self.assets / "eyes_meok/mine.png", b"mine")
+        put(self.assets / "skin_meok/existing.png", b"existing")
+        doc(self.assets / "mod-index.json", {"v": 2, "skin_art": {"meok": 10}, "eyes": {key: name},
+                                           "installed_files": {"eyes_meok/" + name: link.sha256_file(eye)}})
+        cache = source / "skins/cache/meok"
+        put(cache / name, b"tinted")
+        put(cache / "missing.png", b"")
+        put(cache / "box.png", b"box")
+        doc(cache / "cache_manifest.json", {"schema_version": link.SKIN_ART_NOW,
+                                           "plain_eyes": {"Graphics/UI/box.png": "box.png"},
+                                           "overrides": {key: name, "Graphics/UI/x.png": "missing.png",
+                                                         "Graphics/UI/box.png": "box.png"}})
+        result = menu.deploy_loose_assets(source.parent, self.game, source)
+        self.assertTrue(link.has_old_skin_art(self.game))
+        self.assertIn("eyes_meok", result["compact_index"]["have"])
+        self.assertEqual(0, link.remove_retired(self.game))
+        self.assertEqual((b"tinted", b"mine"), (eye.read_bytes(), mine.read_bytes()))
+        self.assertEqual(b"box", (self.assets / "skin_meok/box.png").read_bytes())
+
+    def test_unverified_previews_and_modern_records_do_not_fall_back(self):
+        source, prev, art = self._preview_pair("tools")
+        legacy = {"v": 2, "have": ["preview"]}
+        for index in (None, {"v": 2}, {"v": 2, "have": "preview"}, legacy | {"installed_files": {}},
+                      legacy | {"pending_files": {}}, legacy | {"installed_files": {"preview/" + prev.name: "other"}}):
+            with self.subTest(index=index), self.assertRaises(FileExistsError):
+                if index is not None:
+                    doc(self.assets / "mod-index.json", index)
+                menu.deploy_loose_assets(source.parent, self.game, source, skins=False)
+        marker = doc(self.assets / "mod-index.json", legacy)
+        for existing, incoming in ((b"my own icon", b"new icon"), (b"released icon", b"changed package")):
+            prev.write_bytes(existing)
+            art.write_bytes(incoming)
+            with self.subTest(existing=existing), self.assertRaises(FileExistsError):
+                menu.deploy_loose_assets(source.parent, self.game, source, skins=False)
+            self.assertEqual(existing, prev.read_bytes())
+            self.assertEqual(legacy, json.loads(marker.read_bytes()))
+        art.write_bytes(b"new icon")
+        menu.deploy_loose_assets(source.parent, self.game, source, skins=False)
+        self.assertEqual(b"new icon", prev.read_bytes())
+
     def _layout(self, *, backup_kit=False):
         old = self.root / "old"
         new = old / ("scripts/latest" if backup_kit else "updates/v1.4.3")
         entry = put(new / "scripts/mods_link.py")
         self.enterContext(patch.object(link, "__file__", str(entry)))
         return old / "mods", new / "mods"
+
+    def test_retired_fonts_do_not_change_the_menu_on_reinstall(self):
+        source = self.root / "kit/mods"
+        put(source / "assets/preview/current.png", b"new")
+        marker = self.assets / "mod-index.json"
+        files = [put(self.assets / "fonts" / face / "18.xfi") for face in link.RETIRED_FONTS]
+        hd = put(self.assets / "fonts/notoserifhd/52.xfi", b"hd")
+        mine = [put(self.assets / "fonts/jua/my.xfi", b"mine"), put(self.assets / "preview/my.png", b"mine"),
+                put(self.game / "Asset/save/touqi_mod_cfg", b"mine"), put(self.game / "Asset/save/save-user", b"mine")]
+        doc(marker, {"v": 2, "installed_files": {p.relative_to(self.assets).as_posix(): link.sha256_file(p)
+                                                for p in [*files, hd]}})
+
+        def reinstall():
+            menu_index = menu.deploy_loose_assets(source.parent, self.game, source, skins=False)["compact_index"]
+            link.remove_retired(self.game)
+            return menu_index, marker.read_bytes()
+
+        first = reinstall()
+        self.assertEqual(["fonts/notoserifhd", "preview"], first[0]["have"])
+        self.assertEqual(first, reinstall())
+        self.assertTrue(hd.is_file() and all(not p.exists() for p in files))
+        link.remove_assets(self.game, settings=False)
+        self.assertTrue(all(p.read_bytes() == b"mine" for p in mine))
 
     def test_matching_old_skin_can_be_cleaned(self):
         old,new = self._layout()

@@ -234,6 +234,7 @@ function buildHarness(initialStorage, diskFiles, modIndex, options = {}) {
       this.setAlpha = function(a) { this.alpha = a; SAL_setElementOpacity(this.element, a); };
       this.setScale = function(sx, sy) { this.scale_x = sx; this.scale_y = sy; };
       this.setRotation = function(deg) { this.rotation = deg; };
+      this.setSizeGrid = function(grid, w, h) { this.grid = grid; this.width = w; this.height = h; };
       this.setUrl = function(u) {
         this.imageUrl = u;
         if (u && u.toLowerCase().indexOf("graphics/") !== -1) {
@@ -268,6 +269,7 @@ function buildHarness(initialStorage, diskFiles, modIndex, options = {}) {
       const sz = SAL_getTextSize(this.element);
       this.textWidth = sz[0]; this.textHeight = sz[1];
       this.setPosition = function(x, y) { this.x = x; this.y = y; SAL_setPosition(this.element, x, y); };
+      this.setText = function(t) { this.text = String(t); };
       this.setVisible = function(flag) { this.visible = Boolean(flag); };
       this.setColor = function(c) {
         if (c instanceof OColorVal) SAL_setTextColor(this.element, c.getColor());
@@ -453,14 +455,14 @@ function buildHarness(initialStorage, diskFiles, modIndex, options = {}) {
 }
 
 const FULL_DISK = [
-  "Asset/mod/eyes_princess/34b180a1337d_e451eb37.png",
-  "Asset/mod/eyes_pastel/34b180a1337d_e451eb37.png",
-  "Asset/mod/skin_princess/skin_setting.png",
-  "Asset/mod/skin_princess/skin_dialog.png",
-  "Asset/mod/skin_princess/skin_overlap_test.png",
-  "Asset/mod/skin_princess/skin_eye_overlap.png",
-  "Asset/mod/skin_daylight/skin_setting.png",
-  "Asset/mod/skin_pastel/skin_setting.png",
+  "Asset/mod/eyes_meok/34b180a1337d_e451eb37.png",
+  "Asset/mod/eyes_meok/34b180a1337d_e451eb37.png",
+  "Asset/mod/skin_meok/skin_setting.png",
+  "Asset/mod/skin_meok/skin_dialog.png",
+  "Asset/mod/skin_meok/skin_overlap_test.png",
+  "Asset/mod/skin_meok/skin_eye_overlap.png",
+  "Asset/mod/skin_meok/skin_setting.png",
+  "Asset/mod/skin_meok/skin_setting.png",
   "Asset/mod/audio/silence.mp3",
 ];
 

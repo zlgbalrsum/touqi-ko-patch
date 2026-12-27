@@ -91,3 +91,25 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+-----------------------------------------------------------
+This bitmap font is a Modified Version: glyphs were rasterized into fixed cells, and characters missing
+from the font above were filled in from the fonts below. All of them are licensed under the
+SIL Open Font License, Version 1.1 (full text above).
+
+- NotoSerifKR[wght].ttf: Copyright 2012 Google Inc. All Rights Reserved.
+- NotoSerifSC[wght].ttf: Copyright 2012 Google Inc. All Rights Reserved.
+- NotoSans[wdth,wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
+- NotoSansMath-Regular.ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/math)
+- NotoSansSymbols[wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)
+- NotoSansSymbols2-Regular.ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)
+- NotoSansArmenian[wdth,wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/armenian)
+- NotoSansBengali[wdth,wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/bengali)
+- NotoSansGurmukhi[wdth,wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/gurmukhi)
+- NotoSansOriya[wdth,wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/oriya)
+- NotoSansTelugu[wdth,wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/telugu)
+- NotoSansThai[wdth,wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai)
+- NotoSansLao[wdth,wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/lao)
+- NotoSerifTibetan[wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tibetan)
+- NotoSansCanadianAboriginal[wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/canadian-aboriginal)
+- NotoSansYi-Regular.ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/yi)

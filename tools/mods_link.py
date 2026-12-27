@@ -28,6 +28,12 @@ EXPECTED_MSYH_SHA256 = "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e
 RETIRED_DIRS = ("ribbon", "blush", "ribbon_blush", "cute", "symbols")  # v1.2.4 까지 깔던 꾸미기. 이제는 지우기만 해요
 ASSET_DIRS = (*RETIRED_DIRS, "audio", "fonts", "preview")
 ASSET_PREFIXES = ("skin_", "eyes_", "shape_")  # 뒤에 판 · 꼴 이름표(영문 소문자)가 붙어요
+# 없앤 스킨 · 꼴의 이름표(두칠 테마 스킨 하나만 남겼어요). 그림 폴더는 설치 기록과 맞는 것만 지워요
+RETIRED_LOOKS = ("princess", "daylight", "pastel", "eyeease", "night", "jusa", "jijeon", "ikki", "cheonji",
+                 "realga", "realna", "realda", "sample")
+# 구운 그림으로 깔던 글꼴. 이제 글꼴 파일 하나(아래 FACE_SLOT)로 그려서 지우기만 해요
+RETIRED_FONTS = ("notosans", "presentation", "notoserif", "hahmlet", "gowunbatang", "gowundodum", "jua", "gaegu", "gamjaflower", "shared")
+_RETIRED_SAMPLE = re.compile(r"font-(?:%s)-[a-z-]+\.png" % "|".join(RETIRED_FONTS))
 SETTING_FILES = ("touqi_mod_cfg", "touqi_mod_boot")  # Asset/save 안. 세이브는 건드리지 않아요
 
 
@@ -65,6 +71,10 @@ def is_retired_file(folder: str, name: str) -> bool:
         return hashlib.sha1(name.encode("utf-8", "surrogatepass")).hexdigest()[:10] in _RETIRED_SYMBOLS
     rule = _RETIRED_FILES.get(folder)
     return bool(rule and rule.fullmatch(name))
+
+
+def is_retired_dir(name: str) -> bool:
+    return name in RETIRED_DIRS or name.startswith(ASSET_PREFIXES) and name.split("_", 1)[1] in RETIRED_LOOKS
 
 
 def is_asset_dir(name: str) -> bool:
@@ -316,8 +326,113 @@ def is_game_target(rel: str | Path) -> bool:
     if any(not part or part.endswith((".", " ")) or ":" in part for part in name.split("/")):
         return False
     return bool(re.fullmatch(r"Asset/data/(filemap|data0[0-5])\.bin", name)
-                or name in ("Asset/font/msyh.ttc", "Asset/script/engine.cg")
+                or name in ("Asset/font/msyh.ttc", FACE_SLOT, "Asset/script/engine.cg")
                 or name.startswith("Asset/shader/") and name.endswith(".cmgl"))
+
+
+# ---- 글꼴 모음(mods/assets/screen-fonts/faces)이 들어가는 자리
+
+FACE_SLOT = "Asset/font/msyi.ttf"  # 게임이 켤 때 읽는 이(彝) 문자 글꼴. 두칠의 글에는 안 나와요
+FACE_KEEP = "msyi.original.ttf"  # 되돌릴 원본. Asset/mod 바로 아래에 둬요
+_FACE_MARK = "Touqi Mod Faces".encode("utf-16-be")  # tools/build_faces.py 가 적는 글꼴 이름
+
+
+def is_faces(path: Path) -> bool:
+    """우리가 만든 글꼴 모음인지(옛 판 것도). 아니면 게임의 파일이에요."""
+    return path.is_file() and _FACE_MARK in path.read_bytes()
+
+
+def _faces_paths_safe(slot: Path, keep: Path) -> bool:
+    """상위 폴더부터 확인해요. 바로 가기 너머의 글꼴이나 보관본에는 손대지 않아요."""
+    return not any(_is_link(p) for p in (slot.parent.parent, slot.parent, slot, keep.parent, keep))
+
+
+def _face_record(game_dir: Path) -> dict:
+    root = _our_mod_root(game_dir)
+    return _load(root / "mod-index.json") if root is not None else {}
+
+
+def _face_matches(record: dict, digest: str, ours: bool) -> bool:
+    """새 보관본을 쓰다가 멈춘 때만 직전 지문도 인정해요."""
+    if "face_originals" not in record:  # 지문을 적기 전 판
+        return ours or bool(record.get("faces"))
+    hashes = record["face_originals"]
+    return isinstance(hashes, list) and digest in hashes[:1 if ours else 2]
+
+
+def face_backup_plan(game_dir: Path) -> tuple[str, str] | None:
+    """설치 목록을 쓰기 전에 (보관할 원본, 이미 있는 보관본)의 지문을 고정해요."""
+    slot, keep = Path(game_dir) / FACE_SLOT, Path(game_dir) / "Asset" / "mod" / FACE_KEEP
+    if not _faces_paths_safe(slot, keep) or not slot.is_file() or not slot.stat().st_size:
+        return None
+    ours = is_faces(slot)
+    previous = ""
+    if keep.exists():
+        if not keep.is_file() or not keep.stat().st_size:
+            return None
+        previous = sha256_file(keep)
+        if not _face_matches(_face_record(game_dir), previous, ours):
+            return None
+    return (previous if ours else sha256_file(slot), previous)
+
+
+def faces_fit(game_dir: Path) -> bool:
+    return face_backup_plan(game_dir) is not None
+
+
+def place_faces(game_dir: Path, source: Path, before: Callable[[Path], None] | None = None, *,
+                expected: tuple[str, str] | None = None) -> bool:
+    """글꼴 모음을 게임에 넣어요. 자리에 있던 게임 파일은 먼저 챙겨요. 바꿨으면 True."""
+    slot, keep = Path(game_dir) / FACE_SLOT, Path(game_dir) / "Asset" / "mod" / FACE_KEEP
+    plan = face_backup_plan(game_dir)
+    if plan is None or (expected is not None and plan != expected):
+        raise OSError("게임 글꼴이나 보관할 곳을 확인하지 못해 파일을 그대로 뒀어요.")
+    original = slot.read_bytes()
+    if _FACE_MARK not in original:  # 처음이거나, Steam 이 원본(새 판일 수도 있어요)으로 되돌려 놓은 뒤예요
+        if not keep.is_file() or keep.read_bytes() != original:
+            if before is not None:
+                before(keep)
+            if face_backup_plan(game_dir) != plan:
+                raise OSError("설치 중 원본 글꼴이나 보관본이 바뀌어 그대로 뒀어요.")
+            write_atomic(keep, original)
+    raw = source.read_bytes()
+    if original == raw:
+        return False
+    if before is not None:
+        before(slot)
+    if (not _faces_paths_safe(slot, keep) or slot.read_bytes() != original
+            or (sha256_file(keep) if keep.is_file() else "") != plan[0]):
+        raise OSError("설치 중 원본 글꼴이나 보관본이 바뀌어 그대로 뒀어요.")
+    write_atomic(slot, raw)
+    return True
+
+
+def restore_faces(game_dir: Path) -> bool:
+    """글꼴 모음을 빼고 게임의 원본을 돌려놓아요. 원본인 것을 확인한 뒤에만 챙겨 둔 것을 지워요."""
+    slot, keep = Path(game_dir) / FACE_SLOT, Path(game_dir) / "Asset" / "mod" / FACE_KEEP
+    if not _faces_paths_safe(slot, keep):
+        return False
+    ours = is_faces(slot)
+    record = _face_record(game_dir)
+    if keep.is_file() and not _face_matches(record, sha256_file(keep), ours):
+        print(f"[안내] 직접 넣거나 바꾼 글꼴을 보존했어요: Asset/mod/{FACE_KEEP}", file=sys.stderr)
+        return False
+    # 모음을 넣은 뒤 파일 한 개만 사라진 때에도 설치 목록과 보관본이 있으면 복구해요.
+    missing = not slot.exists() and slot.parent.is_dir()
+    if ours or (missing and (record.get("faces") or record.get("face_originals"))):
+        if not keep.is_file() or not keep.stat().st_size or is_faces(keep):
+            print(f"[안내] 글꼴 {FACE_SLOT} 의 원본을 못 찾아서 그대로 뒀어요. {_STEAM_VERIFY}를 하면 돌아와요.", file=sys.stderr)
+            return False
+        raw = keep.read_bytes()
+        write_atomic(slot, raw)
+        if slot.read_bytes() != raw:
+            raise OSError(f"{FACE_SLOT} 을 원본으로 되돌리지 못했어요")
+        unlink_owned(keep)
+        return True
+    # Steam이 새 원본을 설치했으면 그 파일은 그대로 두고, 지문이 확인된 옛 보관본만 정리해요.
+    if slot.is_file() and slot.stat().st_size and keep.is_file() and (record.get("face_originals") or slot.read_bytes() == keep.read_bytes()):
+        unlink_owned(keep)
+    return False
 
 
 def filemap_signature(game_dir: Path) -> str | None:
@@ -498,7 +613,7 @@ def is_mod_shader(rel: str, fp: Path) -> bool | None:
 
         data, name = fp.read_bytes(), rel[len(prefix):]
         if name == "normal.cmgl":
-            return any(ps.build_normal_shader(b"", t) == data for t in ps.THEMES if t != "original")
+            return ps.old_normal_theme(data) is not None
         if name in ps.EFFECT_SHADERS:
             return any(ps.build_effect_shader(name, b"", v) == data for v in ps.HORROR_CALM_LEVELS if v != "off")
     except (ImportError, OSError, ValueError):
@@ -953,8 +1068,9 @@ def _our_mod_root(game_dir: Path) -> Path | None:
     return mod_root if index.is_file() else None
 
 
-# 눈알이 장미 대신 스킨 색 눈알이 된 스킨 그림의 판(`build_skins.CACHE_SCHEMA_VERSION`). 이보다 옛 판이면 다시 적용하라고 알려요
-SKIN_ART_NOW = 9
+# 그림을 다시 적용할 판과 장미 눈을 걷을 판은 달라요. 1.4.3의 그림(10)도 스킨 색 눈은 보존해요.
+SKIN_ART_NOW = 17  # build_skins.CACHE_SCHEMA_VERSION · 어긋난 달
+_TINTED_EYES_SINCE = 9
 _EYE_FILE = re.compile(r"[0-9a-f]{12}_[0-9a-f]{8}\.png")
 
 
@@ -965,18 +1081,34 @@ def skin_art(index: dict, theme: str) -> int:
     return ver if type(ver) is int else 0
 
 
+def incomplete_skin_art(index: dict, theme: str, incoming: object) -> int:
+    """두 판 다 스킨 색 눈을 쓰면 눈은 남기고 그림을 다시 적용하라고 알려요."""
+    if type(incoming) is int and min(skin_art(index, theme), incoming) >= _TINTED_EYES_SINCE:
+        return _TINTED_EYES_SINCE
+    return 0
+
+
 def has_old_skin_art(game_dir: Path) -> bool:
     """옛 판의 스킨 그림이 깔려 있는지. 새 판이 깐 목록에는 `skin_art` 가 스킨마다 적혀 있어요."""
     root = _our_mod_root(game_dir)
     if root is None:
         return False
     index = _load(root / "mod-index.json")
-    return any(d.is_dir() and is_asset_dir(d.name) and skin_art(index, d.name[len("skin_"):]) < SKIN_ART_NOW for d in root.glob("skin_*"))
+    return any(d.is_dir() and is_asset_dir(d.name) and not is_retired_dir(d.name) and skin_art(index, d.name[len("skin_"):]) < SKIN_ART_NOW for d in root.glob("skin_*"))
+
+
+def lacks_skin_art(state_dir: Path, game_dir: Path) -> bool:
+    """스킨을 골라 쓰는데 그림이 하나도 없는지. 없앤 스킨을 쓰던 분이 자동 업데이트하면 이렇게 돼요."""
+    root = _our_mod_root(game_dir)
+    state = _load(state_dir / "active-mods.json")
+    options = state.get("options")
+    return (root is not None and state.get("mode") == "modded" and isinstance(options, dict)
+            and options.get("theme") not in (None, "", "original") and not any(d.is_dir() for d in root.glob("skin_*")))
 
 
 def is_old_eye_dir(name: str, index: dict) -> bool:
     """`Asset/mod/<name>` 이 옛 판의 장미 그림이 든 눈알 폴더인지."""
-    return name.startswith("eyes_") and skin_art(index, name[len("eyes_"):]) < SKIN_ART_NOW
+    return name.startswith("eyes_") and skin_art(index, name[len("eyes_"):]) < _TINTED_EYES_SINCE
 
 
 def _material_roots() -> Iterator[Path]:
@@ -1134,8 +1266,14 @@ def _retired_files(mod_root: Path) -> Iterator[tuple[Path, list[Path]]]:
         return
     known: dict[str, set[str]] = {}
     roots = () if "installed_files" in index else tuple(_material_roots())
-    for folder in [mod_root / name for name in (*RETIRED_DIRS, "audio")] + sorted(mod_root.glob("eyes_*")):
+    for folder in [mod_root / name for name in (*RETIRED_DIRS, "audio")] + sorted(d for p in ASSET_PREFIXES for d in mod_root.glob(p + "*")):
         if _is_link(folder) or not folder.is_dir():
+            continue
+        if folder.name not in RETIRED_DIRS and is_retired_dir(folder.name):
+            for group in _installed_groups(mod_root, folder, index, [], roots):
+                yield group
+            continue
+        if folder.name.startswith(("skin_", "shape_")):
             continue
         if folder.name.startswith("eyes_"):
             if not is_asset_dir(folder.name) or not is_old_eye_dir(folder.name, index):
@@ -1148,6 +1286,13 @@ def _retired_files(mod_root: Path) -> Iterator[tuple[Path, list[Path]]]:
         else:
             old = [fp for fp in folder.iterdir() if is_retired_file(folder.name, fp.name)]
         yield folder, [fp for fp in old if fp.is_file() and not _is_link(fp) and _ours(mod_root, fp, index, known, roots)]
+    fonts, preview = mod_root / "fonts", mod_root / "preview"
+    for folder in [fonts / name for name in RETIRED_FONTS] if not _is_link(fonts) else []:
+        if folder.is_dir() and not _is_link(folder):
+            yield from _installed_groups(mod_root, folder, index, [], roots)
+    if preview.is_dir() and not _is_link(preview):
+        yield preview, [fp for fp in preview.iterdir() if _RETIRED_SAMPLE.fullmatch(_final_name(fp.name)) and fp.is_file()
+                        and not _is_link(fp) and _ours(mod_root, fp, index, known, roots)]
 
 
 def _delete(fp: Path, stuck: list[OSError]) -> int:
@@ -1261,6 +1406,10 @@ def remove_assets(game_dir: Path, *, settings: bool) -> int:
     우리 표시(mod-index.json)는 남은 것이 없을 때만 지워요. 표시가 있어야 다음에 남은 것을 알아보고 마저 지워요.
     """
     stuck: list[OSError] = []
+    try:
+        restore_faces(game_dir)
+    except OSError as exc:
+        stuck.append(exc)
     removed = remove_retired(game_dir, stuck)  # 이 폴더들은 이름이 맞는 파일만 지워요. 직접 넣은 파일은 남아요
     mod_root = _our_mod_root(game_dir)
     if mod_root:
@@ -1270,7 +1419,7 @@ def remove_assets(game_dir: Path, *, settings: bool) -> int:
         roots = () if "installed_files" in index else tuple(_material_roots())
         groups = []
         for child in list(mod_root.iterdir()):
-            if is_asset_dir(child.name) and child.name not in RETIRED_DIRS and not _is_link(child) and child.is_dir():
+            if is_asset_dir(child.name) and not is_retired_dir(child.name) and not _is_link(child) and child.is_dir():
                 groups.extend(_installed_groups(mod_root, child, index, stuck, roots))
         removed += _remove_groups(mod_root, index, groups, stuck)
     save = game_dir / "Asset" / "save"
@@ -1321,6 +1470,25 @@ def mods_alive(state_dir: Path, game_dir: Path) -> bool:
     return on and (game_dir / "Asset" / "mod").is_dir() and state.get("ingame_menu") is True and isinstance(state.get("options"), dict) and _entries(state_dir) is not None
 
 
+def screen_font_hashes(state_dir: Path) -> set[str]:
+    """모드가 `msyh.ttc` 자리에 놓는 화면 글꼴의 지문.
+
+    적용 기록에 적힌 것이 먼저예요. 적용이 도중에 끊겨 기록이 없을 수도 있어서, 함께 받은 글꼴과 사용자가 넣은 글꼴도 봐요.
+    """
+    here = Path(__file__).resolve().parent.parent / "mods" / "assets" / "screen-fonts"
+    files = [p for folder, shape in ((here, "*/*"), (Path(state_dir) / "own-font", "own.*")) for p in folder.glob(shape)]
+    found = {sha256_file(p) for p in files if p.suffix.lower() in (".ttf", ".otf", ".ttc") and p.is_file()}
+    return found | {str(sha) for sha in (_load(Path(state_dir) / "active-mods.json").get("screen_font_sha256"),) if sha}
+
+
+def screen_font_original(backup_root: Path, game_dir: Path) -> Path | None:
+    """지금 글꼴이 모드가 놓은 화면 글꼴(조선굴림 · 내 글꼴)이면 되돌릴 원본 백업. 모르는 글꼴이면 None 이에요."""
+    now = Path(game_dir) / "Asset" / "font" / "msyh.ttc"
+    if not now.is_file() or sha256_file(now) not in screen_font_hashes(Path(backup_root) / "mods"):
+        return None
+    return next((p for p in (Path(backup_root) / "msyh.ttc", Path(backup_root) / "original" / "msyh.ttc") if p.is_file()), None)
+
+
 def keep_modded(state_dir: Path, name_mode: str) -> str:
     """덮어 깐 뒤에도 모드가 켜져 있다고 적어요. 팩에 구운 글꼴만 빠져서, 빠진 글꼴 이름을 적어 두고 돌려줘요(없으면 빈 글)."""
     fp = state_dir / "active-mods.json"
@@ -1329,9 +1497,13 @@ def keep_modded(state_dir: Path, name_mode: str) -> str:
     font = str(options.get("font_preset") or "pixel")
     dropped = font if font != "pixel" else str(state.get("dropped_font") or "")
     options.update(font_preset="pixel", name_mode=name_mode)
-    state.update(mode="modded", dropped_font=dropped)
+    screen = str(options.get("screen_font") or "malgun")
+    dropped_screen = screen if screen != "malgun" else str(state.get("dropped_screen_font") or "")
+    if options.get("screen_font"):
+        options["screen_font"] = "malgun"  # 한패를 덮어 깔면 글꼴 파일도 처음 값이에요. [적용]을 누르면 다시 들어가요
+    state.update(mode="modded", dropped_font=dropped, dropped_screen_font=dropped_screen)
     write_atomic(fp, (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
-    return dropped
+    return dropped or dropped_screen
 
 
 def launchers(mods_dir: Path, prefix: str) -> dict[str, bytes]:

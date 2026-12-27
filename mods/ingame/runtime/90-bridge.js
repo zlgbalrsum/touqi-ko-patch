@@ -48,6 +48,7 @@
     inShapeWindow: inShapeWindow,
     glyphAdvance: glyphAdvance,
     readyFace: function () { return readyFace(cfg); },
+    sharpText: function () { return { scale: sharpK, window: sharpWindow, live: sharpLive }; },
     openModModal: openModModal,
     resetDetectedPrefix: function () {
       detectedPrefix = null;

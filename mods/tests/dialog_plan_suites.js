@@ -40,6 +40,13 @@ assert.equal(narrow.lines, 2, "폭이 좁은 끝 글자 뒤의 자간을 더 빼
 assert.equal(check("가가가", face, 0, { right: 350 }).at[0][0], 276);
 assert.equal(check("가가가 가가가 가가가 가가가", face, 0, { right: 380 }).at[0][0], 211);
 
+// 원작 창의 첫 글자가 소매와 실제로 닿았던 자리예요. 도트와 별도 해설의 자리는 그대로예요.
+const original = { x0: 342, y0: 423, x: 342, y: 423, back: 342, step: 39, top: 405, bottom: 534, right: 806, limit: 700, left: 350, boxed: false };
+const fileFace = { ...face, engine: true };
+assert.ok(check("가가 나나", fileFace, 0, original).at[0][0] > original.left);
+assert.equal(check("가가 나나", null, 0, original).at[0][0], original.x0);
+assert.equal(check("가가 나나", fileFace, 0, { ...original, left: 400 }).at[0][0], original.x0);
+
 // 가짜 선택지와 기록 창에서 설정을 바꿔요. 화면 표시와 남은 시간은 따로 확인해요.
 const bars = [];
 const scene = buildHarness({}, [], null, { before(c) {
@@ -86,7 +93,7 @@ tests += 5;
 // 52칸짜리 가짜 한 글자만 읽혀요. 늦게 온 글꼴이 다른 꼴의 대사를 다시 만들면 안 돼요.
 function delayedFace(columns, switchAway = false) {
   let complete;
-  const fontRoot = "Asset/mod/fonts/notosanshd/52";
+  const fontRoot = "Asset/mod/fonts/notoserifhd/52";
   const pending = buildHarness({}, [fontRoot + ".xfi", fontRoot + "-1.png"], null, { before(c) {
     c.g = {};
     c.SAL_request = (url, method, type, callback) => { complete = callback; };
@@ -98,7 +105,7 @@ function delayedFace(columns, switchAway = false) {
     };
   } });
   const api = pending.__TOUQI_MODS__;
-  api.applyCfg({ shape: "realga", font: "pixel" });
+  api.applyCfg({ shape: "maedan", font: "auto" });
   const live = pending.tv.canvas.TextChoice = new pending.CTextChoice();
   live.initChoice();
   pending.oaudio.update();

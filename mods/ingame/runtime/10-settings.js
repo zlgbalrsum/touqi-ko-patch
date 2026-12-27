@@ -3,7 +3,8 @@
   //   savedCfg = 고른 값(저장본). cfg = 지금 먹는 값. 「모드: 잠깐 끄기」 때는 cfg 만 원작이 돼요
   //   화면에 먹이는 코드는 cfg 만 봐요
   // =========================================================================
-  var CFG_VERSION = 2;
+  var CFG_VERSION = 3; // 3: 꼴과 색 스킨을 「스킨」 하나로 합쳤어요
+  var SKIN = { shape: "maedan", theme: "meok" }; // 고를 수 있는 단 하나의 스킨(두칠 테마 스킨). 나머지는 원작 그대로예요
   var CALM_KEYS = ["flashCalm", "shakeCalm", "effectCalm"];
   var OPTIONS = SCHEMA.options;
   var OPTION_BY_KEY = {};
@@ -20,14 +21,6 @@
   // 고를 수 있는 값으로 맞춰요. 못 맞추면 null(= 그 항목만 처음 값)
   function coerceValue(opt, raw) {
     if (raw === null || raw === undefined) return null;
-    if (opt.type === "parts") {
-      if (typeof raw !== "object" || Array.isArray(raw)) return null;
-      var parts = {};
-      PALETTE_SRC.parts.forEach(function (part) {
-        parts[part] = typeof raw[part] === "string" && hasOwn(PALETTES, raw[part]) ? raw[part] : "original";
-      });
-      return parts;
-    }
     if (typeof raw === "object") return null;
     var isNum = typeof raw === "number";
     if (isNum && !(Math.abs(raw) <= 1e300)) return null;
@@ -58,6 +51,14 @@
     return JSON.parse(JSON.stringify(value));
   }
 
+  // 「스킨」 하나로 꼴(shape)과 색(theme)을 함께 맞춰요. 둘을 따로 고르던 옛 저장본은 어느 한쪽이라도 골랐으면 켠 것으로 읽어요
+  function linkSkin(c, byShape) {
+    var on = c.shape === SKIN.shape || (!byShape && c.theme === SKIN.theme);
+    c.shape = on ? SKIN.shape : "original";
+    c.theme = on ? SKIN.theme : "original";
+    return c;
+  }
+
   // 틀린 값은 그 항목만 처음 값으로, 모르는 이름은 그대로 남기고 없앤 항목은 버려요
   function normalizeCfg(raw) {
     var src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -75,11 +76,13 @@
           break;
         }
       }
-      var pick = val === null ? opt["default"] : val;
-      out[opt.key] = pick && typeof pick === "object" ? copyCfg(pick) : pick;
+      out[opt.key] = val === null ? opt["default"] : val;
     });
     out.horrorCalm = horrorCalmOf(out); // 옛 판으로 돌아가도 읽히게 같이 적어요
-    out.v = typeof src.v === "number" && src.v > CFG_VERSION && src.v < 1000 && src.v % 1 === 0 ? src.v : CFG_VERSION;
+    var ver = typeof src.v === "number" && src.v > 0 && src.v < 1000 && src.v % 1 === 0 ? src.v : 0;
+    if (ver < 3 && out.font === "pixel") out.font = "auto"; // 옛 판의 「도트」 는 스킨을 켜면 스킨 글꼴로 바뀌던 처음 값이에요
+    linkSkin(out, ver >= 3 && coerceValue(OPTION_BY_KEY.shape, src.shape) !== null);
+    out.v = Math.max(ver, CFG_VERSION);
     return out;
   }
 
@@ -198,11 +201,11 @@
     return ok;
   }
 
-  // 처음 값으로. tabId 가 없으면 전부. 「내 판」 처럼 keep 인 것과 모르는 이름은 남겨요
+  // 처음 값으로. tabId 가 없으면 전부. 「내 판」(looks) 처럼 모르는 이름은 남겨요
   function resetInto(base, tabId) {
     var out = cloneObj(base);
     OPTIONS.forEach(function (opt) {
-      if (!opt.keep && (!tabId || opt.tab === tabId)) out[opt.key] = opt["default"];
+      if (!tabId || opt.tab === tabId) out[opt.key] = opt["default"];
     });
     return normalizeCfg(out);
   }

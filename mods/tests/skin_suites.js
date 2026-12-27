@@ -1,9 +1,11 @@
 "use strict";
-// 부분별 판 · 배경 잔무늬 · 덮는 색 · 색조 · 번쩍임 · 눈 편한 판 글자색. 부르는 쪽은 test_skin_look.py 예요
+// 켜고 끌 때의 그림 · 글자색, 배경 잔무늬 · 덮는 색 · 색조 · 번쩍임. 부르는 쪽은 test_skin_look.py 예요
 const assert = require("assert");
 const vm = require("vm");
 const { buildHarness, FULL_DISK, openTab, plain } = require("./engine_harness.js");
-const NIGHT = require("../ingame/palettes.json").palettes.find((p) => p.id === "night");
+const MEOK = require("../ingame/palettes.json").palettes.find((p) => p.id === "meok");
+const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+const BODY = hex(MEOK.colors.dialogText), ACCENT = hex(MEOK.colors.accentText);
 
 const CFG = "touqi_mod_cfg";
 const save = (o) => ({ [CFG]: JSON.stringify(o) });
@@ -16,8 +18,8 @@ const INDEX = {
   },
 };
 const DISK = FULL_DISK.concat(
-  ["princess", "eyeease", "night"].flatMap((t) => ["setting", "dialog", "name", "pick"].map((n) => `Asset/mod/skin_${t}/skin_${n}.png`)),
-  ["Asset/mod/skin_eyeease/skin_dot.jpg", "Asset/mod/skin_night/skin_dot.jpg"]);
+  ["setting", "dialog", "name", "pick"].map((n) => `Asset/mod/skin_meok/skin_${n}.png`),
+  ["Asset/mod/skin_dotsoft/skin_dot.jpg", "Asset/mod/skin_dotstrong/skin_dot.jpg"]);
 
 function make(cfg, disk = DISK) {
   const masks = [];
@@ -50,7 +52,7 @@ const tests = {};
 tests["떠 있는 눈알 그림도 스킨을 바꾸면 바로 새 그림으로 바뀌고, 상관없는 그림과 설정에는 손대지 않아요"] = () => {
   const EYE = "graphics/oafs/对话框眼睛/1.png";
   const plays = [];
-  const ctx = buildHarness(save({ theme: "princess", replaceEyes: true }), FULL_DISK, null, {
+  const ctx = buildHarness(save({ theme: "meok", replaceEyes: true }), FULL_DISK, null, {
     before(c) {
       c.SALAnimation = (json) => ({ _kind: "animation", info: JSON.parse(json) });
       c.SAL_setAnimationPlay = (el, on) => { plays.push([el, on]); };
@@ -88,13 +90,13 @@ tests["떠 있는 눈알 그림도 스킨을 바꾸면 바로 새 그림으로 �
   const shown = () => eye.animationList.map((it) => it.animation.info.frames[0][0].picPath);
   const first = eye.animationList.map((it) => it.animation);
   const still = other.animationList[0].animation;
-  assert.deepStrictEqual(shown(), Array(2).fill("Asset/mod/eyes_princess/34b180a1337d_e451eb37.png"));
+  assert.deepStrictEqual(shown(), Array(2).fill("Asset/mod/eyes_meok/34b180a1337d_e451eb37.png"));
 
   const set = (o) => { ctx.__TOUQI_MODS__.setCfg(o); ctx.__TOUQI_MODS__.refreshLiveScene(); };
-  set({ theme: "princess", replaceEyes: true, dim: 5 });
+  set({ theme: "meok", replaceEyes: true, dim: 5 });
   assert.strictEqual(eye.animationList[0].animation, first[0]);
-  set({ theme: "pastel", replaceEyes: true });
-  assert.deepStrictEqual(shown(), Array(2).fill("Asset/mod/eyes_pastel/34b180a1337d_e451eb37.png"));
+  set({ theme: "original", replaceEyes: true });
+  assert.deepStrictEqual(shown(), Array(2).fill("https://cdn.orig/" + EYE));
   assert.ok(first.every((el) => el.disposed));
   assert.ok(oneFrame.disposed && !oneShot.disposed);
   assert.strictEqual(once.animationList[1].animation, oneShot);
@@ -102,16 +104,17 @@ tests["떠 있는 눈알 그림도 스킨을 바꾸면 바로 새 그림으로 �
   assert.deepStrictEqual(plays, [[eye.animationList[1].animation, false]]); // 말할 때만 움직이는 것은 멈춘 채예요
   set({ theme: "original", replaceEyes: false });
   assert.deepStrictEqual(shown(), Array(2).fill("https://cdn.orig/" + EYE));
-  set({ theme: "princess", replaceEyes: true, reduceMotion: true });
+  set({ theme: "meok", replaceEyes: true, reduceMotion: true });
+  assert.deepStrictEqual(shown(), Array(2).fill("Asset/mod/eyes_meok/34b180a1337d_e451eb37.png"));
   assert.deepStrictEqual(plays.at(-1), [eye.animationList[0].animation, false]);
   assert.strictEqual(other.animationList[0].animation, still);
   noErrors(ctx);
 };
 
-tests["눈알은 고른 스킨의 색을 쓰고, 대화 창 머리 그림의 눈은 테두리와 같은 판을 따라가요"] = () => {
+tests["눈알은 켠 때에만 스킨 색을 쓰고, 대화 창 머리 그림의 테두리는 스킨을 따라가요"] = () => {
   const FACE = "graphics/oafs/眼-90%/1.png", FRAME = "graphics/oafs/眼-90%/对话头像框.png", BIG = "graphics/oafs/番外眼/1.png";
   const index = { ...INDEX, eyes: { [FACE]: "face.png", [BIG]: "big.png" }, skin: { [FRAME]: "frame.png" } };
-  const disk = ["princess", "eyeease", "night"].flatMap((t) => [`Asset/mod/eyes_${t}/face.png`, `Asset/mod/eyes_${t}/big.png`, `Asset/mod/skin_${t}/frame.png`]);
+  const disk = ["meok"].flatMap((t) => [`Asset/mod/eyes_${t}/face.png`, `Asset/mod/eyes_${t}/big.png`, `Asset/mod/skin_${t}/frame.png`]);
   const look = (cfg) => {
     const ctx = buildHarness(save(cfg), disk, index);
     noErrors(ctx);
@@ -119,16 +122,27 @@ tests["눈알은 고른 스킨의 색을 쓰고, 대화 창 머리 그림의 눈
   };
   const at = (t, f) => (f === "frame" ? `Asset/mod/skin_${t}/frame.png` : `Asset/mod/eyes_${t}/${f}.png`);
   const orig = [FACE, FRAME, BIG].map((p) => "https://cdn.orig/" + p);
-  for (const t of ["princess", "eyeease", "night"]) {
+  for (const t of ["meok"]) {
     assert.deepStrictEqual(look({ theme: t, replaceEyes: true }), [at(t, "face"), at(t, "frame"), at(t, "big")]);
     assert.deepStrictEqual(look({ theme: t, replaceEyes: false }), [orig[0], at(t, "frame"), orig[2]]);
   }
   assert.deepStrictEqual(look({ theme: "original", replaceEyes: true }), orig);
-  assert.deepStrictEqual(look({ theme: "princess", partDialog: "night", replaceEyes: true }), [at("night", "face"), at("night", "frame"), at("princess", "big")]);
-  assert.deepStrictEqual(look({ theme: "princess", partDialog: "original", replaceEyes: true }), [orig[0], orig[1], at("princess", "big")]);
-  assert.deepStrictEqual(look({ theme: "original", partDialog: "night", replaceEyes: true }), [at("night", "face"), at("night", "frame"), orig[2]]);
-  // 그림이 아직 없는 스킨이면 원작 눈알이에요
-  assert.strictEqual(look({ theme: "pastel", replaceEyes: true })[0], orig[0]);
+  // 새 그림 목록에는 원래 색의 얼굴도 있어요. 색을 끄면 그림 틈만 남고, 원작으로 바꾸면 틀까지 돌아와요.
+  index.skin[FACE] = "plain.png";
+  const cut = "Asset/mod/skin_meok/plain.png";
+  disk.push(cut);
+  const ctx = buildHarness(save({ theme: "meok", replaceEyes: false }), disk, index);
+  const shown = () => [FACE, FRAME, BIG].map((p) => ctx.fileListFato(p));
+  assert.deepStrictEqual(shown(), [cut, at("meok", "frame"), orig[2]]);
+  ctx.__TOUQI_MODS__.setCfg({ theme: "meok", replaceEyes: true });
+  assert.deepStrictEqual(shown(), [at("meok", "face"), at("meok", "frame"), at("meok", "big")]);
+  ctx.__TOUQI_MODS__.setCfg({ theme: "meok", replaceEyes: false });
+  assert.deepStrictEqual(shown(), [cut, at("meok", "frame"), orig[2]]);
+  ctx.__TOUQI_MODS__.setCfg({ theme: "original", replaceEyes: true });
+  assert.deepStrictEqual(shown(), orig);
+  noErrors(ctx);
+  disk.length = 0; // 그림이 아직 없으면 원작 눈알이에요
+  assert.strictEqual(look({ theme: "meok", replaceEyes: true })[0], orig[0]);
 };
 
 tests["처음 값이면 아무것도 덮거나 걸지 않고 그림도 글자색도 원작이에요"] = () => {
@@ -149,25 +163,13 @@ tests["처음 값이면 아무것도 덮거나 걸지 않고 그림도 글자색
   noErrors(h.ctx);
 };
 
-tests["부분별 판: 고른 것만 따로 바뀌고, 스킨이 있어도 원작을 고를 수 있어요"] = () => {
-  const { ctx, set } = make({ theme: "princess", partDialog: "original", partName: "night" });
-  assert.strictEqual(ctx.fileListFato("Graphics/UI/对话框.png"), "https://cdn.orig/graphics/ui/对话框.png");
-  assert.strictEqual(ctx.fileListFato("Graphics/UI/姓名框.png"), "Asset/mod/skin_night/skin_name.png");
-  assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "Asset/mod/skin_princess/skin_setting.png");
-  set({ theme: "original", partDialog: "auto", partName: "auto", partMenu: "eyeease", partChoice: "eyeease" });
-  assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "Asset/mod/skin_eyeease/skin_setting.png");
-  assert.strictEqual(ctx.fileListFato("Graphics/Button/选项框1.png"), "Asset/mod/skin_eyeease/skin_pick.png");
-  assert.strictEqual(ctx.fileListFato("Graphics/UI/对话框.png"), "https://cdn.orig/graphics/ui/对话框.png");
-  noErrors(ctx);
-};
-
-tests["배경 잔무늬: 스킨 따라 · 원작 · 두 세기, 재료가 없으면 원작"] = () => {
-  const { ctx, set } = make({ theme: "eyeease" });
-  assert.strictEqual(ctx.fileListFato(DOT), "Asset/mod/skin_eyeease/skin_dot.jpg");
-  set({ theme: "eyeease", softDots: "off" });
-  assert.strictEqual(ctx.fileListFato(DOT), "https://cdn.orig/" + DOT);
-  set({ theme: "original", softDots: "strong" });
-  assert.strictEqual(ctx.fileListFato(DOT), "Asset/mod/skin_night/skin_dot.jpg");
+tests["배경 잔무늬: 원작 · 두 세기를 스킨과 따로 고르고, 재료가 없으면 원작"] = () => {
+  const { ctx, set } = make({ theme: "meok" });
+  assert.strictEqual(ctx.fileListFato(DOT), "https://cdn.orig/" + DOT, "처음 값은 원작 배경이에요");
+  for (const theme of ["original", "meok"]) for (const dots of ["soft", "strong"]) {
+    set({ theme, softDots: dots });
+    assert.strictEqual(ctx.fileListFato(DOT), `Asset/mod/skin_dot${dots}/skin_dot.jpg`);
+  }
   set({ theme: "original", softDots: "soft", paused: true });
   assert.strictEqual(ctx.fileListFato(DOT), "https://cdn.orig/" + DOT);
   const bare = make({ softDots: "soft" }, []);
@@ -181,16 +183,8 @@ tests["덮는 색: 설정 창보다 아래, 원작은 15%까지, 0 이면 사라
   assert.deepStrictEqual(veils().map((c) => c.z), [6100, 6101]);
   const [warm, dim] = veils().map((c) => c.el);
   assert.deepStrictEqual([warm.alpha, dim.alpha, dim.blockTouch], [0.08, 0.15, false]);
-  set({ dim: 30, warm: 0, theme: "night" });
+  set({ dim: 30, warm: 0, theme: "meok" });
   assert.deepStrictEqual([warm.visible, dim.alpha], [false, 0.3]);
-  for (const part of ["partDialog", "partName", "partMenu", "partChoice"]) {
-    set({ dim: 30, theme: "night", [part]: "original" }); // 한 부분만 원작이어도 그 글자가 묻혀요
-    assert.strictEqual(dim.alpha, 0.15, part);
-    set({ dim: 30, theme: "night", [part]: "eyeease" });
-    assert.strictEqual(dim.alpha, 0.3, part);
-    set({ dim: 30, theme: "original", [part]: "night" });
-    assert.strictEqual(dim.alpha, 0.15, part);
-  }
   set({ dim: 30, warm: 8, paused: true });
   assert.deepStrictEqual([warm.alpha, dim.alpha, dim.visible], [0, 0, false]);
   assert.strictEqual(veils().length, 2);
@@ -235,8 +229,8 @@ tests["색조: 배경과 원작 창에만, 저장본에 안 새고, 이야기 �
   noErrors(ctx);
 };
 
-tests["색조: 다른 판의 창에는 안 걸어요"] = () => {
-  const { ctx, masks, tick } = make({ theme: "eyeease", redCalm: 40 });
+tests["색조: 스킨의 창에는 안 걸어요"] = () => {
+  const { ctx, masks, tick } = make({ theme: "meok", redCalm: 40 });
   const cm = new ctx.CMessage();
   ctx.tv.canvas.message.push(cm);
   cm.Talk(["", ""]);
@@ -275,9 +269,9 @@ tests["대화 창 진하기: 창만 옅어지고, 저장되는 값 · 다른 그
   set({ dialogOpacity: 80, redCalm: 40 });
   near(box, 0.8);
   assert.strictEqual(masks.filter((m) => m.el === box.element).pop().mat.alpha, 0.8);
-  set({ dialogOpacity: 60, theme: "night", paused: true });
+  set({ dialogOpacity: 60, theme: "meok", paused: true });
   near(box, 1);
-  set({ dialogOpacity: 60, theme: "night" });
+  set({ dialogOpacity: 60, theme: "meok" });
   near(box, 0.6);
   set({});
   near(box, 1);
@@ -319,36 +313,20 @@ tests["번쩍임: 처음 진하기만 낮추고 다른 그림과 엔진 함수�
   assert.strictEqual(opacity.pop().a, 1);
 };
 
-tests["눈 편한 판 글자색: 회색 본문과 붉은 글자만 바꾸고, 외곽선 신호 · 고른 색 · 다른 판은 그대로예요"] = () => {
-  const { ctx, set } = make({ theme: "eyeease" });
+tests["스킨 글자색: 회색 본문과 붉은 글자만 바꾸고, 외곽선 신호 · 고른 색 · 원작은 그대로예요"] = () => {
+  const { ctx, set } = make({ theme: "meok" });
   const paint = (r, g, b, a = 255) => {
     const el = {};
     ctx.SAL_setTextColor(el, ctx.SALColor(r, g, b, a));
     return [el.color.r, el.color.g, el.color.b, el.color.a];
   };
-  assert.deepStrictEqual(paint(192, 192, 192, 250), [232, 221, 213, 250]);
-  assert.deepStrictEqual(paint(160, 0, 0), [240, 138, 128, 255]);
+  assert.deepStrictEqual(paint(192, 192, 192, 250), BODY.concat(250));
+  assert.deepStrictEqual(paint(160, 0, 0), ACCENT.concat(255));
   assert.deepStrictEqual(paint(255, 255, 255), [255, 255, 255, 255]);
   assert.deepStrictEqual(paint(200, 220, 255), [200, 220, 255, 255]);
-  // 대화 창만 따로 고르면 대사만 그 판을 따라가고, 메뉴 글자는 스킨을 따라요
-  const inDialog = (r, g, b) => {
-    const cm = new ctx.CMessage();
-    ctx.tv.canvas.message.push(cm);
-    const glyph = ctx.BitmapFont.getInstance().findBitmapTxt("글", new ctx.OColorVal(r, g, b, 255));
-    cm.bitMapFontArr.push(glyph);
-    ctx.__TOUQI_MODS__.refreshLiveScene();
-    return [glyph.color.r, glyph.color.g, glyph.color.b];
-  };
-  set({ theme: "original", partDialog: "night" });
+  set({ theme: "original" });
   assert.deepStrictEqual(paint(192, 192, 192), [192, 192, 192, 255]);
-  assert.deepStrictEqual(inDialog(192, 192, 192), [204, 188, 170]);
-  set({ theme: "eyeease", partDialog: "original" });
-  assert.deepStrictEqual(paint(160, 0, 0), [240, 138, 128, 255]);
-  assert.deepStrictEqual(inDialog(192, 192, 192), [192, 192, 192]);
-  assert.deepStrictEqual(inDialog(160, 0, 0), [160, 0, 0]);
-  set({ theme: "princess" });
-  assert.deepStrictEqual(paint(192, 192, 192), [192, 192, 192, 255]);
-  set({ theme: "eyeease", paused: true });
+  set({ theme: "meok", paused: true });
   assert.deepStrictEqual(paint(160, 0, 0), [160, 0, 0, 255]);
   noErrors(ctx);
 };
@@ -363,9 +341,9 @@ tests["떠 있는 이름표 · 본문 글자색도 스킨을 바꾸거나 끄면
   cm.bitMapFontArr.push(glyph);
   const now = (el) => [el.color.r, el.color.g, el.color.b];
   assert.deepStrictEqual([now(cm.nameText.element), now(glyph)], [[160, 0, 0], [192, 192, 192]]);
-  set({ theme: "eyeease" });
-  assert.deepStrictEqual([now(cm.nameText.element), now(glyph)], [[240, 138, 128], [232, 221, 213]]);
-  set({ theme: "eyeease", paused: true });
+  set({ theme: "meok" });
+  assert.deepStrictEqual([now(cm.nameText.element), now(glyph)], [ACCENT, BODY]);
+  set({ theme: "meok", paused: true });
   assert.deepStrictEqual([now(cm.nameText.element), now(glyph)], [[160, 0, 0], [192, 192, 192]]);
 };
 
@@ -413,25 +391,24 @@ function addControls(c) {
 const rgbOf = (n) => { const c = n.element.color; return [c.r, c.g, c.b]; };
 
 tests["켠 채 스킨을 바꾸면 음량 점도 새 그림으로 바뀌고, 채워진 만큼은 그대로예요"] = () => {
-  const ctx = buildHarness(save({ theme: "princess" }), DISK, INDEX, { before: addControls });
+  const ctx = buildHarness(save({ theme: "meok" }), DISK, INDEX, { before: addControls });
   const sys = new ctx.SSystem(false);
   ctx.tv.scene = sys;
   const bar = new ctx.OScrollBar({ type: 1, bg: "Graphics/UI/设置.png", cover: "Graphics/UI/对话框.png", value: 48, max: 100 });
   sys.container.addChild(bar);
   const urls = () => plain(bar.element.children.map((e) => e.url));
-  assert.deepStrictEqual(urls(), ["Asset/mod/skin_princess/skin_setting.png", "Asset/mod/skin_princess/skin_dialog.png"]);
-  ctx.__TOUQI_MODS__.setCfg({ theme: "night" });
+  assert.deepStrictEqual(urls(), ["Asset/mod/skin_meok/skin_setting.png", "Asset/mod/skin_meok/skin_dialog.png"]);
+  ctx.__TOUQI_MODS__.setCfg({ theme: "original" });
   ctx.__TOUQI_MODS__.refreshLiveScene();
-  assert.deepStrictEqual(urls(), ["Asset/mod/skin_night/skin_setting.png", "Asset/mod/skin_night/skin_dialog.png"]);
+  assert.ok(urls().every((u) => u.startsWith("https://cdn.orig/")), urls().join());
   assert.strictEqual(bar.value, 48);
   assert.strictEqual(bar.clips.at(-1), 0.48);
   noErrors(ctx);
 };
 
-tests["밤 판에서 쪽지의 검은 쪽 번호가 보이고, 켠 채 스킨을 바꿔도 떠 있는 글과 그림이 따라 바뀌어요"] = () => {
+tests["스킨에서 쪽지의 검은 쪽 번호가 보이고, 켠 채 스킨을 바꿔도 떠 있는 글과 그림이 따라 바뀌어요"] = () => {
   for (const live of [false, true]) {
-    const ctx = buildHarness(save({ theme: live ? "princess" : "night" }), DISK, INDEX, { before: addControls });
-    const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+    const ctx = buildHarness(save({ theme: live ? "original" : "meok" }), DISK, INDEX, { before: addControls });
     const box = ctx.tv.canvas.sFloatButton = new ctx.SFloatButton();
     const [page, name, pic] = box.items;
     page.tag.text = "1 / 1"; name.tag.text = "이름";
@@ -439,43 +416,46 @@ tests["밤 판에서 쪽지의 검은 쪽 번호가 보이고, 켠 채 스킨을
     const set = (theme) => { ctx.__TOUQI_MODS__.setCfg({ theme }); ctx.__TOUQI_MODS__.refreshLiveScene(); };
     if (live) {
       assert.deepStrictEqual([rgbOf(page.childList[0]), rgbOf(name.childList[0])], [[0, 0, 0], [158, 34, 20]]);
-      set("night");
+      set("meok");
     }
-    assert.deepStrictEqual(rgbOf(page.childList[0]), hex(NIGHT.colors.dialogText));
-    assert.deepStrictEqual(rgbOf(name.childList[0]), hex(NIGHT.colors.accentText));
-    assert.strictEqual(pic.imageUrl, "Asset/mod/skin_night/skin_setting.png");
+    assert.deepStrictEqual(rgbOf(page.childList[0]), BODY);
+    assert.deepStrictEqual(rgbOf(name.childList[0]), ACCENT);
+    assert.strictEqual(pic.imageUrl, "Asset/mod/skin_meok/skin_setting.png");
     const other = new ctx.OFlowText("가"); // 밝은 종이에 적힌 검은 글(기록 화면)은 그대로여야 읽혀요
     other.setColor(new ctx.OColorVal(0, 0, 0));
     assert.deepStrictEqual(rgbOf(other.childList[0]), [0, 0, 0]);
-    set("princess");
+    set("original");
     assert.deepStrictEqual([rgbOf(page.childList[0]), rgbOf(name.childList[0])], [[0, 0, 0], [158, 34, 20]]);
     noErrors(ctx);
   }
 };
 
 tests["켠 채 스킨을 바꾸면 쪽지 말풍선도 새 그림으로 다시 늘려요"] = () => {
-  const ctx = buildHarness(save({ theme: "princess" }), DISK, INDEX, { before(c) {
+  const ctx = buildHarness(save({ theme: "meok" }), DISK, INDEX, { before(c) {
     vm.runInContext(`function CChatItem(){
       this.bubbleViewport = {}; this.info = {content: {W: 90, H: 40}}; this.image = new OBitmap("");
       var set = this.image.setUrl, last = ""; this.image.setUrl = function(u){ if (u !== last) set.call(this, last = u); }; // 진짜 엔진처럼 같은 주소면 안 올려요
       this.getContentColor = function(){ return new OColorVal(0,0,0); };
+      this.text = { childList: [{ setColor: function(c){ this.ink = c; } }], setColor: function(){ this.redrawn = true; } };
       this.image.setSizeGrid = function(g, w, h){ this.grid = [this.element.url, w, h]; };
       this.setContentBg = function(){ this.image.setUrl("Graphics/UI/设置.png"); this.image.setSizeGrid([1,1,1,1], this.info.content.W, this.info.content.H); };
       this.dispose = function(){ this.bubbleViewport = this.image = this.info = null; };
     }`, c);
   } });
+  ctx.__TOUQI_MODS__.setCfg({ theme: "original" });
   const gone = new ctx.CChatItem(), item = new ctx.CChatItem();
   gone.setContentBg(); item.setContentBg();
   gone.dispose();
-  ctx.__TOUQI_MODS__.setCfg({ theme: "night" });
+  ctx.__TOUQI_MODS__.setCfg({ theme: "meok" });
   ctx.__TOUQI_MODS__.refreshLiveScene();
-  assert.deepStrictEqual(plain(item.image.grid), ["Asset/mod/skin_night/skin_setting.png", 90, 40]);
+  assert.deepStrictEqual(plain(item.image.grid), ["Asset/mod/skin_meok/skin_setting.png", 90, 40]);
+  assert.ok(item.text.childList[0].ink && !item.text.redrawn, "말풍선 글은 색만 바꿔요. 새로 놓으면 장평 · 자간이 바뀐 사이 글이 잘려요");
   noErrors(ctx);
 };
 
 tests["글꼴 견본 그림은 밝은 글자라, 어느 스킨에서든 어두운 바탕 위에 놓여요"] = () => {
   const disk = DISK.concat("Asset/mod/preview/font-pixel.png");
-  for (const theme of ["original", "jusa", "jijeon", "ikki", "princess", "daylight", "pastel", "eyeease", "night"]) {
+  for (const theme of ["original", "meok"]) {
     const ctx = buildHarness(save({ theme }), disk, { ...INDEX, have: ["preview"] });
     const { sys } = openTab(ctx, "글자");
     const flat = (list) => list.flatMap((n) => [n, ...(n.childList ? flat(n.childList) : [])]);
@@ -489,16 +469,12 @@ tests["글꼴 견본 그림은 밝은 글자라, 어느 스킨에서든 어두�
   }
 };
 
-tests["저장된 밤 판 · 눈 편한 판 색이 설정 창 견본의 고른 글자 색을 덮지 않아요"] = () => {
-  const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
-  const nightDialog = hex(NIGHT.colors.dialogText);
-  const nightAccent = hex(NIGHT.colors.accentText);
-  const nightMuted = hex(NIGHT.modal.muted);
-  for (const savedTheme of ["night", "eyeease"]) {
+tests["저장된 스킨 색이 설정 창 견본의 고른 글자 색을 덮지 않아요"] = () => {
+  for (const savedTheme of ["meok"]) {
     const ctx = buildHarness(save({ theme: savedTheme }), DISK, { ...INDEX, have: ["preview"] });
     const ui = openTab(ctx, "스킨");
-    // 저장본은 어두운 스킨인데, 설정 창에서 원작 · 공주풍으로 견본을 바꿀 때 저장본 색으로 덮이면 안 돼요
-    ui.press("원작");
+    // 저장본은 어두운 스킨인데, 설정 창에서 원작으로 견본을 바꿀 때 저장본 색으로 덮이면 안 돼요
+    ui.press("원작 그대로");
     const sampleNodes = () => ui.sys._touqiModal.childList.filter((n) => n && n.useBitmapFont);
     const origRgb = [212, 174, 168]; // palettes.json original.colors.dialogText (#d4aea8)
     assert.ok(sampleNodes().length > 0);
@@ -525,17 +501,17 @@ tests["저장된 밤 판 · 눈 편한 판 색이 설정 창 견본의 고른 �
     assert.deepStrictEqual([uiGray.element.color.r, uiGray.element.color.g, uiGray.element.color.b], [160, 0, 0]);
     ctx2.SAL_setTextColor(uiGray.element, ctx2.SALColor(100, 100, 100, 255));
     assert.deepStrictEqual([uiGray.element.color.r, uiGray.element.color.g, uiGray.element.color.b], [100, 100, 100]);
-    // 견본 텍스트(useBitmapFont)도 저장본 밤 판 색으로 덮이지 않아요
+    // 견본 텍스트(useBitmapFont)도 저장본 스킨 색으로 덮이지 않아요
     const uiPreview = ui2.sys._touqiModal.childList.filter((n) => n && n.useBitmapFont)[0];
     assert.ok(uiPreview);
     ctx2.SAL_setTextColor(uiPreview.element, ctx2.SALColor(192, 192, 192, 255));
     assert.deepStrictEqual([uiPreview.element.color.r, uiPreview.element.color.g, uiPreview.element.color.b], [192, 192, 192]);
-    assert.notDeepStrictEqual([uiPreview.element.color.r, uiPreview.element.color.g, uiPreview.element.color.b], nightDialog);
-    assert.notDeepStrictEqual([uiPreview.element.color.r, uiPreview.element.color.g, uiPreview.element.color.b], nightAccent);
-    assert.notDeepStrictEqual([uiPreview.element.color.r, uiPreview.element.color.g, uiPreview.element.color.b], nightMuted);
-    // 창이 열린 채 [적용]을 눌러도 실제 게임 대사 글자는 정상적으로 밤/눈편한 판 색으로 칠해져요
+    assert.notDeepStrictEqual([uiPreview.element.color.r, uiPreview.element.color.g, uiPreview.element.color.b], BODY);
+    assert.notDeepStrictEqual([uiPreview.element.color.r, uiPreview.element.color.g, uiPreview.element.color.b], ACCENT);
+    assert.notDeepStrictEqual([uiPreview.element.color.r, uiPreview.element.color.g, uiPreview.element.color.b], hex(MEOK.modal.muted));
+    // 창이 열린 채 [적용]을 눌러도 실제 게임 대사 글자는 정상적으로 스킨 색으로 칠해져요
     ui2.press("적용");
-    const want = savedTheme === "night" ? nightDialog : [232, 221, 213];
+    const want = BODY;
     assert.deepStrictEqual([glyph.color.r, glyph.color.g, glyph.color.b], want, savedTheme);
     noErrors(ctx);
     noErrors(ctx2);

@@ -1,6 +1,7 @@
 "use strict";
 // 진짜 엔진 대본(원본 백업의 engine.cg 를 푼 것)을 노드 안에서 돌리는 무대. 게임은 켜지 않아요.
 // 화면에 그리는 함수(SAL_*)만 흉내 내서, 엔진이 무엇을 어디에 놓는지 적어 둬요.
+//   FACES = 글꼴 모음의 표와 글자마다의 폭을 적은 파일(faces: true 로 열 때만 읽어요)
 //   REAL_ENGINE = 푼 엔진, ENGINE_HARNESS_RUNTIME = settings.load_runtime_js(), FONT_ROOT = mods/assets/fonts
 const fs = require("fs");
 const path = require("path");
@@ -26,7 +27,8 @@ for (const n of ["菜单存档", "菜单读档", "菜单回顾", "菜单资料",
 for (const s of ["1", "2"]) SIZES[`graphics/button/退出${s}.png`] = [222, 76];
 
 // cfg: 저장된 설정, shapes: runtime 의 꼴 표(그림 크기를 알려고), have: 깔린 재료 폴더
-function buildReal(cfg, { have, faceDelay = false, runtime = true, edit = (x) => x } = {}) {
+function buildReal(cfg, { have, faceDelay = false, runtime = true, edit = (x) => x, faces = false } = {}) {
+  const mix = faces ? JSON.parse(fs.readFileSync(process.env.FACES, "utf8")) : null;
   const calls = {};
   const late = [];
   const real = { calls, late, destroyed: 0, storage: { touqi_mod_cfg: JSON.stringify(cfg || {}) } };
@@ -76,6 +78,7 @@ function buildReal(cfg, { have, faceDelay = false, runtime = true, edit = (x) =>
     SAL_getElementWidth: (e) => (e.kind === "text" ? sb.SAL_getTextSize(e)[0] : e.w || 0),
     SAL_getElementHeight: (e) => e.h || 0,
     SAL_getTextSize(e) {
+      if (!e.bitmap && mix) return [[...e.text].reduce((n, c) => n + (mix.wide[c] || 0.5), 0) * e.size, e.size];
       if (!e.bitmap) return [e.text.length * e.size, e.size];
       const table = e.font && e.font.glyphs ? e.font.glyphs : real.game;
       return [[...e.text].reduce((n, c) => n + (table[c] || 0), 0), e.font && e.font.glyphs ? 52 : 26];
@@ -86,13 +89,13 @@ function buildReal(cfg, { have, faceDelay = false, runtime = true, edit = (x) =>
       return { glyphs: table, pages };
     },
     SAL_request(url, _m, _t, cb) {
-      const go = () => cb(200, buffer(path.join(FONT_ROOT, url.split("fonts/")[1])));
+      const go = () => url.includes("fonts/") ? cb(200, buffer(path.join(FONT_ROOT, url.split("fonts/")[1]))) : cb(404, null);
       if (faceDelay) late.push(go); else go();
     },
     SAL_getStorage(k, cb) { if (cb) cb(real.storage[k] || ""); return real.storage[k] || ""; },
     SAL_setStorage(k, v) { real.storage[k] = v; },
     isLocalFileExist: (p) => p.startsWith("Asset/mod/fonts/") ? fs.existsSync(path.join(FONT_ROOT, p.slice(16))) : /^Asset\/mod\/shape_/.test(p),
-    __TOUQI_MOD_INDEX__: { v: 2, eyes: {}, skin: {}, audio: null, have },
+    __TOUQI_MOD_INDEX__: { v: 2, eyes: {}, skin: {}, audio: null, have: mix ? [...have, "fonts/faces"] : have, ...(mix ? { faces: mix.info } : {}) },
   });
   const ctx = vm.createContext(sb);
   vm.runInContext(engineSrc, ctx);

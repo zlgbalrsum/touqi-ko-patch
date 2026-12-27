@@ -6,15 +6,13 @@
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
 
 from look import look
 
-FOLLOW = "auto"  # 「바깥 창」 — 모드-설정 창에서 고른 색을 따라가요
-TONES = ("day", "night")
+TONE = "night"  # 게임 화면이 늘 어두워서 밤 색만 써요
 # 창이 쓰는 이름 → (look.json 이름, 섞을 바탕). 바탕은 비치는 값일 때만 먹어요
 PLAIN: dict[str, tuple[str, str]] = {
     "drop": ("drop", "paper"), "edge": ("edge", "paper"), "desk": ("desk", "desk"), "paper": ("paper", "paper"),
@@ -75,22 +73,15 @@ def colors(hue: str, tone: str) -> dict[str, str]:
 
 def control_source() -> dict[str, int]:
     """게임 밖과 같은 치수예요. 게임은 글자 윤곽과 직각 스킨을 그대로 써요."""
-    values = json.loads((look.LOOK_DIR / "design-shared.json").read_text(encoding="utf-8"))["values"]
-    return {"height": values["size.control"], "text": values["text.body"], "minText": values["text.min"],
-            "pad": values["space.gap"],
-            "row": values["space.row"], "gap": values["space.sm"],
-            "switchW": values["parts.switch.width"], "switchH": values["parts.switch.height"]}
+    controls = look.controls(look.source())
+    controls.pop("tap")
+    return controls
 
 
 def window_source() -> dict[str, Any]:
-    """게임에 끼워 넣는 색 여섯 벌: `{default, hues: {색: {day, night}}}`."""
+    """게임에 끼워 넣는 색: `{default, hues: {색: 값}}`. 어느 색을 쓸지는 모드-설정 창에서 고른 것을 따라가요."""
     src = look.source()
-    return {"default": src["default"]["hue"], "hues": {h["id"]: {t: {**colors(h["id"], t), **veil(h["id"], t)} for t in TONES} for h in src["hues"]}}
-
-
-def hue_values() -> list[dict[str, str]]:
-    """항목 「창 색」의 고를 값(`@hues`)."""
-    return [{"value": FOLLOW, "text": "바깥 창"}, *({"value": h["id"], "text": h["name"]} for h in look.source()["hues"])]
+    return {"default": src["default"]["hue"], "hues": {h["id"]: {**colors(h["id"], TONE), **veil(h["id"], TONE)} for h in src["hues"]}}
 
 
 def picked_hue(state_dir: str | Path) -> str:

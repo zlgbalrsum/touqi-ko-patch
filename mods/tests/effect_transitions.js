@@ -202,11 +202,12 @@ function dense(before = () => {}) {
     c.SAL_getElementWidth = (el) => el.w;
     c.SAL_getElementHeight = (el) => el.h;
     c.SAL_ninePartDivide = (el, parts, w, h) => { el.w = w; el.h = h; };
-    c.SALAction = (spec) => ({ spec });
-    c.SAL_runAction = (el, act, done) => { el.last = act.spec; el.done = done; return 88; };
+    const made = c.__made = []; // 실제 엔진처럼 움직임을 번호로 줘요
+    c.SALAction = (spec) => made.push({ spec });
+    c.SAL_runAction = (el, act, done) => { el.last = made[act - 1].spec; el.done = done; return 88; };
     before(c);
   });
-  const url = "Asset/mod/shape_realga/original/choice.png";
+  const url = "Asset/mod/shape_maedan/meok/pick-1.png";
   const el = c.SALSprite(url);
   const w = c.SAL_getElementWidth(el), h = c.SAL_getElementHeight(el), d = 1 / el.sx;
   assert.ok(w && h && d > 1);
@@ -223,7 +224,7 @@ check("이동·확대 한 축이 비어도 다음 화면 크기와 자리는 정
   c.SAL_setPosition(el, 7, 18); c.SAL_setElementScale(el, 3, 4);
   const act = (spec) => c.SALAction(spec);
   c.SAL_runAction(el, act({ type: "sequence", actions: [act({ type: "moveTo", targetY: 13 }), act({ type: "zoomTo", targetX: Infinity, targetY: 2 })] }));
-  for (const step of el.last.actions) assert.ok(Number.isFinite(step.spec.targetX) && Number.isFinite(step.spec.targetY));
+  for (const step of el.last.actions.map((id) => c.__made[id - 1])) assert.ok(Number.isFinite(step.spec.targetX) && Number.isFinite(step.spec.targetY));
   if (el.done) el.done(); c.SAL_resetElement(el, "other.png");
   assert.deepEqual([el.x, el.y, el.sx, el.sy], [7, 13, 3, 2]);
 });

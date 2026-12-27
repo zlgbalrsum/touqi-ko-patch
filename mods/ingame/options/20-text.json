@@ -6,6 +6,7 @@
     {
       "key": "textOutline",
       "label": "글자 외곽선",
+      "help": "「굵게」 를 고르면 획을 굵히느라 외곽선은 안 그려요(도트는 그대로 그려요)",
       "type": "choice",
       "values": [
         { "value": "off", "text": "꺼짐" },
@@ -19,21 +20,24 @@
     {
       "key": "font",
       "label": "글꼴",
-      "help": "줄바꿈이 안 바뀌게 도트와 폭을 맞췄어요. 넓어 보이면 자간을 줄여요",
+      "help": "「스킨 따라」 는 원작이면 도트, 두칠 테마 스킨이면 조선굴림이에요",
       "type": "choice",
       "values": [
+        { "value": "auto", "text": "스킨 따라" },
         { "value": "pixel", "text": "도트" },
-        { "value": "notosans", "text": "Noto Sans KR", "needs": "fonts/notosans" },
-        { "value": "presentation", "text": "프리젠테이션", "needs": "fonts/presentation" },
-        { "value": "notoserif", "text": "Noto Serif KR", "needs": "fonts/notoserif" },
-        { "value": "gowunbatang", "text": "고운바탕", "needs": "fonts/gowunbatang" },
-        { "value": "gowundodum", "text": "고운돋움", "needs": "fonts/gowundodum" },
-        { "value": "jua", "text": "주아", "needs": "fonts/jua" },
-        { "value": "gaegu", "text": "개구", "needs": "fonts/gaegu" },
-        { "value": "gamjaflower", "text": "감자꽃", "needs": "fonts/gamjaflower" }
+        { "value": "engine", "text": "조선굴림", "needs": "fonts/engine" },
+        { "value": "notosans", "text": "Noto Sans KR", "needs": "fonts/faces" },
+        { "value": "presentation", "text": "프리젠테이션", "needs": "fonts/faces" },
+        { "value": "notoserif", "text": "Noto Serif KR", "needs": "fonts/faces" },
+        { "value": "hahmlet", "text": "함렛", "needs": "fonts/faces" },
+        { "value": "gowunbatang", "text": "고운바탕", "needs": "fonts/faces" },
+        { "value": "gowundodum", "text": "고운돋움", "needs": "fonts/faces" },
+        { "value": "jua", "text": "주아", "needs": "fonts/faces" },
+        { "value": "gaegu", "text": "개구", "needs": "fonts/faces" },
+        { "value": "gamjaflower", "text": "감자꽃", "needs": "fonts/faces" }
       ],
-      "default": "pixel",
-      "apply": "restart"
+      "default": "auto",
+      "apply": "now"
     },
     {
       "key": "fontWeight",
@@ -45,7 +49,7 @@
         { "value": "bold", "text": "굵게" }
       ],
       "default": "regular",
-      "apply": "restart"
+      "apply": "now"
     },
     {
       "key": "fontSize",
@@ -57,7 +61,7 @@
         { "value": "large", "text": "크게" }
       ],
       "default": "normal",
-      "apply": "restart"
+      "apply": "now"
     },
     {
       "key": "textColor",
@@ -90,12 +94,23 @@
     {
       "key": "letterSpacing",
       "label": "자간",
-      "help": "대사 · 이름 · 선택지 · 대사 기록에 먹어요. 창을 넘으면 줄을 바꾸거나 저절로 줄여요",
+      "help": "대사 · 이름 · 선택지 · 대화방 · 대사 기록 · 저장 칸에 먹어요. 창을 넘으면 줄을 바꾸거나 저절로 줄여요",
       "type": "range",
       "min": -4,
       "max": 10,
       "step": 1,
       "default": 0,
+      "apply": "now"
+    },
+    {
+      "key": "textWide",
+      "label": "장평",
+      "help": "글자의 가로 폭이에요. 줄이면 길쭉해져요. 대사 · 이름 · 선택지는 바로, 대화방 · 설정 창은 새로 열면 바뀌어요",
+      "type": "range",
+      "min": 70,
+      "max": 110,
+      "step": 1,
+      "default": 100,
       "apply": "now"
     },
     {
@@ -121,7 +136,7 @@
     {
       "label": "큰 글자 묶음 풀기",
       "set": {
-        "font": "pixel", "fontWeight": "regular", "fontSize": "normal", "textOutline": "standard",
+        "font": "auto", "fontWeight": "regular", "fontSize": "normal", "textOutline": "standard",
         "qteMult": 1, "cautionHints": false, "puzzleMoves": false
       }
     }

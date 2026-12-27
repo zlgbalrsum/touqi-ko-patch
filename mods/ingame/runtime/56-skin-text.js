@@ -1,19 +1,17 @@
   // =========================================================================
-  // 56. 눈 편한 판 · 밤 판의 글자색
-  //   이 판들은 바탕이 어두워서, 게임이 그리는 글자 가운데 넷만 색표의 색으로 바꿔요.
+  // 56. 바탕을 어둡게 칠한 스킨의 글자색
+  //   바탕이 어두워서, 게임이 그리는 글자 가운데 넷만 색표의 색으로 바꿔요.
   //     본문 회색(192) · 쪽지의 검은 쪽 번호 → dialogText · 어두운 붉은 글자 → accentText · 흐린 회색(보낸이 이름) → modal.muted
   //   사용자가 다른 글자색을 골랐으면 그 넷에 안 걸려서 그대로예요. 색은 palettes.json 이 원본이에요
   // =========================================================================
   function skinIsCalm(id) {
-    var c = id && id !== "auto" && id !== "original" ? paletteOf(id).colors : {};
+    var c = id && id !== "original" ? paletteOf(id).colors : {};
     return Boolean(c.dialogText && c.accentText && c.paperBg); // 바탕까지 어둡게 바꾸는 판만
   }
 
-  // 대사는 대화 창의 판을, 나머지 글자는 스킨을 따라요. 창과 글자가 서로 다른 판이 되지 않게요
   function skinTextPalette(c) {
     if (framedInk || (drawing && drawing.style.ground)) return null; // 꼴 스킨 창 위의 글자는 이미 그 창에 맞는 색이에요
-    var id = dialogInk ? partPaletteId(c, "dialog") : c.theme;
-    return skinIsCalm(id) ? paletteOf(id) : null;
+    return skinIsCalm(c.theme) ? paletteOf(c.theme) : null;
   }
 
   function skinTextColor(meta, pal) {

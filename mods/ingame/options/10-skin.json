@@ -1,6 +1,7 @@
 {
   "tab": "skin",
   "label": "스킨",
+  "retired": ["modalHue", "modalTone", "mine1", "mine2", "mine3", "partDialog", "partName", "partMenu", "partChoice"],
   "options": [
     {
       "key": "paused",
@@ -13,50 +14,29 @@
     },
     {
       "key": "shape",
-      "label": "꼴",
-      "help": "창과 단추의 모양이에요. 「기본」이면 원작 그대로예요. 색은 아래에서 따로 골라요",
+      "label": "스킨",
+      "help": "디자인 원작: 두칠 테마 깡. 매달린 종이 띠와 먹 · 주홍으로 화면 전체를 바꿔요",
       "type": "choice",
       "values": "@shapes",
+      "aliases": { "sample": "maedan", "realga": "maedan", "realna": "maedan", "realda": "maedan" },
       "default": "original",
-      "apply": "now",
-      "withNext": true
+      "apply": "now"
     },
     {
       "key": "theme",
-      "label": "색 스킨",
-      "help": "꼴과 따로 골라요. 「종이와 패」 · 「자막 띠」에는 「지전 금빛」이 잘 어울려요",
+      "label": "스킨 색",
+      "help": "「스킨」을 따라가요(settings.py 의 link_skin). 고르는 줄은 없어요",
       "type": "choice",
       "values": "@palettes",
-      "more": [
-        { "value": "mine1", "text": "내 판 1", "ready": false },
-        { "value": "mine2", "text": "내 판 2", "ready": false },
-        { "value": "mine3", "text": "내 판 3", "ready": false }
-      ],
-      "aliases": { "dark": "original", "sunshine": "daylight", "mint": "pastel" },
+      "aliases": {
+        "dark": "original",
+        "eyeease": "meok", "night": "meok", "cheonji": "meok", "jusa": "meok", "jijeon": "meok", "ikki": "meok",
+        "princess": "meok", "daylight": "meok", "pastel": "meok", "sunshine": "meok", "mint": "meok",
+        "mine1": "meok", "mine2": "meok", "mine3": "meok"
+      },
       "default": "original",
-      "apply": "now"
-    },
-    {
-      "key": "modalHue",
-      "label": "창 색",
-      "help": "이 창의 색이에요. 「바깥 창」은 모드-설정 창에서 [적용]할 때 그 창의 색으로 맞춰져요",
-      "type": "choice",
-      "values": "@hues",
-      "default": "auto",
       "apply": "now",
-      "withNext": true
-    },
-    {
-      "key": "modalTone",
-      "label": "창 낮밤",
-      "help": "이 창의 밝기예요. 「스킨 따라」는 밝은 스킨이면 낮, 어두운 스킨이면 밤이에요",
-      "type": "choice",
-      "values": [{ "value": "auto", "text": "스킨 따라" }, { "value": "day", "text": "낮" }, { "value": "night", "text": "밤" }],
-      "default": "auto",
-      "apply": "now"
-    },
-    { "key": "mine1", "label": "내 판 1", "type": "parts", "default": null, "apply": "now", "keep": true, "ready": false },
-    { "key": "mine2", "label": "내 판 2", "type": "parts", "default": null, "apply": "now", "keep": true, "ready": false },
-    { "key": "mine3", "label": "내 판 3", "type": "parts", "default": null, "apply": "now", "keep": true, "ready": false }
+      "ready": false
+    }
   ]
 }

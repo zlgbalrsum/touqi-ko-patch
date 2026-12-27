@@ -26,5 +26,5 @@ def run_node_suite(script: Path) -> dict:
             timeout=60, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     if proc.returncode != 0:
-        raise AssertionError(f"{script.name} 실패:\n{proc.stdout[-3000:]}\n{proc.stderr[-3000:]}")
+        raise AssertionError(f"{script.name} 실패:\n{proc.stdout[-60000:]}\n{proc.stderr[-60000:]}")
     return json.loads(proc.stdout.strip().splitlines()[-1])

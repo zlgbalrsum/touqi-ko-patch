@@ -1,7 +1,7 @@
   // =========================================================================
-  // 21. 꼴 스킨(cfg.shape) — 모양 · 자리 · 글자를 한 묶음으로 갈아 끼워요
-  //   원본은 mods/skins/<이름표>/skin.json 한 폴더예요(적는 법은 mods/skins/README.md). 색은 색 스킨에서 받아요.
-  //   게임에는 색마다 구운 그림이 Asset/mod/shape_<꼴>/<색>/ 에 깔려요. 「기본」(원작 그대로) 이면 여기서 아무 일도 안 해요
+  // 21. 스킨의 꼴(cfg.shape) — 모양 · 자리 · 글자를 한 묶음으로 갈아 끼워요
+  //   원본은 mods/skins/maedan/skin.json 한 폴더예요(적는 법은 mods/skins/README.md). 색은 palettes.json 에서 받아요.
+  //   게임에는 구운 그림이 Asset/mod/shape_<꼴>/<색>/ 에 깔려요. 「원작 그대로」 면 여기서 아무 일도 안 해요
   // =========================================================================
   var SHAPE_SRC = /*__TOUQI_MOD_SHAPES__*/null || { shapes: {}, colors: {}, edges: {} };
   var HAS_SHAPES = Object.keys(SHAPE_SRC.shapes).length > 0;
@@ -24,9 +24,8 @@
     return id && hasOwn(SHAPE_SRC.shapes, id) && hasAsset("shape_" + id) ? SHAPE_SRC.shapes[id] : null;
   }
 
-  function shapeColor(c, part, role) {
-    var id = partPaletteId(c, part);
-    var tones = SHAPE_SRC.colors[hasOwn(SHAPE_SRC.colors, id) ? id : "original"];
+  function shapeColor(c, role) {
+    var tones = SHAPE_SRC.colors[hasOwn(SHAPE_SRC.colors, c.theme) ? c.theme : "original"];
     return hexToRgb(tones[role]);
   }
 
@@ -39,8 +38,8 @@
     var s = shapeOf(c);
     if (!s || !hasOwn(s.files, norm)) return "";
     var f = s.files[norm];
-    // 그 색으로 구운 그림이 없으면 색 스킨의 그림으로 넘어가요
-    return probeModFile("shape_" + s.id + "/" + partPaletteId(c, f.part) + "/" + f.file);
+    // 구운 그림이 없으면 색만 바꾼 원작 그림으로 넘어가요
+    return probeModFile("shape_" + s.id + "/" + c.theme + "/" + f.file);
   });
 
   function contrastOf(a, b) {

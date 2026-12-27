@@ -1,12 +1,9 @@
-"""꼴 스킨 — `mods/skins/<이름표>/skin.json` 한 폴더가 스킨 한 벌이에요.
+"""「두칠 테마 스킨」의 꼴(모양 · 자리 · 글자) — `mods/skins/maedan/skin.json` 한 폴더예요.
 
-꼴(모양 · 자리 · 글자)과 색(`ingame/palettes.json` 의 색 스킨)은 두 겹이에요. 꼴의 그림에는 색을 박지 않고 색 이름(ROLES)만 적어요.
-그래서 색 스킨을 하나 더하면 모든 꼴에 저절로 쓸 수 있어요. 적는 법은 `mods/skins/README.md` 에 있어요.
+그림에는 색을 박지 않고 색 이름(ROLES)만 적어요. 색은 `ingame/palettes.json` 의 meok 에서 받아요. 적는 법은 `mods/skins/README.md` 에 있어요.
 
-  python -B mods/skins/shapes.py            # 모든 꼴을 검사해요
-  python -B mods/skins/shapes.py --sheet 폴더  # 꼴 × 색 그림을 모두 그려 봐요(견본 포함)
-
-`TOUQI_SHAPE_SAMPLES=1` 이면 견본(sample)과 만드는 중(making)인 꼴도 고를 수 있어요. 시험과 만드는 사람만 써요.
+  python -B mods/skins/shapes.py            # 꼴을 검사해요
+  python -B mods/skins/shapes.py --sheet 폴더  # 그림을 모두 그려 봐요
 """
 
 from __future__ import annotations
@@ -27,25 +24,28 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 if __package__ in (None, ""):
     sys.path.insert(0, str(HERE.parent))
+from skins import game_art  # noqa: E402
 
-VERSION = 3  # 그리는 법이 바뀌면 올려요. 만들어 둔 그림을 다시 만들어요
+ONLY = ("maedan",)  # 옛 판 위에 덮어 풀면 없앤 꼴의 폴더가 남아 있어서, 이 이름만 읽어요
+VERSION = 4  # 그리는 법이 바뀌면 올려요. 만들어 둔 그림을 다시 만들어요
 ROLES = ("paper", "soft", "desk", "line", "text", "muted", "accent", "onAccent", "pair", "accentText")
 PARTS = ("dialog", "name", "menu", "choice")
-STATUS = ("ready", "making", "sample")
+STATUS = ("ready", "making")
 SCREENS = ("save", "log", "menu")  # 자리를 바꿔 읽을 수 있는 엔진 화면(runtime/48-shape-layout.js)
 SMOOTH = 4  # 모서리를 매끈하게 하려고 이만큼 크게 그려서 줄여요
 _ID = re.compile(r"[a-z]+")
 _ART = re.compile(r"[a-z0-9-]+")
 _FACE = ("", "notosans", "notoserif")
+_ART_FACE = ("notosans", "notoserif", "gowunbatang", "kiranghaerang")  # 그림 속 글자(draw: text)의 글꼴
 # 묶음마다 적을 수 있는 칸. 오타가 조용히 묻히지 않게 여기 없는 칸은 멈춰요
 _KEYS = {
     "": {"name", "about", "status", "order", "density", "art", "images", "text", "dialog", "name_tag", "choice", "log", "motion", "screens"},
     "art": {"size", "layers"},
     "images": {"art", "part", "at", "window", "roles"},
-    "text": {"face", "size", "spacing", "line", "color", "shadow", "reflow"},
+    "text": {"face", "engine", "wide", "size", "spacing", "line", "color", "shadow", "reflow"},
     "dialog": {"shift", "left", "start", "right", "top", "bottom"},
-    "name_tag": {"size", "least", "spacing", "color", "vertical", "align", "left", "right"},
-    "choice": {"size", "spacing", "color", "x", "top", "bottom", "gap", "align", "pad", "tail", "prefix", "number", "timebar"},
+    "name_tag": {"size", "least", "spacing", "color", "ground", "vertical", "align", "left", "right"},
+    "choice": {"size", "spacing", "color", "x", "top", "bottom", "gap", "align", "pad", "tail", "prefix", "number", "timebar", "row", "rows"},
     "log": {"size", "spacing", "line", "color"},
     "motion": {"choice"},
 }
@@ -54,7 +54,8 @@ _DRAW = {
     "frame": {"rect", "round", "cut", "width"},
     "gradient": {"rect", "to", "dir"},
     "mask": {"rect", "file", "grid"},
-    "text": {"text", "font", "weight", "size", "center", "spacing", "anchor"},
+    "text": {"text", "font", "weight", "size", "center", "spacing", "anchor", "turn", "tall", "edge", "seed"},
+    "game": {"pic", "rect", "file", "at", "roles", "else"},
 }
 
 
@@ -71,6 +72,15 @@ def _numbers(value: Any, count: int) -> bool:
     return isinstance(value, list) and len(value) == count and all(_number(v) for v in value)
 
 
+def _list_of(value: Any, count: int) -> bool:
+    return isinstance(value, list) and len(value) == count and all(isinstance(v, str) for v in value)
+
+
+def flat_layers(layers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """겹과, 게임 그림이 없을 때 대신 그릴 겹까지 한 줄로."""
+    return [one for layer in layers for one in (layer, *layer.get("else", []))]
+
+
 def _check_layer(where: str, layer: dict[str, Any]) -> None:
     if not isinstance(layer, dict):
         _bad(where, "겹은 { } 꼴이어야 해요")
@@ -80,11 +90,25 @@ def _check_layer(where: str, layer: dict[str, Any]) -> None:
     extra = set(layer) - _DRAW[kind] - {"draw", "role", "alpha", "erase"}
     if extra:
         _bad(where, f"{kind} 에 없는 칸이에요: {sorted(extra)}")
-    if not layer.get("erase") and layer.get("role") not in ROLES:
+    pic = game_art.PICS.get(layer.get("pic")) if kind == "game" else None
+    if kind == "game" and pic is None:
+        _bad(where, f"모르는 게임 그림이에요: {layer.get('pic')}")
+    if not layer.get("erase") and layer.get("role") not in ROLES and (pic is None or pic[1] == "mask"):
         _bad(where, f"role 은 색 이름이어야 해요(색을 박지 않아요): {layer.get('role')}")
-    if (kind in ("box", "frame", "gradient") or "rect" in layer) and not _numbers(layer.get("rect"), 4):
+    if kind == "game":
+        if pic[1] != "mask" and not (isinstance(layer.get("file"), str) and layer["file"] and _numbers(layer.get("at"), 4)):
+            _bad(where, "game 에는 가림판 file 과 그림이 놓일 at 이 있어야 해요")
+        if pic[1] == "tone" and not (_list_of(layer.get("roles"), 2) and set(layer["roles"]) <= set(ROLES)):
+            _bad(where, "game 의 roles 는 [어두운 색 이름, 밝은 색 이름] 이에요")
+        if not isinstance(layer.get("else", []), list):
+            _bad(where, "game 의 else 는 겹 목록이에요")
+        for other in layer.get("else", []):
+            if isinstance(other, dict) and other.get("draw") == "game":
+                _bad(where, "else 에는 게임 그림을 못 써요")
+            _check_layer(where, other)
+    if (kind in ("box", "frame", "gradient", "game") or "rect" in layer) and not _numbers(layer.get("rect"), 4):
         _bad(where, f"{kind} 의 rect 는 [x, y, 너비, 높이] 예요")
-    if any(not _number(layer[k]) for k in ("alpha", "round", "cut", "width", "size", "spacing") if k in layer):
+    if any(not _number(layer[k]) for k in ("alpha", "round", "cut", "width", "size", "spacing", "turn", "tall", "edge", "seed") if k in layer):
         _bad(where, f"{kind} 의 진하기 · 크기 · 간격은 숫자예요")
     if not 0 <= layer.get("alpha", 1) <= 1:
         _bad(where, f"{kind} 의 alpha 는 0~1 이에요")
@@ -98,8 +122,8 @@ def _check_layer(where: str, layer: dict[str, Any]) -> None:
         _bad(where, "mask 에는 file 이 있어야 해요")
     if kind == "mask" and "grid" in layer and not (_numbers(layer["grid"], 4) and _numbers(layer.get("rect"), 4)):
         _bad(where, "grid 는 [왼쪽, 오른쪽, 위, 아래] 이고 rect 와 같이 적어요")
-    if kind == "text" and not (layer.get("text") and _numbers(layer.get("center"), 2) and layer.get("font") in _FACE[1:]):
-        _bad(where, "text 에는 text · center · font(notosans 나 notoserif)가 있어야 해요")
+    if kind == "text" and not (layer.get("text") and _numbers(layer.get("center"), 2) and layer.get("font") in _ART_FACE):
+        _bad(where, f"text 에는 text · center · font({" · ".join(_ART_FACE)})가 있어야 해요")
     if kind == "text" and layer.get("anchor", "center") not in ("left", "center", "right"):
         _bad(where, "text 의 anchor 는 left · center · right 예요")
 
@@ -141,18 +165,20 @@ def check(shape_id: str, raw: dict[str, Any]) -> dict[str, Any]:
             if extra:
                 _bad(shape_id, f"{group or 'skin.json'} 에 없는 칸이에요: {sorted(extra)}")
     if not isinstance(out.get("name"), str) or not out["name"].strip() or out["status"] not in STATUS:
-        _bad(shape_id, "name 과 status(ready · making · sample)를 적어 주세요")
+        _bad(shape_id, "name 과 status(ready · making)를 적어 주세요")
     if not _number(out["order"]):
         _bad(shape_id, "order 는 숫자여야 해요")
     if type(out["density"]) is not int or out["density"] not in (1, 2, 3):
         _bad(shape_id, "density 는 1 · 2 · 3 이에요(4 는 가는 선이 끊겨요)")
-    text = out["text"] = {"face": "", "size": 26, "spacing": 0, "line": 39, "color": "text", "shadow": None, "reflow": False, **(out.get("text") or {})}
+    text = out["text"] = {"face": "", "engine": False, "wide": 1, "size": 26, "spacing": 0, "line": 39, "color": "text", "shadow": None, "reflow": False, **(out.get("text") or {})}
     if text["face"] not in _FACE:
         _bad(shape_id, f"text.face 는 {_FACE[1:]} 또는 빈칸이에요")
+    if type(text["engine"]) is not bool or not _number(text["wide"]) or not 0.7 <= text["wide"] <= 1.1:
+        _bad(shape_id, "text.engine 은 true · false, wide 는 0.7~1.1 이에요")
     out["dialog"] = {"shift": [0, 0], "left": 0, "right": 806, "top": 405, "bottom": 534, **(out.get("dialog") or {})}
-    tag = out["name_tag"] = {"size": 0, "least": 16, "align": "center", "spacing": 0, "color": "text", "vertical": False, "left": None, "right": None, **(out.get("name_tag") or {})}
+    tag = out["name_tag"] = {"size": 0, "least": 16, "align": "center", "spacing": 0, "color": "text", "ground": "soft", "vertical": False, "left": None, "right": None, **(out.get("name_tag") or {})}
     pick = out["choice"] = {"size": 0, "spacing": 0, "color": "text", "x": None, "top": 24, "bottom": 488, "gap": 10, "align": "center",
-                            "pad": 24, "tail": None, "prefix": "", "number": None, "timebar": None, **(out.get("choice") or {})}
+                            "pad": 24, "tail": None, "prefix": "", "number": None, "timebar": None, "row": 0, "rows": [], **(out.get("choice") or {})}
     log = out["log"] = {"size": 0, "spacing": 0, "line": 0, "color": "", **(out.get("log") or {})}
     for where, row in (("text", text), ("name_tag", tag), ("choice", pick), ("log", log)):
         for key in ("size", "spacing", "line", "least", "top", "bottom", "gap", "pad"):
@@ -166,9 +192,13 @@ def check(shape_id: str, raw: dict[str, Any]) -> dict[str, Any]:
         _bad(shape_id, "text.shadow 는 {color, alpha, x, y} 예요")
     if pick["align"] not in ("left", "center") or (pick["timebar"] is not None and not _numbers(pick["timebar"], 2)):
         _bad(shape_id, "choice.align 은 left · center, timebar 는 [x, y] 예요")
+    if not _number(pick["row"]) or not isinstance(pick["rows"], list) or any(set(r) != {"art", "long", "pad", "room"} for r in pick["rows"]):
+        _bad(shape_id, "choice.row 는 줄 높이, rows 는 {art, long, pad, room} 목록이에요")
     number = pick["number"]
     if number is not None and (set(number) != {"glyphs", "x", "size", "color"} or number["color"] not in ROLES):
         _bad(shape_id, 'choice.number 는 {"glyphs": "一二三…", "x": 번호 칸 가운데, "size", "color"} 예요')
+    if tag["ground"] not in ROLES:
+        _bad(shape_id, f"name_tag.ground 는 이름이 놓이는 바탕의 색 이름이에요: {tag['ground']}")
     if tag["align"] not in ("left", "center") or not 14 <= tag["least"] <= 32:
         _bad(shape_id, "name_tag.align 은 left · center, least 는 14~32 예요")
     for side in ("left", "right"):
@@ -191,8 +221,8 @@ def check(shape_id: str, raw: dict[str, Any]) -> dict[str, Any]:
     seen: set[str] = set()
     for path, image in out["images"].items():
         norm = path.replace("\\", "/").lower()
-        if norm in seen or not norm.startswith("graphics/") or not norm.endswith(".png"):
-            _bad(shape_id, f"images 의 이름은 겹치지 않는 Graphics/….png 예요: {path}")
+        if norm in seen or not norm.startswith("graphics/") or not norm.endswith((".png", ".jpg")):
+            _bad(shape_id, f"images 의 이름은 겹치지 않는 Graphics/….png · jpg 예요: {path}")
         seen.add(norm)
         if image.get("art") not in out["art"] or image.get("part") not in PARTS:
             _bad(shape_id, f"{path}: art 는 위에 적은 그림, part 는 {PARTS} 예요")
@@ -209,6 +239,8 @@ def load(root: Path = HERE, *, strict: bool = False) -> dict[str, dict[str, Any]
     found: dict[str, dict[str, Any]] = {}
     for fp in sorted(root.glob("*/skin.json")):
         shape_id = fp.parent.name
+        if root == HERE and shape_id not in ONLY:
+            continue
         try:
             raw = json.loads(fp.read_text(encoding="utf-8-sig"))
             found[shape_id] = check(shape_id, raw)
@@ -221,8 +253,7 @@ def load(root: Path = HERE, *, strict: bool = False) -> dict[str, dict[str, Any]
 
 def usable(root: Path = HERE) -> dict[str, dict[str, Any]]:
     """설정 창에 내놓는 꼴."""
-    every = bool(os.environ.get("TOUQI_SHAPE_SAMPLES"))
-    return {k: s for k, s in load(root).items() if every or s["status"] == "ready"}
+    return {k: s for k, s in load(root).items() if s["status"] == "ready"}
 
 
 # ---- 색 -------------------------------------------------------------------
@@ -276,7 +307,10 @@ def colors(palette: dict[str, Any]) -> dict[str, str]:
 
 def text_file(layer: dict[str, Any], density: int) -> str:
     """그림 속 글자(text)를 미리 구워 둔 가림판 이름. 글꼴 원본은 만드는 PC 에만 있어서 tools/bake_shapes.py 가 구워 둬요."""
-    key = json.dumps([layer.get(k) for k in ("text", "font", "weight", "size", "spacing")] + [density], ensure_ascii=False)
+    own = [layer.get(k) for k in ("text", "font", "weight", "size", "spacing")] + [density]
+    if more := [[k, layer[k]] for k in ("turn", "tall", "edge", "seed") if layer.get(k)]:
+        own.append(more)
+    key = json.dumps(own, ensure_ascii=False)
     return f"text-{hashlib.sha1(key.encode('utf-8')).hexdigest()[:12]}.png"
 
 
@@ -351,17 +385,45 @@ def _layer_mask(folder: Path, layer: dict[str, Any], d: int) -> tuple[Any, int, 
         left = {"left": 2, "center": got.width / 2, "right": got.width - 2}[layer.get("anchor", "center")]  # 가림판 양옆에는 두 점씩 비어 있어요
         return got, round(cx * d - left), round(cy * d - got.height / 2)
     x, y, w, h = (round(v * d) for v in layer["rect"])
-    if "grid" in layer:
+    if kind == "mask" and "grid" in layer:
         got = _nine(got, (w, h), [round(v * d) for v in layer["grid"]])
     elif got.size != (w, h):
         raise ValueError(f"{fp.name}: {got.width}×{got.height} 인데 {w}×{h} 여야 해요(놓을 크기 × density {d})")
     return got, x, y
 
 
-Mix = tuple[dict[str, Any], Any]  # 색 이름마다 점마다의 몫(합이 1), 진하기(0~1)
+Mix = tuple[dict[str, Any], Any]  # 색 이름마다 점마다의 몫(합이 1), 진하기(0~1). 게임 그림의 제 색은 OWN 이름으로 색째 들어 있어요
+OWN = "own"
 
 
-def mix(folder: Path, shape: dict[str, Any], art_name: str) -> Mix:
+def _game_layer(folder: Path, layer: dict[str, Any], d: int, pic: Any) -> tuple[Any, int, int, dict[str, Any]]:
+    """게임 그림 겹: (가림판, x, y, 색 이름마다의 몫)."""
+    import numpy as np
+    from PIL import Image
+
+    kind = game_art.PICS[layer["pic"]][1]
+    if kind == "mask":
+        x, y, w, h = (round(v * d) for v in layer["rect"])
+        return np.asarray(pic.resize((w, h), Image.Resampling.LANCZOS), np.float32) / 255, x, y, {layer["role"]: 1}
+    mask, x, y = _layer_mask(folder, {**layer, "draw": "mask"}, d)
+    # 가림판이 덮는 곳에 놓일 만큼만 줄여요
+    ax, ay, aw, ah = (v * d for v in layer["at"])
+    kx, ky = pic.width / aw, pic.height / ah
+    box = ((x - ax) * kx, (y - ay) * ky, (x + mask.width - ax) * kx, (y + mask.height - ay) * ky)
+    safe = (max(0.0, box[0]), max(0.0, box[1]), min(float(pic.width), box[2]), min(float(pic.height), box[3]))
+    size = (max(1, round((safe[2] - safe[0]) / kx)), max(1, round((safe[3] - safe[1]) / ky)))
+    part = np.asarray(pic.resize(size, Image.Resampling.LANCZOS, box=safe), np.float32)
+    left, top = round((safe[0] - box[0]) / kx), round((safe[1] - box[1]) / ky)
+    pads = ((top, max(0, mask.height - top - part.shape[0])), (left, max(0, mask.width - left - part.shape[1])))
+    part = np.pad(part, pads + ((0, 0),) * (part.ndim - 2), mode="edge")[:mask.height, :mask.width]
+    a = np.asarray(mask, np.float32) / 255
+    if kind == "color":
+        return a, x, y, {OWN: part}
+    dark, light = layer["roles"]
+    return a, x, y, {dark: 1 - part / 255, light: part / 255}
+
+
+def mix(folder: Path, shape: dict[str, Any], art_name: str, pics: dict[str, Any] | None = None) -> Mix:
     """겹을 다 겹친 뒤 점마다 어느 색이 얼마나 남는지. 색 스킨과 상관없어서 한 번만 셈하고, 색은 `render` 가 곱해요."""
     import numpy as np
 
@@ -369,14 +431,19 @@ def mix(folder: Path, shape: dict[str, Any], art_name: str) -> Mix:
     wide, high = int(art["size"][0]) * d, int(art["size"][1]) * d
     part: dict[str, Any] = {}
     alpha = np.zeros((high, wide), dtype=np.float32)
-    for layer in art["layers"]:
+    layers = [one for layer in art["layers"] for one in ([layer] if layer["draw"] != "game" or pics else layer.get("else", []))]
+    for layer in layers:
         whole = layer if layer["draw"] != "mask" or layer.get("rect") else {**layer, "rect": [0, 0, *art["size"]]}
-        mask, x, y = _layer_mask(folder, whole, d)
-        a = np.asarray(mask, dtype=np.float32) / 255
+        if layer["draw"] == "game":
+            a, x, y, share = _game_layer(folder, layer, d, pics[layer["pic"]])
+        else:
+            mask, x, y = _layer_mask(folder, whole, d)
+            a, share = np.asarray(mask, dtype=np.float32) / 255, {layer.get("role"): 1}
         x0, y0, x1, y1 = max(0, x), max(0, y), min(wide, x + a.shape[1]), min(high, y + a.shape[0])
         if x1 <= x0 or y1 <= y0:
             continue
-        a, at = a[y0 - y:y1 - y, x0 - x:x1 - x], np.s_[y0:y1, x0:x1]
+        cut, at = np.s_[y0 - y:y1 - y, x0 - x:x1 - x], np.s_[y0:y1, x0:x1]
+        a = a[cut]
         if layer["draw"] == "gradient":
             lo, hi = layer.get("to", [0, 1])
             a = lo + (hi - lo) * a
@@ -387,8 +454,12 @@ def mix(folder: Path, shape: dict[str, Any], art_name: str) -> Mix:
         total = a + alpha[at] * (1 - a)
         k = np.divide(a, total, out=np.zeros_like(a), where=total > 0)
         for old in part.values():
-            old[at] *= 1 - k
-        part.setdefault(layer["role"], np.zeros_like(alpha))[at] += k
+            old[at] *= (1 - k)[..., None] if old.ndim == 3 else 1 - k
+        for role, much in share.items():
+            if role == OWN:
+                part.setdefault(OWN, np.zeros((high, wide, 3), dtype=np.float32))[at] += k[..., None] * much[cut]
+            else:
+                part.setdefault(role, np.zeros_like(alpha))[at] += k * (much[cut] if hasattr(much, "shape") else much)
         alpha[at] = total
     return part, alpha
 
@@ -400,11 +471,11 @@ def render(folder: Path, shape: dict[str, Any], art_name: str, palette: dict[str
 
     part, alpha = mixed or mix(folder, shape, art_name)
     out = np.zeros((*alpha.shape, 4), dtype=np.uint8)
-    tones = {r: _rgb(palette[(roles or {}).get(r, r)]) for r in part}
+    tones = {r: _rgb(palette[(roles or {}).get(r, r)]) for r in part if r != OWN}
     for c in range(3):
         one = np.full(alpha.shape, 0.5, dtype=np.float32)
         for r, share in part.items():
-            one += share * np.float32(tones[r][c])
+            one += share[..., c] if r == OWN else share * np.float32(tones[r][c])
         out[..., c] = np.minimum(one, 255)
     out[..., 3] = np.minimum(alpha * 255 + 0.5, 255)
     return Image.fromarray(out, "RGBA")
@@ -419,7 +490,7 @@ def _file_of(image: dict[str, Any]) -> str:
 def _palettes() -> list[dict[str, Any]]:
     from ingame import settings
 
-    return [p for p in settings.palettes()["palettes"] if p["status"] == "ready"]
+    return [p for p in settings.palettes()["palettes"] if p["status"] == "ready" and p["id"] != "original"]  # 원작 색으로는 꼴을 안 써요
 
 
 def _intact_png(path: Path) -> bool:
@@ -489,6 +560,18 @@ def _swap_colors(stage: Path, dest: Path, colors: list[str]) -> None:
     shutil.rmtree(old, ignore_errors=True)
 
 
+def _pics_of(shape: dict[str, Any]) -> set[str]:
+    return {layer["pic"] for art in shape["art"].values() for layer in art["layers"] if layer["draw"] == "game"}
+
+
+def _game_mark(out: Path) -> str:
+    """만들어 둔 그림이 어느 게임 그림으로 만든 것인지. 적힌 것이 없으면 빈칸이에요."""
+    try:
+        return (out / "game.txt").read_text(encoding="ascii")
+    except (OSError, UnicodeError):
+        return ""
+
+
 def verified_cache(cache_dir: Path, root: Path = HERE) -> dict[str, dict[str, Path]]:
     """지금 쓰는 색과 꼴에 맞고 모든 그림이 온전한 묶음만 골라요. 설치 중에는 새로 굽지 않아요."""
     if not cache_dir.is_dir():
@@ -496,8 +579,10 @@ def verified_cache(cache_dir: Path, root: Path = HERE) -> dict[str, dict[str, Pa
     return build(cache_dir, root, check_only=True)
 
 
-def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None, *, check_only: bool = False) -> dict[str, dict[str, Path]]:
-    """고를 수 있는 꼴 × 색 그림을 만들어요. `{shape_<꼴>/<색>/<파일>: 만든 파일}` 이에요. 바뀐 것이 없으면 그대로 써요."""
+def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None, *, check_only: bool = False, game: game_art.Reader | None = None) -> dict[str, dict[str, Path]]:
+    """고를 수 있는 꼴 × 색 그림을 만들어요. `{shape_<꼴>/<색>/<파일>: 만든 파일}` 이에요. 바뀐 것이 없으면 그대로 써요.
+
+    `game` 은 게임 그림을 이름으로 읽어 주는 함수예요. 없거나 못 읽으면 게임 그림 자리에 `else` 를 그려요."""
     made: dict[str, dict[str, Path]] = {}
     for shape_id, shape in usable(root).items():
         if only and shape_id not in only:
@@ -509,10 +594,16 @@ def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None, *, 
             shape_made: dict[str, Path] = {}
             stale: list[tuple[str, Path, dict[str, str], str]] = []
             palettes = _palettes()
+            pic_names = _pics_of(shape)
+            raws = game_art.read(pic_names, game)
+            fresh = game_art.stamp(raws)
             for pal in palettes:
                 tone = colors(pal)
-                mark = hashlib.sha256((source + json.dumps(tone, sort_keys=True)).encode()).hexdigest()
                 out = cache_dir / f"shape_{shape_id}" / pal["id"]
+                own = fresh or (_game_mark(out) if pic_names and game is None else "")  # 게임을 못 보는 자리에서는 만들어 둔 것을 믿어요
+                mark = hashlib.sha256((source + json.dumps(tone, sort_keys=True) + own).encode()).hexdigest()
+                if own and not fresh and not _cache_ready(out, mark, files):
+                    mark = hashlib.sha256((source + json.dumps(tone, sort_keys=True)).encode()).hexdigest()
                 if not _cache_ready(out, mark, files):
                     stale.append((pal["id"], out, tone, mark))
                 shape_made.update({f"shape_{shape_id}/{pal['id']}/{n}": out / n for n in files})
@@ -529,6 +620,7 @@ def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None, *, 
                 from PIL import Image  # noqa: F401
 
                 cache_dir.mkdir(parents=True, exist_ok=True)
+                pics = game_art.paint(pic_names, raws)
                 stage = Path(tempfile.mkdtemp(prefix=f".shape_{shape_id}.tmp.", dir=cache_dir))
                 try:
                     for pal_id, _, _, _ in stale:
@@ -536,7 +628,7 @@ def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None, *, 
 
                     def paint(names: list[str]) -> None:
                         image = files[names[0]]
-                        mixed = mix(folder, shape, image["art"])
+                        mixed = mix(folder, shape, image["art"], pics)
                         for pal_id, _, tone, _ in stale:
                             dst_dir = stage / pal_id
                             render(folder, shape, image["art"], tone, image.get("roles"), mixed).save(dst_dir / names[0], compress_level=6)
@@ -550,6 +642,8 @@ def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None, *, 
                         raise ValueError("그리는 동안 꼴이나 색 자료가 바뀌었어요. 다시 적용해 주세요.")
                     for pal_id, _, _, mark in stale:
                         (stage / pal_id / "made.txt").write_text(mark, encoding="ascii")
+                        if pics:
+                            (stage / pal_id / "game.txt").write_text(fresh, encoding="ascii")
                     _swap_colors(stage, cache_dir / f"shape_{shape_id}", [pal_id for pal_id, *_ in stale])
                 finally:
                     shutil.rmtree(stage, ignore_errors=True)
@@ -562,7 +656,7 @@ def build(cache_dir: Path, root: Path = HERE, only: list[str] | None = None, *, 
 # ---- 게임 안 코드에 넘기는 값 ------------------------------------------------
 
 def option_values() -> list[dict[str, Any]]:
-    return [{"value": "original", "text": "기본"},  # 원작 그대로예요. 넷이 한 줄에 들어가게 짧게 적어요
+    return [{"value": "original", "text": "원작 그대로"},
             *({"value": k, "text": s["name"], "needs": f"shape_{k}"} for k, s in usable().items())]
 
 
@@ -582,10 +676,11 @@ def runtime_source() -> dict[str, Any]:
     if not shapes:
         return {"shapes": {}, "colors": {}, "edges": {}}
     import ko_patch
+    from ingame import settings
 
     edges_fp = ko_patch.translations_dir(HERE.parent.parent) / "portrait-edges.json"
     edges = json.loads(edges_fp.read_text(encoding="utf-8-sig"))["edges"] if edges_fp.is_file() else {}
-    return {"shapes": shapes, "colors": {p["id"]: colors(p) for p in _palettes()},
+    return {"shapes": shapes, "colors": {p["id"]: colors(p) for p in settings.palettes()["palettes"]},
             "edges": {k[2:10]: v for k, v in edges.items()}}
 
 
@@ -595,7 +690,6 @@ def main(argv: list[str]) -> int:
     for k, s in shapes.items():
         print(f"  {k}: {s['name']} · {s['status']} · 그림 {len(s['images'])}장 · {s['density']}배")
     if argv[:1] == ["--sheet"]:
-        os.environ["TOUQI_SHAPE_SAMPLES"] = "1"
         made = build(Path(argv[1]))
         print(f"  그림 {sum(map(len, made.values()))}장을 만들었어요")
     return 0

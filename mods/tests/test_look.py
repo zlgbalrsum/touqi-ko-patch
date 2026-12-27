@@ -12,6 +12,7 @@ import re
 import subprocess
 import tempfile
 import threading
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 MODS_DIR = Path(__file__).resolve().parents[1]
@@ -24,7 +25,7 @@ from companion import server as companion  # noqa: E402
 from look import look  # noqa: E402
 
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]")
-SCREENS = [MODS_DIR / p for p in ("gui/index.html", "gui/gui.js", "gui/gui.css", "gui/skins.json", "look/base.css", "look/look.js", "look/icons.json",
+SCREENS = [MODS_DIR / p for p in ("gui/index.html", "gui/gui.js", "gui/gui.css", "gui/skins.json", "look/base.css", "look/look.js", "look/icons.json", "look/icons.css",
                                   "companion/web/index.html", "companion/web/app.js", "companion/web/style.css")]
 
 
@@ -55,15 +56,27 @@ def serve(server) -> int:
     return int(server.server_address[1])
 
 
-def test_tab_icon_is_the_seal() -> None:
-    """탭 아이콘은 화면의 도장과 같은 그림이고, 고른 색을 따라가요."""
+def test_tab_icon_is_the_lantern() -> None:
+    """탭은 고른 색의 등롱이에요. 도장은 화면 안에서만 써요."""
+    import io
+    from PIL import Image
+
     with tempfile.TemporaryDirectory() as tmp:
         for hue in look.source()["hues"]:
             state = Path(tmp) / hue["id"]
             look.save(state, {"hue": hue["id"]})
             page = look.render("<head><!--look--></head>", state)
             assert page.count('rel="icon"') == 1 and look.tab_icon(hue["id"]) in page
-            assert "%23" + look.colors(hue["id"], "day")["strip-icon"].lstrip("#") in page
+            name = f"/look/lantern-{hue['id']}.ico"
+            assert name in page
+            content, payload = look.asset(name)
+            assert content == "image/x-icon"
+            with Image.open(io.BytesIO(payload)) as icon:
+                assert icon.format == "ICO" and icon.ico.sizes() == {(n, n) for n in (16, 24, 32, 48, 64)}
+                for size in icon.ico.sizes():
+                    assert icon.ico.getimage(size).getbbox() == (0, 0, *size)
+    assert look.asset("/look/lantern-../look.py") is None
+    assert look.asset("/favicon.ico") == look.asset("/look/lantern-jusa.ico")
 
 
 def test_colors_have_one_source() -> None:
@@ -80,7 +93,7 @@ def test_colors_have_one_source() -> None:
             found = re.findall(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?=[;\s,)])|rgba?\(\d", fp.read_text(encoding="utf-8"))
             assert not [c for c in found if c not in ("#000", "rgba(0")], (fp.name, found[:5])
     used = {v for fp in SCREENS for v in re.findall(r"var\(--([\w-]+)[,)]", fp.read_text(encoding="utf-8")) if not v.startswith("sk-")}
-    made = set(re.findall(r"--([\w-]+):", css + "".join(fp.read_text(encoding="utf-8") for fp in [*SCREENS, MODS_DIR / "mod_gui.py"]))) | {"c", "read", "header-h", "player-h", "w"} | {"pb", "pl", "pd", "pt", "pn", "pnt"}   # 스크립트와 스킨 견본이 넣는 값
+    made = set(re.findall(r"--([\w-]+):", css + "".join(fp.read_text(encoding="utf-8") for fp in [*SCREENS, MODS_DIR / "mod_gui.py"]))) | {"c", "read", "header-h", "player-h", "w", "cp-vh"} | {"pb", "pl", "pd", "pt", "pn", "pnt"}   # 스크립트와 스킨 견본이 넣는 값
     assert used <= made, used - made
 
 
@@ -104,6 +117,41 @@ def test_own_icons_and_no_emoji() -> None:
     for fp, t in text.items():
         assert not EMOJI.search(t), (fp.name, EMOJI.search(t))
     assert not re.search(r"\b(confirm|alert)\(", text[MODS_DIR / "gui/gui.js"]), "브라우저 기본 창은 쓰지 않아요"
+
+
+def test_every_icon_follows_the_house_rules() -> None:
+    """그림마다: 읽히는 SVG · 정한 class 만 · 조각은 색 둘까지 · 움직임이 있고 정해 둔 이름 · 늦춤 140ms 까지."""
+    css = (look.LOOK_DIR / "icons.css").read_text(encoding="utf-8")
+    moves = set(re.findall(r"@keyframes ic-(\w+)", css)) - {"lit"}
+    used = set()
+    assert len(look.icons()) == 46
+    for name, svg in look.icons().items():
+        nodes = list(ET.fromstring(f"<svg>{svg}</svg>").iter())[1:]
+        assert {n.tag for n in nodes} <= {"g", "path"}, name
+        kinds = {n.get("class") for n in nodes if n.tag == "path"}
+        assert kinds <= {"l", "f", "d", "dl", "g", "gl"} and kinds & {"l", "f"}, (name, kinds)
+        mine = {n.get("data-m") for n in nodes} - {None}
+        assert mine, f"{name}: 누르면 움직이는 부분이 있어야 해요"
+        used |= mine
+        for n in nodes:
+            assert n.get("data-m") or not {"data-x", "data-t"} & set(n.attrib), name
+            assert all(int(v) <= 140 for v in re.findall(r"--dl:(\d+)ms", n.get("style", ""))), name
+        assert any("data-x" not in n.attrib for n in nodes if n.get("data-m")), f"{name}: 「적음」에서도 하나는 움직여야 해요"
+    assert used == moves, used ^ moves
+    assert [int(v) for v in re.findall(r"--ms:(\d+)ms", css)] == [760, 340], "늦춤 140 을 더해 많음 900 · 적음 480ms 안이에요"
+    assert "prefers-reduced-motion:reduce" in (look.LOOK_DIR / "base.css").read_text(encoding="utf-8")
+
+
+def test_embers_stay_red_and_visible() -> None:
+    red = look.source()["ember"]
+    for h in look.source()["hues"]:
+        for t in ("day", "night"):
+            c = look.colors(h["id"], t)
+            assert c["ember"] == look.colors(red, t)["main-icon"], "불씨색은 어느 색을 골라도 같아요"
+            for icon, faces in (("ember", ("paper", "soft", "sel", "desk", "field", "tint", "warn-face")), ("ember-gold", ("paper", "soft", "sel", "desk")),
+                                ("strip-ember", ("strip",)), ("strip-ember-gold", ("strip",))):
+                for face in faces:
+                    assert contrast(c[icon], c[face]) >= 3, (h["id"], t, icon, face, round(contrast(c[icon], c[face]), 2))
 
 
 def test_files_made_from_the_colors_are_fresh() -> None:
@@ -133,6 +181,16 @@ def test_both_screens_share_the_pick() -> None:
             assert json.loads(ask(g, "GET", "/api/look")[1])["hue"] == "ikki", "모드 창과 컴패니언은 같은 값을 읽어요"
             for port in (g, c):
                 assert ask(port, "GET", "/look.css")[0] == ask(port, "GET", "/look.js")[0] == ask(port, "GET", "/look/font-700.woff2")[0] == 200
+                assert "/look/lantern-ikki.ico" in ask(port, "GET", "/")[1]
+                for path in ("/favicon.ico", "/look/lantern-ikki.ico"):
+                    con = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                    try:
+                        con.request("GET", path)
+                        resp = con.getresponse()
+                        assert resp.status == 200 and (resp.getheader("Content-Type"), resp.read()) == look.asset(path)
+                    finally:
+                        con.close()
+                    assert ask(port, "GET", path, Host="evil.example")[0] == 403
         finally:
             companion.ko_patch.mod_state_dir, mod_manager.MOD_BACKUPS_DIR = real, real_dir
             for s in (gui, comp):

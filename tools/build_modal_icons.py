@@ -20,6 +20,7 @@ import json
 import math
 import re
 import urllib.parse
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -33,8 +34,8 @@ OUT = ROOT / "mods" / "assets" / "preview"
 STATE = ROOT / "tools" / "modal-icons.json"  # 구울 때의 재료 지문과 그림 해시
 SCALE = 2        # 화면에 놓을 크기의 몇 배로 구울지. 런타임의 LOOK_PICTURE_SCALE 과 짝이에요
 FINE = 8         # 이만큼 크게 그려 줄여요
-RECIPE = 1       # 굽는 셈을 바꾸면 올려요
-ICON_STROKE, MARK_STROKE, SEAL_STROKE = 1.9, 2.4, 2.6  # base.css 와 같은 값
+RECIPE = 2       # 굽는 셈을 바꾸면 올려요
+ICON_STROKE, SEAL_STROKE = 1.9, 2.6  # base.css 와 같은 값
 TABS = ("brush", "book", "blind", "lantern", "incense")
 
 Points = list[tuple[float, float]]
@@ -42,6 +43,22 @@ Points = list[tuple[float, float]]
 
 def _paths(svg: str) -> list[dict[str, str]]:
     return [{k: v for k, v in re.findall(r"([\w-]+)=[\"']([^\"']*)[\"']", tag)} for tag in re.findall(r"<path ([^>]*)/>", svg)]
+
+
+def still(svg: str) -> list[tuple[str, str]]:
+    """가만히 있을 때 보이는 획들: (종류, 길)."""
+    out: list[tuple[str, str]] = []
+
+    def walk(node: ET.Element) -> None:
+        if "data-t" in node.attrib:
+            return
+        if node.tag == "path":
+            out.append((node.attrib["class"], node.attrib["d"]))
+        for child in node:
+            walk(child)
+
+    walk(ET.fromstring(f"<svg>{svg}</svg>"))
+    return out
 
 
 def jobs() -> dict[str, dict[str, Any]]:
@@ -68,9 +85,13 @@ def jobs() -> dict[str, dict[str, Any]]:
         ink, dot = c["stripText"], c["stripIcon"]
         # 七 도장: 획은 뚫어 두면 뒤의 머리띠가 비쳐서 낮밤에 한 장으로 돼요
         out[f"look-{hue['id']}-seal.png"] = {"size": 30, "box": 24, "turn": -3, "layers": [["fill", seal["b"], dot, 0], ["cut", seal["c"], dot, SEAL_STROKE]]}
+        baked = {tuple(modal_look.solid(raw[k], raw["strip"]) for k in ("strip-ember", "strip-ember-gold")) for raw in (look.colors(hue["id"], tone) for tone in ("day", "night"))}
+        if len(baked) != 1:
+            raise ValueError(f"look.json: {hue['id']} 머리띠의 불씨색 · 금빛은 낮밤이 같아야 해요(머리띠 그림을 한 장으로 써요)")
+        ember, gold = baked.pop()
+        kinds = {"l": ("round", ink), "f": ("fill", ink), "d": ("fill", ember), "dl": ("round", ember), "g": ("fill", gold), "gl": ("round", gold)}  # icons.json 의 class
         for name in ("close", *TABS):
-            layers = [["fill", p["d"], dot, 0] if p.get("class") == "k" else ["line", p["d"], dot if p.get("class") == "l" else ink,
-                      MARK_STROKE if p.get("class") == "l" else ICON_STROKE] for p in _paths(icons[name])]
+            layers = [[kinds[c][0], d, kinds[c][1], ICON_STROKE if kinds[c][0] == "round" else 0] for c, d in still(icons[name])]
             if not layers:
                 raise ValueError(f"{name} 아이콘의 선이 비었어요.")
             out[f"look-{hue['id']}-{'close' if name == 'close' else 'tab-' + name}.png"] = {"size": 20, "box": 24, "turn": 0, "layers": layers}
@@ -137,6 +158,17 @@ def _stroke(draw: Any, pts: Points, closed: bool, width: float) -> None:
         draw.polygon(corner, fill=255)
 
 
+def _round_stroke(draw: Any, pts: Points, closed: bool, width: float) -> None:
+    """끝과 이음이 둥근 선."""
+    r = width / 2
+    for a, b in zip(pts, pts[1:] + pts[:1] if closed else pts[1:]):
+        if (long := math.dist(a, b)) > 1e-6:
+            nx, ny = -(b[1] - a[1]) / long * r, (b[0] - a[0]) / long * r
+            draw.polygon([(a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny), (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)], fill=255)
+    for x, y in pts:
+        draw.ellipse((x - r, y - r, x + r, y + r), fill=255)
+
+
 def paint(job: dict[str, Any]) -> Any:
     from PIL import Image, ImageChops, ImageDraw
 
@@ -151,6 +183,8 @@ def paint(job: dict[str, Any]) -> Any:
                 one = Image.new("L", (big, big), 0)
                 ImageDraw.Draw(one).polygon(pts, fill=255)
                 mask = ImageChops.difference(mask, one)
+            elif kind == "round":
+                _round_stroke(ImageDraw.Draw(mask), pts, closed, width * big / job["box"])
             else:
                 _stroke(ImageDraw.Draw(mask), pts, closed, width * big / job["box"])
         mask = mask.resize((size, size), Image.Resampling.BOX)
@@ -166,8 +200,19 @@ def paint(job: dict[str, Any]) -> Any:
     return img
 
 
+def lanterns(all_jobs: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """모드 창과 컴패니언에서 쓸 작은 등롱이에요. 어두운 탭·밝은 탭에서 모두 보이도록 바탕을 받쳐요."""
+    out = {}
+    for hue in look.source()["hues"]:
+        name, color = hue["id"], hue["day"]["strip"]
+        lamp = all_jobs[f"look-{name}-tab-lantern.png"]
+        back = ["fill", "M3 0H21L24 3V21L21 24H3L0 21V3Z", color, 0]
+        out[f"lantern-{name}.ico"] = {**lamp, "size": 32, "layers": [back, *lamp["layers"]]}
+    return out
+
+
 def fingerprint(all_jobs: dict[str, Any]) -> str:
-    return hashlib.sha256(json.dumps([RECIPE, SCALE, FINE, all_jobs], sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([RECIPE, SCALE, FINE, all_jobs, lanterns(all_jobs)], sort_keys=True).encode()).hexdigest()
 
 
 def png_size(data: bytes) -> tuple[int, int]:
@@ -197,6 +242,10 @@ def problems(out: Path = OUT, state_path: Path = STATE) -> list[str]:
             bad.append(f"크기가 달라요: {name}")
         elif hashlib.sha256(data).hexdigest() != state["files"].get(name):
             bad.append(f"구운 그림과 달라요: {name}")
+    for name in lanterns(all_jobs):
+        fp = look.LOOK_DIR / name
+        if not fp.is_file() or hashlib.sha256(fp.read_bytes()).hexdigest() != state["files"].get(name):
+            bad.append(f"탭 아이콘이 없거나 구운 그림과 달라요: {name}")
     return bad + [f"안 쓰는 그림이 남았어요: {p.name}" for p in sorted(out.glob("look-*.png")) if p.name not in all_jobs]
 
 
@@ -213,15 +262,19 @@ def main() -> int:
                 buffer = io.BytesIO()
                 paint(job).save(buffer, format="PNG", optimize=True)
                 outputs[OUT / name] = buffer.getvalue()
+            for name, job in lanterns(all_jobs).items():
+                buffer = io.BytesIO()
+                paint(job).save(buffer, format="ICO", sizes=[(n, n) for n in (16, 24, 32, 48, 64)])
+                outputs[look.LOOK_DIR / name] = buffer.getvalue()
             files = {path.name: hashlib.sha256(data).hexdigest() for path, data in sorted(outputs.items())}
             outputs[STATE] = (json.dumps({"source": fingerprint(all_jobs), "files": files}, indent=1) + "\n").encode()
             write_outputs(outputs)
-            print(f"{len(files)}장을 구웠어요: {OUT.relative_to(ROOT).as_posix()}")
+            print(f"게임 안 그림 {len(all_jobs)}장과 탭 아이콘 {len(files) - len(all_jobs)}개를 구웠어요.")
         except (OSError, ValueError, KeyError, TypeError, IndexError, RuntimeError, ImportError) as exc:
             print(f"아이콘을 만들지 못했어요. 원본과 출력 폴더를 확인해 주세요. {exc}", file=sys.stderr)
             return 1
     bad = problems()
-    print("\n".join(bad + ["python -B tools/build_modal_icons.py 를 돌려 주세요"]) if bad else f"모두 맞아요({len(jobs())}장)")
+    print("\n".join(bad + ["python -B tools/build_modal_icons.py 를 돌려 주세요"]) if bad else "게임 안 그림과 탭 아이콘이 모두 맞아요.")
     return bool(bad)
 
 

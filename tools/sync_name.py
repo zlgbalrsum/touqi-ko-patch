@@ -29,7 +29,7 @@ TEXT_EXTS = {".py", ".json", ".txt", ".md", ".bat", ".cmd", ".js", ".css", ".htm
 ART = "docs/play-on-phone/"
 # 사람이 이름을 보는 자리. 다른 이름이 손으로 들어오면 여기서 걸려요
 SHOWN = {
-    "README.md": ">《{}(頭七)》 비공식 한국어 패치</h1>",
+    "README.md": ">《{}(頭七)》<br>비공식 한국어 패치</h1>",
     "docs/head.svg": 'aria-label="{} 한국어 패치"',
     "mods/gui/index.html": "<title>{} 한국어 패치</title>",
     "mods/companion/web/index.html": "<title>{} 컴패니언</title>",

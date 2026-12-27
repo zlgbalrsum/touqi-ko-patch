@@ -103,9 +103,9 @@ def lines(value: Any, depth: int = 0) -> str:
 
 
 def skin_json(path: Path, kit: Kit, more_art: dict[str, Any] | None = None, more_images: dict[str, Any] | None = None) -> bytes:
-    """손으로 적은 art · images 는 그대로 두고, 여기서 만드는 화면 줄만 새로 채운 skin.json."""
+    """art · images 를 굽는 대본이 만든 줄로 새로 채운 skin.json. 대본에서 뺀 그림은 여기서도 빠져요."""
     data = json.loads(path.read_text(encoding="utf-8"))
     art, images = dress(kit)
-    data["art"] = data["art"] | (more_art or {}) | art
-    data["images"] = data["images"] | (more_images or {}) | images
+    for key, new in (("art", (more_art or {}) | art), ("images", (more_images or {}) | images)):
+        data[key] = {k: new[k] for k in data[key] if k in new} | new  # 적힌 차례는 그대로예요
     return (lines(data) + "\n").encode("utf-8")

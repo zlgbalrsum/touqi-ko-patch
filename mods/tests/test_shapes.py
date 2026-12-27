@@ -18,11 +18,10 @@ from pathlib import Path
 from unittest import SkipTest
 
 sys.dont_write_bytecode = True
-os.environ["TOUQI_SHAPE_SAMPLES"] = "1"  # 설정 창에는 안 나오는 본보기까지 켜서 시험해요
 HERE = Path(__file__).resolve().parent
 MODS_DIR = HERE.parent
 sys.path[:0] = [str(HERE), str(MODS_DIR), str(MODS_DIR.parent / "tools")]
-from materials import use_main_checkout  # noqa: E402
+from materials import material, use_main_checkout  # noqa: E402
 
 use_main_checkout()
 
@@ -31,7 +30,7 @@ from skins import shapes  # noqa: E402
 
 MATERIAL_ROOT = Path(os.environ.get("TOUQI_KO_DIR") or MODS_DIR.parent)
 ORIGINALS = MATERIAL_ROOT / "backups" / "original"
-TR_DIR = MATERIAL_ROOT / "translations"
+TR_DIR = material("translations")  # 사본에서 고친 번역으로 줄바꿈을 검증해요.
 PALETTES = json.loads((MODS_DIR / "ingame" / "palettes.json").read_text(encoding="utf-8"))
 
 
@@ -147,7 +146,7 @@ def _all_lines() -> dict:
     # 한글 이름표와 이야기 본문은 같은 작업 폴더의 자료를 써요.
     shown_names = set()
     for filename in ("glossary.json", "glossary-hanja.json"):
-        table = TR_DIR / filename
+        table = material("translations/" + filename)
         if not table.is_file():
             raise SkipTest(f"{filename} 자료가 없어 두 가지 이름 표기를 함께 볼 수 없어요")
         shown = load_speaker_glossary(table)
@@ -164,11 +163,41 @@ def test_every_line_of_the_game() -> None:
         path.write_text(json.dumps(_all_lines(), ensure_ascii=False), encoding="utf-8")
         got = _run("shape_suites.js", {"ALL_LINES": str(path)})
     print(f"  서로 다른 대사 {got['lines']:,}줄 × {got['runs']}가지 · 이름 {got['names']}개 · 선택지 {got['choices']}개 · 저절로 줄인 것 {got['squeezed']:,}번")
-    assert got["lines"] > 40000 and got["runs"] == 9 + 6 * len(got["shapes"])
+    assert got["lines"] > 40000 and got["runs"] == 9 + 6 * len(got["shapes"]) and got["shapes"] == ["maedan"]
     print(f"  줄 사이가 글자보다 {got['air']} 넘게 안 벌어진 대사(글꼴을 따로 고름) {got['tight']} · 원작부터 왼쪽 인물 위에 놓인 해설 {got['over_person']}줄")
     # 원작 이야기가 인물 위에 겹쳐 놓은 해설만 인물 안에서 시작해요. 줄이 붙는 대사는 여기 적은 수보다 늘지 않아야 해요
     assert got["over_person"] == 11, got["over_person"]
-    assert all(got["tight"][k] <= most for k, most in {"realga": 47, "realna": 0, "realda": 28}.items()), got["tight"]
+    assert all(got["tight"][k] <= most for k, most in {"maedan": 27}.items()), got["tight"]
+
+
+def _face_file(folder: Path) -> tuple[Path, list[str]]:
+    """글꼴 모음의 표에 글자마다의 폭을 더한 파일. 화면 글꼴로 넘어가는 글자의 폭은 조선굴림에서 읽어요."""
+    from fontTools.ttLib import TTFont
+    from ingame import screen_font as sf
+
+    info = sf.faces_table()
+    wide: dict[str, float] = {}
+    for path in (sf.CHOSUNGU, sf.FACES / "faces.ttf"):
+        font = TTFont(path)
+        metrics, per = font["hmtx"], font["head"].unitsPerEm
+        wide |= {chr(c): metrics[g][0] / per for c, g in font.getBestCmap().items() if c <= 0xFFFF}
+    lacks = "".join(chr(c) for c in sorted(sf._drawable() - sf.characters(sf.CHOSUNGU.read_bytes())) if c > 32)
+    out = folder / "faces.json"
+    out.write_text(json.dumps({"info": {**info, "lacks": lacks}, "wide": wide}, ensure_ascii=False), encoding="utf-8")
+    return out, list(info["map"])
+
+
+def test_every_line_in_every_collected_face() -> None:
+    """모음 글꼴 아홉으로 모든 대사 · 이름 · 선택지를 스킨과 원작에 놓아 봐요. 칸을 넘거나 줄이 겹치면 안 돼요."""
+    _require_originals("filemap.bin")
+    with tempfile.TemporaryDirectory(prefix="touqi_faces_") as tmp:
+        path = Path(tmp) / "lines.json"
+        path.write_text(json.dumps(_all_lines(), ensure_ascii=False), encoding="utf-8")
+        table, ids = _face_file(Path(tmp))
+        for font in ids:
+            got = _run("shape_suites.js", {"ALL_LINES": str(path), "FACES": str(table), "FACE_IDS": font})
+            print(f"  {font}: 대사 {got['lines']:,}줄 × 4가지 · 저절로 줄인 것 {got['faces'][font]['shrunk']:,} · 도트로 메운 글자 {got['faces'][font]['dots']:,}")
+            assert got["lines"] > 40000
 
 
 def test_every_timed_choice_of_the_game() -> None:
@@ -195,13 +224,34 @@ def test_every_timed_choice_of_the_game() -> None:
     assert (got["events"], got["fixed"], got["free"]) == (196, 190, 6), got
 
 
-def test_original_is_the_default_and_samples_stay_hidden() -> None:
+def test_original_is_the_default() -> None:
     options = {o["key"]: o for o in settings.schema()["options"]}
     assert options["shape"]["default"] == "original" and options["shape"]["values"][0]["value"] == "original"
-    code = "import sys; sys.path.insert(0, sys.argv[1]); from skins import shapes; from ingame import settings; o = [x for x in settings.schema()['options'] if x['key'] == 'shape'][0]; print([v['value'] for v in o['values']], o.get('ready'), [s for s in shapes.usable()])"
-    env = {k: v for k, v in os.environ.items() if k != "TOUQI_SHAPE_SAMPLES"}
-    out = subprocess.run([sys.executable, "-B", "-c", code, str(MODS_DIR)], capture_output=True, text=True, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    assert "sample" not in out.stdout and "original" in out.stdout, out.stdout + out.stderr
+    assert [v["value"] for v in options["shape"]["values"]] == ["original", "maedan"] and list(shapes.usable()) == ["maedan"]
+
+
+def test_menu_hit_areas_do_not_overlap() -> None:
+    """쪽지·띠·돌아가기의 투명한 가장자리까지 확인해요. 조작 설명을 가리켜도 저장 위로 내려오면 안 돼요."""
+    from skins import screens
+
+    shape = shapes.load(strict=True)["maedan"]
+    x, y, *_ = screens.MENU_BACK
+    names = (*screens.MENU, ("菜单返回", "菜单返回", "돌아가기", x, y))
+    boxes = {}
+    for plain, hover, label, x, y in names:
+        for name in (plain, hover):
+            info = shape["images"][f"Graphics/Button/{name}.png"]
+            dx, dy = info.get("at", (0, 0))
+            w, h = shape["art"][info["art"]]["size"]
+            a, b = x + dx, y + dy
+            box = (a, b, a + w, b + h)
+            assert 0 <= a < a + w <= 960 and 0 <= b < b + h <= 540, (label, box)
+            assert boxes.setdefault(label, box) == box, (label, "가리키면 누르는 자리가 바뀌어요")
+    assert len(boxes) == 10
+    for label, (a, b, c, d) in boxes.items():
+        for other, (e, f, g, h) in boxes.items():
+            if other != label:
+                assert c <= e or g <= a or d <= f or h <= b, (label, other, "누르는 자리가 겹쳐요")
 
 
 def test_every_color_skin_fits_every_shape() -> None:
@@ -213,7 +263,7 @@ def test_every_color_skin_fits_every_shape() -> None:
     with tempfile.TemporaryDirectory(prefix="touqi_shape_") as tmp:
         shapes.build(Path(tmp))
         for sid, shape in src["shapes"].items():
-            for pid in src["colors"]:
+            for pid in (c for c in src["colors"] if c != "original"):  # 원작 색으로는 꼴을 안 써요
                 for norm, file in shape["files"].items():
                     with Image.open(Path(tmp) / f"shape_{sid}" / pid / file["file"]) as im:
                         assert im.size == (file["w"] * shape["density"], file["h"] * shape["density"]), (sid, pid, norm)
@@ -235,46 +285,38 @@ def test_deploy_only_what_can_be_picked() -> None:
         shutil.copytree(MODS_DIR / "assets" / "fonts", mods / "assets" / "fonts")
         shapes.build(mods / "skins" / "cache")
         pim.deploy_loose_assets(root, game, mods)
-        files = {f["file"] for f in shapes.runtime_source()["shapes"]["sample"]["files"].values()}
-        for pid in shapes.runtime_source()["colors"]:
-            assert {p.name for p in (game / "Asset" / "mod" / "shape_sample" / pid).glob("*")} == files, pid
-        assert (game / "Asset" / "mod" / "fonts" / "notosanshd" / "52.xfi").is_file()
-        os.environ.pop("TOUQI_SHAPE_SAMPLES")
-        try:
-            empty = root / "empty"
-            (empty / "Asset").mkdir(parents=True)
-            available = pim.deploy_loose_assets(root, empty, mods)["compact_index"]["have"]
-            assert "shape_sample" not in available and not (empty / "Asset" / "mod" / "shape_sample").exists()
-            if not shapes.usable():
-                assert not list((empty / "Asset").rglob("shape_*")) and not list((empty / "Asset").rglob("notosanshd"))
-            else:
-                before = {p: p.stat().st_size for p in (empty / "Asset" / "mod").glob("shape_*/*/*.png")}
-                assert before
-                font = empty / "Asset" / "mod" / "fonts" / "notosanshd" / "52.xfi"
-                font.rename(root / "saved.xfi")
-                (mods / "skins" / "cache").rename(root / "cache")
-                pim.deploy_loose_assets(root, empty, mods)
-                assert font.read_bytes() == (root / "saved.xfi").read_bytes()
-                assert all(p.stat().st_size == size for p, size in before.items())
-        finally:
-            os.environ["TOUQI_SHAPE_SAMPLES"] = "1"
+        files = {f["file"] for f in shapes.runtime_source()["shapes"]["maedan"]["files"].values()}
+        for pid in (c for c in shapes.runtime_source()["colors"] if c != "original"):
+            assert {p.name for p in (game / "Asset" / "mod" / "shape_maedan" / pid).glob("*")} == files, pid
+        assert (game / "Asset" / "mod" / "fonts" / "notoserifhd" / "52.xfi").is_file()
+        empty = root / "empty"
+        (empty / "Asset").mkdir(parents=True)
+        assert "shape_maedan" in pim.deploy_loose_assets(root, empty, mods)["compact_index"]["have"]
+        before = {p: p.stat().st_size for p in (empty / "Asset" / "mod").glob("shape_*/*/*.png")}
+        assert before
+        font = empty / "Asset" / "mod" / "fonts" / "notoserifhd" / "52.xfi"
+        font.rename(root / "saved.xfi")
+        (mods / "skins" / "cache").rename(root / "cache")
+        pim.deploy_loose_assets(root, empty, mods)
+        assert font.read_bytes() == (root / "saved.xfi").read_bytes()
+        assert all(p.stat().st_size == size for p, size in before.items())
         if (mods / "skins" / "cache").exists():
             (mods / "skins" / "cache").rename(root / "cache")  # 꼴 그림을 만든 적이 없는 PC(한패만 깐 사람)
         for name, sharp in (("plain", False), ("game", True)):  # 이미 꼴이 깔린 게임에 한패를 덮어 깔면 글꼴도 이어져요
             (root / name / "Asset").mkdir(parents=True, exist_ok=True)
             have = pim.deploy_loose_assets(root, root / name, mods)["compact_index"]["have"]
-            assert (root / name / "Asset" / "mod" / "fonts" / "notosanshd").is_dir() == ("fonts/notosanshd" in have) == sharp, (name, have)
+            assert (root / name / "Asset" / "mod" / "fonts" / "notoserifhd").is_dir() == ("fonts/notoserifhd" in have) == sharp, (name, have)
 
 
 def test_wrong_skin_json_is_told_in_words() -> None:
-    good = json.loads((MODS_DIR / "skins" / "sample" / "skin.json").read_text(encoding="utf-8"))
-    shapes.check("sample", good)
+    good = json.loads((MODS_DIR / "skins" / "maedan" / "skin.json").read_text(encoding="utf-8"))
+    shapes.check("maedan", good)
 
     def broken(fn) -> None:
         data = copy.deepcopy(good)
         fn(data)
         try:
-            shapes.check("sample", data)
+            shapes.check("maedan", data)
         except ValueError as err:
             assert any("가" <= c <= "힣" for c in str(err)), err
         else:
@@ -288,12 +330,12 @@ def test_wrong_skin_json_is_told_in_words() -> None:
     broken(lambda d: d["text"].update(spacing="2"))
     broken(lambda d: d["dialog"].update(shift=[float("inf"), 0]))
     broken(lambda d: d["choice"].update(gap=False))
-    broken(lambda d: d["art"]["window"]["layers"].append(
+    broken(lambda d: d["art"]["band"]["layers"].append(
         {"draw": "gradient", "role": "paper", "rect": [0, 0, 2, 2], "dir": "top"}))
-    broken(lambda d: d["art"]["window"]["layers"].append(
+    broken(lambda d: d["art"]["band"]["layers"].append(
         {"draw": "gradient", "role": "paper", "rect": [0, 0, 2, 2], "to": [1]}))
     broken(lambda d: d["images"]["Graphics/Half/对话框0.png"].update(art="없는그림"))
-    broken(lambda d: d["art"]["window"]["layers"][0].update(role="없는색"))
+    broken(lambda d: d["art"]["band"]["layers"][0].update(role="없는색"))
     broken(lambda d: d["dialog"].update(rihgt=800))
 
 
@@ -309,7 +351,7 @@ def test_load_handles_bom_and_isolates_broken_json() -> None:
 
     # 실제 저장소의 skin.json 은 엄격 검사를 모두 통과해야 해요
     assert shapes.load(strict=True)
-    good = json.loads((MODS_DIR / "skins" / "sample" / "skin.json").read_text(encoding="utf-8"))
+    good = json.loads((MODS_DIR / "skins" / "maedan" / "skin.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="touqi_shape_bom_") as tmp:
         root = Path(tmp)
         (root / "goodbom").mkdir()
@@ -375,6 +417,12 @@ def test_rebuilds_empty_images_and_broken_stamps() -> None:
         assert "good" in shapes.build(cache, root=root) and stamp.is_file()
 
 
+def _two_palettes() -> list[dict]:
+    """지금 색은 하나뿐이라, 색 묶음 시험에서는 같은 색을 이름만 바꿔 둘로 써요."""
+    one = shapes._palettes()[0]
+    return [one, {**one, "id": "second"}]
+
+
 def test_only_current_complete_colors_can_be_installed() -> None:
     """더 이상 쓰지 않는 색과 그리는 동안 재료가 바뀐 꼴은 설치에 섞지 않아요."""
     import contextlib
@@ -384,7 +432,7 @@ def test_only_current_complete_colors_can_be_installed() -> None:
     with tempfile.TemporaryDirectory(prefix="touqi_shape_late_") as tmp:
         root, cache = Path(tmp) / "skins", Path(tmp) / "cache"
         _small_skin(root, "good")
-        palettes = shapes._palettes()[:2]
+        palettes = _two_palettes()
         with patch.object(shapes, "_palettes", return_value=palettes):
             shapes.build(cache, root)
             assert len(shapes.verified_cache(cache, root)["good"]) == 2
@@ -411,7 +459,7 @@ def test_palette_swap_failure_keeps_every_previous_color() -> None:
     import io
     from unittest.mock import patch
 
-    with tempfile.TemporaryDirectory(prefix="touqi_shape_swap_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="touqi_shape_swap_") as tmp, patch.object(shapes, "_palettes", return_value=_two_palettes()):
         root, cache = Path(tmp) / "skins", Path(tmp) / "cache"
         _small_skin(root, "aaa")
         _small_skin(root, "zzz")
@@ -441,6 +489,74 @@ def test_palette_swap_failure_keeps_every_previous_color() -> None:
         assert "aaa" in shapes.build(cache, root=root) and snapshot() != before
 
 
+def _cover_png() -> bytes:
+    """게임 표지 자리에 넣을 시험 그림. 진짜 게임 그림은 시험 자료에 넣지 않아요."""
+    import io
+
+    import numpy as np
+    from PIL import Image
+
+    y, x = np.mgrid[0:540, 0:960]
+    px = np.zeros((540, 960, 3), np.uint8)
+    px[..., 0] = np.where((x // 20 + y // 20) % 2, 230, 10)
+    out = io.BytesIO()
+    Image.fromarray(px).save(out, "PNG")
+    return out.getvalue()
+
+
+def test_game_pictures_are_read_from_the_game_and_have_a_stand_in() -> None:
+    """게임 그림 겹: 읽히면 그 그림, 못 읽으면 else. 게임 그림이 바뀌면 다시 굽고, 게임을 못 보는 자리에서는 만들어 둔 것을 믿어요."""
+    from PIL import Image
+
+    with tempfile.TemporaryDirectory(prefix="touqi_shape_game_") as tmp:
+        root, cache = Path(tmp) / "skins", Path(tmp) / "cache"
+        _small_skin(root, "good")
+        skin = root / "good" / "skin.json"
+        data = json.loads(skin.read_text(encoding="utf-8"))
+        layer = {"draw": "game", "pic": "incense", "file": "hole.png", "rect": [0, 0, 8, 8], "at": [0, 0, 8, 10],
+                 "else": [{"draw": "box", "role": "accent", "rect": [0, 0, 8, 8]}]}
+        data["art"]["box"]["layers"].append(layer)
+        skin.write_text(json.dumps(data), encoding="utf-8")
+        (root / "good" / "art").mkdir()
+        Image.new("L", (8, 8), 255).save(root / "good" / "art" / "hole.png")
+
+        def middle() -> tuple[int, ...]:
+            return Image.open(next(iter(shapes.verified_cache(cache, root)["good"].values()))).getpixel((4, 4))
+
+        accent = shapes._rgb(shapes.colors(shapes._palettes()[0])["accent"])
+        shapes.build(cache, root)
+        assert middle()[:3] == accent
+        shapes.build(cache, root, game=lambda _path: None)
+        assert middle()[:3] == accent
+        shapes.build(cache, root, game=lambda _path: _cover_png())
+        drawn = middle()
+        assert drawn[:3] != accent, drawn
+        shapes.build(cache, root)  # 게임을 못 보는 자리
+        assert middle() == drawn
+        shapes.build(cache, root, game=lambda _path: None)  # 게임 그림을 못 읽게 됐으면 대신 그릴 것으로
+        assert middle()[:3] == accent
+        for bad in ({"pic": "없는그림"}, {"at": [0, 0]}, {"else": [layer]}):
+            data["art"]["box"]["layers"][-1] = {**layer, **bad}
+            try:
+                shapes.check("good", data)
+            except ValueError:
+                continue
+            raise AssertionError(f"틀린 게임 그림 겹을 받았어요: {bad}")
+
+
+def test_no_game_picture_is_stored() -> None:
+    """저장소에는 가림판(회색)만 있어요. 게임 그림은 이름으로만 적혀요."""
+    from PIL import Image
+
+    folder = MODS_DIR / "skins" / "maedan"
+    for fp in [*folder.glob("art/*.png"), *folder.glob("theme/*.png")]:
+        with Image.open(fp) as im:
+            assert im.mode == "L", fp.name
+    shape = shapes.load(strict=True)["maedan"]
+    games = [layer for art in shape["art"].values() for layer in art["layers"] if layer["draw"] == "game"]
+    assert games and all(name == "title" or any("else" in one for one in games) for name in {g["pic"] for g in games})
+
+
 def test_build_is_atomic_and_isolates_corrupt_shape() -> None:
     """깨진 PNG 가 있는 꼴은 반쯤 찬 폴더를 남기지 않고 건너뛰며, 뒤 순서의 멀쩡한 꼴은 정상으로 구워요."""
     import contextlib
@@ -451,12 +567,12 @@ def test_build_is_atomic_and_isolates_corrupt_shape() -> None:
 
     from PIL import Image
 
-    good = json.loads((MODS_DIR / "skins" / "sample" / "skin.json").read_text(encoding="utf-8"))
+    good = json.loads((MODS_DIR / "skins" / "maedan" / "skin.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="touqi_shape_atomic_") as tmp:
         root = Path(tmp) / "skins"
         cache = Path(tmp) / "cache"
-        shutil.copytree(MODS_DIR / "skins" / "sample", root / "aaabad")
-        shutil.copytree(MODS_DIR / "skins" / "sample", root / "zzzgood")
+        shutil.copytree(MODS_DIR / "skins" / "maedan", root / "aaabad")
+        shutil.copytree(MODS_DIR / "skins" / "maedan", root / "zzzgood")
         for sid, order in (("aaabad", 1), ("zzzgood", 2)):
             (root / sid / "skin.json").write_text(json.dumps({**good, "status": "ready", "order": order}, ensure_ascii=False), encoding="utf-8")
         # aaabad 의 art PNG 를 실제로 깨뜨려 UnidentifiedImageError(OSError) 를 유발해요
@@ -470,7 +586,7 @@ def test_build_is_atomic_and_isolates_corrupt_shape() -> None:
         assert "aaabad" in err.getvalue(), err.getvalue()
         assert not (cache / "shape_aaabad").exists(), "실패한 꼴의 반쯤 찬 폴더가 남으면 안 돼요"
         assert not list(cache.glob(".shape_*")), f"임시 폴더가 남았어요: {list(cache.glob('.shape_*'))}"
-        assert (cache / "shape_zzzgood" / "original" / "made.txt").is_file()
+        assert (cache / "shape_zzzgood" / "meok" / "made.txt").is_file()
 
         # 읽다가 멈춘 PNG 도 손상된 그림 한 장으로만 처리해요.
         for error in (SyntaxError(), EOFError(), zlib.error(), Image.DecompressionBombError()):
@@ -479,13 +595,13 @@ def test_build_is_atomic_and_isolates_corrupt_shape() -> None:
 
         # 기존 멀쩡한 캐시가 있는 상태에서 뒤늦게 art PNG 가 깨져도 기존 캐시와 새 파일이 섞이지 않아요
         ok_png = next((root / "zzzgood" / "art").glob("*.png"))
-        old_stamp = (cache / "shape_zzzgood" / "original" / "made.txt").read_text(encoding="ascii")
+        old_stamp = (cache / "shape_zzzgood" / "meok" / "made.txt").read_text(encoding="ascii")
         ok_png.write_bytes(b"CORRUPTED_LATER")
         err2 = io.StringIO()
         with contextlib.redirect_stderr(err2):
             made2 = shapes.build(cache, root=root)
         assert "zzzgood" not in made2 and "zzzgood" in err2.getvalue()
-        assert (cache / "shape_zzzgood" / "original" / "made.txt").read_text(encoding="ascii") == old_stamp
+        assert (cache / "shape_zzzgood" / "meok" / "made.txt").read_text(encoding="ascii") == old_stamp
         assert not list(cache.glob(".shape_*"))
 
 
@@ -529,7 +645,7 @@ def test_loose_cache_survives_missing_pil_or_value_error() -> None:
                     return {"fake": {"name": "가짜"}}
 
                 @staticmethod
-                def build(_cache_dir, _err=exc_obj):
+                def build(_cache_dir, _err=exc_obj, **_more):
                     raise _err
 
             mod_manager._optional_import = lambda name: BrokenShapes if name == "skins.shapes" else None  # type: ignore[assignment]
@@ -558,15 +674,15 @@ def test_build_release_checks_shape_assets_and_zip_edges() -> None:
             return
         raise AssertionError(f"누락을 못 잡았어요: {sorted(drop)[:4]}")
 
-    must_fail({"skins/realga/skin.json"}, expected=ready)
+    must_fail({"skins/maedan/skin.json"}, expected=ready)
     must_fail({f"skins/{sid}/skin.json" for sid in ready})
-    mask_png = next(n for n in avail if n.startswith("skins/realga/art/") and not Path(n).name.startswith("text-"))
-    text_png = next(n for n in avail if n.startswith("skins/realga/art/text-"))
+    mask_png = next(n for n in avail if n.startswith("skins/maedan/art/") and not Path(n).name.startswith("text-"))
+    text_png = next(n for n in avail if n.startswith("skins/maedan/art/text-"))
     must_fail({mask_png})
     must_fail({text_png})
-    must_fail({"assets/fonts/notosanshd/52.xfi"})
-    must_fail({"assets/fonts/notosanshd/LICENSE.txt"})
-    must_fail({"assets/fonts/notosanshd/52-2.png"})
+    must_fail({"assets/fonts/notoserifhd/52.xfi"})
+    must_fail({"assets/fonts/notoserifhd/LICENSE.txt"})
+    must_fail({"assets/fonts/notoserifhd/52-2.png"})
     must_fail({"assets/fonts/notoserifhd/52-3.png"})
 
     # 배포 ZIP 배치(patch-data/portrait-edges.json)에서도 runtime_source() 가 인물 표를 읽어요
@@ -587,37 +703,6 @@ def test_build_release_checks_shape_assets_and_zip_edges() -> None:
             shapes.HERE = saved_here
             shapes.usable = saved_usable
         assert len(src["edges"]) > 10, len(src["edges"])
-
-
-def test_realda_pixel_negative_spacing_distinct_and_no_overlap() -> None:
-    """realda + 도트(notosanshd)에서 -2 / -3 / -4 의 실제 출력 폭이 서로 다르고, 실제 구운 글꼴 잉크가 0건 겹쳐요."""
-    got = _run("shape_suites.js", {"REALDA_OVERLAP": "1"})
-    import numpy as np
-    from PIL import Image
-    import build_font as bf
-
-    hd_dir = MODS_DIR / "assets" / "fonts" / "notosanshd"
-    cols, _rows, cell, _ch, recs = bf.parse_xfi_bytes((hd_dir / "52.xfi").read_bytes())
-    pages = sorted(hd_dir.glob("52-*.png"), key=lambda p: int(p.stem.split("-")[1]))
-    alpha = np.vstack([np.asarray(Image.open(p).convert("RGBA"))[:, :, 3] for p in pages])
-    glyphs = {
-        chr(r.codepoint): alpha[r.idx // cols * cell : (r.idx // cols + 1) * cell, r.idx % cols * cell : (r.idx % cols + 1) * cell] >= 200
-        for r in recs
-    }
-    n_sentences = len(got["-2"])
-    for idx in range(n_sentences):
-        widths = {}
-        for sp in ("-2", "-3", "-4"):
-            row = got[sp][idx]
-            widths[sp] = row[-1][1] - row[0][1]
-            for (ch_a, xa, ya, sxa), (ch_b, xb, yb, _sxb) in zip(row, row[1:]):
-                if ya != yb or ch_a == " " or ch_b == " " or ch_a not in glyphs or ch_b not in glyphs:
-                    continue
-                step = round((xb - xa) / sxa)
-                if 0 < step < cell:
-                    ov = bool((glyphs[ch_a][:, step:] & glyphs[ch_b][:, : cell - step]).any())
-                    assert not ov, f"realda pixel sp={sp}에서 {ch_a}{ch_b} 잉크가 겹쳐요 (step={step})"
-        assert widths["-2"] > widths["-3"] > widths["-4"], (idx, widths)
 
 
 if __name__ == "__main__":

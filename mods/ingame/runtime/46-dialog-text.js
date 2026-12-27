@@ -27,26 +27,23 @@
     return rgb.map(function (v) { return Math.min(255, Math.ceil(v + (255 - v) * k)); });
   }
 
-  // 바꿀 대사 색. 원작 그대로면 null. 꼴 스킨의 창 위라면 그 창 색에서 읽히는 색이에요
+  // 바꿀 대사 색. 원작 그대로면 null. 스킨의 창 위라면 그 창 색에서 읽히는 색이에요
   function dialogRgb(c, noWindow) {
     var shape = noWindow ? null : shapeOf(c);
     if (shape) {
-      var ground = shapeColor(c, "dialog", "paper");
+      var ground = shapeColor(c, "paper");
       if (hasOwn(TEXT_COLORS, c.textColor) && contrastOf(TEXT_COLORS[c.textColor], ground) >= 4.5) return TEXT_COLORS[c.textColor];
-      var tone = shapeColor(c, "dialog", shape.text.color);
+      var tone = shapeColor(c, shape.text.color);
       return lumaOf(ground) < 0.4 ? brightEnough(tone) : tone;
     }
     if (hasOwn(TEXT_COLORS, c.textColor)) return TEXT_COLORS[c.textColor];
-    var id = partPaletteId(c, "dialog"); // 대화 창만 따로 고른 판도 따라가요
+    var id = c.theme;
     if (id === "original") return null;
     var own = PALETTES[id].colors.dialogText;
     return own ? brightEnough(own) : null;
   }
 
-  // 도트와 큰 글자는 칸을 거의 채워서 3 넘게 좁히면 옆 글자(외곽선)에 닿아요
-  function spacingFor(c, font, size) {
-    return Math.max(c.letterSpacing, font === "pixel" || size === "large" ? -3 : -4);
-  }
+  var DOT_TIGHTEST = -3; // 도트는 칸을 거의 채워서 더 좁히면 옆 글자(외곽선)에 닿아요
 
   function shrinkWidth(w, spacing) {
     var d = spacing * w / 26;
@@ -55,16 +52,23 @@
 
   var FACE_TIGHTEST = -2; // 제 폭 글꼴(52칸 · 한글 여백 4px)에서 겹치지 않는 한계예요
 
-  // 꼴 자체 글꼴과 일반/도트 글꼴의 실제 자간 환산(게임과 미리보기가 같이 써요)
-  function effectiveSpacing(c, font, size, useFace) {
+  // 제 폭 글꼴과 도트 글꼴의 실제 자간 환산(게임과 미리보기가 같이 써요)
+  function effectiveSpacing(c, useFace) {
     if (useFace) return c.letterSpacing < 0 ? Math.max(FACE_TIGHTEST, c.letterSpacing * (-FACE_TIGHTEST / 4)) : c.letterSpacing;
-    return spacingFor(c, font, size);
+    return Math.max(c.letterSpacing, DOT_TIGHTEST);
   }
 
   // 사용자가 고른 자간. 지금 화면에 쓰는 글꼴에 맞춰 너무 좁아지지 않게 해요
   function pickedSpacing(c) {
-    var loaded = fontPick && fontPick.files && !fontPick.unread["26"];
-    return effectiveSpacing(c, loaded ? fontPick.font : "pixel", loaded ? fontPick.fontSize : "normal", Boolean(readyFace(c)));
+    return effectiveSpacing(c, Boolean(readyFace(c)));
+  }
+
+  // 꼴이 이미 좁혀 둔 자간에 고른 자간을 더해도 글자가 겹치지 않는 데서 멈춰요
+  // 글자 폭을 줄였으면 좁히는 양도 그 비율로 줄여요
+  function joinSpacing(picked, own, engine, c) {
+    var most = engine ? FACE_TIGHTEST - 1 : FACE_TIGHTEST;
+    var sum = picked < 0 && own < 0 ? Math.max(Math.min(own, most), picked + own) : picked + own;
+    return engine && sum < 0 ? sum * Math.min(1, dotWideOf(c)) : sum;
   }
 
   // 글 한 갈래(이름 · 선택지 · 대사 기록)를 만들 때 쓸 모습. 원래대로면 null
@@ -72,9 +76,10 @@
     var shape = shapeOf(c);
     var own = shape ? shape[part] : null;
     var face = readyFace(c);
-    var spacing = pickedSpacing(c) + (face && own ? own.spacing : 0);
-    if (!face && !spacing) return null;
-    return { face: face, size: face ? own.size || shape.text.size : GAME_CELL, spacing: spacing };
+    var spacing = joinSpacing(pickedSpacing(c), face && own && !face.slots ? own.spacing : 0, face && face.engine, c);
+    var wide = face ? 1 : dotWideOf(c);
+    if (!face && !spacing && wide === 1) return null;
+    return { wide: wide, face: face, size: face ? faceSize(c, (own && own.size) || textLookOf(c).size) : GAME_CELL, spacing: spacing };
   }
 
   // 아래 창에 놓인 글인지. 화면 위쪽이나 오른쪽 구석의 알림 글(퍼즐 안내 등)은 창 그림이 떠 있어도 원작 자리에 둬요
@@ -177,22 +182,27 @@
   // 대사 하나가 시작될 때 정해요. 찍히는 도중에 설정이 바뀌어도 한 대사 안에서는 안 섞여요
   function styleForMessage(msg, boxX, boxY) {
     var shape = shapeOf(cfg);
+    var words = textLookOf(cfg);
     var framed = shape ? shapeWindowShown(shape, msg) : false;
-    var face = msg.isRoll ? null : readyFace(cfg);
-    var spacing = msg.isRoll ? 0 : pickedSpacing(cfg) + (face ? shape.text.spacing : 0);
+    var face = readyFace(cfg);
+    if (msg.isRoll && !(face && face.slots)) face = null;
+    var spacing = msg.isRoll ? 0 : joinSpacing(pickedSpacing(cfg), face ? words.spacing : 0, face && face.engine, cfg);
+    var wide = face || msg.isRoll ? 1 : dotWideOf(cfg);
     // 줄 간격을 안 건드렸으면 꼴이 정한 값, 건드렸으면 고른 값이에요
-    var step = msg.isRoll ? FONT_LINE_STEP : cfg.lineHeight !== FONT_LINE_STEP ? cfg.lineHeight : face || framed ? shape.text.line : FONT_LINE_STEP;
+    var step = msg.isRoll ? FONT_LINE_STEP : cfg.lineHeight !== FONT_LINE_STEP ? cfg.lineHeight : face || framed ? words.line : FONT_LINE_STEP;
     var talk = root.tv && root.tv.data && root.tv.data.System && root.tv.data.System.MessageBox && root.tv.data.System.MessageBox.Talk;
     var x0 = talk ? parseInt(Number(boxX) + Number(talk.textX), 10) : 0;
     var y0 = talk ? parseInt(Number(boxY) + Number(talk.textY), 10) : 0;
     var low = Boolean(framed && talk && inShapeWindow(shape.dialog, x0, y0));
     var baseY = low ? Math.max(y0 + shape.dialog.shift[1], shape.dialog.top) : y0;
+    var size = face ? faceSize(cfg, words.size) : GAME_CELL;
     var st = {
       rgb: dialogRgb(cfg, !framed),
-      ground: framed ? shapeColor(cfg, "dialog", "paper") : null,
-      ink: face ? { face: face, size: shape.text.size, spacing: 0 } : null,
+      ground: framed ? shapeColor(cfg, "paper") : null,
+      ink: face ? { face: face, size: size, spacing: 0 } : null,
       plan: null,
       spacing: spacing,
+      wide: wide,
       extraLine: 0,
       shiftX: low && !msg.isRoll ? shape.dialog.shift[0] : 0,
       shiftY: low && !msg.isRoll ? baseY - y0 : 0,
@@ -201,12 +211,12 @@
     };
     if (framed && !st.shadow && shape.text.shadow) {
       var own = shape.text.shadow;
-      st.shadow = { alpha: own.alpha, x: own.x, y: own.y, rgb: shapeColor(cfg, "dialog", own.color) };
+      st.shadow = { alpha: own.alpha, x: own.x, y: own.y, rgb: shapeColor(cfg, own.color) };
     }
     var standardStep = Math.floor(msg.lineHeight * 1.5) === FONT_LINE_STEP;
     if (standardStep && !msg.isRoll && step !== FONT_LINE_STEP) {
       var nLines = countLines(msg._touqiTalkText);
-      var cellSize = face ? shape.text.size : GAME_CELL;
+      var cellSize = size;
       var bottom = low ? shape.dialog.bottom : 540;
       if (step < FONT_LINE_STEP || nLines <= 1) {
         st.extraLine = step - FONT_LINE_STEP;
@@ -216,16 +226,16 @@
       }
     }
     var usual = standardStep && !msg.isRoll && !msg._touqiHasFace;
-    if (usual && talk && (face || framed || spacing || step !== FONT_LINE_STEP)) {
+    if (usual && talk && (face || framed || spacing || wide !== 1 || step !== FONT_LINE_STEP)) {
       try {
         var free = portraitLimits();
         var place = low ? dialogStart(shape.dialog, x0, y0, free.left) : { x: x0, y: y0 };
         st.plan = planDialog(msg._touqiTalkText, {
-          x0: x0, y0: y0,
+          x0: x0, y0: y0, left: free.left,
           x: place.x, y: place.y, back: place.back, boxed: low,
-          look: { face: face, size: face ? shape.text.size : GAME_CELL, spacing: spacing }, step: step,
+          look: { face: face, size: size, spacing: spacing, wide: wide }, step: step,
           right: low ? shape.dialog.right : PLAN_RIGHT, top: low ? shape.dialog.top : PLAN_TOP, bottom: low ? shape.dialog.bottom : PLAN_BOTTOM,
-          limit: free.right - (spacing > 0 || low ? 8 : 0), reflow: Boolean(spacing || (face && shape.text.reflow))
+          limit: free.right - (spacing > 0 || low ? 8 : 0), reflow: Boolean(spacing || wide !== 1 || (face && words.reflow))
         });
         // 줄이 많아 창에 안 들어가면 글자를 조금 줄여서 놓아요
         if (st.plan) {
@@ -234,8 +244,9 @@
         }
       } catch (_e) {} // 셈을 못 하면 엔진이 놓는 자리 그대로예요
     }
+    if (!st.plan) st.wide = Math.min(1, wide); // 자리를 미리 셈하지 못한 대사는 창을 넘지 않게 넓히지는 않아요
     if (!st.plan && !msg.isRoll && st.spacing > 0) {
-      var baseSp = face ? Math.min(0, shape.text.spacing) : 0;
+      var baseSp = face ? Math.min(0, words.spacing) : 0;
       var loose = parseLooseLines(msg._touqiTalkText);
       if (!loose) {
         st.spacing = baseSp;
@@ -249,24 +260,13 @@
           if (fw > 0 && msg._touqiFaceSide === "1") right = Math.min(right, 960 - fw);
           else if (fw > 0 && (!fs || fs === 0)) startX += fw;
         }
-        st.spacing = fitLooseSpacing(loose, startX, right, { face: face, size: face ? shape.text.size : GAME_CELL, spacing: st.spacing }, baseSp);
+        st.spacing = fitLooseSpacing(loose, startX, right, { face: face, size: size, spacing: st.spacing }, baseSp);
       }
     }
-    return st.rgb || st.ink || st.plan || st.spacing || st.extraLine || st.shiftX || st.shiftY || st.shadow || st.ground ? st : null;
+    return st.rgb || st.ink || st.plan || st.spacing || st.wide !== 1 || st.extraLine || st.shiftX || st.shiftY || st.shadow || st.ground ? st : null;
   }
 
   var drawing = null; // 지금 updateMessage 가 돌고 있는 대사
-  var dialogInk = false; // 지금 칠하는 글자가 대사인지. 56-skin-text.js 가 대화 창 판과 스킨 가운데 무엇을 볼지 정해요
-
-  function paintingDialog(fn) {
-    var before = dialogInk;
-    dialogInk = true;
-    try {
-      return fn();
-    } finally {
-      dialogInk = before;
-    }
-  }
 
   function clearShadows(msg) {
     var list = msg._touqiShadows || [];
@@ -276,10 +276,12 @@
     });
   }
 
-  // 따로 고른 글꼴(26칸)로 놓는 긴 대사를 셈이 줄였으면 글자도 그만큼 줄여요. 꼴의 글꼴은 만들 때 이미 그 크기예요
+  // 도트(26칸)로 놓는 긴 대사를 셈이 줄였으면 글자도 그만큼 줄여요. 꼴의 글꼴은 만들 때 이미 그 크기예요
   function fitGlyph(d, el) {
     var look = d.style.plan && !d.style.plan.dead && d.style.plan.look;
-    if (look && !look.face && look.size !== GAME_CELL) root.SAL_setElementScale(el, look.size / GAME_CELL, look.size / GAME_CELL);
+    var k = look && !look.face ? look.size / GAME_CELL : 1;
+    var wide = d.style.ink ? 1 : look ? look.wide || 1 : d.style.wide;
+    if (k !== 1 || wide !== 1) root.SAL_setElementScale(el, k * wide, k);
   }
 
   function addShadow(d, x, y) {
@@ -312,6 +314,7 @@
       }
       if (!plan || plan.dead) {
         var rawY = y;
+        fitGlyph(d, el);
         if (d.style.shiftX) x += d.style.shiftX;
         if (d.style.shiftY) y += d.style.shiftY;
         if (d.style.extraLine) {
@@ -336,8 +339,9 @@
       if (d.style.ink && faceEls.get(el)) {
         return [glyphAdvance(d.ch, { face: d.style.ink.face, size: d.style.ink.size, spacing: sp }), size[1]];
       }
-      if (!sp) return size;
-      return [shrinkWidth(size[0], sp), size[1]];
+      var wide = activePlan ? activePlan.look.wide || 1 : d.style.wide;
+      if (!sp && wide === 1) return size;
+      return [(sp ? shrinkWidth(size[0], sp) : size[0]) * wide, size[1]];
     };
   }
 
@@ -414,7 +418,7 @@
       var args = arguments;
       var style = msg._touqiStyle;
       return withInk(style ? style.ink : null, function () {
-        return paintingDialog(function () { return plainUpdate.apply(self, args); });
+        return plainUpdate.apply(self, args);
       });
     }
     msg.updateMessage = function () {
@@ -428,7 +432,7 @@
       var blank = font.blankSpaceW;
       if (!msg.isRoll) {
         if (style.ink) font.blankSpaceW = glyphAdvance(" ", { face: style.ink.face, size: style.ink.size, spacing: style.spacing });
-        else if (style.spacing) font.blankSpaceW = shrinkWidth(blank || 6, style.spacing);
+        else if (style.spacing || style.wide !== 1) font.blankSpaceW = shrinkWidth(blank || 6, style.spacing) * style.wide;
       }
       var outer = drawing;
       var d = { msg: msg, style: style, glyph: null, found: null, ch: "", setChildIndex: setChildIndex, font: font, blank: blank };

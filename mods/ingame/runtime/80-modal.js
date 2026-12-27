@@ -60,19 +60,15 @@
     return hasAsset(opt.needs) && hasAsset(v.needs);
   }
 
-  // 왼쪽 4px 색 띠에 넣을 대표 색 하나. 스킨은 대화 창 바탕(또는 강조), 글자 색은 그 색이에요
+  // 왼쪽 4px 색 띠에 넣을 색 하나. 글자 색을 고르는 줄에만 있어요
   function swatchOf(opt, v) {
     if (!opt || !v) return null;
-    if (opt.key === "textColor") {
-      return hasOwn(TEXT_COLORS, v.value) ? TEXT_COLORS[v.value] : null;
-    }
-    if ((opt.key !== "theme" && opt.key.indexOf("part") !== 0) || !hasOwn(PALETTES, v.value)) return null;
-    var pal = PALETTES[v.value];
-    return pal.colors.accentText || pal.modal.primaryBg || dialogColors(pal).bg;
+    return opt.key === "textColor" && hasOwn(TEXT_COLORS, v.value) ? TEXT_COLORS[v.value] : null;
   }
 
   // 방향키로 갈 곳: 그쪽에 있는 것 가운데 가장 가깝고 덜 비낀 것
-  function nearestItem(items, from, dir) {
+  // free 면 어느 자리로든 가요(두 열 짜임이 아닌 스킨을 켠 창)
+  function nearestItem(items, from, dir, free) {
     var best = null;
     var bestCost = Infinity;
     var flat = dir === "left" || dir === "right";
@@ -90,8 +86,8 @@
       var cost = ahead + gap * 3 + off * 0.25;
       if (flat && gap > 0) {
         // 같은 줄에 갈 곳이 없을 때만 옆 열에서 가장 가까운 자리를 찾아요.
-        if (from.y < MODAL.gridY || it.y < MODAL.gridY || from.y >= MODAL.footerY || it.y >= MODAL.footerY) return;
-        if ((from.x < MODAL.colDivX) === (it.x < MODAL.colDivX)) return;
+        if (!free && (from.y < MODAL.gridY || it.y < MODAL.gridY || from.y >= MODAL.footerY || it.y >= MODAL.footerY)) return;
+        if (!free && (from.x < MODAL.colDivX) === (it.x < MODAL.colDivX)) return;
         cost += MODAL.w * 2;
       }
       if (cost < bestCost) {
@@ -100,13 +96,6 @@
       }
     });
     return best;
-  }
-
-  // 「스킨 따라」: 지금 고른 스킨이 밝으면 낮, 어두우면 밤. 모드를 잠깐 끄면 원작(어두움)이 보이니 밤이에요
-  function windowTone(draft) {
-    if (draft.modalTone !== "auto") return draft.modalTone;
-    if (draft.paused) return "night";
-    return lumaOf(paletteOf(partPaletteId(draft, "dialog")).modal.panelBg) > 0.5 ? "day" : "night";
   }
 
   function openModModal(sysInst) {
@@ -256,6 +245,60 @@
         return true;
       }
 
+      function resetTab(was) {
+        if (waitForRead(false)) return;
+        if (was !== "tab") {
+          asking = "tab";
+          message = tab === "effect" ? "한 번 더 누르면 색·효과 두 쪽 모두 처음 값으로 저장해요" : "한 번 더 누르면 이 탭만 처음 값으로 저장해요";
+          return;
+        }
+        if (commit(resetInto(savedCfg, tab), "이 탭을 처음 값으로 돌렸어요", true)) draft = resetInto(draft, tab);
+      }
+
+      function resetAll(was) {
+        if (waitForRead(false)) return;
+        if (was !== "all") {
+          asking = "all";
+          return;
+        }
+        if (commit(resetInto(savedCfg), "전부 처음 값으로 돌렸어요", true)) draft = copyCfg(savedCfg);
+      }
+
+      function saveLook(slot, was) {
+        if (waitForRead(false)) return;
+        if (readLook(draft, slot) && was !== "look" + slot) {
+          asking = "look" + slot;
+          return;
+        }
+        var ok = saveCfgToStorage(withLook(savedCfg, slot, draft));
+        var snapshot = copyCfg(savedCfg);
+        draft.looks = snapshot.looks;
+        message = ok ? "내 판 " + slot + "에 담았어요" : "저장하지 못했어요. 이번에 켠 동안만 남아요";
+      }
+
+      function openLook(slot) {
+        if (waitForRead(false)) return;
+        if (!readLook(draft, slot)) {
+          message = "아직 담아 둔 것이 없어요";
+          return;
+        }
+        var got = loadLook(draft, slot);
+        draft = got.draft;
+        message = got.missing ? "재료가 없는 것은 빼고 불러왔어요. 적용을 눌러야 먹어요" : "내 판 " + slot + "을 불러왔어요. 적용을 눌러야 먹어요";
+      }
+
+      function applyBundle(b) {
+        var missing = false;
+        for (var k in b.set) {
+          if (!hasOwn(b.set, k)) continue;
+          var o = OPTION_BY_KEY[k];
+          var v = (o.values || []).filter(function (vv) { return sameValue(vv.value, b.set[k]); })[0] || { value: b.set[k] };
+          if (v.ready !== false && valueReady(o, v)) editOption(k, b.set[k]);
+          else missing = true;
+        }
+        if (missing) message = NEED_FILES;
+      }
+
       function noteTrigger(opt) {
         if (!opt) return;
         if (opt.key === "shakeCalm") previewTrigger = { kind: "shake" };
@@ -268,9 +311,14 @@
           message = NEED_FILES;
           return;
         }
+        var was = draft[opt.key];
         editOption(opt.key, v.value);
         noteTrigger(opt);
         if (opt.help) message = opt.help;
+        if (opt.key === "shape" && was !== v.value) {
+          linkSkin(draft, true);
+          message = v.value === opt["default"] ? "원작 모습 그대로예요. 글꼴 · 밝기는 고른 값을 그대로 써요" : "디자인 원작: " + THANKS.maker;
+        }
       }
 
       function toggleBool(opt) {
@@ -297,9 +345,10 @@
         if (usable.length < values.length) message = NEED_FILES;
       }
 
-      function windowLook() { return lookOf(draft.modalHue, windowTone(draft), paletteOf(draft.theme).modal); }
+      function windowLook() { return lookOf(paletteOf(draft.theme).modal); }
 
       function drawPreview() {
+        var strips = stripsOn(draft);
         var trigger = previewTrigger;
         previewTrigger = null;
         var prevTyping = typing && drag && drag.bar ? { speed: typing.speed, at: typing.at } : null;
@@ -310,16 +359,34 @@
           overlay.removeChild(node);
         });
         previewNodes = [];
+        function add(node) {
+          overlay.addChild(node);
+          previewNodes.push(node);
+          return node;
+        }
         try {
-          renderPreview(function (node) {
-            overlay.addChild(node);
-            previewNodes.push(node);
-          }, mx + MODAL.pad, my + MODAL.stageY, MODAL.w - MODAL.pad * 2, MODAL.stageH, tab, draft, windowLook().colors, trigger, prevTyping);
+          if (strips) {
+            withTextCfg(draft, function () {
+              withSkinUiText(function () { previewStrips(add, tab, draft, trigger, prevTyping, thanksLink); });
+            });
+          } else renderPreview(add, mx + MODAL.pad, my + MODAL.stageY, MODAL.w - MODAL.pad * 2, MODAL.stageH, tab, draft, windowLook().colors, trigger, prevTyping);
         } catch (err) {
           typing = null;
           previewAnim = null;
           if (hookErrors.length < 20) hookErrors.push("preview: " + String((err && err.message) || err));
         }
+      }
+
+      // 고마운 깡의 글로 가는 링크. 주소가 그대로 보이고, 누르면 기본 브라우저가 열려요
+      function thanksLink(node, n, url, x, y, w, h) {
+        var run = act(function () {
+          message = openWeb(url) ? "기본 브라우저로 열었어요: " + url.replace("https://", "") : "브라우저를 열지 못했어요. 주소를 직접 적어 주세요: " + url.replace("https://", "");
+        });
+        node._touqiClick = function () { playUiClickSE(); run(); };
+        if (typeof root.SAL_addClick === "function") root.SAL_addClick(node.element, node._touqiClick);
+        items = items.filter(function (it) { return it.id !== "thanks:" + n; });
+        items.push({ id: "thanks:" + n, x: x, y: y, w: w, h: h, run: run, main: true });
+        if (device && focus && focus.id === "thanks:" + n) node.addChild(root.SALGraphic(0, [0, h - 4, w, 3], rgbCol(shapeColor(draft, "pair"), 255)));
       }
 
       function optSub(opt, fallback) {
@@ -350,6 +417,38 @@
           function put(node) {
             overlay.addChild(node);
             return node;
+          }
+          mx = Math.floor((gw - MODAL.w) / 2);
+          my = Math.floor((gh - MODAL.h) / 2);
+          if (stripsOn(draft)) {
+            mx = Math.floor((gw - 960) / 2);
+            my = 0;
+            footerChanges = changedCount();
+            sysInst._touqiModalDraft = draft;
+            renderStrips({
+              draft: function () { return draft; },
+              state: function () { return { tab: tab, page: page, list: list, asking: asking, device: device, focus: focus }; },
+              put: put, bars: bars, act: act,
+              place: function (id, x, y, w, h, run, side) {
+                var it = { id: id, x: x, y: y, w: w, h: h, run: run, side: side };
+                items.push(it);
+                return it;
+              },
+              note: function (changed) {
+                if (device && focus && focus.side && !asking && !readingSettings && !settingsReadFailed) {
+                  var ok = device === "pad" ? "A" : "Enter";
+                  return adjusting === focus.id ? "좌우로 값 조절 · " + ok + "로 마치기" : "방향키로 이동 · " + ok + "로 막대 조절";
+                }
+                if (message) return message;
+                if (draft.paused || savedCfg.paused || safeMode) return "모드가 쉬는 중이에요";
+                return changed ? "적용을 누르면 게임에 저장돼요" : device && HINTS[device] || "";
+              },
+              goTab: goTab, setPage: function (n) { page = n; }, setList: function (l) { list = l; },
+              pick: pick, step: step, changedCount: changedCount, applyDraft: applyDraft, requestClose: requestClose,
+              resetTab: resetTab, resetAll: resetAll, saveLook: saveLook, loadLook: openLook, applyBundle: applyBundle,
+              preview: drawPreview
+            });
+            return;
           }
           function rect(x, y, w, h, rgb, alpha) {
             if (!graphic || w <= 0 || h <= 0) return null;
@@ -416,13 +515,13 @@
           }
 
           // 슬림 세그먼트 칩(2~4지선다 한 줄)
-          function renderSegment(opt, x, y, w, h, labelW, subStr) {
+          function renderSegment(opt, x, y, w, h, labelW, subStr, label) {
             if (!opt || opt.ready === false) return;
             var values = visibleValues(opt);
             var lw = labelW || 92;
             var cx = x + lw;
             var cw = w - lw;
-            rowHead(opt.label, optSub(opt, subStr), x, y, lw - 6, h);
+            rowHead(label || opt.label, optSub(opt, subStr), x, y, lw - 6, h);
             var gap = GAP;
             var each = Math.floor((cw - gap * (values.length - 1)) / values.length);
             values.forEach(function (v, i) {
@@ -479,8 +578,9 @@
             var bar = { opt: opt, x: trackX + 8, y: y, w: trackW - 16, h: h, valX: valX, valW: valW };
             var midY = y + Math.floor(h / 2);
             rect(bar.x, midY - 2, bar.w, 4, pal.line2);
-            bar.fill = rect(bar.x, midY - 2, 1, 4, pal.mainIcon);
-            bar.knob = rect(bar.x, midY - 7, 8, 14, pal.mainIcon);
+            // 도형은 만든 뒤에 크기를 못 바꿔요. 원점에 만들어 자리와 배율로 움직여요
+            bar.fill = graphic ? put(root.SALGraphic(0, [0, 0, 1, 4], rgbCol(pal.mainIcon, 255))) : null;
+            bar.knob = graphic ? put(root.SALGraphic(0, [0, 0, 8, 14], rgbCol(pal.mainIcon, 255))) : null;
 
             button(opt.key + ":plus", "+", plusX, y, btnW, h, "", function () { step(opt, 1); });
             boxFrame(valX, y, valW, h, pal.field, pal.line2);
@@ -490,9 +590,10 @@
               var now = draft[opt.key];
               var at = Math.round(bar.w * (now - opt.min) / (opt.max - opt.min));
               var str = String(now) + (opt.unit || "");
-              if (bar.fill && typeof root.SAL_resetElement === "function") {
-                root.SAL_resetElement(bar.fill, { type: 0, info: [mx + bar.x, my + midY - 2, Math.max(1, at), 4], color: rgbCol(pal.mainIcon, 255) });
-                root.SAL_resetElement(bar.knob, { type: 0, info: [mx + bar.x + at - 4, my + midY - 7, 8, 14], color: rgbCol(pal.mainIcon, 255) });
+              if (bar.fill) {
+                if (typeof root.SAL_setElementScale === "function") root.SAL_setElementScale(bar.fill, Math.max(1, at), 1);
+                root.SAL_setPosition(bar.fill, mx + bar.x, my + midY - 2);
+                root.SAL_setPosition(bar.knob, mx + bar.x + at - 4, my + midY - 7);
               }
               if (typeof bar.label.setText === "function") bar.label.setText(str);
               else bar.label.text = str;
@@ -519,17 +620,7 @@
             var curX = x;
             bundles.forEach(function (b, i) {
               var bw = i === bundles.length - 1 ? x + w - curX : firstW;
-              button("bundle:" + b.label, b.label, curX, y, bw, h, "", function () {
-                var missing = false;
-                for (var k in b.set) {
-                  if (!hasOwn(b.set, k)) continue;
-                  var o = OPTION_BY_KEY[k];
-                  var v = (o.values || []).filter(function (vv) { return sameValue(vv.value, b.set[k]); })[0] || { value: b.set[k] };
-                  if (v.ready !== false && valueReady(o, v)) editOption(k, b.set[k]);
-                  else missing = true;
-                }
-                if (missing) message = NEED_FILES;
-              }, i === 0 ? { leftBar: pal.pair, leftBarW: 2 } : {});
+              button("bundle:" + b.label, b.label, curX, y, bw, h, "", function () { applyBundle(b); }, i === 0 ? { leftBar: pal.pair, leftBarW: 2 } : {});
               curX += bw + gap;
             });
           }
@@ -571,63 +662,27 @@
           drawPreview();
 
           // ---- 3. 하단 2열 콤팩트 옵션 그리드 ----
-          if (list) {
-            renderListGrid(OPTION_BY_KEY[list.key]);
-          } else {
-            if (tab !== "effect") rect(MODAL.colDivX, MODAL.gridY + 4, 1, MODAL.gridH - 8, pal.line);
-            if (tab === "skin") renderSkinTab();
-            else if (tab === "text") renderTextTab();
-            else if (tab === "screen") renderScreenTab();
-            else if (tab === "effect") renderEffectTab();
-            else if (tab === "ease") renderEaseTab();
-          }
+          list = null; // 전체 목록은 스킨을 켠 창에만 있어요
+          if (tab !== "effect") rect(MODAL.colDivX, MODAL.gridY + 4, 1, MODAL.gridH - 8, pal.line);
+          if (tab === "skin") renderSkinTab();
+          else if (tab === "text") renderTextTab();
+          else if (tab === "screen") renderScreenTab();
+          else if (tab === "effect") renderEffectTab();
+          else if (tab === "ease") renderEaseTab();
 
           function renderSkinTab() {
             var y1 = TOP;
             renderSegment(OPTION_BY_KEY.paused, MODAL.col1X, y1, MODAL.colW, KNOB, 76, "");
             y1 += ROW;
-            var shapeOpt = OPTION_BY_KEY.shape;
-            if (shapeOpt && shapeOpt.ready !== false) {
-              renderSegment(shapeOpt, MODAL.col1X, y1, MODAL.colW, KNOB, 76, "");
-              y1 += ROW;
-            }
-            // 색 스킨 3x3 콤팩트 타일(왼쪽 4px 색 띠)
-            var themeOpt = OPTION_BY_KEY.theme;
-            if (themeOpt && themeOpt.ready !== false) {
-              var vals = visibleValues(themeOpt);
-              var cols = Math.max(3, Math.ceil(vals.length / 3));
-              var rows = Math.ceil(vals.length / cols);
-              var tileH = KNOB;
-              var tileGapY = ROW - KNOB;
-              var tileGapX = GAP;
-              var lw = 76;
-              var tx0 = MODAL.col1X + lw;
-              var twAll = MODAL.colW - lw;
-              var tileW = Math.floor((twAll - tileGapX * (cols - 1)) / cols);
-              rowHead(themeOpt.label, "꼴과 따로", MODAL.col1X, y1, lw - 6, tileH);
-              vals.forEach(function (v, idx) {
-                var rIdx = Math.floor(idx / cols);
-                var cIdx = idx % cols;
-                var bx = tx0 + cIdx * (tileW + tileGapX);
-                var bw = cIdx === cols - 1 ? tx0 + twAll - bx : tileW;
-                var by = y1 + rIdx * (tileH + tileGapY);
-                var on = sameValue(draft.theme, v.value);
-                button("theme:" + v.value, v.text, bx, by, bw, tileH, on ? "on" : valueReady(themeOpt, v) ? "" : "faded",
-                  function () { pick(themeOpt, v); }, { padX: cols > 3 ? GAP : PAD, swatch: swatchOf(themeOpt, v), swatchW: 4, swatchPadY: 2 });
-              });
-              y1 += rows * ROW;
-            }
-            if (y1 + 26 <= MODAL.gridY + MODAL.gridH) {
-              renderHintBox("꼴과 색 스킨은 따로 골라요. 위 무대에서 바로 확인해요.", MODAL.col1X, MODAL.gridY + MODAL.gridH - 28, MODAL.colW, 26);
-            }
+            renderSegment(OPTION_BY_KEY.shape, MODAL.col1X, y1, MODAL.colW, KNOB, 76, "");
+            y1 += ROW + 6;
+            text("디자인 원작: " + THANKS.maker, 16, pal.title, MODAL.col1X, y1, MODAL.colW);
+            THANKS.lines.concat(THANKS.links.map(function (u) { return u.replace("https://", ""); })).forEach(function (line, i) {
+              text(line, 15, pal.muted, MODAL.col1X, y1 + 24 + i * 21, MODAL.colW);
+            });
 
-            // 우열: 창 색 · 창 낮밤 · 내 판 3슬롯
+            // 우열: 내 판 3슬롯
             var y2 = TOP;
-            renderSegment(OPTION_BY_KEY.modalHue, MODAL.col2X, y2, MODAL.colW, KNOB, 76, "");
-            y2 += ROW;
-            renderSegment(OPTION_BY_KEY.modalTone, MODAL.col2X, y2, MODAL.colW, KNOB, 76, "");
-            y2 += ROW;
-            rect(MODAL.col2X, y2 - Math.ceil(MOD_CONTROL.row / 2), MODAL.colW, 1, pal.line);
             LOOK_SLOTS.forEach(function (slot, i) {
               var sySlot = y2 + i * ROW;
               var savedLook = readLook(draft, slot);
@@ -635,33 +690,8 @@
               var ask = "look" + slot;
               rowHead(name, describeLook(savedLook), MODAL.col2X, sySlot, 174, KNOB);
               button(ask + ":save", asking === ask ? "덮어쓸까요? 한 번 더" : "지금 모습 담기", MODAL.col2X + 180, sySlot, 152, KNOB,
-                asking === ask ? "ask" : "", function (was) {
-                  if (waitForRead(false)) return;
-                  if (savedLook && was !== ask) {
-                    asking = ask;
-                    return;
-                  }
-                  var before = cfg;
-                  var ok = saveCfgToStorage(withLook(savedCfg, slot, draft));
-                  if (cfg.theme === "mine" + slot) {
-                    runHook("apply", cfg, before);
-                    refreshLiveScene(sysInst);
-                  }
-                  var snapshot = copyCfg(savedCfg);
-                  draft.looks = snapshot.looks;
-                  draft["mine" + slot] = snapshot["mine" + slot];
-                  message = ok ? name + "에 담았어요" : "저장하지 못했어요. 이번에 켠 동안만 남아요";
-                });
-              button(ask + ":load", "불러오기", MODAL.col2X + 338, sySlot, 92, KNOB, savedLook ? "" : "faded", function () {
-                if (waitForRead(false)) return;
-                if (!savedLook) {
-                  message = "아직 담아 둔 것이 없어요";
-                  return;
-                }
-                var got = loadLook(draft, slot);
-                draft = got.draft;
-                message = got.missing ? "재료가 없는 것은 빼고 불러왔어요. 적용을 눌러야 먹어요" : name + "을 불러왔어요. 적용을 눌러야 먹어요";
-              });
+                asking === ask ? "ask" : "", function (was) { saveLook(slot, was); });
+              button(ask + ":load", "불러오기", MODAL.col2X + 338, sySlot, 92, KNOB, savedLook ? "" : "faded", function () { openLook(slot); });
             });
           }
 
@@ -721,50 +751,22 @@
             }
 
 
-            // 우열: 글자 외곽선 · 글자 그림자 · 자간 · 줄 간격 · 묶음 단추
+            // 우열: 글자 외곽선 · 글자 그림자 · 자간 · 장평 · 줄 간격 · 묶음 단추
             var y2 = TOP;
-            renderSegment(OPTION_BY_KEY.textOutline, MODAL.col2X, y2, MODAL.colW, KNOB, 96, "");
-            y2 += ROW;
-            renderSegment(OPTION_BY_KEY.textShadow, MODAL.col2X, y2, MODAL.colW, KNOB, 96, "");
+            renderSegment(OPTION_BY_KEY.textOutline, MODAL.col2X, y2, 214, KNOB, 50, "", "외곽선");
+            renderSegment(OPTION_BY_KEY.textShadow, MODAL.col2X + 222, y2, 208, KNOB, 50, "", "그림자");
             y2 += ROW;
             renderSlider(OPTION_BY_KEY.letterSpacing, MODAL.col2X, y2, MODAL.colW, KNOB, 96, "");
+            y2 += ROW;
+            renderSlider(OPTION_BY_KEY.textWide, MODAL.col2X, y2, MODAL.colW, KNOB, 96, "");
             y2 += ROW;
             renderSlider(OPTION_BY_KEY.lineHeight, MODAL.col2X, y2, MODAL.colW, KNOB, 96, "");
             renderBundlesRow("text", MODAL.col2X, TOP + 4 * ROW, MODAL.colW, KNOB);
           }
 
           function renderScreenTab() {
-            var partKeys = ["partDialog", "partName", "partMenu", "partChoice"];
-            partKeys.forEach(function (key, idx) {
-              var opt = OPTION_BY_KEY[key];
-              if (!opt || opt.ready === false) return;
-              var py = TOP + idx * ROW;
-              var lw = 114;
-              var cx = MODAL.col1X + lw;
-              var cw = MODAL.colW - lw;
-              var side = KNOB;
-              var midW = cw - side * 2 - GAP * 2;
-              var midX = cx + side + GAP;
-              rowHead(opt.label, optSub(opt), MODAL.col1X, py, lw - 6, KNOB);
-              var cur = (opt.values || []).filter(function (v) { return v.value === draft[opt.key]; })[0];
-              button(opt.key + ":prev", "◀", cx, py, side, KNOB, "", function () { step(opt, -1); });
-              button(opt.key, cur ? cur.text : String(draft[opt.key]), midX, py, midW, KNOB, "",
-                function () { list = { key: opt.key }; }, {
-                  swatch: cur && swatchOf(opt, cur), swatchW: 4, swatchPadY: 3
-                });
-              button(opt.key + ":next", "▶", cx + cw - side, py, side, KNOB, "", function () { step(opt, 1); });
-            });
-
-            // 우열: 대화 창 진하기 + 부위 안내 카드 + 모두 스킨 따라 맞추기
-            renderSlider(OPTION_BY_KEY.dialogOpacity, MODAL.col2X, TOP, MODAL.colW, KNOB, 114, "");
-            boxFrame(MODAL.col2X, MODAL.gridY + 54, MODAL.colW, 88, pal.field, pal.line);
-            text("부위별 스킨 따로 고르기", 13, pal.title, MODAL.col2X + 12, MODAL.gridY + 64);
-            text("가운데 칸을 누르면 모든 스킨 목록이 펼쳐져요.", 12, pal.muted, MODAL.col2X + 12, MODAL.gridY + 86, MODAL.colW - 24);
-            text("대화 창 · 이름표 · 선택지는 적용 즉시, 메뉴는 다음 화면부터 바뀌어요.", 12, pal.muted, MODAL.col2X + 12, MODAL.gridY + 108, MODAL.colW - 24);
-            button("partsAuto", "네 부위 모두 스킨 따라로 맞추기", MODAL.col2X, TOP + 4 * ROW, MODAL.colW, KNOB, "", function () {
-              partKeys.forEach(function (k) { editOption(k, "auto"); });
-              message = "네 부위를 모두 스킨 따라로 맞췄어요. 적용을 눌러야 먹어요";
-            });
+            renderSlider(OPTION_BY_KEY.dialogOpacity, MODAL.col1X, TOP, MODAL.colW, KNOB, 114, "");
+            renderToggleRow(OPTION_BY_KEY.sharpText, MODAL.col2X, TOP, MODAL.colW, KNOB, "화면을 새로 열면 바뀌어요");
           }
 
           function renderEffectTab() {
@@ -821,53 +823,12 @@
             renderHintBox("위 초대형 무대에서 5가지 편의 항목 변화를 즉시 확인해요.", MODAL.col2X, y0 + 116, MODAL.colW, 36);
           }
 
-          // 전체 목록 펼치기: 하단 그리드 영역(884x194) 안에서 5열×2행으로 한눈에(위 무대 유지!)
-          function renderListGrid(opt) {
-            if (!opt) { list = null; return; }
-            var values = visibleValues(opt);
-            text(opt.label + " — 스킨 고르기", 15, pal.title, MODAL.col1X, MODAL.gridY + 6);
-            button("listBack", "돌아가기", MODAL.w - MODAL.pad - 110, TOP, 110, KNOB, "", function () { list = null; });
-            rect(MODAL.col1X, TOP + KNOB + Math.floor(MOD_CONTROL.row / 2), MODAL.w - MODAL.pad * 2, 1, pal.line);
-
-            var cols = Math.max(5, Math.ceil(values.length / 4));
-            var gapX = GAP;
-            var gapY = ROW - KNOB;
-            var totalW = MODAL.w - MODAL.pad * 2;
-            var cellW = Math.floor((totalW - gapX * (cols - 1)) / cols);
-            var cellH = KNOB;
-            values.forEach(function (v, idx) {
-              var rIdx = Math.floor(idx / cols);
-              var cIdx = idx % cols;
-              var bx = MODAL.col1X + cIdx * (cellW + gapX);
-              var bw = cIdx === cols - 1 ? MODAL.col1X + totalW - bx : cellW;
-              var by = TOP + ROW + rIdx * (cellH + gapY);
-              var on = sameValue(draft[opt.key], v.value);
-              button(opt.key + ":" + v.value, v.text, bx, by, bw, cellH, on ? "on" : valueReady(opt, v) ? "" : "faded",
-                function () { pick(opt, v); }, { swatch: swatchOf(opt, v), swatchW: 4, swatchPadY: 3 });
-            });
-          }
-
           // ---- 4. 하단 슬림 푸터 (42px) ----
           rect(MODAL.pad, MODAL.footerY - 1, MODAL.w - MODAL.pad * 2, 1, pal.line);
-          button("resetTab", "이 탭 초기화", MODAL.pad, FOOT_ROW, 112, KNOB, asking === "tab" ? "ask" : "", function (was) {
-            if (waitForRead(false)) return;
-            if (was !== "tab") {
-              asking = "tab";
-              message = tab === "effect" ? "한 번 더 누르면 색·효과 두 쪽 모두 처음 값으로 저장해요" : "한 번 더 누르면 이 탭만 처음 값으로 저장해요";
-              return;
-            }
-            if (commit(resetInto(savedCfg, tab), "이 탭을 처음 값으로 돌렸어요", true)) draft = resetInto(draft, tab);
-          }, { displayLabel: asking === "tab" ? "이 탭 초기화?" : "이 탭 초기화" });
+          button("resetTab", "이 탭 초기화", MODAL.pad, FOOT_ROW, 112, KNOB, asking === "tab" ? "ask" : "", resetTab, { displayLabel: asking === "tab" ? "이 탭 초기화?" : "이 탭 초기화" });
           var resetAllW = asking === "all" ? 176 : 112;
           button("resetAll", asking === "all" ? "한 번 더 누르면 초기화" : "전체 초기화", MODAL.pad + 118, FOOT_ROW, resetAllW, KNOB,
-            asking === "all" ? "ask" : "", function (was) {
-              if (waitForRead(false)) return;
-              if (was !== "all") {
-                asking = "all";
-                return;
-              }
-              if (commit(resetInto(savedCfg), "전부 처음 값으로 돌렸어요", true)) draft = copyCfg(savedCfg);
-            });
+            asking === "all" ? "ask" : "", resetAll);
 
           var noteX = MODAL.pad + 118 + resetAllW + 14;
           var applyX = MODAL.w - MODAL.pad - 128;
@@ -905,7 +866,7 @@
       }
 
       function firstItem() {
-        return items.filter(function (it) { return it.y >= MODAL.gridY; })[0] || items[0];
+        return items.filter(function (it) { return stripsOn(draft) ? it.main : it.y >= MODAL.gridY; })[0] || items[0];
       }
 
       var panel = {
@@ -949,7 +910,7 @@
             else if ((name === "left" || name === "right") && it.side && adjusting === it.id) it.side(name === "right" ? 1 : -1)(true);
             else if (dirs[name]) {
               adjusting = "";
-              focus = nearestItem(items, it, name) || it;
+              focus = nearestItem(items, it, name, stripsOn(draft)) || it;
             }
           }
           if (closed) return undefined;

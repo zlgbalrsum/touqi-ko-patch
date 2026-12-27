@@ -132,34 +132,6 @@ def test_every_line_of_the_game() -> None:
     assert count > 50000 and not bad, (count, len(bad), bad[:5])
 
 
-def test_name_fits_in_its_tab() -> None:
-    from PIL import Image
-    from skins import build_skins
-
-    class Seen(Exception):
-        pass
-
-    keep = build_skins._render_dialog_box
-    # 이름은 이름표 자리에서 15px 아래에 26px 높이로 그려져요. 이름표 자리는 창 그림에서 y=5(전체 화면 그림은 365)예요
-    for n, top in ((1, 5), (2, 5), (3, 365)):
-        got: dict = {}
-
-        def spy(*a: object, **kw: object) -> None:
-            got.update(kw)
-            raise Seen
-
-        build_skins._render_dialog_box = spy
-        try:
-            build_skins._render_single_asset(f"Graphics/Half/对话框{n}.png", Image.new("RGBA", (960, 180)), "princess", {})
-        except Seen:
-            pass
-        finally:
-            build_skins._render_dialog_box = keep
-        _, y0, _, y1 = got["tab_rect"]
-        above, below = top + 15 - y0, y1 - (top + 15 + 26)
-        assert below >= 8 and abs(above - below) <= 8, f"对话框{n}: 이름 위 {above}px, 아래 {below}px"
-
-
 def main() -> int:
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

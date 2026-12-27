@@ -1,195 +1,225 @@
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.png"><img src="docs/readme/banner-light.png" alt="서봉잡지사 · 두칠 포럼 — 《두칠(頭七)》 비공식 한국어 패치. 간섭하지 않고, 처리하지 않고, 오직 원문만 그대로 옮겨 기록했습니다." width="100%"></picture>
-</p>
-
-<h1 align="center">《두칠(頭七)》 비공식 한국어 패치</h1>
-
-Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)을 한국어로 즐기게 해 주는 팬 패치입니다. 본편과 DLC 《頭七-樱桃小姐》(3장 하)를 한 번에 번역합니다. 화면을 화사하게 꾸미고 공포 연출을 줄이는 **모드팩**도 같은 파일에 들어 있습니다. 모드는 쓰고 싶을 때만 켜면 됩니다.
+<p align="center"><picture><source media="(max-width: 600px)" srcset="docs/readme/head-phone.svg"><img src="docs/head.svg" alt="주홍 별 앞에 향 그림이 다섯 조각으로 걸려 있고, 붉은 실에 매달린 종이에 번역한 양이 적혀 있습니다. 두칠, 비공식 한국어 패치. 텍스트 53,285줄, 이미지 955장, 한글 폰트 누락 0자, 시스템 창 73곳." width="100%"></picture></p>
 
 <p align="center">
-<a href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-download-dark.png"><img src="docs/readme/button-download-light.png" alt="최신 패치 받기" width="156"></picture></a>
-&nbsp;
-<a href="docs/play-on-phone.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-phone-dark.png"><img src="docs/readme/button-phone-light.png" alt="폰으로 하기" width="136"></picture></a>
+<a href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest"><img src="docs/readme/button-download.svg" alt="최신 패치 받기" width="300"></a>
+<a href="docs/play-on-phone.md"><img src="docs/readme/button-phone.svg" alt="폰으로 하기" width="300"></a>
 </p>
 
-<p align="center">
-<a href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest"><img src="https://img.shields.io/github/v/release/zlgbalrsum/touqi-ko-patch?label=%EC%B5%9C%EC%8B%A0%20%ED%8C%90&style=flat-square&labelColor=3A1412&color=9B2A1F" alt="최신 판"></a>
-<img src="https://img.shields.io/badge/Steam-3686930-9B2A1F?style=flat-square&labelColor=3A1412&color=9B2A1F" alt="Steam AppID 3686930">
-<img src="https://img.shields.io/badge/Python-ZIP%EC%97%90%20%ED%8F%AC%ED%95%A8-9B2A1F?style=flat-square&labelColor=3A1412&color=9B2A1F" alt="Python 은 ZIP 에 포함">
-</p>
+<h1 align="center">《두칠(頭七)》<br>비공식 한국어 패치</h1>
 
-<p align="center">
-<a href="#01-개요"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-01-dark.png"><img src="docs/readme/tab-01-light.png" alt="01 개요" width="102"></picture></a>
-<a href="#02-설치"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-02-dark.png"><img src="docs/readme/tab-02-light.png" alt="02 설치" width="102"></picture></a>
-<a href="#03-모드"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-03-dark.png"><img src="docs/readme/tab-03-light.png" alt="03 모드" width="102"></picture></a>
-<a href="#04-갱신--원복"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-04-dark.png"><img src="docs/readme/tab-04-light.png" alt="04 갱신 · 원복" width="102"></picture></a>
-<a href="#05-수칙--qa"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-05-dark.png"><img src="docs/readme/tab-05-light.png" alt="05 수칙 · Q&A" width="102"></picture></a>
-<a href="#06-이용-안내"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-06-dark.png"><img src="docs/readme/tab-06-light.png" alt="06 이용 안내" width="102"></picture></a>
-</p>
+Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)의 본편과 구매한 DLC 《頭七-樱桃小姐》(3장 하)를 한 번에 한국어로 번역합니다. **한글 패치만 설치해도 대사와 선택지가 한글로 나옵니다.**
 
-- **받을 파일** — `Assets`에서 `touqi-ko-patch-v1.4.3.zip` 하나만 받아 주십시오. (`latest.json`은 자동 업데이트용입니다.)
+게임 화면은 처음에 원작 그대로입니다. 같은 ZIP에 든 **두칠 테마 스킨**을 켜면 대화창, 선택지, 대화방과 메뉴에 먹빛 종이와 붉은 실이 드리웁니다. 글꼴과 공포 연출도 따로 조절할 수 있습니다.
+
+- **받을 파일** — `Assets`에서 `touqi-ko-patch-v1.5.0.zip` 하나만 받아 주십시오. (`latest.json`은 자동 업데이트용입니다.)
 - **폰으로 하기** — 무료 앱 Steam Link로 누워서 폰으로 합니다. 받는 곳과 누를 순서를 그림으로 정리했습니다. 패치 폴더의 <b>`폰으로-하기.bat`</b>을 누르면 인터넷 없이도 열립니다.
 
-## 01 개요
+<p align="center"><a href="#01-개요"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-01-dark.svg"><img src="docs/readme/tab-01-light.svg" alt="01 개요" width="48"></picture></a><a href="#02-설치"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-02-dark.svg"><img src="docs/readme/tab-02-light.svg" alt="02 설치" width="48"></picture></a><a href="#03-모드"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-03-dark.svg"><img src="docs/readme/tab-03-light.svg" alt="03 모드" width="48"></picture></a><a href="#04-갱신--원복"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-04-dark.svg"><img src="docs/readme/tab-04-light.svg" alt="04 갱신 · 원복" width="48"></picture></a><a href="#05-수칙--qa"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-05-dark.svg"><img src="docs/readme/tab-05-light.svg" alt="05 수칙 · Q&amp;A" width="48"></picture></a><a href="#06-이용-안내"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-06-dark.svg"><img src="docs/readme/tab-06-light.svg" alt="06 이용 안내" width="48"></picture></a></p>
 
-| 텍스트 | 이미지 | 한글 폰트 | 시스템 창 |
-|:---:|:---:|:---:|:---:|
-| 53,285줄 · 100% | 955장 | 누락 0자 | 73곳 |
+<h3 id="01-개요"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chapter-01-dark.svg"><img src="docs/readme/chapter-01-light.svg" alt="01 개요" width="100%"></picture></h3>
+
+| 항목 | 내용 |
+|---|---|
+| 텍스트 | 53,285줄 · 100% |
+| 이미지 | 955장 |
+| 한글 폰트 | 누락 0자 |
+| 시스템 창 | 73곳 |
 
 - **DLC** — 게임 데이터에 이미 들어 있는 잠금 해제형이라 이 패치 하나로 같이 번역됩니다. 구매·잠금·인증은 건드리지 않아서 정식으로 산 계정에서만 열립니다. 3장(하)은 연재 중이라 새 이야기가 추가되면 패치도 새로 필요합니다.
 - **원작 그대로 둔 것** — 타이틀 로고(`頭七`)와 일부 배경 장식, 읽을 수 없는 벽 낙서 1장, 아주 작은 소품 2장, 헤더가 특이한 PNG 2장입니다.
-- **이전 판에서 실제 화면으로 확인한 곳** — 타이틀·메뉴·대사 기록·저장/불러오기·설정·상점, 포럼 홈·가입·이름 입력, 사원증, 쪽지, 두세 줄 대사창, 모드 설정 화면, 공주풍과 밤 판입니다.
-- **이전 판에서도 실제 화면으로 확인하지 못한 곳** — 네 줄 대사, 눈 편한 판 · 햇살 · 파스텔의 v1.3.0 그림, v1.2.2에서 고친 긴 해설과 초상 눈 그림, 두 줄에도 안 들어가는 아주 긴 해설 71개, 포럼 개별 글, 괴담·특전 하위 메뉴 일부, 후반부와 DLC 전체입니다. 이상한 곳을 보면 [깡통 글](https://kkangtong.xyz/posts/179876) 댓글로 알려 주십시오.
+- **이전 판에서 실제 화면으로 확인한 곳** — 타이틀·메뉴·대사 기록·저장/불러오기·설정·상점, 포럼 홈·가입·이름 입력, 사원증, 쪽지, 두세 줄 대사창, 모드 설정 화면입니다.
+- **이전 판에서도 실제 화면으로 확인하지 못한 곳** — 네 줄 대사, v1.2.2에서 고친 긴 해설과 초상 눈 그림, 두 줄에도 안 들어가는 아주 긴 해설 71개, 포럼 개별 글, 괴담·특전 하위 메뉴 일부, 후반부와 DLC 전체입니다. 이상한 곳을 보면 [깡통 글](https://kkangtong.xyz/posts/179876) 댓글로 알려 주십시오.
 
-## 02 설치
+<h3 id="02-설치"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chapter-02-dark.svg"><img src="docs/readme/chapter-02-light.svg" alt="02 설치" width="100%"></picture></h3>
 
 **준비물** — Steam 정품 《頭七》뿐입니다. 파이썬은 ZIP 안에 함께 들어 있어서 따로 설치하지 않아도 됩니다.
 
 1. 게임을 완전히 종료해 주십시오.
-2. ZIP을 원하는 폴더에 **압축을 풀어 주십시오**. 압축 파일 안에서 바로 실행하지 마십시오.
+2. 원하는 폴더에 ZIP의 **압축을 풀어 주십시오**. 압축 파일 안에서 바로 실행하지 마십시오.
 3. <b>`install.bat`</b>을 더블클릭하고 인물 이름 표기를 골라 주십시오. (`모드-설정.bat`을 열어 **설치** 갈래에서 누르셔도 똑같습니다.)
-4. 설치가 끝나면 Steam에서 게임을 켜시면 됩니다.
+4. 한글만 쓰시려면 설치가 끝난 뒤 Steam에서 게임을 켭니다. 게임 스킨도 쓰시려면 실행 전에 아래 **모드** 순서까지 진행합니다.
 
 > 패치 폴더 안의 `backup/`에는 원본 파일이 들어 있습니다. 되돌리기와 업데이트에 쓰이니 지우지 마십시오.
 
-### 인물 이름 표기
+<h4 id="인물-이름-표기"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tag-names-dark.svg"><img src="docs/readme/tag-names-light.svg" alt="인물 이름 표기"></picture></h4>
 
-| 선택 | 예 | 설명 |
-|---|---|---|
-| 1. 한국 한자 독음 (기본) | 막승위 · 방빈아 | 한자를 한국식으로 읽습니다 |
-| 2. 중국어 발음 | 모청웨이 · 팡핑얼 | 중국어 소리에 가깝게 적습니다 |
+1. **한국 한자 독음 (기본)** — 한자를 한국식으로 읽습니다. 예: 막승위 · 방빈아
+2. **중국어 발음** — 중국어 소리에 가깝게 적습니다. 예: 모청웨이 · 팡핑얼
 
 `install.bat`을 다시 실행하면 언제든 바꿀 수 있고, 자동 업데이트를 해도 고른 표기는 그대로입니다.
 
-## 03 모드
+<p align="center"><img src="docs/readme/skin-menu.webp" alt="설치 탭에서 인물 이름 표기를 고르는 모습" width="100%"><br><sub>시험용 이름과 자료를 넣어 찍은 패치 설정 창입니다. 실제로는 자동으로 열린 창을 그대로 사용하시면 됩니다. 설치를 마친 뒤에도 이 화면에서 이름 표기를 바꿀 수 있습니다.</sub></p>
 
-한국어 패치를 설치한 뒤에 쓸 수 있습니다. 켜지 않으면 게임은 한국어 패치만 깐 상태 그대로입니다.
+<h3 id="03-모드"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chapter-03-dark.svg"><img src="docs/readme/chapter-03-light.svg" alt="03 모드" width="100%"></picture></h3>
+
+### 두칠 테마 스킨 켜기
+
+한국어 패치를 설치한 후 선택할 수 있습니다. 게임 안에서 스킨을 고르려면 먼저 PC에서 스킨 그림을 한 번 만들어야 합니다.
 
 1. 게임을 완전히 끄고 <b>`모드-설정.bat`</b>을 더블클릭합니다.
-2. 브라우저에 설정 화면이 열립니다. 처음 한 번은 맨 위의 **지금 받기**를 눌러 필요한 부품(약 70MB)을 받습니다.
-3. 옵션을 고르고 **적용**을 누릅니다. 처음에는 그림을 내 PC에서 만드느라 몇 분 걸립니다.
+2. 브라우저에 설정 창이 열리면 **모드** 탭으로 갑니다. 부품이 없는 경우에만 **지금 받기**가 나타납니다. 한 번 눌러 필요한 부품(약 70MB)을 받습니다.
+3. **두칠 테마 스킨**을 선택하거나 **더 고르기**에서 옵션을 바꾼 뒤 **적용**을 누릅니다. 처음에는 그림을 PC에서 만드느라 몇 분 걸립니다.
 
-<p align="center"><img src="docs/readme/screen-mods.webp" alt="모드 창의 스킨 고르기 화면. 스킨을 카드로 고릅니다." width="100%"></p>
-<p align="center"><sub><code>모드-설정.bat</code>을 켠 화면입니다. 카드 안 그림은 스킨 색을 보여 주는 견본입니다.</sub></p>
+<p align="center"><a href="https://kkangtong.xyz/posts/183981"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/thanks-dark.svg"><img src="docs/readme/thanks-light.svg" alt="고마운 깡. 디자인 허락해 준 두칠 테마 깡에게 정말 고마워!!! 깡싸에 두칠붐 와라!" width="100%"></picture></a></p>
+<p align="center"><b>디자인 원작: 두칠 테마 깡</b><br>깡통 글 <a href="https://kkangtong.xyz/posts/183981">183981</a> · <a href="https://kkangtong.xyz/posts/183837">183837</a></p>
 
-| 모드 | 하는 일 |
-|---|---|
-| 눈 편한 판 · 밤 판 | 쨍한 붉은 바탕과 점무늬를 가라앉히고 글자를 또렷하게 합니다. 밤 판은 더 어둡습니다 |
-| 주사 · 지전 금빛 · 이끼 초록 | 원작 그림의 모양은 그대로 두고 색만 바꾼 어두운 스킨입니다. 대화창 · 이름표 · 선택지 안쪽에 가는 줄을 한 겹 더 두릅니다 |
-| 꼴 스킨 3종 | 대화 · 선택지 · 메뉴 · 저장 · 설정 · 대사 기록의 창과 단추 모양을 `또렷하게` · `종이와 패` · `자막 띠`로 바꿉니다. 게임 안 `[모드 설정]` → `스킨` → `꼴`에서 고르고, 색 스킨과 따로 고릅니다. 도감과 상점은 원작 그대로입니다 |
-| 테마 3종 | 대화창·메뉴·포럼을 공주풍 · 햇살 · 파스텔로 바꿉니다 |
-| 글꼴 · 글자 | 한글 글꼴 여덟 벌과 굵기 · 크기 · 글자 색 · 자간 · 줄 간격 · 그림자를 게임 안에서 고릅니다 |
-| 화면 색 | 어둡게 · 노란 기 · 번쩍임 옅게 · 움직임 줄이기를 조절합니다 |
-| 공포 완화 | 화면 흔들림 · 번쩍임 · 무서운 소리를 줄입니다 |
-| 눈알을 스킨 색으로 | 눈알 그림의 모양과 깜빡임은 원작 그대로 두고 색만 고른 스킨에 맞춥니다. 원작 스킨은 원작 눈알 그대로입니다 |
-| 편의 기능 | 제한 시간 늘리기 · 위험한 선택지 `[신중]` 표시 · 오장 퍼즐 이동 9회 · 본문 글꼴 4종(폰으로 볼 때 쓰는 굵고 큰 글꼴 포함) |
+<p align="center">
+<picture>
+<source media="(max-width: 350px)" srcset="docs/readme/screen-mods-320.webp">
+<source media="(max-width: 475px)" srcset="docs/readme/screen-mods-phone.webp">
+<source media="(max-width: 720px)" srcset="docs/readme/screen-mods-595.webp">
+<source media="(max-width: 1090px)" srcset="docs/readme/screen-mods-960.webp">
+<img src="docs/readme/screen-mods.webp" alt="모드 탭에서 두칠 테마 스킨을 고른 모습과 화면 미리보기" width="100%">
+</picture><br><sub>두칠 테마 스킨을 적용한 예시입니다. 처음 설치하면 원작에 도장이 찍힙니다. 풍경과 이름은 미리보기용 예시입니다.</sub>
+</p>
+
+항목 옆 **물음표 부적**을 누르면 기능 설명이 열립니다. 마우스를 올리거나 키보드로 이동해도 설명을 읽을 수 있습니다. `Esc`를 눌러 닫습니다.
 
 <details>
-<summary><b>모드를 켜기 전에 알아 둘 것</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-star.svg" alt="펼치기" height="44" align="left"></picture><b>물음표 부적과 더 고르기 펼쳐 보기</b><br clear="left"></summary>
 
-스킨 그림은 배포 파일에 넣지 않고 내 PC에서 만듭니다. 처음 한 번 판마다 10~20초쯤 걸리고, 모드 그림을 다 합치면 디스크를 수백 MB 씁니다.
+<p align="center"><img src="docs/readme/skin-save.webp" alt="물음표 부적으로 눈알 색상 설명을 연 모습" width="100%"></p>
+<p align="center"><img src="docs/readme/screen-toggles.webp" alt="더 고르기를 열어 글꼴과 편의 옵션을 선택하는 화면" width="100%"></p>
 
-한국어 패치만 깔아도 게임 안 메뉴에 **`[모드 설정]`** 버튼이 생깁니다. 처음 스킨은 원작 그대로이고, 게임을 끄지 않고 대부분의 옵션을 바꿀 수 있습니다. 스킨처럼 그림이 필요한 것은 `모드-설정.bat`에서 적용을 한 번 해야 고를 수 있습니다. 버튼이 필요 없으면 `install.bat --no-mod-menu`로 설치합니다. 세이브 파일은 건드리지 않습니다.
+</details>
 
-v1.2.4까지 있던 리본 · 표정 스티커 · 마스코트 · 꽃잎은 뺐습니다. 켜 두고 쓰던 분도 `install.bat`을 다시 누르면 게임 폴더에 남은 그림까지 알아서 지우고 원작 그림으로 돌아옵니다. 공주풍 · 햇살 · 파스텔 스킨의 대화 창 리본도 뺐습니다 — 이 스킨을 쓰던 분은 `모드-설정.bat`에서 적용을 한 번 눌러 주십시오.
+- **두칠 테마 스킨** — **디자인 원작: 두칠 테마 깡.** 어긋나게 잘린 그림 조각과 큰 주홍 별 · 붉은 실 · 먹 쪽지로 대화 · 선택지 · 대화방 · 메뉴 · 저장 · 설정 · 대사 기록 · `[모드 설정]` 창까지 한 벌로 바꿉니다. 원작에서 이 스킨을 직접 고르면 기본 화면 글꼴도 `조선굴림`으로 바뀝니다. 직접 넣은 글꼴은 유지됩니다.
+- **글꼴 · 글자** — `[모드 설정] → 글자 → 글꼴`에서 도트 · 조선굴림과 한글 글꼴 아홉 벌을 고릅니다. `스킨 따라`를 고르면 원작에서는 도트, 두칠 테마 스킨에서는 조선굴림이 나옵니다. 굵기 · 크기 · 글자 색 · 자간 · 장평 · 줄 간격 · 그림자도 조절할 수 있습니다. 화면 글꼴(맑은 고딕 · 조선굴림 · 내 글꼴 파일)은 `모드-설정.bat` → `모드` → `더 고르기`에서 고릅니다.
+- **화면 색** — 어둡게 · 노란 기 · 번쩍임 옅게 · 움직임 줄이기를 조절합니다.
+- **공포 완화** — 화면 흔들림 · 번쩍임 · 무서운 소리를 줄입니다.
+- **눈알을 스킨 색으로** — 눈알 그림의 모양과 깜빡임은 원작 그대로 두고 색만 스킨에 맞춥니다. 원작 스킨은 원작 눈알 그대로입니다.
+- **편의 기능** — 제한 시간 늘리기 · 위험한 선택지 `[신중]` 표시 · 오장 퍼즐 이동 9회 · 본문 글꼴 4종(폰으로 볼 때 쓰는 굵고 큰 글꼴 포함)
 
-<b>`컴패니언-열기.bat`</b>을 더블클릭하면 포럼 글 · 스토리 분기 · 엔딩과 CG 도감 · 인물 이름을 브라우저에서 볼 수 있습니다. 내 PC 안에서만 열리고, 스포일러는 가려 둡니다. 인물 설명과 용어 풀이 148개는 스포일러가 있어서 처음에는 꺼 두었습니다. 보고 싶으면 `보기 설정`에서 켭니다.
+<details>
+<summary><picture><img src="docs/readme/slip-star.svg" alt="펼치기" height="44" align="left"></picture><b>모드를 켜기 전에 알아 둘 것</b><br clear="left"></summary>
+
+스킨 그림은 배포 파일에 넣지 않고 내 PC에서 만듭니다. 처음 한 번은 1분쯤 걸리고, 모드 그림을 다 합치면 디스크를 100MB 넘게 씁니다.
+
+예전에 다른 스킨(눈 편한 판 · 주사 · 공주풍 · 또렷하게 등)을 쓰던 분은 `두칠 테마 스킨`이 미리 선택됩니다. 스킨을 쓰지 않으려면 먼저 **원작**을 고르십시오. `모드-설정.bat`의 **모드** 탭에서 **지금 받기**가 보이면 부품을 받습니다. **적용**을 누르면 지금 고른 스킨으로 바뀝니다. 예를 들어 1.4.3에서 주사 스킨과 맑은 고딕을 쓰셨다면 새 스킨에서도 맑은 고딕이 유지됩니다. 원작 그대로 쓰던 분은 원작 그대로입니다.
+
+한국어 패치만 깔아도 게임 안 메뉴에 **`[모드 설정]`** 버튼이 생깁니다. 처음 설치한 분의 기본값은 원작 그대로입니다. 대부분의 옵션은 게임을 끄지 않고 바꿀 수 있습니다. 스킨처럼 그림이 필요한 것은 `모드-설정.bat`에서 적용을 한 번 해야 고를 수 있습니다. 버튼이 필요 없으면 `install.bat --no-mod-menu`로 설치합니다. 세이브 파일은 건드리지 않습니다.
+
+v1.2.4까지 있던 리본 · 표정 스티커 · 마스코트 · 꽃잎은 뺐습니다. 켜 두고 쓰던 분도 `install.bat`을 다시 누르면 게임 폴더에 남은 그림까지 알아서 지우고 원작 그림으로 돌아옵니다.
+
+</details>
+
+### 컴패니언으로 읽기
+
+<b>`컴패니언-열기.bat`</b>을 더블클릭하거나 패치 설정 창에서 **컴패니언**을 선택합니다. 내 PC의 브라우저에서 포럼과 분기, 엔딩과 그림, 인물과 음악을 찾아볼 수 있습니다.
+
+<p align="center"><picture><source media="(max-width: 650px)" srcset="docs/readme/companion-narrow.webp"><img src="docs/readme/skin-talk.webp" alt="컴패니언의 포럼에서 예시 글 목록과 본문을 읽는 모습" width="100%"></picture><br><sub>시험용 자료를 넣어 찍은 컴패니언입니다. 글과 분기, 엔딩은 모두 예시입니다.</sub></p>
+
+- **포럼**에서 제목과 본문을 검색합니다. 좁은 창에서는 목록에서 글을 선택해 읽고 뒤로 돌아올 수 있습니다.
+- **분기**에서 선택지와 조건을 살핍니다. 포럼 글과 관련된 분기가 있으면 **분기에서 보기**로 이동할 수 있습니다.
+- **엔딩 · 그림**에서 가려 둔 엔딩을 하나씩 열어 봅니다. 열면 결말이 보이니 주의해 주십시오. 인물 설명과 용어 풀이 148개는 스포일러 때문에 처음에는 꺼져 있습니다.
+- **보기 설정**에서 글자 크기와 인물 이름 표기, 뒤쪽 이야기 가리기를 바꿉니다.
+
+### 설정 창의 색과 버튼 소리
+
+오른쪽 위 **붓 모양**을 누르면 패치 설정 창에서는 **「색과 낮밤」**, 컴패니언에서는 **「보기 설정」**이 열립니다.
+
+- **색**에서 주사 · 지전 금빛 · 이끼 초록 중 하나를 고릅니다. 선택한 산길 그림에 七 도장이 찍힙니다.
+- **낮과 밤**에서 PC 설정 따라 · 낮 · 밤을 고릅니다. 색과 낮밤은 두 창에 함께 적용됩니다. 게임 안의 모습은 **모드** 탭에서 스킨을 골라 바꿉니다.
+- **버튼 소리**를 끄면 두 창에서 누르기·탭 이동·적용·돌아가기 조작음 네 가지가 꺼집니다. 게임 소리와 음악 재생기 음량은 바뀌지 않습니다.
+
+<p align="center">
+<img src="docs/readme/screen-appearance.webp" alt="패치 설정 창에서 색과 낮밤을 열어 버튼 소리를 끈 모습" width="380">
+<img src="docs/readme/skin-config.webp" alt="컴패니언에서 보기 설정을 열어 버튼 소리를 끈 모습" width="380">
+<br><sub>패치 설정 창의 <b>색과 낮밤</b>과 컴패니언의 <b>보기 설정</b>입니다. 두 그림 모두 버튼 소리는 꺼짐입니다.</sub>
+</p>
+
+<details>
+<summary><picture><img src="docs/readme/slip-star.svg" alt="펼치기" height="44" align="left"></picture><b>분기와 엔딩 화면 펼치기</b><br clear="left"></summary>
+
+<p align="center"><img src="docs/readme/skin-choice.webp" alt="예시 분기에서 선택지와 조건을 확인하는 모습" width="100%"></p>
+<p align="center"><img src="docs/readme/skin-mods.webp" alt="내용이 가려진 예시 엔딩 목록" width="100%"></p>
 
 </details>
 
 > **예전 모드팩(`touqi-mods`)을 따로 받아 쓰던 분** — 그 폴더를 새 패치 폴더 **옆에 그대로 둔 채** `install.bat`을 실행해 주십시오. 원본 백업과 골라 둔 옵션을 이어받습니다. 그다음 `모드-설정.bat`에서 적용을 한 번 누르면 끝입니다. 옛 폴더는 그 뒤에 지워도 됩니다.
 
-## 04 갱신 · 원복
+<h3 id="04-갱신--원복"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chapter-04-dark.svg"><img src="docs/readme/chapter-04-light.svg" alt="04 갱신 · 원복" width="100%"></picture></h3>
 
-| 하고 싶은 일 | 방법 |
-|---|---|
-| 업데이트를 확인하고 바로 게임 켜기 | **`play.bat`** 더블클릭 |
-| 업데이트만 하기 | **`install.bat`** 다시 더블클릭 |
-| 모드만 빼고 한국어 패치는 남기기 | **`원복.bat`** → `1` |
-| 원본으로 되돌리기 | **`restore.bat`** 더블클릭 (모드도 같이 빠집니다) |
+- **업데이트를 확인하고 바로 게임 켜기** — **`play.bat`** 더블클릭
+- **업데이트만 하기** — **`install.bat`** 다시 더블클릭
+- **모드만 빼고 한국어 패치는 남기기** — **`원복.bat`** → `1`
+- **원본으로 되돌리기** — **`restore.bat`** 더블클릭 (모드도 같이 빠집니다)
 
-새 판은 SHA-256을 확인한 뒤에만 적용합니다. 인터넷이 없으면 업데이트 확인을 건너뛰고 지금 판으로 진행합니다. 새 판을 깔아도 게임 안에서 고른 모드 옵션은 이어집니다. `모드-설정.bat`에서 고른 글꼴은 적용을 다시 눌러야 돌아옵니다. Steam에서 `속성 → 설치된 파일 → 게임 파일 무결성 검사`를 해도 원본으로 돌아갑니다.
+새 판은 SHA-256을 확인한 뒤에만 적용합니다. 인터넷이 없으면 업데이트 확인을 건너뛰고 지금 판으로 진행합니다. 새 판을 깔아도 게임 안에서 고른 모드 옵션은 이어집니다.
 
-## 05 수칙 · Q&A
+> **스킨이나 화면 글꼴을 쓰던 분**은 업데이트나 재설치 후 게임을 끄고 `모드-설정.bat`을 여십시오. 구판의 다른 스킨은 두칠 테마 스킨으로 이어집니다. 스킨을 쓰지 않으려면 먼저 **원작**을 고르십시오. **지금 받기**가 보이면 부품을 받은 뒤 **적용**을 누릅니다.
+
+Steam에서 `속성 → 설치된 파일 → 게임 파일 무결성 검사`를 해도 원본으로 돌아갑니다.
+
+<h3 id="05-수칙--qa"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chapter-05-dark.svg"><img src="docs/readme/chapter-05-light.svg" alt="05 수칙 · Q&amp;A" width="100%"></picture></h3>
 
 증상을 누르면 해결 방법이 펼쳐집니다.
 
 <details>
-<summary><b>Q1 · <code>Windows의 PC 보호</code> 창이 뜹니다</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-1.svg" alt="Q1" height="44" align="left"></picture><b><code>Windows의 PC 보호</code> 창이 뜹니다</b><br clear="left"></summary>
 
-`추가 정보` → `실행`을 누릅니다
-
-</details>
-
-<details>
-<summary><b>Q2 · 함께 든 파이썬을 열지 못했다고 나옵니다</b></summary>
-<br>
-
-`python` 폴더가 지워졌거나 백신이 막은 것입니다. ZIP을 새 폴더에 다시 풀고, 백신이 막았다면 그 폴더를 허용해 주십시오
+실행을 멈추고 내려받은 곳과 판 번호를 확인해 주십시오. 배포 글에 적힌 SHA-256과 받은 ZIP의 값이 다르거나 위험 경고가 계속 뜨면 실행하지 말고 [깡통 글](https://kkangtong.xyz/posts/179876) 댓글로 알려 주십시오.
 
 </details>
 
 <details>
-<summary><b>Q3 · 게임 폴더를 못 찾습니다</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-2.svg" alt="Q2" height="44" align="left"></picture><b>함께 든 파이썬을 열지 못했다고 나옵니다</b><br clear="left"></summary>
+
+ZIP을 새 폴더에 모두 풀고 `python` 폴더가 있는지 확인해 주십시오. 백신이 막았다면 예외를 추가하지 말고 경고 문구를 댓글로 알려 주십시오.
+
+</details>
+
+<details>
+<summary><picture><img src="docs/readme/slip-3.svg" alt="Q3" height="44" align="left"></picture><b>게임 폴더를 못 찾습니다</b><br clear="left"></summary>
 
 아래 `--game-dir` 명령으로 폴더를 알려 줍니다
 
 </details>
 
 <details>
-<summary><b>Q4 · 게임이 업데이트됐다며 멈춥니다</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-4.svg" alt="Q4" height="44" align="left"></picture><b>게임이 업데이트됐다며 멈춥니다</b><br clear="left"></summary>
 
 원본을 지키려고 멈춘 것입니다. 새 패치가 나온 뒤 Steam의 `게임 파일 무결성 검사`를 하고 `install.bat`을 다시 눌러 주십시오. 예전 백업은 `backup-빌드번호` 폴더로 알아서 옮깁니다
 
 </details>
 
 <details>
-<summary><b>Q5 · 다른 작업이 진행 중이라고 나옵니다</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-5.svg" alt="Q5" height="44" align="left"></picture><b>다른 작업이 진행 중이라고 나옵니다</b><br clear="left"></summary>
 
 설치 창이나 모드 설정 창이 하나 더 떠 있습니다. 그 일이 끝난 뒤 다시 실행해 주십시오
 
 </details>
 
 <details>
-<summary><b>Q6 · 설치하다 창을 닫았거나 컴퓨터가 꺼졌습니다</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-6.svg" alt="Q6" height="44" align="left"></picture><b>설치하다 창을 닫았거나 컴퓨터가 꺼졌습니다</b><br clear="left"></summary>
 
 `install.bat`이나 `play.bat`을 다시 누르면 끊긴 것을 알아채고 다시 설치합니다
 
 </details>
 
 <details>
-<summary><b>Q7 · 되돌리기가 게임이 업데이트됐다며 멈춥니다</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-7.svg" alt="Q7" height="44" align="left"></picture><b>되돌리기가 게임이 업데이트됐다며 멈춥니다</b><br clear="left"></summary>
 
 옛 파일로 새 게임을 덮지 않으려는 것입니다. Steam의 `게임 파일 무결성 검사`를 해 주십시오
 
 </details>
 
 <details>
-<summary><b>Q8 · 모드 설정 화면에 부품이 없다고 나옵니다</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-8.svg" alt="Q8" height="44" align="left"></picture><b>모드 설정 화면에 부품이 없다고 나옵니다</b><br clear="left"></summary>
 
 화면 맨 위의 **지금 받기**를 눌러 주십시오(인터넷 연결 필요). 처음 한 번만 받으면 됩니다
 
 </details>
 
 <details>
-<summary><b>Q9 · <code>updates</code> 폴더를 지웠습니다</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-9.svg" alt="Q9" height="44" align="left"></picture><b><code>updates</code> 폴더를 지웠습니다</b><br clear="left"></summary>
 
 되돌리기(`restore.bat`)는 그대로 됩니다. 모드까지 다시 쓰려면 `install.bat`을 눌러 주십시오. 같은 판을 다시 받습니다
 
 </details>
 
 <details>
-<summary><b>Q10 · <code>data00.bin 이 원본이 아닌데</code>라며 멈춥니다</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-10.svg" alt="Q10" height="44" align="left"></picture><b><code>data00.bin 이 원본이 아닌데</code>라며 멈춥니다</b><br clear="left"></summary>
 
 예전 모드팩(`touqi-mods`) 폴더를 패치 폴더 옆에 두고 다시 실행합니다. 이미 지웠다면 Steam의 `게임 파일 무결성 검사`를 한 뒤 다시 실행합니다
 
@@ -198,8 +228,7 @@ v1.2.4까지 있던 리본 · 표정 스티커 · 마스코트 · 꽃잎은 뺐�
 게임 폴더는 Steam의 `속성 → 설치된 파일 → 찾아보기`로 열 수 있습니다(`Touqi.exe`가 있는 폴더).
 
 <details>
-<summary><b>명령줄 옵션</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-star.svg" alt="펼치기" height="44" align="left"></picture><b>명령줄 옵션</b><br clear="left"></summary>
 
 압축을 푼 폴더의 주소창에 `cmd`를 치고 Enter를 누른 뒤 `install.bat` 뒤에 옵션을 붙여 실행합니다.
 
@@ -218,7 +247,21 @@ install.bat --game-dir "C:\Program Files (x86)\Steam\steamapps\common\頭七"
 
 </details>
 
-## 바뀐 점
+<h3 id="바뀐-점"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chapter-news-dark.svg"><img src="docs/readme/chapter-news-light.svg" alt="바뀐 점" width="100%"></picture></h3>
+
+**v1.5.0**
+- 한글 패치의 대사와 선택지 문구를 다듬었습니다.
+- `두칠 테마 스킨`을 더했습니다. 디자인 원작: 두칠 테마 깡. 대화 · 선택지 · 대화방 · 메뉴 · 저장 · 설정 · 대사 기록 · `[모드 설정]` 창이 한 벌로 바뀝니다. 처음 설치한 분의 기본값은 원작 그대로입니다. 얼굴 테두리 「어긋난 달」은 조각 사이로 뒤 장면이 비치도록 만들었습니다.
+- 스킨은 이제 `원작 그대로`와 `두칠 테마 스킨` 둘입니다. 전에 있던 스킨은 뺐습니다. 다른 스킨을 쓰던 분은 두칠 테마 스킨으로 이어지며, 그림은 `모드-설정.bat`에서 적용을 한 번 누르면 깔립니다.
+- 글꼴 목록에 조선굴림 · 함렛 · 내 글꼴 파일을 더했고, 글자를 길쭉하게 만드는 `장평` 막대를 넣었습니다. 대화방의 이름 목록 · 제목 · 말풍선도 고른 글꼴 · 장평 · 자간을 따라갑니다.
+- 추가 한글 글꼴 아홉 벌을 창 크기에 맞춰 또렷하게 그리고, 글자 사이를 그 글꼴 본래 폭으로 맞췄습니다. 글꼴 · 굵기 · 크기는 게임을 다시 켜지 않아도 바로 바뀝니다. 도트는 그대로입니다. 전에 깔아 둔 분은 `install.bat`이나 `모드-설정.bat`의 적용을 한 번 눌러야 들어갑니다.
+- 대화방과 설정 창의 글자도 창 크기에 맞춰 그립니다. `[모드 설정]` → 화면 → `또렷한 글자`에서 끌 수 있습니다.
+- 대화방을 연 채 스킨을 바꾸면 말풍선 글이 잘리던 문제와, 전체 화면에서 글자가 겹치던 문제를 고쳤습니다.
+- 설정 창과 컴패니언을 등롱과 종이띠로 새로 꾸몄습니다. 컴패니언의 목록은 방향키로 옮겨 다닐 수 있고, 가려 둔 엔딩은 하나씩 열어 볼 수 있습니다.
+- 컴패니언의 「보기 설정」이나 패치 설정 창의 「색과 낮밤」에서 「버튼 소리」를 끄면 두 창의 조작음 네 가지가 함께 꺼집니다. 게임과 음악의 음량은 유지됩니다.
+
+<details>
+<summary><picture><img src="docs/readme/slip-star.svg" alt="펼치기" height="44" align="left"></picture><b>v1.4.3부터 v1.2.6까지</b><br clear="left"></summary>
 
 **v1.4.3**
 - 설치와 복구 중 파일이 잠기거나 작업이 끊겼을 때 기존 파일과 백업을 확인하는 절차를 보강했습니다. 모드를 빼더라도 직접 추가한 파일이 함께 지워지지 않도록 했습니다.
@@ -266,9 +309,10 @@ install.bat --game-dir "C:\Program Files (x86)\Steam\steamapps\common\頭七"
 - 메뉴와 포럼 홈의 꽃 캐릭터, `내 정보`의 머리 그림 바탕도 스킨 색을 따라갑니다.
 - 어두운 스킨에서 대화 창 머리 그림의 귀 · 눈 · 코 · 입이 바탕에 묻히던 것을 고쳤습니다.
 
+</details>
+
 <details>
-<summary><b>이전 판 — v1.2.5부터 v1.0.1까지</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-star.svg" alt="펼치기" height="44" align="left"></picture><b>v1.2.5부터 v1.0.1까지</b><br clear="left"></summary>
 
 **v1.2.5**
 - 눈 편한 판과 밤 판을 더했습니다. 쨍한 붉은 바탕과 점무늬를 가라앉히고 글자를 또렷하게 합니다.
@@ -331,8 +375,7 @@ install.bat --game-dir "C:\Program Files (x86)\Steam\steamapps\common\頭七"
 </details>
 
 <details>
-<summary><b>직접 빌드하기</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-star.svg" alt="펼치기" height="44" align="left"></picture><b>직접 빌드하기</b><br clear="left"></summary>
 
 원작 파일은 저장소에 없으니 정품 게임에서 직접 추출해야 합니다. 판 번호는 `release.json` 한 곳에서 정합니다. 모드팩 코드는 [`mods/`](mods)에 있습니다. 파일 형식은 [docs/format.md](docs/format.md), 배포 순서는 [docs/github-release-guide.md](docs/github-release-guide.md)에 있습니다.
 
@@ -342,6 +385,7 @@ install.bat --game-dir "C:\Program Files (x86)\Steam\steamapps\common\頭七"
 | `tools/build_hanja_delta.py` | 한자 독음판 차이 파일을 만듭니다 |
 | `tools/render_images.py` | `translations/image-text.json`의 문구로 이미지 글자를 다시 그립니다 |
 | `tools/build_release.py` | 배포 ZIP과 `latest.json`을 만듭니다 |
+| `tools/build_readme_art.py` | 이 글의 그림을 다시 그립니다 |
 | `tools/sync_name.py` | `config/brand.json`의 이름을 화면과 문서에 맞춰 넣습니다 |
 | `tools/sync_version.py` | `release.json`의 판 번호를 README와 안내 글에 맞춰 넣습니다 |
 | `tools/e2e_install.py` · `tools/e2e_mods.py` · `tools/e2e_edge.py` | 가짜 게임 폴더에서 설치·모드·업데이트·복구와 끊김·겹침을 시험합니다 |
@@ -349,29 +393,36 @@ install.bat --game-dir "C:\Program Files (x86)\Steam\steamapps\common\頭七"
 
 </details>
 
-## 06 이용 안내
+<h3 id="06-이용-안내"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chapter-06-dark.svg"><img src="docs/readme/chapter-06-light.svg" alt="06 이용 안내" width="100%"></picture></h3>
 
-> **깡통 안에서만 써 줘! 깡통 안에서는 수정 · 공유 자유, 언급해 주면 나깡이 기뻐함!**
+> **깡통 안에서만 써 줘! 깡통(kkangtong) 안에서는 두칠 한패 수정 · 공유 자유, 언급해 주면 나깡이 기뻐함!**
+>
+> **「두칠 테마 스킨」 디자인은 두칠 테마 깡이 배포해 준 두칠 테마를 바탕으로 만들었음! 두칠 테마 깡 고마워! 혹시 스킨까지 들어 있는 전체 파일을 수정해서 공유할 거라면 두칠 테마 깡한테도 꼭 허락받아 줘!**
 
 자세한 조건은 폴더마다 적어 뒀고, 둘 다 같습니다.
 
 - **한국어 패치**(`mods/` 밖 전부 — 스크립트와 번역문): [LICENSE](LICENSE)
 - **모드팩**(`mods/` 안 전부 — 코드 · 그림 · 효과음): [mods/LICENSE](mods/LICENSE)
 
-## 원작 · 글꼴 표시
+<h3 id="원작--글꼴-표시"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chapter-credit-dark.svg"><img src="docs/readme/chapter-credit-light.svg" alt="원작 · 글꼴 표시" width="100%"></picture></h3>
 
 원작 《頭七》과 캐릭터·원본 리소스의 모든 권리는 원작사에 있고 이 조건에 포함되지 않습니다.
 
 원작의 리소스 파일과 전체 대사 원문은 저장소와 배포 파일에 없습니다. 다만 번역 규칙과 도구에는 번역할 곳을 찾는 데 쓰는 인물 이름 · 버튼 문구 · 짧은 문장 몇 개가 중국어로 적혀 있습니다.
 
 <details>
-<summary><b>글꼴 라이선스</b></summary>
-<br>
+<summary><picture><img src="docs/readme/slip-star.svg" alt="펼치기" height="44" align="left"></picture><b>글꼴 라이선스</b><br clear="left"></summary>
 
-글꼴은 모두 SIL Open Font License 1.1이고, 전문은 배포 파일의 `licenses/`에 있습니다 — Fusion Pixel, Ark Pixel, BoutiqueBitmap9x9, Cubic 11, East Sea Dokdo, Galmuri, Noto Sans KR, Song Myung, Hahmlet. 도트 글꼴에 없는 기호 92자는 거의 다 Noto 글꼴로 구워 채웠습니다(`licenses/noto-symbols/`).
+한글 패치에 사용한 비트맵 글꼴은 SIL Open Font License 1.1이며, 전문은 배포 파일의 `licenses/`에 있습니다 — Fusion Pixel, Ark Pixel, BoutiqueBitmap9x9, Cubic 11, East Sea Dokdo, Galmuri, Noto Sans KR, Song Myung, Hahmlet. 도트 글꼴에 없는 기호 92자는 거의 다 Noto 글꼴로 구워 채웠습니다(`licenses/noto-symbols/`).
 
-게임 안에서 고르는 글꼴도 모두 SIL Open Font License 1.1이고, 전문은 `mods/assets/fonts/` 의 글꼴 폴더마다 `LICENSE.txt`로 넣었습니다 — Noto Sans KR, Noto Serif KR, 프리젠테이션, 고운바탕, 고운돋움, 주아, 개구, 감자꽃.
+아래 한글 글꼴 아홉 벌도 모두 SIL Open Font License 1.1입니다 — Noto Sans KR, Noto Serif KR, 프리젠테이션, 함렛, 고운바탕, 고운돋움, 주아, 개구, 감자꽃. 게임이 쓰는 글자만 골라 한 파일(`mods/assets/screen-fonts/faces/faces.ttf`)로 모았고, 저작권 표시와 전문은 그 옆의 `LICENSE.txt`에 있습니다. 이 파일은 게임의 `Asset/font/msyi.ttf`(이 문자 글꼴) 자리에 들어가며, 원본은 따로 챙겨 두었다가 되돌릴 때 돌려놓습니다. 두칠 테마 스킨의 큰 제목과 숫자는 기랑해랑(SIL Open Font License 1.1)을 그림으로 구운 것이고, 전문은 `mods/skins/maedan/LICENSE-KirangHaerang.txt`에 있습니다. 구워 넣는 본문 글꼴의 전문은 `mods/assets/fonts/`의 폴더마다 있습니다.
 
-시스템 창의 한글은 게임 폴더에 원래 들어 있는 `malgun.ttf`를 복사해 씁니다. 글꼴 파일은 배포하지 않습니다.
+이 글의 그림 속 글자는 기랑해랑 · 고운바탕 · Noto Serif KR로 그렸습니다. 모두 SIL Open Font License 1.1이고 전문은 `tools/readme-art/`에 있습니다.
+
+화면 글꼴 `조선굴림`은 조선일보 전용서체 `조선굴림체`이고 지적재산권은 (주)조선일보사에 있습니다. 배포된 형태 그대로 넣었고, 사용권 전문과 출처는 `mods/assets/screen-fonts/chosungu/LICENSE.txt`에 있습니다. 대가를 요구하거나 고쳐서 판매할 수 없습니다.
+
+시스템 창의 한글은 게임 폴더에 원래 들어 있는 `malgun.ttf`를 복사해 씁니다. `malgun.ttf`는 배포하지 않습니다.
 
 </details>
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/foot-dark.svg"><img src="docs/readme/foot-light.svg" alt="향에서 피어오르는 연기" width="100%"></picture></p>

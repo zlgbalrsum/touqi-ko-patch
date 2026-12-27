@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""게임 안 [모드 설정] 에서 고르는 글꼴 묶음을 미리 구워요 (`mods/assets/fonts/<이름표>/`).
+"""데이터 팩에 넣는 본문 글꼴(폰용 등)을 미리 구워요 (`mods/assets/fonts/<이름표>/`). 공개 글꼴의 주소 · 지문 목록도 여기 있어요.
 
   python -B tools/bake_fonts.py --fetch            # 공개 글꼴을 공식 저장소에서 받아 fonts/source/ 에 둬요
-  python -B tools/bake_fonts.py                    # 전부 굽기
-  python -B tools/bake_fonts.py --only jua gaegu   # 몇 벌만
+  python -B tools/bake_fonts.py                    # 굽기
   python -B tools/bake_fonts.py --check            # 구운 것이 지금 한패의 글자 목록 · 폭과 맞는지 보기
+
+게임 안 [글자] 에서 고르는 아홉 글꼴은 굽지 않아요. 창 크기에 맞춰 또렷하게 그리도록 글꼴 파일 하나로 모아요(build_faces.py).
 
 약속
   - 글자 목록과 글자 폭은 한패 도트 글꼴(`fonts/built-size24`)과 똑같아요. 그래서 줄바꿈이 안 바뀌어요.
@@ -53,6 +54,8 @@ FREESENTATION = "https://raw.githubusercontent.com/Freesentation/freesentation/9
 
 SIZES = ("normal", "large")
 WEIGHTS = ("regular", "bold")
+# 실제로 구워 넣는 것. qol/font_preset.py 가 써요(폰용 · 고딕이나 명조 글꼴이 없는 PC 의 대신)
+BAKED = {"notosans": (("regular", "normal"), ("bold", "large")), "notoserif": (("regular", "normal"),)}
 # 한글 자모가 차지할 넓이(칸 안 px). 큰 글자는 26칸에서 외곽선 1px 만 남기고 가득 채워요
 INK_BOX = {(26, "normal"): 21.0, (26, "large"): 24.0, (18, "normal"): 14.5, (18, "large"): 16.5}
 MARGIN = {26: 1, 18: 0}
@@ -87,6 +90,7 @@ class Font:
     license_url: str
     fill: str = "sans"  # 빠진 한자 · 기호를 메울 때 어울리는 쪽
     skip: str = ""  # 글자 모양이 뜻과 달라서 메움 글꼴에서 가져올 글자
+    late: bool = False  # 글자 자리를 정할 때 안 세요. 나중에 더한 글꼴 때문에 다른 글꼴까지 다시 굽지 않게 해요
 
 
 def _gf(path: str) -> str:
@@ -104,14 +108,17 @@ def _src(url: str, **k) -> Src:
 _NSK = _gf("notosanskr/NotoSansKR[wght].ttf")
 _NSR = _gf("notoserifkr/NotoSerifKR[wght].ttf")
 _FREE = f"{FREESENTATION}/FreesentationVF-2.001.zip#FreesentationVF.ttf"
+_HAHM = _gf("hahmlet/Hahmlet[wght].ttf")
 _DODUM = _gf("gowundodum/GowunDodum-Regular.ttf")
 _JUA = _gf("jua/Jua-Regular.ttf")
 _GAMJA = _gf("gamjaflower/GamjaFlower-Regular.ttf")
+KIRANG = _gf("kiranghaerang/KirangHaerang-Regular.ttf")  # 그림 속 큰 제목 · 숫자에만 써요(tools/bake_shapes.py)
 
 FONTS: tuple[Font, ...] = (
     Font("notosans", "Noto Sans KR", "고딕", _src(_NSK, wght=450), _src(_NSK, wght=700), _gf("notosanskr/OFL.txt")),
     Font("presentation", "프리젠테이션", "고딕", _src(_FREE, wght=450), _src(_FREE, wght=700), f"{FREESENTATION}/OFL%20license.txt"),
     Font("notoserif", "Noto Serif KR", "명조", _src(_NSR, wght=500), _src(_NSR, wght=800), _gf("notoserifkr/OFL.txt"), "serif"),
+    Font("hahmlet", "함렛", "명조", _src(_HAHM, wght=450), _src(_HAHM, wght=700), _gf("hahmlet/OFL.txt"), "serif", late=True),
     Font("gowunbatang", "고운바탕", "명조", _src(_gf("gowunbatang/GowunBatang-Regular.ttf")),
          _src(_gf("gowunbatang/GowunBatang-Bold.ttf")), _gf("gowunbatang/OFL.txt"), "serif"),
     Font("gowundodum", "고운돋움", "둥근", _src(_DODUM), _src(_DODUM, bolder=0.35), _gf("gowundodum/OFL.txt")),
@@ -150,6 +157,7 @@ def _all_urls() -> list[str]:
             urls += [u, u.rsplit("/", 1)[0] + "/OFL.txt"]
     for u in _FILL_REST:
         urls += [u, u.rsplit("/", 1)[0] + "/OFL.txt"]
+    urls += [KIRANG, _gf("kiranghaerang/OFL.txt")]
     return list(dict.fromkeys(urls))
 
 
@@ -304,7 +312,7 @@ def variant_dir(weight: str, size: str) -> str:
 
 def layout(source_dir: Path, base: dict[int, bf.XfiAtlas]) -> dict[int, bf.XfiAtlas]:
     """글자 자리. 26칸의 셋째 장은 글꼴마다 어차피 메우는 한자 · 기호로 채워서 여러 글꼴이 같이 써요."""
-    covers = [Face(source_dir, getattr(f, "regular"), f.skip).cmap for f in FONTS]
+    covers = [Face(source_dir, getattr(f, "regular"), f.skip).cmap for f in FONTS if not f.late]
     out = {}
     for cell, atlas in base.items():
         recs = list(atlas.records)
@@ -434,17 +442,11 @@ def _replace_dir(stage: Path, dst: Path) -> None:
             print(f"이전 글꼴 사본을 보관했어요. {old}", file=sys.stderr)
 
 
-def bake(source_dir: Path, base_dir: Path, only: list[str] | None) -> dict:
+def bake(source_dir: Path, base_dir: Path) -> dict:
     pixel = load_base(base_dir)
     base = layout(source_dir, pixel)
     xfis = {f"{c}.xfi": bf.serialize_xfi(a.cols, a.rows, c, c, a.records) for c, a in base.items()}
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.is_file() else {}
-    entries = {e["id"]: e for e in manifest.get("fonts", [])}
-    if only:
-        for name, raw in xfis.items():
-            common = FONTS_DIR / SHARED / name
-            if not common.is_file() or common.read_bytes() != raw:
-                raise SystemExit("공통 글자 순서나 폭이 달라요. --only 없이 전체 글꼴을 다시 구워 주세요.")
+    entries: dict[str, dict] = {}
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     (PREVIEW_DIR / "font-pixel.png").write_bytes(preview_png(np.vstack([p[:, :, 3] for p in pixel[26].pages]), pixel[26]))
 
@@ -465,41 +467,36 @@ def bake(source_dir: Path, base_dir: Path, only: list[str] | None) -> dict:
         print(f"  {label}: {total / 1e6:.2f}MB")
 
     for font in FONTS:
-        if only and font.id not in only:
+        if font.id not in BAKED:
             continue
         kr = _FILL_KR[font.fill]
         used: set[str] = set()
         files: dict[str, bytes] = {}
-        variants, previews = {}, {}
-        for weight in WEIGHTS:
+        variants = {}
+        for weight, size in BAKED[font.id]:
             fills = [_src(u, wght=(700 if weight == "bold" else 450) if "wght" in u else None) for u in (*kr, *_FILL_REST)]
             faces = [Face(source_dir, getattr(font, weight), font.skip), *(Face(source_dir, s) for s in fills)]
             for face in faces[1:]:
                 face.like = faces[1]
-            for size in SIZES:
-                baked = bake_variant(faces, base, size)
-                name = variant_dir(weight, size)
-                page = f"26-{SHARED_PAGE + 1}.png"
-                common = f"{font.fill}/{name}/{page}"
-                if shared.setdefault(common, baked.files[page]) != baked.files[page]:
-                    raise SystemExit(f"함께 쓰는 장이 글꼴마다 달라요: {font.id} {common}")
-                files.update({f"{name}/{fn}": d for fn, d in baked.files.items() if fn != page})
-                previews[f"font-{font.id}-{name}.png"] = preview_png(baked.alphas[26], base[26])
-                variants[name] = baked.stats
-                names = set(baked.stats["26"]["filled_from"]) | set(baked.stats["18"]["filled_from"])
-                used |= {src.url for src, f in zip(fills, faces[1:]) if f.name in names}
+            baked = bake_variant(faces, base, size)
+            name = variant_dir(weight, size)
+            page = f"26-{SHARED_PAGE + 1}.png"
+            common = f"{font.fill}/{name}/{page}"
+            if shared.setdefault(common, baked.files[page]) != baked.files[page]:
+                raise SystemExit(f"함께 쓰는 장이 글꼴마다 달라요: {font.id} {common}")
+            files.update({f"{name}/{fn}": d for fn, d in baked.files.items() if fn != page})
+            variants[name] = baked.stats
+            names = set(baked.stats["26"]["filled_from"]) | set(baked.stats["18"]["filled_from"])
+            used |= {src.url for src, f in zip(fills, faces[1:]) if f.name in names}
         shared_used |= used
         text = _license_text(source_dir, font.license_url, [u for u in (*kr, *_FILL_REST) if u in used])
         store(font.id, font.label, font.group, font.regular.url, files, text, variants)
-        for name, data in previews.items():
-            (PREVIEW_DIR / name).write_bytes(data)
         (LICENSE_DIR / font.id).mkdir(parents=True, exist_ok=True)
         (LICENSE_DIR / font.id / "OFL.txt").write_text(text, encoding="utf-8", newline="\n")
-    if not only:
-        order = [*_FILL_KR["sans"], *_FILL_KR["serif"], *_FILL_REST]
-        text = _license_text(source_dir, _gf("notosanskr/OFL.txt"), [u for u in order if u in shared_used])
-        store(SHARED, "함께 쓰는 한자 · 기호", "공용", _NSK, shared, text, {})
-    manifest = {"bake_version": BAKE_VERSION, "fonts": [entries[i] for i in (*(f.id for f in FONTS), SHARED) if i in entries]}
+    order = [*_FILL_KR["sans"], *_FILL_KR["serif"], *_FILL_REST]
+    text = _license_text(source_dir, _gf("notosanskr/OFL.txt"), [u for u in order if u in shared_used])
+    store(SHARED, "함께 쓰는 한자 · 기호", "공용", _NSK, shared, text, {})
+    manifest = {"bake_version": BAKE_VERSION, "fonts": [entries[i] for i in (*BAKED, SHARED)]}
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     return manifest
 
@@ -511,7 +508,7 @@ def check(base_dir: Path) -> list[str]:
     problems = []
     want = {c: {r.codepoint: r.w for r in a.records} for c, a in load_base(base_dir).items()}
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    if [e["id"] for e in manifest["fonts"]] != [*(f.id for f in FONTS), SHARED]:
+    if [e["id"] for e in manifest["fonts"]] != [*BAKED, SHARED]:
         problems.append("안 구운 글꼴이 있어요")
     for e in manifest["fonts"]:
         root = FONTS_DIR / e["id"]
@@ -558,12 +555,13 @@ def sheet(base_dir: Path, out: Path) -> None:
     rows: list[tuple[str, dict[int, bf.XfiAtlas], dict[int, np.ndarray]]] = [
         ("도트(처음 값)", pixel, {c: np.vstack([p[:, :, 3] for p in a.pages]) for c, a in pixel.items()})]
     for f in FONTS:
+        if f.id not in BAKED:
+            continue
         atlas = {c: bf.XfiAtlas(*bf.parse_xfi_bytes((FONTS_DIR / f.id / f"{c}.xfi").read_bytes()), []) for c in (26, 18)}
-        for size in SIZES:
-            for weight in WEIGHTS:
-                v = variant_dir(weight, size)
-                text = f"{f.label} · {'굵게' if weight == 'bold' else '보통'} · {'크게' if size == 'large' else '보통 크기'}"
-                rows.append((text, atlas, {26: load_alpha(f.id, v, f.fill, 26, 3), 18: load_alpha(f.id, v, f.fill, 18, 1)}))
+        for weight, size in BAKED[f.id]:
+            v = variant_dir(weight, size)
+            text = f"{f.label} · {'굵게' if weight == 'bold' else '보통'} · {'크게' if size == 'large' else '보통 크기'}"
+            rows.append((text, atlas, {26: load_alpha(f.id, v, f.fill, 26, 3), 18: load_alpha(f.id, v, f.fill, 18, 1)}))
     label = Face(ROOT / "fonts" / "source", _src(_NSK, wght=500)).pil(15)
     w, h = 660, 112
     cols = 2
@@ -580,11 +578,10 @@ def sheet(base_dir: Path, out: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="게임 안에서 고르는 글꼴 묶음 굽기")
+    ap = argparse.ArgumentParser(description="데이터 팩에 넣는 글꼴 굽기")
     ap.add_argument("--fetch", action="store_true", help="공개 글꼴을 받아 두기만")
     ap.add_argument("--pin", action="store_true", help="받은 파일의 지문을 새로 적기(글꼴 판을 올릴 때만)")
     ap.add_argument("--check", action="store_true", help="굽지 않고 검사만")
-    ap.add_argument("--only", nargs="+", choices=[f.id for f in FONTS])
     ap.add_argument("--source-dir", type=Path, default=ROOT / "fonts" / "source")
     ap.add_argument("--base-dir", type=Path, default=ROOT / "fonts" / "built-size24", help="글자 목록 · 폭을 따올 한패 글꼴")
     ap.add_argument("--sheet", type=Path, help="굽지 않고 견본표 그림만 그리기")
@@ -596,7 +593,7 @@ def main(argv: list[str] | None = None) -> int:
         fetch(a.source_dir, a.pin)
         return 0
     if not a.check:
-        bake(a.source_dir, a.base_dir, a.only)
+        bake(a.source_dir, a.base_dir)
     problems = check(a.base_dir)
     print("\n".join(problems) or "[OK] 글꼴 묶음이 한패의 글자 목록 · 폭과 맞아요")
     return 1 if problems else 0

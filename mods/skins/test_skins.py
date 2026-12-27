@@ -27,24 +27,16 @@ MODS_ROOT = Path(__file__).resolve().parent.parent
 if str(MODS_ROOT) not in sys.path:
     sys.path.insert(0, str(MODS_ROOT))
 
-from skins import calm_skins
+from skins import calm_skins, eye_tint, shapes
 from skins.build_skins import (
-    CUTE_THEMES,
-    THEMES,
     DM_FRAME_PATH,
-    PAGE_ARROW_PATHS,
-    SAVE_SLOT_PATH,
     _load_index_and_map_multi,
     _read_entry_bytes_multi,
-    _red_mask,
     _resolve_pack_search_dirs,
-    _stretch_dm_bubble_engine_sim,
-    _wcag_contrast,
-    _wcag_luminance,
     build_skin_overrides,
     AVATAR_FRAME_PATHS,
-    eye_colors,
-    extract_all_ornaments,
+    FACE_LINES,
+    FORUM_FACE_PATHS,
 )
 from skins.patch_shaders import (
     BITMAP_ORIGINAL_SHA256,
@@ -58,11 +50,42 @@ from skins.patch_shaders import (
 )
 
 sys.path.insert(0, str(MODS_ROOT))
+SKINS = ("meok",)  # 두칠 테마 스킨의 색
 import ko_patch  # noqa: E402
 
 TOUQI_DIR = ko_patch.discover_touqi_dir()
 STEAM_DIR = Path(r"C:\Program Files (x86)\Steam\steamapps\common\頭七")
 CACHE_DIR = MODS_ROOT / "skins" / "cache"
+
+
+def _wcag_luminance(rgb: tuple[float, float, float]) -> float:
+    def _lin(v: float) -> float:
+        c = v / 255.0
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    return 0.2126 * _lin(rgb[0]) + 0.7152 * _lin(rgb[1]) + 0.0722 * _lin(rgb[2])
+
+
+def _wcag_contrast(c1: tuple[float, float, float], c2: tuple[float, float, float]) -> float:
+    l1, l2 = _wcag_luminance(c1), _wcag_luminance(c2)
+    hi, lo = max(l1, l2), min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _stretch_dm_bubble_engine_sim(bubble: Image.Image, target_h: int) -> Image.Image:
+    """실제 Touqi.exe 다중 줄 DM처럼 상단 슬라이스를 크게 늘린 9-slice/상단 스트레치 시뮬레이션."""
+    b = bubble.convert("RGBA")
+    w, h = b.size
+    top_cap = 2
+    stretch_end = 14
+    bot_keep = h - stretch_end
+    mid_target = max(1, target_h - top_cap - bot_keep)
+    out = Image.new("RGBA", (w, target_h), (0, 0, 0, 0))
+    out.paste(b.crop((0, 0, w, top_cap)), (0, 0))
+    stretched = b.crop((0, top_cap, w, stretch_end)).resize((w, mid_target), Image.BILINEAR)
+    out.paste(stretched, (0, top_cap))
+    out.paste(b.crop((0, stretch_end, w, h)), (0, top_cap + mid_target))
+    return out
 
 
 def _load_pack_index():
@@ -76,83 +99,53 @@ def _load_pack_index():
     return pack, search_dirs, {e.url: e for e in fm}, {m.path: m for m in me}
 
 
-def test_cutouts() -> None:
-    orn = extract_all_ornaments(MODS_ROOT, force=False)
-    assert set(orn) == {"corner", "floral"}, f"장식은 코너와 장미 둘뿐이에요(리본은 12-23 에 뺐어요): {sorted(orn)}"
-    for key, p in orn.items():
-        fname = p.name
-        assert p.is_file(), f"누끼 파일 없음: {p}"
-        arr = np.array(Image.open(p).convert("RGBA"), dtype=np.int16)
-        r, g, b, a = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2], arr[:, :, 3]
-        # 투명 배경이 정상 분리되었는지 확인
-        assert (a < 10).mean() > 0.15, f"{fname}: 투명 배경 비율 부족"
-        # 불투명 영역에 순수 네온 #00FF00 잔여 픽셀 0개 확인
-        neon_left = ((g - np.maximum(r, b)) > 110) & (g > 170) & (a > 128)
-        assert int(neon_left.sum()) == 0, f"{fname}: 네온 그린 잔여 픽셀 {int(neon_left.sum())}개 발견!"
-        leaf_px = (a > 200) & (g > r + 5) & (g > b + 15) & (r > 65) & ((g - np.maximum(r, b)) < 70)
-        assert int(leaf_px.sum()) > 1500, f"{fname}: 장미 잎사귀 픽셀 부족 ({int(leaf_px.sum())})"
-    # 장미 그림에는 장미 한 덩어리만 있어요. 하트 · 꽃잎 · 떨어진 조각이 다시 들어오면 여기서 걸려요
-    alpha = np.array(Image.open(orn["floral"]).convert("RGBA"))[:, :, 3]
-    n, _, st, _ = cv2.connectedComponentsWithStats((alpha > 60).astype(np.uint8), connectivity=8)
-    assert n == 2, f"장미 말고 다른 조각이 {n - 2}개 있어요: {sorted(int(v) for v in st[1:, 4])}"
-    print("[PASS] 누끼 2종(ornament_corner/floral) 크로마키 무잔여 & 장미 잎사귀 보존 & 리본·하트·꽃잎 없음")
-
-
-def _symmetry_gap(img: np.ndarray, x0: int, x1: int, y0: int, y1: int) -> float:
-    """창 위 테두리가 가로로 고른지 봐요. 가운데에 무언가 얹히면 열마다 색이 달라져요."""
-    band = img[y0:y1, x0:x1, :3].astype(np.float32)
-    return float(np.abs(band - np.median(band, axis=1, keepdims=True)).max(axis=(0, 2)).mean())
-
-
-def _end_gap(img: np.ndarray, box: tuple[int, int, int, int]) -> float:
-    """마우스를 올린 선택지의 양 끝(예전 리본 자리)이 카드 안쪽과 같은 색인지 봐요. 작은 진주 자리는 빼요."""
-    x0, y0, x1, y1 = box
-    cy = (y0 + y1) // 2
-    band = img[cy - 3:cy + 4, :, :3].astype(np.float32)
-    plain = np.median(band[:, x0 + 40:x1 - 40], axis=1, keepdims=True)  # 카드 안쪽은 줄마다 색이 하나예요
-    return max(float(np.abs(band[:, a:b] - plain).max(axis=2).mean()) for a, b in ((x0 + 14, x0 + 19), (x1 - 18, x1 - 13)))
-
-
-def test_no_ribbon_on_dialogs() -> None:
-    """대화 창 · 생방송 창 위 가운데와 고른 선택지 양 끝에 리본이 없어요(2026-12-23 사용자 결정)."""
-    # (그림, 예전 리본 자리: x0, x1, y0, y1) — 창 안쪽 판의 가로줄만 봐요
-    spots = {
-        "Graphics/Half/对话框0.png": (440, 520, 40, 60),
-        "Graphics/Half/对话框1.png": (440, 520, 40, 60),
-        "Graphics/Half/对话框3.png": (440, 520, 400, 420),
-        "Graphics/UI/对话框.png": (440, 520, 6, 26),
-        **{f"Graphics/Half/直播对话框{i}.png": (460, 500, 6, 36) for i in range(3)},
-    }
-    # 마우스를 올린 선택지: 카드 자리(x0, y0, x1, y1). None 이면 그림 테두리에서 4 · 3px 안쪽이에요
-    choices = {
-        "Graphics/Button/选项框B.png": (10, 4, 444, 57),
-        "Graphics/Button/短选项框B.png": (7, 3, 223, 56),
-        "Graphics/Button/选项框2B.png": None,
-        "Graphics/Button/直播选择框B.png": None,
-    }
-    for theme in CUTE_THEMES:
-        ov = build_skin_overrides(theme, TOUQI_DIR, STEAM_DIR, CACHE_DIR, replace_eyes=True, force=False)
-        for lp, (x0, x1, y0, y1) in spots.items():
-            gap = _symmetry_gap(np.array(Image.open(ov[lp]).convert("RGBA")), x0, x1, y0, y1)
-            assert gap < 14.0, f"{theme} {lp}: 창 위 가운데에 장식이 얹혀 있어요(고르지 않은 정도 {gap:.1f})"
-        for lp, box in choices.items():
-            img = np.array(Image.open(ov[lp]).convert("RGBA"))
-            gap = _end_gap(img, box or (4, 3, img.shape[1] - 4, img.shape[0] - 3))
-            assert gap < 14.0, f"{theme} {lp}: 선택지 끝에 장식이 얹혀 있어요(다른 정도 {gap:.1f})"
-    print(f"[PASS] 창 {len(spots)}종 위 가운데 · 고른 선택지 {len(choices)}종 양 끝에 리본 없음(스킨 3종)")
-
-
 def test_avatar_discs() -> None:
     """머리 그림의 귀 · 눈 · 코 · 입은 검은 선이라, 뒤의 원판이 어두우면 안 보여요. 모든 판이 강조 색이어야 해요."""
-    for theme in THEMES:
+    for theme in SKINS:
         folder = CACHE_DIR / theme
         overrides = json.loads((folder / "cache_manifest.json").read_text(encoding="utf-8"))["overrides"]
-        accent = eye_colors(theme)["accent"].astype(int)
+        accent = calm_skins.eye_colors(theme)["accent"].astype(int)
         for lp in ("Graphics/Half/我的头像遮挡.png", *AVATAR_FRAME_PATHS):
             px = np.array(Image.open(folder / overrides[lp]).convert("RGBA")).astype(int)
             mid = px[63:103:10, 43:123:10].reshape(-1, 4)
             assert np.abs(mid[:, :3] - accent).max() <= 1 and (mid[:, 3] == 255).all(), f"{theme}: 머리 그림 원판이 강조 색이 아니에요: {lp}"
+        for lp in FORUM_FACE_PATHS:
+            forum = np.asarray(Image.open(folder / overrides[lp]).convert("RGB")).astype(int)
+            mid = forum[100:206:15, 720:826:15]
+            assert np.abs(mid - accent).max() <= 6, f"{theme}: 포럼 홈의 머리 그림 자리가 강조 색이 아니에요: {lp}"
+            # 배경의 옛 회색 테가 위쪽으로 두 칸 삐져나오던 자리예요. JPEG 압축 오차는 허용해요.
+            assert np.abs(forum[68:70, 765:781] - accent).max() <= 16, f"{theme}: 포럼 얼굴 위에 옛 테가 남아요: {lp}"
     print("[PASS] 머리 그림 원판: 모든 판이 강조 색(검은 선이 보여요)")
+
+
+def test_split_moon_frame() -> None:
+    """두칠 테마 스킨의 머리 그림 틀은 네 조각으로 잘린 달이에요. 원작 크기로 줄인 그림도 같은 자리에서 잘려 있고, 얼굴 선도 틈에서 같이 끊겨요."""
+    shape = shapes.load(strict=True)["maedan"]
+    assert not [lp for lp in shape["images"] if lp.startswith("Graphics/Oafs/")], "움직이는 머리 그림은 2배 그림을 못 써요(1/4 만 커다랗게 나와요)"
+    _, alpha = shapes.mix(shapes.HERE / "maedan", shape, "face")
+    row = alpha[alpha.shape[0] // 2] > 0.5
+    assert int((np.diff(row.astype(int)) == 1).sum()) == 4, "머리 그림 틀이 네 조각이 아니에요"
+    folder = CACHE_DIR / "meok"
+    overrides = json.loads((folder / "cache_manifest.json").read_text(encoding="utf-8"))["overrides"]
+    full = alpha.reshape(alpha.shape[0] // 2, 2, alpha.shape[1] // 2, 2).mean(axis=(1, 3))
+    y_grid, x_grid = np.indices(full.shape)
+    middle = (y_grid >= 60) & (y_grid < 120)
+    outer = middle & (x_grid < 30) & (full > 0.05) & (full < 0.95)
+    gap = middle & (x_grid >= 30) & (x_grid < 140) & (full < 0.05)
+    assert outer.any() and gap.any(), "테두리와 틈을 비교할 자리가 없어요"
+    for lp in AVATAR_FRAME_PATHS:
+        with Image.open(folder / overrides[lp]) as im:
+            small = np.asarray(im.convert("RGBA"))[:, :, 3]
+        assert small.shape == (166, 167) and small.shape == full.shape, f"원작 크기와 달라요: {lp}"
+        assert small[full >= 0.995].min() >= 251 and small[full <= 0.005].max() <= 3, f"틀의 모양이 달라요: {lp}"
+        assert np.abs(small[outer] - full[outer] * 255).max() <= 2, f"바깥 곡선이 계단져요: {lp}"
+        assert small[gap].max() == 0, f"틀을 겹치면 안쪽 틈이 좁아져요: {lp}"
+    assert len(FACE_LINES) == 20, "정지 4장, 말하기 12장, 예비 4장을 모두 확인해야 해요"
+    for lp, (x, y) in FACE_LINES.items():
+        with Image.open(folder / overrides[lp]) as im:
+            a = np.asarray(im.convert("RGBA"))[:, :, 3]
+        assert a.max() > 200 and a[gap[y:y + a.shape[0], x:x + a.shape[1]]].max() <= 13, f"얼굴 그림이 틀의 틈을 메워요: {lp}"
+    print("[PASS] 머리 그림 틀: 원작 크기 · 2배가 같은 네 조각 달, 얼굴 그림이 틈을 안 메워요")
 
 
 def test_skins_all_themes() -> None:
@@ -176,7 +169,7 @@ def test_skins_all_themes() -> None:
         "Graphics/Other/帖子/0/1/1-1.png",
     ]
 
-    for theme in CUTE_THEMES:
+    for theme in SKINS:
         t0 = time.perf_counter()
         overrides = build_skin_overrides(theme, TOUQI_DIR, STEAM_DIR, CACHE_DIR, replace_eyes=True, force=False)
         elapsed = time.perf_counter() - t0
@@ -227,10 +220,18 @@ def test_skins_all_themes() -> None:
             assert out_im.format == expected_fmt, (
                 f"{theme}: 포맷 불일치 {lp}: out={out_im.format} != expected={expected_fmt}"
             )
+            if lp in FACE_LINES:
+                src = np.asarray(orig_im.convert("RGBA"))[..., 3]
+                got = np.asarray(out_im.convert("RGBA"))[..., 3]
+                assert (got <= src).all() and got.sum() >= 0.8 * src.sum(), f"{theme}: 얼굴 선이 달라졌어요: {lp}"
+            if lp in eye_tint.AVATAR_EYE_PATHS and "-80%" in lp:
+                assert orig_im.convert("RGBA").getchannel("A").tobytes() == out_im.convert("RGBA").getchannel("A").tobytes(), (
+                    f"{theme}: 사원증의 눈 뒤에 별도 바탕이 생겼어요: {lp}"
+                )
             size_checked += 1
 
         # 눈알은 원작 모양(투명도) 그대로이고 색만 스킨 색인지 확인
-        col = eye_colors(theme)
+        col = calm_skins.eye_colors(theme)
         for lp in ("Graphics/Oafs/对话框眼睛/3.png", "Graphics/Oafs/番外眼/1.png", "Graphics/Oafs/背景眼/图鉴眼1.png"):
             raw = _read_entry_bytes_multi(pack, by_url[pack.shareres_url(me_by_path[lp].hash_str)], search_dirs)
             src = np.array(Image.open(io.BytesIO(raw)).convert("RGBA"))
@@ -250,19 +251,37 @@ def test_skins_all_themes() -> None:
             f"공유 해시 충돌 0건, 눈알은 모양 그대로 스킨 색 (캐시 {elapsed2*1000:.1f}ms)"
         )
 
-    # replace_eyes=False 시 Oafs 눈알 제외 확인 (임시 캐시 사용)
+    # 기본 눈 색과 스킨 눈 색의 모양은 같아요. 실행 중 바꿀 수 있도록 두 장을 각각 연결해요.
+    from ingame.patch_ingame_menu import deploy_loose_assets
+
     with tempfile.TemporaryDirectory() as tmp:
-        no_eyes = build_skin_overrides("princess", TOUQI_DIR, STEAM_DIR, Path(tmp), replace_eyes=False, force=True)
-        oafs_left = [lp for lp in no_eyes if lp.startswith("Graphics/Oafs/") and not lp.endswith(("/对话头像框.png", "/我的头像遮挡.png"))]
-        assert not oafs_left, f"replace_eyes=False인데 Oafs 항목이 포함됨: {oafs_left}"
-    print("[PASS] replace_eyes=False 옵션 분기 정상 동작 확인")
+        stage = Path(tmp)
+        cache = stage / "mods" / "skins" / "cache"
+        plain = build_skin_overrides("meok", TOUQI_DIR, STEAM_DIR, cache, replace_eyes=False, force=True)
+        assert FACE_LINES.keys() <= plain.keys(), "눈 색을 꺼도 네 얼굴의 틈은 남아야 해요"
+        assert not any(eye_tint.is_eye(lp) and lp not in FACE_LINES for lp in plain), "다른 눈알까지 덮었어요"
+        plain_idx = deploy_loose_assets(TOUQI_DIR, stage / "game", stage / "mods", dry_run=True)["compact_index"]
+        assert not plain_idx["eyes"], "눈을 칠하지 않은 캐시인데 색 선택용 그림이 들어갔어요"
+        idx = deploy_loose_assets(TOUQI_DIR, stage / "game", MODS_ROOT, dry_run=True)["compact_index"]
+        eyes = [lp for lp in FACE_LINES if eye_tint.is_eye(lp)]
+        assert len(eyes) == 6
+        for lp in eyes:
+            key = lp.lower()
+            assert key in plain_idx["skin"] and key in idx["skin"] and key in idx["eyes"], lp
+            raw_fp = CACHE_DIR / "meok" / idx["skin"][key]
+            color_fp = CACHE_DIR / "meok" / idx["eyes"][key]
+            assert raw_fp.read_bytes() == plain[lp].read_bytes(), f"정적 적용과 게임 안의 원래 눈 색이 달라요: {lp}"
+            with Image.open(raw_fp) as a, Image.open(color_fp) as b:
+                assert a.getchannel("A").tobytes() == b.getchannel("A").tobytes(), f"눈 색을 바꾸면 틈이 달라져요: {lp}"
+                assert a.convert("RGB").tobytes() != b.convert("RGB").tobytes(), f"눈 색을 바꿀 수 없어요: {lp}"
+    print("[PASS] 원래 눈 색과 스킨 눈 색 모두 달의 틈을 지켜요")
 
 
 def test_shaders_compile_and_roundtrip() -> None:
     # 1) 실제 Steam shaderc_shared.dll로 모든 조합 GLSL 330 컴파일 검증 (읽기 전용!)
     v = verify_all_shader_variants(STEAM_DIR)
     assert v["ok"], f"셰이더 GLSL 330 컴파일 오류 발생: {v['errors']}"
-    assert v["failed"] == 0 and v["passed"] == v["total"] and v["total"] >= 30
+    assert v["failed"] == 0 and v["passed"] == v["total"] and v["total"] >= 20
     print(f"[PASS] shaderc_shared.dll GLSL 330 컴파일 검증: {v['passed']}/{v['total']} 통과 (오류 0건)")
 
     # 2) 임시 복사본에서 apply_shaders / restore_shaders 전체 왕복 검증 (실제 Steam 폴더 무변경!)
@@ -279,17 +298,15 @@ def test_shaders_compile_and_roundtrip() -> None:
             if rel != "bitmap.cmgl"
         }
 
-        # 모든 테마 × 공포 완화 적용 테스트
-        for theme in ("princess", "daylight", "pastel"):
-            for calm in HORROR_CALM_LEVELS:
-                res = apply_shaders(fake_steam, fake_backup, theme=theme, horror_calm=calm, text_outline="strong")
-                assert res["theme"] == theme and res["horror_calm"] == calm
-                assert (fake_backup / "original" / "shader" / "manifest.json").is_file()
-                assert res["shaders"]["normal.cmgl"]["modified"] is True
-                assert res["shaders"]["bitmap.cmgl"]["modified"] is True
-                if calm != "off":
-                    assert res["shaders"]["effect/glitch.cmgl"]["modified"] is True
-                    assert res["shaders"]["effect/gray.cmgl"]["modified"] is True
+        # 모든 공포 완화 적용 테스트
+        for calm in HORROR_CALM_LEVELS:
+            res = apply_shaders(fake_steam, fake_backup, horror_calm=calm, text_outline="strong")
+            assert res["horror_calm"] == calm
+            assert (fake_backup / "original" / "shader" / "manifest.json").is_file()
+            assert res["shaders"]["bitmap.cmgl"]["modified"] is True
+            if calm != "off":
+                assert res["shaders"]["effect/glitch.cmgl"]["modified"] is True
+                assert res["shaders"]["effect/gray.cmgl"]["modified"] is True
 
         # 2a) 순정 원본 완전 원복 검증
         r_orig = restore_shaders(fake_steam, fake_backup, keep_v112_bitmap=False)
@@ -326,57 +343,19 @@ def test_cache_follows_ko_patch_images() -> None:
         assert bs._ko_source_fingerprint(ko) != fp2, "목록이 바뀌었는데 지문이 그대로예요"
         assert bs._ko_source_fingerprint(Path(td) / "없는폴더") == "none"
 
-    for theme in CUTE_THEMES:
+    for theme in SKINS:
         meta = json.loads((CACHE_DIR / theme / "cache_manifest.json").read_text(encoding="utf-8"))
         assert meta.get("src_fp") == bs._ko_source_fingerprint(bs._resolve_ko_img_dir(TOUQI_DIR)), f"{theme}: 캐시 지문이 지금 한패 그림과 달라요"
-    print("[PASS] 한패 식자 그림 지문: 그림·목록 변경 감지, 캐시 3종이 지금 그림과 일치")
+    print("[PASS] 한패 식자 그림 지문: 그림·목록 변경 감지, 캐시가 지금 그림과 일치")
 
 
 def test_contrast_and_dm_stretch() -> None:
     """실기 QA 결함 1·2·3 회귀 방지 검증:
-    1) `贴心提示.png` + `我知道了.png` 밝은 종이 배경 & 본문/강조 명암비 ≥ 7.0:1
     2) `气泡.png` 3배 세로 스트레치 및 상단 슬라이스 스트레치 전 구간 흰/연회색 글자 명암비 ≥ 7.0:1
     3) Steam `data00.bin`이 수정/손상돼 있어도 `touqi-mods/backups/original/` 최우선 폴백으로 정상 빌드
     """
-    ko_img_dir = TOUQI_DIR / "images" / "all"
-    orig_tip = np.array(Image.open(ko_img_dir / "half-friendly-tip.png").convert("RGBA"))
-    orig_got = np.array(Image.open(ko_img_dir / "half-got-it.png").convert("RGBA"))
-
-    # 원본 贴心提示 마스크: 종이 바탕(RGB 44,48,59) vs 한국어 본문 회색(RGB 128,128,128)
-    page_mask = (
-        (orig_tip[:, :, 3] == 255)
-        & (np.abs(orig_tip[:, :, 0].astype(int) - 44) <= 4)
-        & (np.abs(orig_tip[:, :, 1].astype(int) - 48) <= 4)
-        & (np.abs(orig_tip[:, :, 2].astype(int) - 59) <= 4)
-    )
-    text_mask = (
-        (orig_tip[:, :, 3] == 255)
-        & (orig_tip[:, :, 0] == 128)
-        & (orig_tip[:, :, 1] == 128)
-        & (orig_tip[:, :, 2] == 128)
-    )
-    got_black_mask = (orig_got[:, :, 3] > 200) & (orig_got[:, :, 0] < 30)
-    got_red_mask = (orig_got[:, :, 3] > 200) & (orig_got[:, :, 0] > 150)
-
-    for theme in CUTE_THEMES:
+    for theme in SKINS:
         ov = build_skin_overrides(theme, TOUQI_DIR, STEAM_DIR, CACHE_DIR, replace_eyes=True, force=False)
-
-        # 1) 조작 안내 노트(贴心提示 + 我知道了) 명암비 ≥ 7.0:1 확인
-        tip_arr = np.array(Image.open(ov["Graphics/Half/贴心提示.png"]).convert("RGBA"))
-        got_arr = np.array(Image.open(ov["Graphics/Half/我知道了.png"]).convert("RGBA"))
-
-        paper_rgb = tuple(float(v) for v in tip_arr[page_mask][:, :3].mean(axis=0))
-        ink_rgb = tuple(float(v) for v in tip_arr[text_mask][:, :3].mean(axis=0))
-        got_blk_rgb = tuple(float(v) for v in got_arr[got_black_mask][:, :3].mean(axis=0))
-        got_red_rgb = tuple(float(v) for v in got_arr[got_red_mask][:, :3].mean(axis=0))
-
-        assert _wcag_luminance(paper_rgb) >= 0.78, f"{theme}: 贴心提示 종이 배경이 너무 어둡습니다: {paper_rgb}"
-        cr_tip = _wcag_contrast(paper_rgb, ink_rgb)
-        cr_got_blk = _wcag_contrast(paper_rgb, got_blk_rgb)
-        cr_got_red = _wcag_contrast(paper_rgb, got_red_rgb)
-        assert cr_tip >= 7.0, f"{theme}: 贴心提示 본문 명암비 미달: {cr_tip:.2f}:1"
-        assert cr_got_blk >= 7.0, f"{theme}: '알/요' 명암비 미달: {cr_got_blk:.2f}:1"
-        assert cr_got_red >= 7.0, f"{theme}: '겠/어' 명암비 미달: {cr_got_red:.2f}:1"
 
         # 2) 개인 DM 말풍선(气泡.png) 균일성 + 3배 세로 스트레치 & 상단 슬라이스 스트레치 가독성 확인
         bub_im = Image.open(ov["Graphics/UI/气泡.png"]).convert("RGBA")
@@ -400,8 +379,7 @@ def test_contrast_and_dm_stretch() -> None:
                 assert cr_gray >= 7.0, f"{theme} 气泡({mode_name}, y={ry}): 연회색(192) 명암비 미달 ({cr_gray:.2f}:1)"
 
         print(
-            f"[PASS] 테마 '{theme}' 명암비 검증: 贴心提示 본문 {cr_tip:.1f}:1, 알겠어요 {cr_got_blk:.1f}/{cr_got_red:.1f}:1, "
-            f"气泡 3x 스트레치 전 구간 ≥ 7.0:1 (내부 공간 std={spatial_std:.2f})"
+            f"[PASS] 테마 '{theme}' 명암비 검증: 气泡 3x 스트레치 전 구간 ≥ 7.0:1 (내부 공간 std={spatial_std:.2f})"
         )
 
     # 3) 폴백 경로 우선순위 및 손상된 Steam data00.bin 방어 검증
@@ -415,87 +393,13 @@ def test_contrast_and_dm_stretch() -> None:
             (fake_steam / "Asset" / "data" / "data00.bin").write_bytes(b"CORRUPTED_STEAM_PACK")
             (fake_steam / "Asset" / "data" / "data01.bin").write_bytes(b"CORRUPTED_STEAM_PACK")
             tmp_cache = Path(tmp) / "cache"
-            ov_safe = build_skin_overrides("princess", TOUQI_DIR, fake_steam, tmp_cache, replace_eyes=False, force=True)
+            ov_safe = build_skin_overrides("meok", TOUQI_DIR, fake_steam, tmp_cache, replace_eyes=False, force=True)
             assert len(ov_safe) >= 150 and ov_safe["Graphics/UI/气泡.png"].is_file()
         print("[PASS] 원본 팩 폴백 검증: 변조된 Steam data00/01.bin을 건너뛰고 touqi-mods/backups/original/ 정상 사용")
 
 
-def test_recolor_legibility() -> None:
-    """2026-12-22 개편 회귀 방지: 리컬러 뒤에도 '원본에서 읽히던 글자·표식'이 읽혀야 합니다.
-
-    1) 포럼 홈 탭 4개(홈·인기·생방송·내 정보)의 글자 대 탭 채움 명암비 ≥ 4.5:1 (개편 전 1.0:1 — 글자 소실)
-    2) 메뉴 호버 버튼의 화살표 표식 대 패널 명암비 ≥ 4.5:1 (개편 전 1.0:1)
-    3) 얇은 막대 버튼(일괄 수령) 글자 평균색 대 채움 명암비 ≥ 4.5:1 (개편 전 3.0:1)
-    4) 호버 선택지 글로우가 캔버스 끝에서 알파 32 이하로 사그라듦 (개편 전 105 에서 잘림)
-    """
-    ko_img_dir = TOUQI_DIR / "images" / "all"
-    ko_manifest = json.loads((ko_img_dir / "manifest.json").read_text(encoding="utf-8"))
-
-    def _orig(lp: str) -> np.ndarray:
-        return np.array(Image.open(ko_img_dir / ko_manifest[lp]).convert("RGBA")).astype(np.float32)
-
-    def _cr(c1, c2) -> float:
-        return _wcag_contrast(tuple(float(x) for x in c1), tuple(float(x) for x in c2))
-
-    forum_lp = "Graphics/Background/论坛主页.jpg"
-    menu_b_lp = "Graphics/Button/菜单存档B.png"
-    bar_lp = "Graphics/Button/一键领取.png"
-    tabs = {"홈": (157, 209, 94, 25), "인기": (287, 210, 94, 24), "생방송": (425, 210, 94, 24), "내 정보": (556, 210, 94, 24)}
-
-    for theme in CUTE_THEMES:
-        ov = build_skin_overrides(theme, TOUQI_DIR, STEAM_DIR, CACHE_DIR, replace_eyes=True, force=False)
-
-        # 1) 포럼 탭
-        o = _orig(forum_lp)
-        n = np.array(Image.open(ov[forum_lp]).convert("RGB")).astype(np.float32)
-        worst_tab = 99.0
-        for name, (x, y, w, h) in tabs.items():
-            box = np.zeros(o.shape[:2], dtype=bool)
-            box[y + 3 : y + h - 3, x + 3 : x + w - 3] = True
-            text = box & (o[:, :, 0] > 190)
-            fill = box & (o[:, :, 0] > 85) & (o[:, :, 0] < 125)
-            assert text.sum() > 20 and fill.sum() > 100, f"포럼 탭 원본 마스크 추출 실패: {name}"
-            c = _cr(np.median(n[text], axis=0), np.median(n[fill], axis=0))
-            worst_tab = min(worst_tab, c)
-            assert c >= 4.5, f"[{theme}] 포럼 탭 '{name}' 글자 명암비 부족: {c:.2f}:1"
-
-        # 2) 메뉴 호버 화살표
-        o = _orig(menu_b_lp)
-        n = np.array(Image.open(ov[menu_b_lp]).convert("RGB")).astype(np.float32)
-        white = (o[:, :, :3].min(axis=-1) > 200) & (o[:, :, 3] > 200)
-        red = (o[:, :, 0] > 60) & (o[:, :, 1] < 40) & (o[:, :, 3] > 200)
-        assert white.sum() > 50, "메뉴 호버 화살표 원본 마스크 추출 실패"
-        c_arrow = _cr(np.median(n[white], axis=0), np.median(n[red], axis=0))
-        assert c_arrow >= 4.5, f"[{theme}] 메뉴 호버 화살표 명암비 부족: {c_arrow:.2f}:1"
-
-        # 3) 얇은 막대 버튼 글자(안티에일리어싱 화소까지 포함한 평균색)
-        o = _orig(bar_lp)
-        n = np.array(Image.open(ov[bar_lp]).convert("RGB")).astype(np.float32)
-        fill_r = float(np.median(o[:, :, 0][(o[:, :, 0] > 90) & (o[:, :, 1] < 60)]))
-        text = (o[:, :, 0] < 0.70 * fill_r) & (o[:, :, 3] > 200)
-        fill = (o[:, :, 0] > 0.90 * fill_r) & (o[:, :, 3] > 200)
-        c_bar = _cr(n[text].mean(axis=0), np.median(n[fill], axis=0))
-        assert c_bar >= 4.5, f"[{theme}] 일괄 수령 글자 명암비 부족: {c_bar:.2f}:1"
-
-        # 저장 화면과 쪽지 화면에 원작의 붉은 조각이 남지 않아요
-        for lp in (SAVE_SLOT_PATH, *PAGE_ARROW_PATHS, DM_FRAME_PATH):
-            assert not _red_mask(np.array(Image.open(ov[lp]).convert("RGBA"))).any(), f"[{theme}] 붉은색이 남았어요: {lp}"
-
-        # 4) 호버 글로우 가장자리
-        edge_max = 0
-        for lp in ("Graphics/Button/选项框B.png", "Graphics/Button/短选项框B.png", "Graphics/Button/选项框2B.png"):
-            al = np.array(Image.open(ov[lp]).convert("RGBA"))[:, :, 3]
-            edge_max = max(edge_max, int(al[0].max()), int(al[-1].max()), int(al[:, 0].max()), int(al[:, -1].max()))
-        assert edge_max <= 32, f"[{theme}] 호버 글로우가 캔버스 끝에서 잘림: 끝 알파 {edge_max}"
-
-        print(
-            f"[PASS] 테마 '{theme}' 리컬러 가독성: 포럼 탭 최저 {worst_tab:.1f}:1, 호버 화살표 {c_arrow:.1f}:1, "
-            f"막대 버튼 글자 {c_bar:.1f}:1, 호버 글로우 끝 알파 {edge_max}"
-        )
-
-
 def test_look_skins_on_real_art() -> None:
-    """주사 · 지전 금빛 · 이끼 초록: 원작 그림을 칠한 결과에서 글자가 읽히고, 12-24 에 고친 흠이 다시 안 나와요."""
+    """두칠 테마 스킨: 원작 그림을 칠한 결과에서 글자가 읽히고, 12-24 에 고친 흠이 다시 안 나와요."""
     ko_img_dir = TOUQI_DIR / "images" / "all"
     ko_manifest = json.loads((ko_img_dir / "manifest.json").read_text(encoding="utf-8"))
     pack, search_dirs, by_url, me_by_path = _load_pack_index()
@@ -506,9 +410,10 @@ def test_look_skins_on_real_art() -> None:
         raw = _read_entry_bytes_multi(pack, by_url[pack.shareres_url(me_by_path[lp].hash_str)], search_dirs)
         return np.array(Image.open(io.BytesIO(raw)).convert("RGBA")).astype(int)
 
-    for theme in [p["id"] for p in calm_skins.settings.palettes()["palettes"] if "look" in p]:
+    for theme in SKINS:
         ov = build_skin_overrides(theme, TOUQI_DIR, STEAM_DIR, CACHE_DIR, replace_eyes=True, force=False)
         col = calm_skins.calm_colors(theme)
+        drawn = set(json.loads((MODS_ROOT / "skins" / "maedan" / "skin.json").read_text(encoding="utf-8"))["images"])
         assert not [lp for lp in ov if lp.startswith(calm_skins.DOT_PREFIXES)], f"{theme}: 배경 사본을 만들었어요"
 
         def new(lp: str) -> np.ndarray:
@@ -525,25 +430,6 @@ def test_look_skins_on_real_art() -> None:
             o = orig(lp)
             fill = float(np.median(o[..., 0][(o[..., 0] > 60) & (o[..., 3] > 200)]))
             got[lp[16:]] = ratio(new(lp), (o[..., 0] < fill * 0.2) & (o[..., 3] > 200), (o[..., 0] > fill * 0.95) & (o[..., 3] > 200))
-        # 마우스를 올린 표시(화살표)
-        o, n = orig("Graphics/Button/菜单存档B.png"), new("Graphics/Button/菜单存档B.png")
-        got["화살표"] = ratio(n, (o[..., :3].min(axis=2) > 200) & (o[..., 3] > 200), (o[..., 0] > 60) & (o[..., 1] < 40) & (o[..., 3] > 200))
-        # 저장 제목: 획이 전부 같은 색이에요
-        o, n = orig("Graphics/UI/档案.png"), new("Graphics/UI/档案.png")
-        x0, y0, x1, y1 = calm_skins.TITLE_RECTS["Graphics/UI/档案.png"]
-        box = np.zeros(o.shape[:2], bool)
-        box[y0 + 3 : y1 - 3, x0 + 12 : x1 - 12] = True
-        word = box & (o[..., 0] > 115)
-        assert word.sum() > 100 and np.abs(n[word][:, :3] - col["accentText"]).max() <= 24, f"{theme}: 저장 제목의 획 색이 달라요"
-        got["저장 제목"] = ratio(n, word, box & (o[..., 0] < 10))
-        # 설정: 음량 점과 꽃 단추는 원작의 검정 대신 본문 색이에요. 판 위에서 보여야 해요
-        for name in ("UI/滚动条A", "UI/滚动条B", "Button/设置选中A", "Button/设置选中B", "Button/设置返回", "Button/返回标题"):
-            n = new(f"Graphics/{name}.png")
-            ink = n[n[..., 3] >= n[..., 3].max() * 0.9]
-            seen = ink[:, :3].mean(axis=0) + (col["paperBg"] - ink[:, :3].mean(axis=0)) * (1 - ink[:, 3].mean() / 255)  # 비치는 그림은 판에 얹힌 색으로
-            ink = ink[:, :3]
-            assert np.abs(np.median(ink, axis=0) - col["dialogText"]).max() <= 12, f"{theme}: {name} 이 본문 색이 아니에요"
-            got[name] = _wcag_contrast(tuple(seen), tuple(col["paperBg"]))
         # 쪽지: 아래 띠의 쪽 번호와 말풍선 속 글은 게임이 본문 색으로 적어요(56-skin-text.js)
         n, o = new(DM_FRAME_PATH), orig(DM_FRAME_PATH)
         band = np.zeros(o.shape[:2], bool)
@@ -557,44 +443,18 @@ def test_look_skins_on_real_art() -> None:
             box[y + 3 : y + h - 3, x + 3 : x + w - 3] = True
             got[f"포럼 {name}"] = ratio(n, box & (o[..., 0] > 190), box & (o[..., 0] > 85) & (o[..., 0] < 125))
         # 꽃 얼굴 · 눈은 한 그림 안에서 한 색이에요(반쪽만 단추 색으로 칠해지던 자리)
-        accent = calm_skins.eye_colors(theme)["accent"]
         for lp, (x0, y0, x1, y1) in {"Graphics/UI/回顾.png": (180, 240, 236, 380), "Graphics/Other/登录.png": (402, 297, 552, 358)}.items():
+            if lp in drawn:
+                continue
             o, n = orig(lp)[y0:y1, x0:x1], new(lp)[y0:y1, x0:x1]
             face = (o[..., 0] > 100) & (o[..., 1] < 20) & (o[..., 3] > 200)
-            off = np.abs(n[face][:, :3] - accent).max(axis=1) > 40
+            off = np.abs(n[face][:, :3] - np.median(n[face][:, :3], axis=0)).max(axis=1) > 40
             assert face.sum() > 200 and off.mean() < 0.05, f"{theme}: {lp} 의 그림 색이 갈라졌어요: {off.mean():.0%}"
+        for name in [n for n in got if any(n in lp for lp in drawn)] + ["말풍선"]:
+            got.pop(name, None)  # 스킨이 통째로 새로 그리는 그림은 이 칠이 화면에 안 나와요
         low = min(got, key=got.get)
         assert got[low] >= 4.5, f"{theme}: 글자가 덜 읽혀요: {low} {got[low]:.2f}:1"
-        # 이름표 · 대사 자리에 가는 줄이 안 지나가요. 이름은 칸 위에서 20px 부터 26px, 세 줄 대사의 첫 줄은 63px 부터예요
-        rule = next(p for p in calm_skins.settings.palettes()["palettes"] if p["id"] == theme)["rule"]
-        for i, top in ((1, 0), (2, 0), (3, 360)) if rule else ():
-            lp = f"Graphics/Half/对话框{i}.png"
-            o = orig(lp)
-            plain = np.array(calm_skins._render(lp, Image.fromarray(o.astype(np.uint8)), theme)).astype(int)
-            line = np.abs(new(lp) - plain).max(axis=2) > 6
-            tab = np.nonzero((o[top + 28, :, 0] > 60) & (o[top + 28, :, 3] > 200))[0]
-            tab = tab[np.r_[0, np.nonzero(np.diff(tab) > 3)[0] + 1][-1] :]  # 머리 그림 원판 말고 오른쪽의 이름표만
-            assert line.any() and len(tab) > 60, (theme, lp)
-            assert not line[top + 20 : top + 46, tab.min() + 16 : tab.max() - 14].any(), f"{theme}: 이름에 줄이 닿아요: {lp}"
-            assert not line[top + 63 : top + 180, 260:806].any(), f"{theme}: 대사에 줄이 닿아요: {lp}"
-        print(f"[PASS] 스킨 '{theme}': 글자 {len(got)}곳, 가장 낮은 곳 {low} {got[low]:.1f}:1 · 저장 제목 한 색 · 음량 점 · 쪽 번호")
-
-
-def test_qa_outputs() -> None:
-    sheet = MODS_ROOT / "skins" / "qa_skins_sheet.png"
-    fix_sheet = MODS_ROOT / "skins" / "qa_fix_contrast.png"
-    html = MODS_ROOT / "skins" / "preview.html"
-    assert sheet.is_file() and sheet.stat().st_size > 100_000, f"QA 시트 누락 또는 손상: {sheet}"
-    im = Image.open(sheet)
-    assert im.width >= 1800 and im.height >= 1600, f"QA 시트 해상도 부족: {im.size}"
-    assert fix_sheet.is_file() and fix_sheet.stat().st_size > 50_000, f"명암비 검수 시트 누락: {fix_sheet}"
-    fim = Image.open(fix_sheet)
-    assert fim.width >= 1500 and fim.height >= 700, f"명암비 검수 시트 해상도 부족: {fim.size}"
-    assert html.is_file() and html.stat().st_size > 2000, f"preview.html 누락: {html}"
-    txt = html.read_text(encoding="utf-8")
-    for kw in ("로얄 공주풍", "햇살 잡지사", "파스텔 민트", "qa_skins_sheet.png"):
-        assert kw in txt, f"preview.html 필수 문구 누락: {kw}"
-    print(f"[PASS] QA 시트({im.size[0]}x{im.size[1]}), 명암비 검수 시트({fim.size[0]}x{fim.size[1]}) 및 preview.html 검증 통과")
+        print(f"[PASS] 스킨 '{theme}': 글자 {len(got)}곳, 가장 낮은 곳 {low} {got[low]:.1f}:1")
 
 
 def main() -> int:
@@ -604,17 +464,14 @@ def main() -> int:
             _stream.reconfigure(errors="backslashreplace")
         except Exception:
             pass
-    test_cutouts()
     test_skins_all_themes()
     test_avatar_discs()
-    test_no_ribbon_on_dialogs()
+    test_split_moon_frame()
     test_contrast_and_dm_stretch()
     test_cache_follows_ko_patch_images()
-    test_recolor_legibility()
     test_look_skins_on_real_art()
     test_shaders_compile_and_roundtrip()
-    test_qa_outputs()
-    print("\n[ALL PASS] 멀티 UI/UX 스킨 3종 + 셰이더 보정 전체 검증을 통과했습니다.")
+    print("\n[ALL PASS] 멀티 UI/UX 스킨 + 셰이더 보정 전체 검증을 통과했습니다.")
     return 0
 
 

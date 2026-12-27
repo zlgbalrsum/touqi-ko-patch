@@ -16,6 +16,7 @@ import importlib.util
 import json
 import mimetypes
 import os
+import re
 import subprocess
 import threading
 import time
@@ -31,6 +32,7 @@ if str(MODS_DIR) not in sys.path:
     sys.path.insert(0, str(MODS_DIR))
 
 import mod_manager  # noqa: E402
+from ingame import screen_font  # noqa: E402
 from look import look  # noqa: E402
 
 ALLOWED_STATIC_ROOTS = ("skins", "assets")
@@ -139,20 +141,28 @@ GUI_DIR = MODS_DIR / "gui"
 
 
 def _skin_cards() -> str:
-    """스킨 고르는 카드. 이름과 색만 바꾸는 판의 견본 색은 게임 안 메뉴와 같은 palettes.json 에서, 주사 · 지전 · 이끼의 설명은 look.json 에서 가져와요."""
+    """스킨 고르는 카드. 이름은 게임 안과 같은 palettes.json 에서 가져와요."""
     palettes = {p["id"]: p for p in mod_manager.settings.palettes()["palettes"]}
     cards = json.loads((GUI_DIR / "skins.json").read_text(encoding="utf-8"))
-    cards |= {p["id"]: {"help": h["help"]} for p in palettes.values() for h in look.source()["hues"] if h["id"] == p.get("look")}
-    out = []
+    picks, proofs = [], []
     for theme in mod_manager.VALID_THEMES:
-        c = palettes[theme]["colors"]
-        pv = cards[theme].get("pv") or [c["inkBg"], c["line"], c["dialogBg"], c["dialogText"], c["nameBg"], c["nameText"]]
-        style = ";".join(f"--{k}:{v}" for k, v in zip(("pb", "pl", "pd", "pt", "pn", "pnt"), pv))
+        style = ";".join(f"--{k}:{v}" for k, v in zip(("pb", "pl", "pd", "pt", "pn", "pnt"), cards[theme]["pv"]))
         help_text, name = html.escape(cards[theme]["help"]), html.escape(palettes[theme]["label"])
-        out.append(f'<button type="button" class="pick-card" role="radio" data-theme="{theme}" aria-checked="false" data-help="{help_text}" '
-                   f'aria-description="{help_text}"><span class="pv" style="{style}" aria-hidden="true"><i></i><span>견본 대사예요.</span></span>'
-                   f'<span class="nm"><span class="mark"></span><span>{name}</span></span></button>')
-    return "\n      ".join(out)
+        icon = "original" if theme == "original" else "theme"
+        picks.append(
+            f'<button type="button" class="pick-card" role="radio" data-theme="{theme}" aria-checked="false" '
+            f'data-help="{help_text}" aria-description="{help_text}" disabled>'
+            f'<span class="nm"><!--glyph:{icon}--><span>{name}</span></span>'
+            f'<span class="seal-print" aria-hidden="true"><!--glyph:seal--></span></button>'
+        )
+        proofs.append(
+            f'<div class="pv" data-scene="{theme}" style="{style}" hidden>'
+            '<div class="scene-art"><div class="dusk"></div><div class="cuts"></div></div>'
+            '<div class="passage"><i></i><span class="speech">겁내지 마세요.</span></div>'
+            '<div class="moon"><!--glyph:eye-open--></div></div>'
+        )
+    return ('<div class="proof" aria-hidden="true">' + "".join(proofs) + '</div>'
+            '<div class="picks duo" id="theme-grid" role="radiogroup" aria-label="스킨">' + "".join(picks) + '</div>')
 
 
 def _page() -> str:
@@ -163,6 +173,18 @@ def _page() -> str:
     page = (part("index.html").replace("<!--skins-->", _skin_cards())
             .replace("/*__GUI_CSS__*/", part("gui.css")).replace("/*__GUI_JS__*/", part("gui.js"))
             .replace("__PACK_VERSION__", mod_manager.ko_patch.pack_version()).replace("__DEFAULT_THEME__", mod_manager.DEFAULT_THEME))
+    # 설정 창 전용 문양은 원본 한 벌을 읽어 배포본에도 그대로 넣어요.
+    water = json.loads(part("skins.json"))["_window"]
+    colors = ";".join(f"--sk-{k}:{v}" for k, v in water.items() if re.fullmatch(r"#[a-fA-F0-9]{6}", v))
+    page = page.replace("/*__INK__*/", colors, 1)
+    glyphs = json.loads(part("icons.json"))
+
+    def icon(match: re.Match[str]) -> str:
+        name = match[1]
+        size = "32 19" if name.startswith("eye-") else "32 32" if name == "seal" else "24 24"
+        return f'<svg class="ic {name}" viewBox="0 0 {size}" aria-hidden="true">{glyphs[name]}</svg>'
+
+    page = re.sub(r"<!--glyph:([a-z-]+)-->", icon, page)
     return look.render(page, mod_manager.MOD_BACKUPS_DIR)
 
 
@@ -410,14 +432,12 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "이 PC 의 모드 설정 화면에서 보낸 요청만 받아요."})
                 return
 
-            if path == "/favicon.ico":
-                self.send_response(HTTPStatus.NO_CONTENT)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
-
             if path == "/" or path == "/index.html":
                 self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", _page().encode("utf-8"))
+                return
+
+            if path in ("/paper.woff2", "/title-han.woff2", "/clock.woff2"):
+                self._send_bytes(HTTPStatus.OK, "font/woff2", (GUI_DIR / path[1:]).read_bytes())
                 return
 
             if path == "/api/status":
@@ -478,6 +498,9 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "이 PC 의 모드 설정 화면에서 보낸 요청만 받아요."})
                 return
             ctype = str(self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if path == "/api/font" and ctype == "application/octet-stream":
+                self._take_font()
+                return
             if ctype != "application/json":
                 self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "요청 형식이 올바르지 않아요."})
                 return
@@ -499,6 +522,28 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                     self._send_json(HTTPStatus.CONFLICT, {"error": "지금 하는 일이 끝나면 눌러 주세요."})
                     return
                 self._action(path, body)
+            finally:
+                action_lock.release()
+
+        def _take_font(self) -> None:
+            """「내 글꼴 넣기」. 글꼴인지 보고 이 PC 의 백업 폴더에만 둬요."""
+            size = int(self.headers.get("Content-Length") or "0")
+            if not 0 < size <= screen_font.MOST:
+                self.close_connection = True
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "글꼴 파일은 40MB 까지 넣을 수 있어요."})
+                return
+            data = self.rfile.read(size)
+            if not action_lock.acquire(blocking=False):
+                self._send_json(HTTPStatus.CONFLICT, {"error": "지금 하는 일이 끝나면 눌러 주세요."})
+                return
+            try:
+                if job.running:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "지금 하는 일이 끝나면 눌러 주세요."})
+                    return
+                name = urllib.parse.unquote(str(self.headers.get("X-Font-Name") or ""))
+                self._send_json(HTTPStatus.OK, screen_font.save_own(mod_manager.MOD_BACKUPS_DIR, data, name))
+            except (OSError, ValueError) as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": _describe_error(exc)})
             finally:
                 action_lock.release()
 
@@ -563,6 +608,7 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                         caution_hints=bool(body.get("caution_hints", False)),
                         puzzle_moves=bool(body.get("puzzle_moves", False)),
                         font_preset=str(body.get("font_preset") or "pixel"),
+                        screen_font=str(body.get("screen_font") or "malgun"),
                         name_mode=name_mode,
                         text_outline=body.get("text_outline", "standard"),
                         cute_audio=str(body.get("cute_audio") or "off"),

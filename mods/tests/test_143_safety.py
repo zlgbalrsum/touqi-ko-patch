@@ -24,7 +24,8 @@ class Safeguards(unittest.TestCase):
 
         backup(self.bak, "Asset/data/data02.bin")
         backup(self.mod, self.shader, b"earlier")
-        file = put(self.game / self.shader, patch_shaders.build_normal_shader(b"", "princess"))
+        self.enterContext(patch.dict(patch_shaders.OLD_NORMAL_SHA256, {patch_shaders.sha256_bytes(b"old-skin"): "princess"}))
+        file = put(self.game / self.shader, b"old-skin")
         first = self.bak / "manifest.json"
         second = self.mod / "manifest.json"
         main = json.loads(first.read_bytes())
@@ -254,7 +255,7 @@ class Recovery(unittest.TestCase):
         doc(self.bak / "manifest.json", {"buildid": "10", "files": [m.file_info(self.bak, "Asset/data/data02.bin")]})
         put(self.game / rel, b"mod")
         orphan = put(self.mod / "original" / rel, b"unknown")
-        mod = SimpleNamespace(THEMES=("night",), build_normal_shader=lambda *_: b"mod")
+        mod = SimpleNamespace(old_normal_theme=lambda data: "night" if data == b"mod" else None)
         with patch.object(mm, "_optional_import", return_value=mod), self.assertRaises(RuntimeError):
             m._ensure_real(self.game, self.app, self.mod)
         self.assertFalse((self.mod / "manifest.json").exists())

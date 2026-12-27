@@ -1,9 +1,8 @@
-"""《두칠(頭七)》 톤 보정 · 시뻘건 색 순화 · 공포 셰이더 완화 패처.
+"""《두칠(頭七)》 글자 외곽선 · 공포 셰이더 완화 패처.
 
-- `normal.cmgl`: 순수 암전 보호(`smoothstep(0.012, 0.055, luma)`), 어두운 중간톤 부드러운 리프트,
-  하이라이트 과노출 방지 롤오프(`luma > 0.72`), 시뻘건 붉은기 테마별 순화.
+- `normal.cmgl`: 원작 그대로예요. 옛 판이 깔아 둔 것만 지문으로 알아보고 되돌려요(`old_normal_theme`).
 - `bitmap.cmgl`: 한패 v1.1.2 `$26` 감지(`atlasSize.x == 1014 && atlasSize.y % 26 == 0`) 기반
-  테마별 외곽선 색상 및 `standard`/`strong` 강도 지원.
+  외곽선 `standard`/`strong` 강도 지원.
 - `effect/{glitch,shake,palpitation,drug,gray}.cmgl`: `off` / `soft` / `zero` 공포 연출 완화.
 - `verify_all_shader_variants(steam_dir)`: 게임 내장 `shaderc_shared.dll`로 모든 GLSL 330 조합
   실제 SPIR-V 컴파일 무결성 검증.
@@ -27,12 +26,8 @@ _MODS_ROOT = str(Path(__file__).resolve().parent.parent)
 if _MODS_ROOT not in sys.path:
     sys.path.insert(0, _MODS_ROOT)
 
-from ingame import settings  # noqa: E402
 from safe_io import atomic_write_bytes as _atomic_write_bytes  # noqa: E402
 
-# 원작 그림의 색만 바꾸는 판(눈 편한 판 · 밤 판 · 주사 …)은 그림 자체를 바꿔 두므로 그림 셰이더는 원작 그대로 써요
-CALM_THEMES = settings.calm_themes()
-THEMES = ("original", "princess", "daylight", "pastel") + CALM_THEMES
 HORROR_CALM_LEVELS = ("off", "soft", "zero")
 TEXT_OUTLINE_MODES = ("off", "standard", "strong")
 
@@ -98,46 +93,11 @@ BITMAP_V112_OUTLINE_BODY = b"""\
     gl_FragColor = vec4(baseColor.rgb * weight, baseColor.a * coverage);
 """
 
-# 테마별 normal.cmgl 보정 파라미터
-_NORMAL_THEME_PARAMS: dict[str, dict[str, Any]] = {
-    "princess": {
-        "lift": 0.115,
-        "red_r_mul": 0.94,
-        "red_r_add": 0.075,
-        "red_g_add": 0.36,
-        "red_b_add": 0.52,
-        "red_mix": 0.74,
-        "grade_tint": (1.045, 0.995, 1.028),
-        "grade_add": (0.022, 0.008, 0.016),
-    },
-    "daylight": {
-        "lift": 0.120,
-        "red_r_mul": 0.92,
-        "red_r_add": 0.060,
-        "red_g_add": 0.42,
-        "red_b_add": 0.24,
-        "red_mix": 0.72,
-        "grade_tint": (1.045, 1.025, 0.965),
-        "grade_add": (0.022, 0.018, 0.006),
-    },
-    "pastel": {
-        "lift": 0.118,
-        "red_r_mul": 0.86,
-        "red_r_add": 0.080,
-        "red_g_add": 0.36,
-        "red_b_add": 0.62,
-        "red_mix": 0.74,
-        "grade_tint": (0.985, 1.032, 1.048),
-        "grade_add": (0.010, 0.020, 0.024),
-    },
-}
-
-# 테마별 bitmap.cmgl 외곽선 RGB
-_BITMAP_OUTLINE_RGB: dict[str, tuple[float, float, float]] = {
-    "original": (0.0, 0.0, 0.0),
-    "princess": (0.22, 0.08, 0.14),
-    "daylight": (0.14, 0.09, 0.06),
-    "pastel": (0.12, 0.11, 0.24),
+# 옛 판(v1.4.x 까지)의 세 스킨이 깔던 `normal.cmgl` 의 지문. 이제 만들지 않지만, 남아 있으면 원작이 아니라고 알아봐야 해요
+OLD_NORMAL_SHA256: dict[str, str] = {
+    "20d8674a23163813697703e57b37eb29223d14be58c7a2af95945ccff9b50218": "princess",
+    "1f7f9c3ef1779ae7bbc1d32a9d489bf92b1fede98544d14ac39ad8684f5c1fa2": "daylight",
+    "614250d31bd41d744e9b189e93a8dad53ae664c4266490c68d80bab1c3b6ae9f": "pastel",
 }
 
 
@@ -197,55 +157,9 @@ def _to_crlf(text: str) -> bytes:
 # ---------------------------------------------------------------------------
 
 
-def build_normal_shader(orig_bytes: bytes, theme: str) -> bytes:
-    """테마별 `normal.cmgl` 바이트를 생성합니다."""
-    if theme not in THEMES:
-        raise ValueError(f"지원하지 않는 테마입니다: {theme}")
-    if theme == "original" or theme in CALM_THEMES:
-        return orig_bytes
-
-    p = _NORMAL_THEME_PARAMS[theme]
-    tr, tg, tb = p["grade_tint"]
-    ar, ag, ab = p["grade_add"]
-
-    src = f"""#include "vertex.cmgl"
-
-#type fragment
-#version 330 core
-varying vec2 vTextureCoordinates;
-uniform vec2 uColor;
-uniform sampler2D uTextureUnit;
-void main()
-{{
-    vec4 color = texture(uTextureUnit, vTextureCoordinates);
-    vec3 rgb = color.rgb;
-    float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
-    float mask = smoothstep(0.012, 0.055, luma);
-    float hiRoll = 1.0 - smoothstep(0.72, 0.96, luma);
-
-    // 어두운 중간톤 부드럽게 리프트 (과노출 방지 롤오프)
-    float lift = mask * hiRoll * {p["lift"]:.4f};
-    rgb = clamp(rgb + vec3(lift) * (1.0 - rgb * 0.65), 0.0, 1.0);
-
-    // 시뻘건 붉은기 감지 및 테마별 부드러운 순화
-    float maxGB = max(rgb.g, rgb.b);
-    float redExcess = max(0.0, rgb.r - maxGB * 1.45);
-    float redMask = smoothstep(0.015, 0.16, redExcess) * mask;
-    vec3 calmRed = vec3(
-        min(1.0, rgb.r * {p["red_r_mul"]:.4f} + {p["red_r_add"]:.4f}),
-        min(1.0, rgb.g + redExcess * {p["red_g_add"]:.4f}),
-        min(1.0, rgb.b + redExcess * {p["red_b_add"]:.4f})
-    );
-    rgb = mix(rgb, calmRed, redMask * {p["red_mix"]:.4f});
-
-    // 테마별 부드러운 분위기 보정 (순수 암전 및 순백 보호)
-    vec3 graded = clamp(rgb * vec3({tr:.4f}, {tg:.4f}, {tb:.4f}) + vec3({ar:.4f}, {ag:.4f}, {ab:.4f}) * hiRoll, 0.0, 1.0);
-    rgb = mix(rgb, graded, mask * (0.35 + 0.65 * hiRoll));
-
-    float alpha = max(uColor.y, color.a);
-    gl_FragColor = vec4(rgb * alpha, color.a) * uColor.x;
-}}"""
-    return _to_crlf(src)
+def old_normal_theme(data: bytes) -> str | None:
+    """`normal.cmgl` 이 옛 판의 스킨이 깔아 둔 것이면 그 스킨의 이름표."""
+    return OLD_NORMAL_SHA256.get(sha256_bytes(data))
 
 
 def build_v112_bitmap_shader(orig_bitmap_bytes: bytes) -> bytes:
@@ -260,23 +174,18 @@ def build_v112_bitmap_shader(orig_bitmap_bytes: bytes) -> bytes:
     return patched
 
 
-def build_bitmap_shader(orig_bitmap_bytes: bytes, theme: str, text_outline: str = "standard") -> bytes:
-    """테마 및 외곽선 강도에 따른 `bitmap.cmgl` 바이트를 생성합니다."""
-    if theme not in THEMES:
-        raise ValueError(f"지원하지 않는 테마입니다: {theme}")
+def build_bitmap_shader(orig_bitmap_bytes: bytes, text_outline: str = "standard") -> bytes:
+    """외곽선 강도에 따른 `bitmap.cmgl` 바이트를 생성합니다."""
     if text_outline not in TEXT_OUTLINE_MODES:
         raise ValueError(f"지원하지 않는 외곽선 모드입니다: {text_outline}")
 
     if text_outline == "off":
         return orig_bitmap_bytes
 
-    if theme in CALM_THEMES:
-        theme = "original"
-    if theme == "original" and text_outline == "standard":
+    if text_outline == "standard":
         if len(orig_bitmap_bytes) == BITMAP_ORIGINAL_SIZE and sha256_bytes(orig_bitmap_bytes) == BITMAP_ORIGINAL_SHA256:
             return build_v112_bitmap_shader(orig_bitmap_bytes)
 
-    or_, og, ob = _BITMAP_OUTLINE_RGB[theme]
     if text_outline == "strong":
         edge_strength = "0.96"
         extra_taps = """
@@ -321,7 +230,7 @@ void main()
         coverage += (1.0 - ink) * edge * {edge_strength};
     }}
     float weight = coverage > ink ? ink / coverage : 1.0;
-    vec3 outlineColor = vec3({or_:.4f}, {og:.4f}, {ob:.4f});
+    vec3 outlineColor = vec3(0.0000, 0.0000, 0.0000);
     vec3 finalRgb = mix(outlineColor, baseColor.rgb, weight);
     gl_FragColor = vec4(finalRgb, baseColor.a * coverage);
 }}"""
@@ -691,13 +600,10 @@ def ensure_shader_backups(steam_dir: Path, backup_dir: Path) -> dict[str, Any]:
 def apply_shaders(
     steam_dir: str | Path,
     backup_dir: str | Path,
-    theme: str = "original",
     horror_calm: str = "off",
     text_outline: str = "standard",
 ) -> dict[str, Any]:
-    """테마 톤 보정, 글자 외곽선, 공포 셰이더 완화를 `steam_dir/Asset/shader`에 적용합니다."""
-    if theme not in THEMES:
-        raise ValueError(f"지원하지 않는 테마입니다: {theme}")
+    """글자 외곽선, 공포 셰이더 완화를 `steam_dir/Asset/shader`에 적용합니다."""
     if horror_calm not in HORROR_CALM_LEVELS:
         raise ValueError(f"지원하지 않는 horror_calm 단계입니다: {horror_calm}")
     if text_outline not in TEXT_OUTLINE_MODES:
@@ -715,9 +621,9 @@ def apply_shaders(
     for rel in MANAGED_SHADERS:
         orig_bytes = (bk_shader_root / rel).read_bytes()
         if rel == "normal.cmgl":
-            new_bytes = build_normal_shader(orig_bytes, theme)
+            new_bytes = orig_bytes
         elif rel == "bitmap.cmgl":
-            new_bytes = build_bitmap_shader(orig_bytes, theme, text_outline)
+            new_bytes = build_bitmap_shader(orig_bytes, text_outline)
         else:
             new_bytes = build_effect_shader(rel, orig_bytes, horror_calm)
 
@@ -730,7 +636,6 @@ def apply_shaders(
         }
 
     return {
-        "theme": theme,
         "horror_calm": horror_calm,
         "text_outline": text_outline,
         "backup_dir": str(bk_shader_root),
@@ -918,7 +823,7 @@ class _ShadercCompiler:
 
 
 def verify_all_shader_variants(steam_dir: str | Path) -> dict[str, Any]:
-    """모든 테마 × 외곽선 × 공포 완화 셰이더 조합을 `shaderc_shared.dll`로 GLSL 330 컴파일 검증합니다."""
+    """외곽선 × 공포 완화 셰이더 조합을 `shaderc_shared.dll`로 GLSL 330 컴파일 검증합니다."""
     steam_path = Path(steam_dir)
     shader_root = steam_path / "Asset" / "shader"
     dll_path = steam_path / "shaderc_shared.dll"
@@ -938,23 +843,19 @@ def verify_all_shader_variants(steam_dir: str | Path) -> dict[str, Any]:
         if not ok:
             errors.append(f"vertex.cmgl: {err}")
 
-        # 1) normal.cmgl × 4 themes
-        for theme in THEMES:
-            src = build_normal_shader(orig_normal, theme)
-            ok, spv_len, err = compiler.compile_cmgl_fragment(f"normal[{theme}]", src)
-            details.append({"shader": "normal.cmgl", "variant": theme, "ok": ok, "spv_bytes": spv_len, "error": err})
-            if not ok:
-                errors.append(f"normal.cmgl[{theme}]: {err}")
+        # 1) normal.cmgl
+        ok, spv_len, err = compiler.compile_cmgl_fragment("normal", orig_normal)
+        details.append({"shader": "normal.cmgl", "variant": "original", "ok": ok, "spv_bytes": spv_len, "error": err})
+        if not ok:
+            errors.append(f"normal.cmgl: {err}")
 
-        # 2) bitmap.cmgl × 4 themes × 3 outline modes
-        for theme in THEMES:
-            for outline in TEXT_OUTLINE_MODES:
-                src = build_bitmap_shader(orig_bitmap, theme, outline)
-                label = f"{theme}/{outline}"
-                ok, spv_len, err = compiler.compile_cmgl_fragment(f"bitmap[{label}]", src)
-                details.append({"shader": "bitmap.cmgl", "variant": label, "ok": ok, "spv_bytes": spv_len, "error": err})
-                if not ok:
-                    errors.append(f"bitmap.cmgl[{label}]: {err}")
+        # 2) bitmap.cmgl × 3 outline modes
+        for outline in TEXT_OUTLINE_MODES:
+            src = build_bitmap_shader(orig_bitmap, outline)
+            ok, spv_len, err = compiler.compile_cmgl_fragment(f"bitmap[{outline}]", src)
+            details.append({"shader": "bitmap.cmgl", "variant": outline, "ok": ok, "spv_bytes": spv_len, "error": err})
+            if not ok:
+                errors.append(f"bitmap.cmgl[{outline}]: {err}")
 
         # 3) effect/*.cmgl × 3 horror_calm levels
         for rel in EFFECT_SHADERS:

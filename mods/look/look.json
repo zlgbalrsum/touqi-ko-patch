@@ -1,9 +1,21 @@
 {
-  "_설명": "두칠 화면 색의 원본이에요. 여기 한 값을 바꾸면 모드 창 · 컴패니언 · 폰 안내 · 머리 그림이 함께 바뀌어요(뒤의 둘은 tools/build_look.py 를 돌려요).",
+  "_설명": "두칠 화면 색과 조작 치수의 원본이에요. 여기 한 값을 바꾸면 모드 창 · 컴패니언 · 폰 안내 · 머리 그림이 함께 바뀌어요(뒤의 둘은 tools/build_look.py 를 돌려요).",
+  "controls": {
+    "height": 34,
+    "tap": 44,
+    "text": 16,
+    "minText": 12,
+    "pad": 10,
+    "row": 4,
+    "gap": 6,
+    "switchW": 44,
+    "switchH": 22
+  },
   "default": {
     "hue": "jusa",
     "tone": "auto"
   },
+  "ember": "jusa",
   "tones": {
     "auto": "PC 설정 따라",
     "day": "낮",

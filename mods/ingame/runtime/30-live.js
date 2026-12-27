@@ -187,13 +187,20 @@
     catch (_e) { return false; }
   }
 
+  // 말풍선 크기는 만들 때 정해져요. 엔진의 setColor 는 글을 새로 놓아서 그 사이 장평 · 자간이 바뀌었으면 글이 잘려요. 놓인 글자의 색만 바꿔요
+  function recolorBubble(text, color) {
+    if (!Array.isArray(text.childList) || !text.childList.length) return text.setColor(color);
+    text.currentColor = color;
+    text.childList.forEach(function (ch) { ch.setColor(color); });
+  }
+
   function refreshChatItems() {
     chatItems = chatItems.filter(isLiveBubble);
     chatItems.forEach(function (item) {
       // 엔진의 setUrl 은 같은 주소면 아무것도 안 해요. 새 그림을 먼저 올리고 늘려요
       try {
         if (item.image && reloadBitmapInstance(item.image) && item.info && item.info.content) item.setContentBg();
-        if (item.text) item.text.setColor(item.getContentColor());
+        if (item.text) recolorBubble(item.text, item.getContentColor());
       } catch (_e) {}
     });
   }
@@ -247,6 +254,7 @@
       function note(node) {
         items = items.filter(function (n) { return n !== node && isLiveNode(n) && n.element; });
         if (isLiveNode(node) && node.element) items.push(node);
+        dressFloat(node);
       }
       // 엔진은 생성자 안에서 항목까지 다 만들어요. 자식을 올리는 함수가 붙는 순간 감싸요
       Object.defineProperty(self, "setChildIndex", {

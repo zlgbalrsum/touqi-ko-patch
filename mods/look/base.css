@@ -1,6 +1,49 @@
 /* 두칠 화면의 공용 부품 — 모드 창과 컴패니언이 함께 써요.
-   색은 look.json의 이름을 쓰고, 크기는 design-shared.css에서 받아요. 안감은 화면 폭이 아니라 입력 수단에 맞춰요.
+   색과 조작 치수는 두칠의 look.json에서 받아요. 안감은 화면 폭이 아니라 입력 수단에 맞춰요.
    `.app.app` 은 뒤에 오는 부품 규칙보다 앞서게 하려고 겹쳐 쓴 거예요. */
+/* 모드 창과 컴패니언의 글자 · 안감 · 장식이에요. 기존 꾸미기 값과 변수 이름을 유지해요. */
+@property --ds-user-leading{ syntax:"<number>"; inherits:true; initial-value:1.5 }
+@property --ds-user-radius{ syntax:"<length>"; inherits:true; initial-value:8px }
+@property --ds-control-clip{ syntax:"<length>"; inherits:true; initial-value:0px }
+:root{
+  --ds-user-body:var(--tq-text); --ds-user-control:var(--tq-height); --ds-user-row:var(--tq-row);
+  --ds-user-leading:1.5; --ds-user-radius:8px;
+  --ds-font-ui:Freesentation,'Pretendard Variable',Pretendard,'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --ds-font-tracking-em:-0.05em;
+  --ds-text-min:var(--tq-minText);
+  --ds-text-body:clamp(var(--ds-text-min),var(--ds-user-body),20px);
+  --ds-text-tiny:max(var(--ds-text-min),var(--ds-text-body) * .75);
+  --ds-text-small:max(var(--ds-text-min),var(--ds-text-body) * .8125);
+  --ds-text-window-title:max(var(--ds-text-min),var(--ds-text-body) * 1.25);
+  --ds-text-heading:max(var(--ds-text-min),var(--ds-text-body) * 1.3125);
+  --ds-text-title:max(var(--ds-text-min),var(--ds-text-body) * 2);
+  --ds-weight-normal:400; --ds-weight-medium:500; --ds-weight-bold:700;
+  --ds-leading-body:clamp(1.3,var(--ds-user-leading),1.7); --ds-leading-tight:1.2;
+  --ds-space-row:clamp(0px,var(--ds-user-row),12px);
+  --ds-space-block:calc(var(--ds-space-row) * 2);
+  --ds-space-xs:4px; --ds-space-sm:var(--tq-gap); --ds-space-md:8px; --ds-space-gap:var(--tq-pad);
+  --ds-space-card:18px; --ds-space-page:20px; --ds-space-page-phone:14px; --ds-space-card-phone:14px;
+  --ds-size-tap:var(--tq-tap);
+  --ds-size-control:clamp(28px,var(--ds-user-control),var(--ds-size-tap));
+  --ds-size-cover:50px; --ds-size-hair:1px; --ds-size-focus:2px;
+  --ds-radius-control:clamp(0px,var(--ds-user-radius),12px);
+  --ds-radius-card:calc(var(--ds-radius-control) * 1.25);
+  --ds-radius-window:calc(var(--ds-radius-control) * 1.375);
+  --ds-radius-sheet:calc(var(--ds-radius-control) * 2);
+  --ds-parts-check-size:20px;
+  --ds-parts-switch-width:var(--tq-switchW); --ds-parts-switch-height:var(--tq-switchH); --ds-parts-switch-knob:16px;
+  --ds-icon-box:24px; --ds-icon-inline:16px; --ds-icon-button:20px; --ds-icon-stroke:1.9;
+  --ds-frame-line:1.5px; --ds-frame-head:52px; --ds-frame-head-phone:44px;
+  --ds-frame-drop-x:3px; --ds-frame-drop-y:4px; --ds-frame-drop-x-phone:2px; --ds-frame-drop-y-phone:3px;
+  --ds-motion-press:80ms; --ds-motion-lift:160ms; --ds-motion-move:220ms; --ds-state-disabled:.5;
+  --ds-lining:calc((var(--ds-size-tap) - var(--ds-size-control)) / 2);
+  --ds-row-gap:max(var(--ds-space-row),var(--ds-space-block) - 2 * var(--ds-lining));
+  --ds-control-clip:calc(var(--ds-lining) + var(--ds-size-hair));
+}
+@media (hover:hover) and (pointer:fine){ :root{ --ds-lining:0px } }
+@media (prefers-reduced-motion:reduce){ :root{ --ds-motion-press:0ms; --ds-motion-lift:0ms; --ds-motion-move:0ms } }
+:root[data-density="tight"]{ --ds-user-control:30px; --ds-user-row:2px }
+:root[data-density="roomy"]{ --ds-user-control:40px; --ds-user-row:8px }
 html{ height:100% } body.app{ margin:0; min-height:100dvh; display:flex; flex-direction:column }
 .app{
   --sk-tap:var(--ds-size-tap);
@@ -57,7 +100,7 @@ html{ height:100% } body.app{ margin:0; min-height:100dvh; display:flex; flex-di
     --sk-fs-win:var(--ds-text-window-title);
   }
 }
-.app{ position:relative; min-height:100%; background:var(--desk); color:var(--text); font:var(--sk-w) var(--sk-fs)/var(--sk-lh) 'Touqi UI',Freesentation,'Pretendard Variable',Pretendard,'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif; letter-spacing:var(--sk-track); word-break:keep-all; overflow-wrap:anywhere; -webkit-text-size-adjust:100%; text-align:start }
+.app{ position:relative; min-height:100%; background:var(--desk); color:var(--text); font:var(--sk-w) var(--sk-fs)/var(--sk-lh) 'Touqi UI',var(--ds-font-ui); letter-spacing:var(--sk-track); word-break:keep-all; overflow-wrap:anywhere; -webkit-text-size-adjust:100%; text-align:start }
 .app *,.app *::before,.app *::after{ box-sizing:border-box }
 /* 자간은 물려받으면 16px 때의 값으로 굳어요. 작은 글에서 더 좁아지지 않게 글자마다 다시 재고, 낱말 사이는 글꼴의 제 폭을 지켜요 */
 .app,.app *{ word-spacing:calc(-1 * var(--sk-track)) } .app *{ letter-spacing:var(--sk-track) }
@@ -178,6 +221,12 @@ details.more[open] summary::before,.fold[open] > summary::before{ rotate:90deg }
 .opt{ display:flex; align-items:center; gap:var(--sk-md); min-height:var(--sk-hit); border-top:var(--sk-hair) solid var(--line) }
 .opt:first-child{ border-top:0 }
 .opt .chips{ flex:none }
+.dialog .button-sound{justify-content:space-between;min-height:var(--sk-tap);color:var(--text);cursor:pointer}
+.magazine .dialog .button-sound{color:var(--bone)}
+.dialog .button-sound>span{display:flex;align-items:center;gap:var(--sk-sm)}
+.dialog .button-sound small{margin-left:auto;font-size:var(--sk-fs-small)}
+.app .dialog .button-sound .ic{width:var(--ds-icon-button);height:var(--ds-icon-button);--icon-depth:currentColor}
+.app .dialog .button-sound-note[hidden]{display:none}
 .applybar{ position:sticky; bottom:0; z-index:2; display:flex; flex-wrap:wrap; align-items:center; gap:0 var(--sk-md); margin:auto calc(-1 * var(--sk-page)) calc(-1 * var(--sk-page)); padding:var(--sk-row) var(--sk-page); background:var(--paper); border-top:var(--win-edge) }
 @media (min-width:920px){ .applybar::before{ content:''; position:absolute; inset:calc(-1 * var(--sk-win-line)) calc((920px - 100vw) / 2) 0; z-index:-1; background:var(--paper); border-top:var(--win-edge) } body.app{ overflow-x:clip } }
 .applybar .say{ flex:1 1 120px; min-width:0; font-size:var(--sk-fs-small); color:var(--muted) }
@@ -201,18 +250,7 @@ details.more[open] summary::before,.fold[open] > summary::before{ rotate:90deg }
 .tip{ position:fixed; z-index:8; width:max-content; max-width:min(300px,calc(100% - 2 * var(--sk-page))); padding:var(--sk-md) var(--sk-gap); border:var(--sk-win-line) solid var(--edge); border-radius:var(--sk-r-card); background:var(--paper); color:var(--text); font-size:var(--sk-fs-small); line-height:1.4; box-shadow:0 4px 14px rgba(0,0,0,.28); pointer-events:none }
 .tip b{ display:block; color:var(--title); font-size:var(--sk-fs) }
 /* ───────── 두칠만의 것 ───────── */
-/* 아이콘 — 모서리는 부적 종이처럼 비스듬히 자르고, 인주 한 점(.k)만 두칠 색으로 채워요 */
-.app svg.ic{ width:var(--sk-icon); height:var(--sk-icon); flex:none; display:block; fill:none; stroke:currentColor; stroke-width:var(--sk-icon-stroke); stroke-linecap:butt; stroke-linejoin:miter }
-.app svg.ic .k{ fill:var(--ic-p,var(--main-icon)); stroke:none }
-.app svg.ic .l{ stroke:var(--ic-p,var(--main-icon)); stroke-width:2.4 }
-.app svg.ic.s{ width:var(--ds-icon-button); height:var(--ds-icon-button) }
-.app :is(.btn,.chip,.tab) svg.ic{ width:var(--ds-icon-inline); height:var(--ds-icon-inline) }
-.app :is(.ib,.audio-play-btn) svg.ic{ width:var(--ds-icon-button); height:var(--ds-icon-button) }
-.row > svg.ic{ color:var(--icon) }
-.app .btn.pri svg.ic,.app .btn.danger svg.ic{ --ic-p:currentColor }
-.app .btn.risk svg.ic{ --ic-p:var(--bad) }
-.app.app .tq-top .tab svg.ic{ --ic-p:var(--strip-icon) }
-.app .notice svg.ic{ color:var(--bad); --ic-p:var(--bad) } .app .notice.warn svg.ic{ color:var(--warn); --ic-p:var(--warn) } .app .notice.info svg.ic{ color:var(--icon); --ic-p:var(--main-icon) }
+/* 아이콘의 획과 흔들림은 icons.css 에 있어요. */
 /* 인장 — 우리가 새로 새긴 「七」 도장(원작 로고가 아니에요) */
 .seal{ width:30px; height:30px; flex:none; display:block; rotate:-3deg }
 .seal .b{ fill:var(--strip-icon) } .seal .c{ fill:none; stroke:var(--strip); stroke-width:2.6; stroke-linejoin:miter }
@@ -238,12 +276,246 @@ details.more[open] summary::before,.fold[open] > summary::before{ rotate:90deg }
 .steps li.done{ border-top-color:var(--ok) } .steps li.now{ border-top-color:var(--main-icon); color:var(--title); font-weight:var(--sk-w-bold) }
 /* 자세한 기록 */
 .logbox{ max-height:260px; overflow:auto; padding:var(--sk-md) var(--sk-gap); border:var(--sk-hair) solid var(--line2); border-radius:var(--sk-r-control); background:var(--soft); color:var(--text); font:400 13px/1.5 'Cascadia Mono',Consolas,'Malgun Gothic',monospace; letter-spacing:0; word-spacing:0; white-space:pre-wrap; overflow-wrap:anywhere }
-/* 색 고르기 — 종이 · 띠 · 인주 세 색 조각 */
-.swatch{ display:flex; height:28px; border:1px solid var(--line2); border-radius:6px; overflow:hidden } .swatch i{ flex:1 } .swatch i:first-child{ flex:2 }
-.app .picks.hues{ grid-template-columns:repeat(3,minmax(0,1fr)) } .app .picks.hues .pick-card{ padding:var(--sk-sm) } .app .picks.hues .nm{ font-size:var(--sk-fs-small) }
+/* 낮밤 설정 창의 공통 배열 */
+.app .picks.hues{ grid-template-columns:repeat(3,minmax(0,1fr)) }
 .dialog .win-head{ position:sticky; top:0; z-index:2; background:var(--paper); border-radius:var(--sk-r-window) var(--sk-r-window) 0 0 }
 a.btn{ text-decoration:none } .app a.ib{ text-decoration:none }
 
 /* 낮은 창에서는 제목과 닫기가 항상 보이고 안쪽 내용만 움직여요. */
 .app .dialog{ max-height:calc(100dvh - 2 * var(--sk-page)); overflow:auto; overscroll-behavior:contain }
 .app .veil:has(.dialog){ align-items:center; padding:var(--sk-page) }
+
+/* 종이첩. 두 창의 색·낮밤과 확인창, 그림·인물 보기는 같은 인쇄판을 써요. */
+.app.patch-window .veil{
+  --soot:var(--ink,var(--ground));
+  --sheet:color-mix(in srgb,var(--sk-shadow) 46%,var(--soot));
+  --faint:color-mix(in srgb,var(--bone) 74%,var(--sheet));
+  --wash:color-mix(in srgb,var(--bone) 24%,transparent);
+  --fibre:var(--stock,var(--pulp));
+  --print:var(--red,var(--rouge));
+  --ember-light:var(--pin,var(--flame));
+  --focus:var(--bone);
+  --pad:clamp(16px,4.4vw,28px);
+  --icon-depth:currentColor;
+  --icon-light:currentColor;
+  --spark:url(/files/assets/spark.svg) center/contain no-repeat;
+  --eye:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 36'%3E%3Cpath fill-rule='evenodd' d='M0 18Q20-4 40 18Q20 40 0 18ZM5 18Q10 13 14 13Q10 18 14 23L9 21ZM35 18Q30 23 26 23Q30 18 26 13L31 15ZM18 0H22V8H18ZM18 28H22V36H18ZM19 11H21V25H19Z'/%3E%3C/svg%3E") center/contain no-repeat;
+  grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+  padding:clamp(10px,3vw,26px);align-items:center;
+  color:var(--bone);font:400 max(15px,var(--sk-fs))/1.52 var(--type);
+  background:radial-gradient(ellipse at center,rgb(8 6 5/.50),rgb(8 6 5/.77));
+  overscroll-behavior:contain;
+}
+.app.patch-window .veil *{letter-spacing:normal;word-spacing:normal}
+.app .veil>.win{
+  --accent-line:color-mix(in srgb,var(--print) 65%,var(--sk-secondary));
+  isolation:isolate;position:relative;
+  color:var(--bone);
+  background:var(--fibre),var(--sheet);
+  border:0;box-shadow:none;border-radius:0;
+  clip-path:var(--rag);scrollbar-width:thin;scrollbar-color:var(--sk-border) var(--soot);
+  overscroll-behavior:contain;max-height:calc(min(var(--cp-vh,100dvh),100dvh) - 2 * clamp(10px,3vw,26px));
+  scroll-padding-block:74px 10px;
+  animation:open-page var(--sk-lift) ease-out both;
+}
+@keyframes open-page{from{transform:translateY(5px) rotate(-.6deg)}}
+.app .veil>.dialog{max-width:510px;outline:none}
+.app .veil>.win .win-head{
+  display:flex;position:sticky;z-index:2;top:0;isolation:isolate;align-items:center;gap:10px;
+  background:var(--fibre),var(--bone);
+  color:var(--soot);min-height:62px;border-radius:0;clip-path:var(--ink-cut);border:0;
+  padding:8px 12px 8px var(--pad);
+}
+.app .veil .win-head::after{
+  content:"";position:absolute;inset:0 0 0 auto;width:25%;z-index:-1;
+  background:url(/files/assets/ink-2.webp) left top/auto 142% no-repeat;transform:scaleX(-1);opacity:.76;
+  mask:linear-gradient(to right,#000,transparent);pointer-events:none;
+}
+.app .veil .win-head h2{
+  font:400 clamp(26px,5.25vw,35px)/1.17 var(--brush);
+  white-space:normal;color:inherit;min-width:0;flex:none;max-width:calc(100% - 116px);
+}
+.app .veil .win-head::before{
+  content:"";width:41px;height:42px;flex:none;mask:var(--eye);
+  transform:rotate(-8deg);background:var(--print);
+}
+.app .veil>.win:not(:has(.hues)) h2{font:700 clamp(20px,4.6vw,25px)/1.35 var(--type);letter-spacing:-.035em}
+.app .veil .win-head .stripes{height:1px;margin:0;min-width:0;background:var(--soot);opacity:.48;transform:rotate(-1deg)}
+.app .veil .win-head .stripes::after{content:none}
+.app .veil .win-head .ib{
+  width:var(--sk-tap);height:var(--sk-tap);margin:0;isolation:isolate;
+  color:var(--bone);--icon-depth:var(--bone);--icon-light:var(--bone);
+  border-radius:0;background:none;
+}
+.app .veil .win-head .ib::before{
+  content:"";position:absolute;inset:4px;z-index:-1;
+  background:var(--fibre),var(--soot);clip-path:var(--tag-cut);rotate:4deg;
+}
+.app .veil .win-head .ib svg.ic{width:24px;height:24px;--icon-depth:currentColor;--icon-light:currentColor}
+.app .veil .win-head .ib::after{inset:0}
+.app .veil .win-body{gap:14px;padding:20px var(--pad) 24px}
+.app .veil .field{gap:6px}
+.app .veil .label,.app .veil b.small{
+  display:flex;align-items:center;justify-content:flex-start;gap:7px;
+  color:var(--bone);font:400 1.03em/1.4 var(--type)
+}
+.app .veil :is(.label,b.small)::before{content:"";width:15px;height:15px;mask:var(--spark);background:var(--sk-scarlet);flex:none}
+.app .veil .hint{font:400 max(var(--sk-fs-small),14px)/1.56 var(--type);color:var(--faint);text-wrap:pretty}
+.app .veil .hint[role=status]{padding-left:12px;border-left:3px solid var(--accent-line);color:var(--ember-light)}
+.app .veil .opt{color:var(--bone);border-top:1px solid var(--wash);padding-top:7px;gap:9px;min-height:var(--sk-tap)}
+.app .veil .opt>.help{min-height:var(--sk-tap)}
+.app .veil .opt+.opt{margin-top:-6px}
+.app .veil .button-sound>span{gap:8px}
+.app .veil .button-sound small{font-size:max(var(--sk-fs-small),14px);color:var(--faint)}
+.app .veil .button-sound svg.ic{--icon-depth:var(--bone);--icon-light:var(--ember-light)}
+/* 색을 누르는 작은 판화. 종이, 먹, 달은 고른 낮밤의 실제 물감이에요. */
+.app .veil .hues{gap:clamp(6px,2.2vw,12px);padding-block:1px 3px}
+.app .veil .hues .pick-card{
+  display:flex;min-width:0;isolation:isolate;gap:0;align-items:stretch;
+  border:0;border-radius:0;background:none;color:var(--bone);padding:0;
+  font:400 1em/1.35 var(--type);transition:translate var(--sk-lift)
+}
+.app .veil .hues .pick-card::before{
+  content:"";position:absolute;inset:0 0 -1px;z-index:-1;
+  background:var(--fibre),var(--sk-shadow);clip-path:var(--rag)
+}
+.app .veil .hues .pick-card[aria-checked=true]{color:var(--soot)}
+.app .veil .hues .pick-card[aria-checked=true]::before{background:var(--fibre),var(--bone)}
+.app .veil .hues .nm{
+  position:relative;justify-content:center;min-height:39px;gap:0;
+  color:inherit;font:400 1em/1.4 var(--type)
+}
+.app .veil .hues .nm span:last-child{text-decoration:none}
+.app .veil .hues .mark{
+  position:absolute;width:25px;height:25px;bottom:calc(100% - 13px);right:5px;rotate:-11deg;
+  background:var(--fibre),var(--bone);clip-path:var(--tag-cut);mask:none;opacity:0;
+}
+.app .veil .hues [aria-checked=true] .mark{
+  opacity:1;mask:none;background:var(--bone);animation-name:imprint
+}
+@keyframes imprint{from{opacity:.3;scale:.8}to{opacity:1;scale:1}}
+.app .veil .hues .mark::after{
+  content:"";position:absolute;inset:0;background:var(--sk-scarlet);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg data-m='stamp' style='transform-origin:16px 16px' fill='currentColor' stroke='none' fill-rule='evenodd'%3E%3Cpath d='m2.2 4.2 2-1.8 6.5-.2.5.7.8-.8L23.4 2l1.6.5 2.9-.2 2.1 2.4-.3 7.5-.8.8.9.7.1 6.5-.6 2.7.6 2.9-1 2.5-2.4 1.5-11 .1-.6-.9-.6 1-9.3-.4-2.8-2.8-.1-5.7.7-1-.6-1.2-.4-8 .7-3Zm3.6 2L5 8l.4 17.8 1.8 1.3 17.6-.1 2-1.3.1-18.6-1.5-2L6.9 5Z'/%3E%3Cpath d='m6.6 7.6.9-1.1 17.1.2 1 1.2-.2 16.7-1.6 1.1-16.2-.3-1-1.4Zm6.5.4.5 6.1-5.9 1.2.8 3.2 5.2-1.4c-.3 5.2.9 6.9 4.8 6.9l5-.6-.5-4.9-1.9 2.3-3.3.3-.8-.8-.2-4.2 7.4-1.9-1.2-3.1-6.3 2-.2-5.5Z'/%3E%3Cpath d='m19 8.8 1.7-1.2 1.1 1.3-1.3 1.2Z' fill='var(--icon-light,currentColor)'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;
+}
+.app .veil .swatch{
+  display:block;position:relative;overflow:hidden;
+  height:auto;aspect-ratio:2.1;border:0;border-radius:0;clip-path:var(--ink-cut);isolation:isolate;
+  background:var(--sk-white)
+}
+.app .veil .swatch i,.app .veil .swatch::before,.app .veil .swatch::after{position:absolute;inset:0;display:block}
+.app .veil .swatch i:first-child{opacity:.44}
+.app .veil .swatch i:last-child{inset:12% auto auto var(--sun-at,17%);height:74%;aspect-ratio:1;border-radius:50%;z-index:1}
+.app .veil .swatch[data-hue=jijeon]{--sun-at:45%}
+.app .veil .swatch[data-hue=ikki]{--sun-at:57%}
+.app .veil .swatch::before{
+  content:"";background:var(--soot);opacity:.29;z-index:2;
+  clip-path:polygon(0 39%,9% 43%,21% 36%,25% 41%,35% 38%,42% 47%,54% 49%,60% 56%,81% 46%,93% 54%,100% 53%,100% 100%,0 100%)
+}
+.app .veil .swatch i:nth-child(2){
+  z-index:3;
+  mask:var(--woodcut) center/100% 100% no-repeat
+}
+.app .veil .swatch::after{
+  content:"";z-index:4;background:
+    radial-gradient(circle,rgb(15 8 4/.24) .65px,transparent .8px) 0 0/3px 3px,
+    var(--fibre);pointer-events:none
+}
+.app .veil .swatch[data-hue=jusa]{--woodcut:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 76' preserveAspectRatio='none'%3E%3Cpath d='M0 46l21 6 31 8 23-14 22 7 11-9 22 6 30-13v39H0ZM0 1v4l13 4 18-1 19 8-3 1-15-6-17 2 9 4 6 7-15-9L0 12ZM88 44l8 3 6-3 8-10 4 1 1 2 8 4 7-2 4-5-3 9-7 4 1 8-21 1-1-8-9 1ZM146 -3 147 4 151 9 149 10 154 16 148 14 156 22 152 22 156 27 159 29 150 28 159 37 154 36 162 42 153 42 164 46 150 45 148 59 145 59 144 43 130 44 138 38 133 38 141 30 136 33 139 27 137 24 142 19 140 17 144 9 142 10 146 1ZM80 28 81 31 83 34 82 35 84 37 81 36 85 40 83 40 85 43 87 44 82 43 87 48 84 47 88 50 84 50 89 52 82 52 81 59 79 59 79 51 72 51 76 48 73 48 77 44 75 45 76 43 75 41 78 39 77 38 79 34 78 35 80 30ZM161 -19 162 -10 167 -3 165 -2 171 5 163 2 173 12 168 12 173 18 177 20 166 19 177 30 171 29 180 36 170 36 182 41 166 40 163 56 160 56 159 37 142 38 151 31 145 31 155 22 149 24 152 18 150 15 156 8 154 6 159 -3 156 -2 161 -13Z'/%3E%3C/svg%3E")}
+.app .veil .swatch[data-hue=jijeon]{--woodcut:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 76' preserveAspectRatio='none'%3E%3Cpath d='M0 51l29-8 25 12 23 6 15 7 26-7 26-14 16 7v22H0ZM47 67V31H30l-9-2-5-6 9 3h14l10-5 5-6h5l6 6 9 4 15 2 9-4-5 7-22 2v27h-5l-1-27-11-1v33ZM31 34l13 2 35-1-2 4-45-1ZM49 36h19v3H49ZM16 12 17 16 19 20 18 21 21 24 17 23 23 28 20 28 23 31 25 32 19 32 25 38 21 37 26 41 21 41 27 44 19 43 17 52 15 52 15 41 6 42 11 38 7 38 13 33 9 35 11 31 10 30 13 26 12 25 15 20 13 21 16 15ZM5 4 6 10 10 15 8 16 12 21 7 19 14 26 11 26 14 30 17 32 9 31 17 40 12 39 19 44 11 44 21 48 9 47 7 59 4 59 3 45 -9 46 -2 41 -7 41 0 33 -4 35 -1 30 -3 28 1 23 -1 22 3 15 1 16 5 8ZM122 41 122 44 124 46 123 46 125 49 123 48 126 51 124 51 126 53 127 54 124 53 127 57 125 56 128 59 125 59 129 60 124 60 123 65 122 65 121 59 116 60 119 57 117 57 120 54 118 55 119 53 118 52 120 49 120 49 121 46 120 46 122 43ZM135 31 136 34 138 37 137 38 139 41 136 40 140 44 138 44 140 46 142 47 137 47 142 51 139 51 143 54 139 54 144 56 137 56 136 63 134 63 134 54 127 55 131 52 128 52 132 48 130 49 131 46 130 45 133 42 132 41 134 37 133 38 135 33ZM144 37 144 40 146 42 145 43 147 45 145 44 148 47 147 47 148 49 150 50 146 50 150 53 147 53 150 55 147 55 151 57 146 57 145 62 144 62 143 56 138 56 141 54 138 54 142 51 140 52 141 49 140 48 142 46 141 45 143 42 142 43 144 39Z'/%3E%3C/svg%3E")}
+.app .veil .swatch[data-hue=ikki]{--woodcut:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 76' preserveAspectRatio='none'%3E%3Cpath d='M0 35l24 9 17 4 24 13 28-2 45-14 22-10v41H0ZM62 50l23-3-13 3-7 6 8-1-5 2-9-1zM160 0v6l-30 5-11 6 9-1 9 4-11-2-12 3-12-1 7-2 7 1 13-11ZM23 -14 24 -7 29 -1 26 0 32 7 25 4 34 13 30 13 34 18 37 20 27 19 37 29 32 28 40 34 31 34 42 39 27 37 25 52 22 52 21 35 6 36 14 30 9 30 17 21 12 24 15 18 13 15 19 9 16 8 21 -1 19 0 23 -10ZM41 6 42 11 45 16 43 17 48 21 43 19 49 26 46 26 49 29 52 31 44 30 52 38 48 37 53 41 47 41 55 45 44 44 43 55 40 55 39 42 29 43 34 38 30 38 37 32 33 34 35 29 34 28 38 23 36 22 39 16 38 17 41 9ZM58 5 59 11 63 17 61 18 66 23 60 21 68 28 64 28 68 33 71 35 62 34 71 43 66 41 73 47 65 47 74 51 62 50 60 63 57 63 56 48 43 49 50 44 45 44 53 36 48 38 51 33 49 31 54 25 52 24 56 17 54 18 58 9ZM147 13 148 17 150 20 149 21 152 24 148 23 153 28 151 28 153 31 155 32 149 31 155 37 152 36 156 39 151 39 157 42 149 41 148 50 146 50 146 40 138 41 142 37 139 37 144 33 141 34 143 31 141 29 145 26 143 25 146 20 145 21 147 15ZM89 39 90 42 92 45 91 46 93 49 90 48 94 52 92 52 94 54 96 55 91 55 96 59 93 59 97 62 93 62 98 64 91 64 90 71 88 71 88 62 81 63 85 60 82 60 86 56 84 57 85 54 84 53 87 50 86 49 88 45 87 46 89 41Z'/%3E%3C/svg%3E")}
+/* 선택지는 두칠 테마의 도막 낸 띠와 찍힌 별을 공유해요. */
+.app .veil .chips{gap:5px}
+.app .veil .field>.chips{display:flex;flex-wrap:wrap}
+.app .veil .field>.chips .chip{flex:1 1 auto}
+.app .veil :is(.btn,.chip){
+  min-height:var(--sk-tap);height:auto;min-width:var(--sk-tap);margin:0;
+  border:0;border-radius:0;box-shadow:none;isolation:isolate;
+  color:var(--bone);background:transparent;white-space:normal;text-wrap:balance;
+  font:400 max(.96em,14px)/1.35 var(--type);padding:7px 10px;
+}
+.app .veil :is(.btn,.chip)::before{
+  content:"";position:absolute;z-index:-1;inset:2px 0;clip-path:var(--ink-cut);
+  background:var(--fibre),color-mix(in srgb,var(--sheet) 84%,var(--bone));transition:background-color var(--sk-lift)
+}
+.app .veil :is(.btn,.chip)::after{inset:0}
+.app .veil .chip[aria-pressed=true]{background:none;color:var(--soot)}
+.app .veil .chip[aria-pressed=true]::before{background:var(--fibre),var(--bone)}
+.app .veil .chips:has([data-look-tone]){display:grid;grid-template-columns:1.42fr 1fr 1fr}
+.app .veil [data-look-tone]::after{
+  position:static;order:-1;flex:none;width:16px;height:16px;background:currentColor;
+  border-radius:50%;mask:var(--symbol) center/contain no-repeat;
+}
+.app .veil [data-look-tone=auto]{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' preserveAspectRatio='none'%3E%3Cpath d='M10 0A10 10 0 1 1 10 20A10 10 0 1 1 10 0ZM10 2A8 8 0 0 0 10 18Z'/%3E%3C/svg%3E")}
+.app .veil [data-look-tone=day]{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' preserveAspectRatio='none'%3E%3Cpath d='M10 0 12 4 17 3 16 8 20 10 16 12 17 17 12 16 10 20 8 16 3 17 4 12 0 10 4 8 3 3 8 4Z'/%3E%3C/svg%3E")}
+.app .veil [data-look-tone=night]{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' preserveAspectRatio='none'%3E%3Cpath d='M14 1A9 9 0 1 0 19 14A8 8 0 0 1 14 1Z'/%3E%3C/svg%3E")}
+.app .veil .switch{
+  position:relative;margin-block:0;width:58px;height:var(--sk-tap);isolation:isolate;
+  background:none;border:0;border-radius:0;
+}
+.app .veil .switch::before{
+  inset:8px 0;clip-path:var(--tag-cut);
+  background:var(--fibre),color-mix(in srgb,var(--bone) 24%,var(--sheet))
+}
+.app .veil .switch::after{
+  z-index:1;top:11px;left:5px;width:22px;height:22px;clip-path:var(--tag-cut);border-radius:0;
+  background:var(--fibre),var(--bone);
+}
+.app .veil .switch[aria-checked=true]::before{background:var(--fibre),var(--print)}
+.app .veil .switch[aria-checked=true]::after{translate:26px 0;background:var(--bone)}
+.app .veil .acts{gap:9px}
+.app .veil .acts .btn{font-size:1.03em}
+.app .veil .acts :is(.pri,.danger){background:none;color:var(--on-main)}
+.app .veil .acts :is(.pri,.danger)::before{background:var(--fibre),var(--main);border:4px double var(--on-main)}
+.app .veil :is(.btn,.ib):active{translate:0 1px}
+.app .veil .in{border:0;border-bottom:1px solid var(--faint);background:var(--soot);color:var(--bone);border-radius:0;
+  min-height:var(--sk-tap);margin:0;font-family:var(--type)}
+.app .veil .in::placeholder{color:var(--faint)}
+.app .veil [role=alertdialog] .win-body>div:has(ul) {display:grid;gap:4px}
+.app .veil ul{font-size:.96em;color:var(--bone);padding-left:22px}
+.app .veil li::before{color:var(--ember-light)}
+.app .veil :is(.in,.btn,.ib,.chip,.switch,.pick-card,.help,.variant-btn):focus-visible{
+  outline:2px dashed var(--bone);outline-offset:1px;scroll-margin:4px
+}
+.app .veil .win-head :is(.btn,.ib):focus-visible{outline-color:var(--soot)}
+@media (hover:hover){
+  .app .veil .pick-card:hover{translate:0 -2px}
+  .app .veil :is(.chip,.btn):not(:disabled):hover::before{box-shadow:inset 0 0 0 3px var(--ember-light)}
+  .app .veil .btn:not(.pri,[disabled]):hover{background:none}
+  .app .veil .ib:hover::before{background:var(--print)}
+}
+@media (max-width:500px){
+  .app .veil .win-body{gap:10px;padding-block:14px 19px}
+  .app .veil .win-head{gap:7px;min-height:54px;padding-block:5px;padding-right:6px}
+  .app .veil .win-head::before{width:28px;height:30px}
+  .app .veil .win-head h2{max-width:calc(100% - 96px)}
+  .app .veil .hues .nm{font-size:14px;min-height:34px}
+  .app .veil .hues .mark{width:19px;height:19px;right:2px;bottom:calc(100% - 7px)}
+  .app .veil :is(.btn,.chip){font-size:14px;padding-inline:4px;gap:4px}
+  .app .veil .label,.app .veil b.small{font-size:1em}
+  .app .veil .opt{padding-top:3px}
+  .app .veil .field{gap:3px}
+}
+@media (max-width:385px){
+  .app .veil .chips:has([data-look-tone]){grid-template-columns:auto 1fr 1fr}
+  .app .veil .hues .nm{font-size:13px}
+}
+@media(forced-colors:active){
+  .app .veil>.win{border:2px solid CanvasText;clip-path:none;background:Canvas}
+  .app .veil .win-head{border-bottom:1px solid CanvasText;background:Canvas;clip-path:none}
+  .app .veil :is(.ib,.btn,.chip,.pick-card,.in,.switch){outline:1px solid CanvasText;outline-offset:-4px}
+  .app .veil .chip[aria-pressed=true],.app .veil .hues .pick-card[aria-checked=true] .nm{
+    forced-color-adjust:none;color:HighlightText;background:Highlight
+  }
+  .app .veil .chip[aria-pressed=true]::before{background:none}
+  .app .veil .hues .pick-card[aria-checked=true] .mark{display:none}
+  .app .veil .hues .pick-card[aria-checked=true] .nm::before{content:"✓";margin-right:3px}
+  .app .veil .switch{forced-color-adjust:none;border:1px solid CanvasText;background:Canvas;outline:none}
+  .app .veil .swatch{forced-color-adjust:none}
+  .app .veil .win-head::before,.app .veil .win-head::after{display:none}
+  .app .veil .switch[aria-checked]::before{background:none}
+  .app .veil .switch::after{background:Canvas;clip-path:none;border:2px solid CanvasText;top:10px}
+  .app .veil .switch[aria-checked=true]{background:Highlight}
+  .app .veil .switch[aria-checked=true]::after{border-color:HighlightText;background:HighlightText}
+  .app .veil :is(.in,.btn,.ib,.chip,.switch,.pick-card,.help,.variant-btn):focus-visible{outline:2px dashed CanvasText;outline-offset:1px}
+  .app .veil .switch[aria-checked=true]:focus-visible{outline-color:CanvasText}
+}

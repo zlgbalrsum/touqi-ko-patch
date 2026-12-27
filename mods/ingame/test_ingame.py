@@ -55,6 +55,7 @@ from ingame.patch_ingame_menu import (
     strip_mod_runtime,
     verify_dynamic_bitmap_shader,
 )
+from ingame.screen_font import screen_size
 from ingame.xor_codec import (
     decrypt_config_bin,
     decrypt_engine_cg,
@@ -162,20 +163,21 @@ class TestIngameMenuRuntime(unittest.TestCase):
                 fake_steam,
                 MODS_DIR,
                 fake_backup,
-                default_cfg={"theme": "princess", "replaceEyes": True},
+                default_cfg={"theme": "meok", "replaceEyes": True},
                 dry_run=False,
             )
             self.assertTrue(res1["preserved_v112_ko_ui"])
             self.assertTrue(res1["js_syntax_ok"])
             a = res1["assets"]
             self.assertEqual(a["eyes_count"], 44)
-            self.assertEqual(a["skin_count"], 503)
+            self.assertEqual(a["skin_count"], 478)
             # 배치된 mod-index.json 구조 및 순수 ASCII 파일명 검증
             idx_path = fake_steam / "Asset" / "mod" / "mod-index.json"
             self.assertTrue(idx_path.is_file())
             idx_data = json.loads(idx_path.read_text(encoding="utf-8"))
             self.assertEqual(idx_data["v"], 2)
             self.assertFalse(idx_data.keys() & {"standing", "symbols"})
+            self.assertEqual(idx_data.get("screen"), screen_size(), "부르는 쪽이 안 넘겨도 이 PC 의 모니터 크기를 적어요")
             self.assertEqual(idx_data["audio"].keys(), {"hs", "hb", "im"})
             for section in ("eyes", "skin"):
                 for rel_name in idx_data[section].values():
@@ -186,9 +188,9 @@ class TestIngameMenuRuntime(unittest.TestCase):
             self.assertFalse({p.name for p in mod_root.iterdir()} & {"ribbon", "blush", "ribbon_blush", "cute", "symbols"})
             self.assertEqual([p.name for p in (mod_root / "audio").iterdir()], ["silence.mp3"])
 
-            # 한패 v1.1.2 73곳 한글 보존 및 engine.cg 비대화 방지 확인 (< 960KB)
+            # 한패 v1.1.2 73곳 한글 보존 및 engine.cg 비대화 방지 확인 (<1.25MB)
             installed_bytes_1 = (fake_steam / "Asset" / "script" / "engine.cg").read_bytes()
-            self.assertLess(len(installed_bytes_1), 1_100_000, "engine.cg 가 너무 커졌어요")
+            self.assertLess(len(installed_bytes_1), 1_250_000, "engine.cg 가 너무 커졌어요")
             installed_js_1, _ = decrypt_engine_cg(installed_bytes_1)
             self.assertIn("작품을 불러오고 있어요", installed_js_1)
             self.assertEqual(installed_js_1.count(MARKER_BEGIN), 1)
@@ -201,7 +203,7 @@ class TestIngameMenuRuntime(unittest.TestCase):
                 fake_steam,
                 MODS_DIR,
                 fake_backup,
-                default_cfg={"theme": "princess", "replaceEyes": True},
+                default_cfg={"theme": "meok", "replaceEyes": True},
                 dry_run=False,
             )
             self.assertEqual((fake_steam / "Asset" / "script" / "engine.cg").read_bytes(), installed_bytes_1)

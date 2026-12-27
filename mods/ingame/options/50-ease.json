@@ -25,7 +25,7 @@
       "type": "bool",
       "default": false,
       "apply": "now",
-      "needs": "eyes_princess"
+      "needs": "eyes_meok"
     },
     {
       "key": "cuteAudio",

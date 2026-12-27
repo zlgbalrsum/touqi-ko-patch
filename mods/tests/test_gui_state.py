@@ -7,6 +7,7 @@ import http.client
 import importlib.util
 import json
 import sys
+import tempfile
 import threading
 import time
 
@@ -76,6 +77,26 @@ class GuiStateTest(TestCase):
 
     def fail_job(self):
         raise AssertionError("모의 작업이 끝나지 않았어요")
+
+    def test_own_font_is_checked_and_saved_here_only(self):
+        good = (MODS / "assets/screen-fonts/chosungu/ChosunGu.TTF").read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            self.fake.MOD_BACKUPS_DIR = Path(tmp)
+            port = self.server.server_address[1]
+            def send(data, origin=f"http://127.0.0.1:{port}"):
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                try:
+                    conn.request("POST", "/api/font", body=data, headers={"Content-Type": "application/octet-stream", "X-Font-Name": "%EB%82%98.ttf", "Origin": origin})
+                    res = conn.getresponse()
+                    return res.status, json.loads(res.read())
+                finally:
+                    conn.close()
+            self.assertEqual(send(b"MZ" * 900)[0], 400)
+            self.assertEqual(send(b"x" * 1200, "http://example.com")[0], 403)
+            self.assertFalse((Path(tmp) / "own-font").exists())
+            self.assertEqual(send(good), (200, {"name": "나", "size": len(good)}))
+            self.assertEqual((Path(tmp) / "own-font/own.ttf").read_bytes(), good)
+        self.assertFalse(self.call)
 
     def test_interrupted_game_does_not_launch(self):
         self.info["interrupted"]="apply"

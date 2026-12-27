@@ -1,4 +1,4 @@
-"""설정값의 원본(`options/*.json` · `palettes.json` · 색은 `look/look.json` 도)과 화면 코드(`runtime/*.js`)를 읽는 한 곳.
+"""설정값의 원본(`options/*.json` · `palettes.json`)과 화면 코드(`runtime/*.js`)를 읽는 한 곳.
 
 새 항목은 `options/` 에 한 덩어리 더하면 끝나요. 게임 안 화면 · 저장 검사 · 처음 값이 모두 이 원본에서 나와요.
 같은 검사가 `runtime/10-settings.js` 에도 있어요. 둘이 어긋나면 `mods/tests/test_settings.py` 가 알려 줘요.
@@ -14,7 +14,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from look import look
 from skins import shapes
 
 HERE = Path(__file__).resolve().parent
@@ -22,12 +21,13 @@ OPTIONS_DIR = HERE / "options"
 PALETTES_PATH = HERE / "palettes.json"
 RUNTIME_DIR = HERE / "runtime"
 
-CFG_VERSION = 2
+CFG_VERSION = 3  # 3: 꼴과 색 스킨을 「스킨」 하나로 합쳤어요
 STORAGE_KEY = "touqi_mod_cfg"
 BOOT_KEY = "touqi_mod_boot"
 TABS = ("skin", "text", "screen", "effect", "ease")
 APPLY = ("now", "next", "restart")
-TYPES = ("choice", "bool", "range", "parts")
+TYPES = ("choice", "bool", "range")
+SKIN = {"shape": "maedan", "theme": "meok"}  # 고를 수 있는 단 하나의 스킨(두칠 테마 스킨). 나머지는 원작 그대로예요
 # 옛 판(v1.2.x)이 읽는 이름. 새 항목 셋에서 거꾸로 셈해 같이 적어 둬요
 CALM_KEYS = ("flashCalm", "shakeCalm", "effectCalm")
 
@@ -35,6 +35,7 @@ _KEY = re.compile(r"[a-z][A-Za-z0-9]*")
 _PALETTE_ID = re.compile(r"[a-z]+")
 _NUMBER = re.compile(r"-?[0-9]{1,9}(\.[0-9]{1,6})?")
 _HEX = re.compile(r"#[0-9a-f]{6}")
+RETIRED_RUNTIME = {"76-shape-preview.js"}  # 없앤 파일. 옛 판 위에 덮어 풀면 남아 있어서 안 읽어요
 _RUNTIME_FILE = re.compile(r"\d\d-[a-z0-9-]+\.js")
 
 
@@ -45,49 +46,16 @@ def _read(path: Path) -> dict[str, Any]:
     return obj
 
 
-def _fill_from_look(raw: dict[str, Any]) -> None:
-    """`look` 이 적힌 판의 이름과 색을 `look/look.json` 에서 채워요. 게임 밖 창과 같은 원본이라 거기 한 값을 바꾸면 스킨도 따라와요."""
-    raw.pop("look_설명", None)
-    pairs = raw.pop("look", None)
-    names = {h["id"]: h["name"] for h in look.source()["hues"]}
-    for p in raw["palettes"]:
-        if "look" not in p:
-            continue
-        written = {"label", "colors", "modal", "flash"} & p.keys()
-        if written:
-            raise ValueError(f"palettes.json: {p['id']} 의 색과 이름은 look.json 에서 받아요. {sorted(written)} 을 지워 주세요.")
-        if pairs is None:
-            raise ValueError(f"palettes.json: 색 이름을 잇는 look 표가 없어서 {p['id']} 의 색을 못 채워요.")
-        if p["look"] not in names:
-            raise ValueError(f"palettes.json: {p['id']} 이 가리키는 색이 look.json 에 없어요: {p['look']}")
-        src = look.colors(p["look"], pairs["tone"])
-
-        def pick(name: str) -> str:
-            color = str(src.get(name)).lower()
-            if re.fullmatch(r"#[0-9a-f]{3}", color):
-                color = "#" + "".join(c * 2 for c in color[1:])
-            if not _HEX.fullmatch(color):
-                raise ValueError(f"palettes.json: look.json 의 {name} 은 불투명한 색이 아니라서 스킨에 못 써요: {src.get(name)}")
-            return color
-
-        p["label"] = names[p["look"]]
-        for group in ("colors", "modal"):
-            p[group] = {k: pick(v) for k, v in pairs[group].items()}
-        flash = pick(pairs["flash"])
-        p["flash"] = ",".join(str(int(flash[i : i + 2], 16)) for i in (1, 3, 5))
-
-
 @lru_cache(maxsize=None)
 def _palettes_json() -> str:
     raw = _read(PALETTES_PATH)
-    _fill_from_look(raw)
     base = raw["palettes"][0]
     if base["id"] != "original":
         raise ValueError("palettes.json: 첫 판은 original 이어야 해요.")
     seen: set[str] = set()
     for p in raw["palettes"]:
         pid = p["id"]
-        if not _PALETTE_ID.fullmatch(pid) or pid in seen or pid == "auto":
+        if not _PALETTE_ID.fullmatch(pid) or pid in seen:
             raise ValueError(f"palettes.json: 판 이름표는 겹치지 않는 영문 소문자만 돼요: {pid}")
         seen.add(pid)
         if p["status"] not in ("ready", "making", "empty"):
@@ -111,8 +79,8 @@ def calm_themes() -> tuple[str, ...]:
     return tuple(p["id"] for p in palettes()["palettes"] if p["status"] == "ready" and "paperBg" in p["colors"])
 
 
-def _palette_values(auto: bool) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = [{"value": "auto", "text": "스킨 따라"}] if auto else []
+def _palette_values() -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
     for p in palettes()["palettes"]:
         v: dict[str, Any] = {"value": p["id"], "text": p["label"]}
         if p["id"] != "original":
@@ -164,17 +132,12 @@ def _schema_json() -> str:
         if raw.get("note"):
             notes[tab] = raw["note"]
         for opt in raw["options"]:
-            if opt.get("values") in ("@palettes", "@parts"):
-                opt["values"] = _palette_values(opt["values"] == "@parts")
-            if opt.get("values") == "@hues":  # 창 색 이름은 게임 밖 창과 같은 원본(look.json)에서 받아요
-                from . import modal_look
-                opt["values"] = modal_look.hue_values()
+            if opt.get("values") == "@palettes":
+                opt["values"] = _palette_values()
             if opt.get("values") == "@shapes":  # 꼴은 mods/skins/<이름표>/skin.json 한 폴더가 하나예요. 고를 꼴이 없으면 줄을 안 보여요
                 opt["values"] = shapes.option_values()
                 if len(opt["values"]) == 1:
                     opt["ready"] = False
-            if opt["type"] == "choice":
-                opt["values"] += opt.pop("more", [])
             opt["tab"] = tab
             _check_option(opt, fp.name)
             options.append(opt)
@@ -205,12 +168,6 @@ def _coerce(opt: dict[str, Any], raw: Any) -> Any:
     if raw is None:
         return None
     kind = opt["type"]
-    if kind == "parts":
-        info = palettes()
-        ids = {p["id"] for p in info["palettes"]}
-        if not isinstance(raw, dict):
-            return None
-        return {part: raw[part] if isinstance(raw.get(part), str) and raw[part] in ids else "original" for part in info["parts"]}
     if isinstance(raw, (dict, list)):
         return None
     if isinstance(raw, bool):
@@ -266,8 +223,23 @@ def normalize(raw: Any) -> dict[str, Any]:
         out[opt["key"]] = opt["default"] if val is None else val
     out["horrorCalm"] = horror_calm(out)
     ver = src.get("v")
-    out["v"] = int(ver) if type(ver) in (int, float) and CFG_VERSION < ver < 1000 and ver == int(ver) else CFG_VERSION
+    ver = int(ver) if type(ver) in (int, float) and 0 < ver < 1000 and ver == int(ver) else 0
+    if ver < 3 and out["font"] == "pixel":  # 옛 판의 「도트」 는 스킨을 켜면 스킨 글꼴로 바뀌던 처음 값이에요
+        out["font"] = "auto"
+    link_skin(out, ver >= 3 and _coerce(next(o for o in options if o["key"] == "shape"), src.get("shape")) is not None)
+    out["v"] = max(ver, CFG_VERSION)
     return out
+
+
+def picked_skin(options: dict[str, Any]) -> str:
+    """설치 기록 · 명령에 적힌 스킨 이름(옛 이름 · 옛 꼴 이름 포함)을 지금 고를 수 있는 이름으로."""
+    return normalize({k: options[k] for k in ("shape", "theme") if k in options})["theme"]
+
+
+def link_skin(cfg: dict[str, Any], by_shape: bool) -> None:
+    """「스킨」 하나로 꼴(shape)과 색(theme)을 함께 맞춰요. 둘을 따로 고르던 옛 저장본은 어느 한쪽이라도 골랐으면 켠 것으로 읽어요."""
+    on = cfg["shape"] == SKIN["shape"] or (not by_shape and cfg["theme"] == SKIN["theme"])
+    cfg.update(SKIN if on else {"shape": "original", "theme": "original"})
 
 
 def merge(saved: Any, patch: dict[str, Any]) -> dict[str, Any]:
@@ -276,27 +248,22 @@ def merge(saved: Any, patch: dict[str, Any]) -> dict[str, Any]:
     new = {k: v for k, v in patch.items() if k != "horrorCalm" and v is not None}
     if patch.get("horrorCalm") is not None:
         new.update({k: patch["horrorCalm"] for k in CALM_KEYS if k not in new})
-    for opt in schema()["options"]:
-        key = opt["key"]
+    by_key = {o["key"]: o for o in schema()["options"]}
+    for key, opt in by_key.items():
         if key not in new:
             continue
         value = _coerce(opt, new[key])
         if value is None:
             del new[key]  # 알 수 없는 값으로 이미 고른 칸을 초기화하지 않아요.
-        elif opt["type"] == "parts":
-            # 일부만 들어온 내 판도 나머지 부위를 그대로 가져와요.
-            valid = {k: v for k, v in value.items() if new[key].get(k) == v}
-            if valid:
-                new[key] = {**(old[key] or {}), **valid}
-            else:
-                del new[key]
+    if "theme" in new and "shape" not in new:  # 색 이름만 아는 옛 명령도 같은 스킨을 켜고 꺼요
+        new["shape"] = SKIN["shape"] if _coerce(by_key["theme"], new["theme"]) == SKIN["theme"] else "original"
     result = normalize({**old, **new})
     result["v"] = max(old["v"], result["v"])
     return result
 
 
 def runtime_files() -> list[Path]:
-    files = sorted(RUNTIME_DIR.glob("*.js"))
+    files = sorted(f for f in RUNTIME_DIR.glob("*.js") if f.name not in RETIRED_RUNTIME)
     wrong = [f.name for f in files if not _RUNTIME_FILE.fullmatch(f.name)]
     if wrong or not files:
         raise ValueError(f"runtime/ 의 파일 이름은 `번호-이름.js` 꼴이어야 해요: {wrong}")

@@ -5,7 +5,23 @@
   //   대사 판처럼 엔진이 960×540 으로 먼저 그리는 효과판(SALShowContainer) 안에서는 또렷해지지 않아요(48-shape-layout.js 가 대사 판을 바꿔요)
   // =========================================================================
   var density = makeElementStore();
-  var denseSpecs = typeof WeakMap === "function" ? new WeakMap() : null; // 움직임 → 만들 때 준 값
+  // 움직임 → 만들 때 준 값. 엔진은 움직임을 번호로 줘요(시험 엔진은 물건으로 주기도 해요). 오래된 번호부터 잊어요
+  var denseSpecs = typeof WeakMap === "function" && typeof Map === "function" ? (function () {
+    var things = new WeakMap();
+    var numbers = new Map();
+    function thing(act) { return act !== null && typeof act === "object"; }
+    return {
+      get: function (act) { return thing(act) ? things.get(act) : numbers.get(act); },
+      set: function (act, spec) {
+        if (thing(act)) return things.set(act, spec);
+        if (typeof act !== "number") return undefined;
+        numbers["delete"](act);
+        numbers.set(act, spec);
+        if (numbers.size > 2000) numbers["delete"](numbers.keys().next().value);
+        return undefined;
+      }
+    };
+  })() : null;
 
   (function () {
     if (!HAS_SHAPES || typeof root.SAL_setElementScale !== "function" || typeof root.SAL_resetElement !== "function") return;
@@ -179,7 +195,7 @@
       sal.SALAction = root.SALAction;
       root.SALAction = function (spec) {
         var act = sal.SALAction.apply(this, arguments);
-        if (spec && typeof spec === "object" && act && typeof act === "object") denseSpecs.set(act, spec);
+        if (spec && typeof spec === "object") denseSpecs.set(act, spec);
         return act;
       };
       var rebuilt = function (act, st, to) {
@@ -207,7 +223,7 @@
         return m ? sal.SALAction.call(root, next) : act;
       };
       over("SAL_runAction", function (st, a) {
-        var spec = a[1] && typeof a[1] === "object" ? denseSpecs.get(a[1]) : null;
+        var spec = denseSpecs.get(a[1]);
         if (!spec) return pass("SAL_runAction", a);
         var b = Array.prototype.slice.call(a);
         var el = a[0], meta = st.meta, size = st.size, done = a[2];

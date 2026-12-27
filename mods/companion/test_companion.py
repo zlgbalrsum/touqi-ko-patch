@@ -16,6 +16,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -109,6 +110,26 @@ def test_no_browser_after_shutdown() -> None:
         browser.assert_not_called()
 
 
+def verify_release_speakers(archive: Path) -> None:
+    """--release-zip 묶음.zip 으로 게임 실행 없이 실제 배포 자료의 인물 목록만 확인해요."""
+    with zipfile.ZipFile(archive) as bundle, tempfile.TemporaryDirectory() as tmp:
+        # ZIP 안의 코드를 실행하지 않고 지금 검사하는 도구·화면과 같은지 먼저 살펴요.
+        for name in ("ko_patch.py", "companion/build_data.py", "companion/web/app.js"):
+            current = (COMPANION_DIR.parent / name).read_bytes()
+            assert bundle.read("mods/" + name).splitlines() == current.splitlines(), f"배포 코드가 달라요: {name}"
+        root = Path(tmp)
+        (root / "patch-data").mkdir()
+        for name in ("glossary.json", "companion-notes.json"):
+            (root / "patch-data" / name).write_bytes(bundle.read("patch-data/" + name))
+        notes = build_data.ko_patch.load_companion_notes(root)
+        speakers = build_data.companion_speakers(root, notes)
+        assert len(speakers) == 404 and set(speakers) == set(notes["speakers"]) | {r"\t[1]"}
+        assert not {"Sphenoid", "hitomi", "sister"}.difference(speakers)
+        assert sum(bool(row["note"]) for row in notes["speakers"].values()) == 323
+        assert len(notes["terms"]) == 148
+        print("[PASS] 배포판 인물 404명, 설명 323개, 용어 148개")
+
+
 def verify_no_copied_game_media() -> None:
     forbidden_exts = {".png", ".jpg", ".jpeg", ".mp3", ".ogg", ".wav", ".webp", ".gif"}
     found = [
@@ -194,6 +215,12 @@ def verify_data_integrity() -> None:
     speakers = gl["speakers"]
     terms = gl["terms"]
     assert len(speakers) == 404, f"화자 수 불일치: {len(speakers)}"
+    rows = {row["zh"]: row for row in speakers}
+    player = rows[r"\t[1]"]
+    assert player["ko_hanja"] == player["ko_pinyin"] == "주인공" and player["sprite"]
+    for zh in ("Sphenoid", "hitomi", "sister"):
+        assert rows[zh]["ko_hanja"] == rows[zh]["ko_pinyin"] == zh
+        assert rows[zh]["note_hanja"] and rows[zh]["note_pinyin"]
     assert len(terms) == 148, f"용어 수 불일치: {len(terms)}"
     for sp in speakers:
         assert sp["ko_hanja"] and sp["ko_pinyin"], f"화자 양 모드 누락: {sp}"
@@ -245,6 +272,19 @@ def verify_http_server() -> None:
         html = http_get(base + "/")[2].decode("utf-8")
         for marker in ("두칠 컴패니언", "보기 설정", "뒤쪽 이야기 가리기", "글 목록", "스포일러가 있어서 꺼 뒀어요"):
             assert marker in html, f"index.html 필수 컨트롤 누락: {marker}"
+        styles = http_get(base + "/paper.css")[2].decode("utf-8")
+        assert styles.count("--sk-") == 8 and styles.count(":polygon(") == 6
+        assert "var(--strip" not in styles and "--leaves:polygon" in styles and "--rag:polygon" in styles
+        with patch.object(server, "MODS_ROOT", WEB_DIR):
+            assert b"--sk-ground:var(--strip)" in server.paper_style()
+        for url, file in server.PAPER_ART.items():
+            st, hdrs, raw = http_get(base + url)
+            assert st == 200 and hdrs.get("content-type") == server.PAPER_TYPES[file.suffix]
+            assert raw == file.read_bytes()
+        for path in ("strips.svg", "extra.svg", "ink-4.webp", "mark.svg/../mark.svg", "%2e%2e/ko_patch.py"):
+            assert http_get(f"{base}/files/assets/{path}")[0] == 404
+        for tab in ("forum", "graph", "codex", "glossary", "audio"):
+            assert f'aria-controls="tab-{tab}"' in html and f'id="tab-{tab}"' in html
         print(f"[PASS] 6. HTTP 정적 UI 서빙 통과 ({base}, 외부 CDN 0건)")
 
         # 2) /api/health
@@ -324,6 +364,13 @@ def main() -> int:
             _stream.reconfigure(errors="backslashreplace")
         except Exception:
             pass
+    if not __debug__:
+        raise SystemExit("검사문이 동작하도록 -O 없이 실행해 주세요.")
+    if sys.argv[1:2] == ["--release-zip"]:
+        if len(sys.argv) != 3 or not Path(sys.argv[2]).is_file():
+            raise SystemExit("--release-zip 뒤에 검사할 배포 ZIP 파일을 지정해 주세요.")
+        verify_release_speakers(Path(sys.argv[2]))
+        return 0
     print("=== 두칠 컴패니언 통합 검증 시작 ===")
     test_generated_files_stay_together()
     test_no_browser_after_shutdown()

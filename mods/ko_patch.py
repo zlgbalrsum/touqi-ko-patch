@@ -77,7 +77,7 @@ def load_companion_notes(touqi_dir: Path) -> dict:
 
 def companion_source_sha(touqi_dir: Path) -> str:
     """컴패니언 자료를 만드는 한패 파일의 지문. 달라지면 자료를 새로 만들어요."""
-    h = hashlib.sha256()
+    h = hashlib.sha256(b"companion-speakers-v2\0")  # 예전 배포판에서 만든 누락 명단도 갱신해요.
     for name in ("companion-notes.json", "glossary.json", "glossary-hanja.json", "translations-hanja-delta.json", "translations.json"):
         fp = translations_dir(touqi_dir) / name
         h.update(name.encode() + (fp.read_bytes() if fp.is_file() else b"-"))
@@ -138,9 +138,9 @@ def discover_touqi_dir(mods_dir: Path = MODS_DIR) -> Path:
     return own / "touqi-ko-patch"
 
 
-def pack_version() -> str:
+def pack_version(touqi_dir: Path | None = None) -> str:
     """합친 판 번호. 저장소는 `release.json`, 배포 ZIP 은 `patch-data/meta.json` 이 원본이에요."""
-    own = MODS_DIR.parent
+    own = MODS_DIR.parent if touqi_dir is None else Path(touqi_dir)
     for rel, key in (("release.json", "version"), ("patch-data/meta.json", "patch_version")):
         try:
             return str(json.loads((own / rel).read_text(encoding="utf-8"))[key])

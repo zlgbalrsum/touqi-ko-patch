@@ -15,14 +15,14 @@ class SliderChoice(TestCase):
             controls = {**modal_look.control_source(), "height":height, "row":row}
             with mock.patch.object(modal_look, "control_source", return_value=controls):
                 score = run_node_suite(HERE / "modal_room_suites.js")
-            self.assertEqual(score["tests"],28)
+            self.assertEqual(score["tests"],24)
 
     def test_direction_keys_and_pad(self):
         proof = run_node_suite(HERE / "slider_choice_suites.js")
         self.assertEqual(proof["tests"], 6)
 
     def test_patch_preserves_newer_version_and_valid_choices(self):
-        saved = {"font":"jua","v":3,"theme":"night","qteMult":3,"extra":7}
+        saved = {"font":"jua","v":3,"theme":"meok","shape":"maedan","qteMult":3,"extra":7}
         result = settings.merge(saved, {"theme":"오타","font":None,"v":2,"qteMult":None})
         self.assertEqual({k:result[k] for k in saved},saved)
         self.assertEqual(settings.merge(saved,{"font":"pixel","v":4})["v"],4)
@@ -32,13 +32,6 @@ class SliderChoice(TestCase):
         cfg = {"flashCalm":"zero","shakeCalm":"soft","effectCalm":"off"}
         update = settings.merge(cfg,{"horrorCalm":"없는값","shakeCalm":"off"})
         self.assertEqual([update[k] for k in ("flashCalm","shakeCalm","effectCalm")],["zero","off","off"])
-
-    def test_slot_parts_are_patched_individually(self):
-        active = settings.normalize({"mine1":{"dialog":"night","name":"jusa"}})
-        update = settings.merge(active,{"mine1":{"name":"모르는 값","menu":"jijeon"}})
-        self.assertEqual(update["mine1"]["dialog"],active["mine1"]["dialog"])
-        self.assertEqual(update["mine1"]["name"],active["mine1"]["name"])
-        self.assertEqual(update["mine1"]["menu"],"jijeon")
 
 
 if __name__ == "__main__":

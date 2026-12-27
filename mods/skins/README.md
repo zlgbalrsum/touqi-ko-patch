@@ -1,19 +1,19 @@
 # 스킨 만드는 법
 
-스킨은 두 겹이에요. 설정 창(「스킨」 탭)에서 따로 고르고, 어느 조합이든 돼요.
+고를 수 있는 것은 「원작 그대로」 와 「두칠 테마 스킨」 둘이에요. 스킨 하나는 두 겹으로 되어 있고 `ingame/settings.py` 의 `SKIN` · `link_skin` 이 한 벌로 묶어요.
 
 | 겹 | 무엇 | 원본 |
 |---|---|---|
 | 꼴 | 창 · 이름표 · 선택지 · 단추의 모양과 자리, 글자 크기 · 자간 · 줄 간격 | `mods/skins/<이름>/skin.json` 한 폴더 |
 | 색 스킨 | 바탕 · 테 · 글자 · 강조 색 | `mods/ingame/palettes.json` 의 한 줄 |
 
-꼴의 처음 값은 「기본」(원작 그대로) 예요. 묶음이 하나도 없는 상태와 같고, 누구의 스킨도 저절로 바꾸지 않아요.
-꼴 그림에는 **색을 박지 않아요.** 색 이름만 적으면 색 스킨마다 저절로 구워져요. 색 스킨을 하나 더하면 모든 꼴에 바로 쓰여요.
+처음 값은 「원작 그대로」 예요. 묶음이 하나도 없는 상태와 같아요. 옛 판의 스킨 · 꼴 이름은 `options/10-skin.json` 의 `aliases` 로 두칠 테마 스킨이 돼요.
+꼴 그림에는 **색을 박지 않아요.** 색 이름만 적으면 색표에서 저절로 구워져요.
 
 ## 새 꼴을 만드는 차례
 
-1. `mods/skins/sample/` 폴더를 베껴 이름을 바꿔요. 이름은 영문 소문자만 돼요(`original` 은 못 써요).
-2. `skin.json` 의 `name` 을 적고 `status` 를 `making` 으로 둬요. `making` 과 `sample` 은 설정 창에 안 나와요.
+1. `mods/skins/maedan/` 폴더를 베껴 이름을 바꾸고 `shapes.py` 의 `ONLY` 에 이름을 더해요(옛 판의 폴더가 남아 있어도 안 읽으려고 적어 둬요). 이름은 영문 소문자만 돼요(`original` 은 못 써요).
+2. `skin.json` 의 `name` 을 적고 `status` 를 `making` 으로 둬요. `making` 은 설정 창에 안 나와요.
 3. 그림과 값을 채워요(아래 칸 설명).
 4. 그림 속 글자(`draw: "text"`)를 썼으면 `python -B tools/bake_shapes.py` 로 글자 가림판을 구워요. 글꼴 원본은 `python -B tools/bake_fonts.py --fetch` 로 받아요.
 5. `python -B mods/skins/shapes.py --sheet 폴더` 로 꼴 × 색 그림을 다 그려 보고 눈으로 봐요.
@@ -21,7 +21,7 @@
 7. `python -B mods/tests/test_shapes.py` 를 돌려요. 원본 백업이 다른 자리에 있으면 `TOUQI_KO_DIR` 로 알려 줘요.
 8. 다 되면 `status` 를 `ready` 로 바꿔요. 그때부터 설정 창에 나와요.
 
-설정 창 모습은 `TOUQI_SHAPE_SAMPLES=1` 을 켜고 `python -B mods/tests/draw_window.py --out 폴더 --cfg '{"shape":"sample"}'` 로 게임 없이 그려 볼 수 있어요.
+설정 창 모습은 `python -B mods/tests/draw_window.py --out 폴더 --cfg '{"shape":"maedan"}'` 로 게임 없이 그려 볼 수 있어요.
 
 ## 크기와 배율
 
@@ -49,7 +49,7 @@
 
 원작 그림 파일은 저장소에 넣지 않아요.
 
-메뉴 · 저장 · 설정 · 대사 기록 · 귀왕 창의 그림 이름, 원작 자리, 적힌 글은 `mods/skins/screens.py` 한 곳에 있어요. 꼴의 굽는 대본에서 `screens.Kit` 을 이어받아 「어떻게 생겼나」 만 채우면 `skin.json` 의 `art` · `images` 줄이 저절로 만들어져요. 보기는 `realga/bake.py` 예요.
+메뉴 · 저장 · 설정 · 대사 기록 · 귀왕 창의 그림 이름, 원작 자리, 적힌 글은 `mods/skins/screens.py` 한 곳에 있어요. 꼴의 굽는 대본에서 `screens.Kit` 을 이어받아 「어떻게 생겼나」 만 채우면 `skin.json` 의 `art` · `images` 줄이 저절로 만들어져요. 보기는 `maedan/bake.py` 예요.
 
 ## `skin.json` 의 칸
 
@@ -60,7 +60,7 @@
 | 칸 | 뜻 |
 |---|---|
 | `name` · `about` | 설정 창에 보이는 이름 · 만드는 사람이 볼 한 줄 |
-| `status` | `ready`(고를 수 있음) · `making`(만드는 중) · `sample`(본보기) |
+| `status` | `ready`(고를 수 있음) · `making`(만드는 중) |
 | `order` | 설정 창 순서. 작은 것이 앞이에요 |
 | `density` | 굽는 배율 1 · 2 · 3 |
 
@@ -90,6 +90,7 @@
 ### `choice` — 선택지
 
 `x`(`null` 이면 가운데) · `top` · `bottom` 은 놓일 자리, `gap` 은 사이, `align` 은 `left` · `center`, `pad` 는 단추 안 여백(오른쪽만 다르면 `tail`)이에요. 많아서 넘치면 사이를 줄여요.
+줄마다 다른 종이를 쓰려면 `row`(줄 높이)와 `rows`(`{ "art": 그림, "long": 긴 글용 그림, "pad": 글 시작 x, "room": [글 폭, 긴 종이의 글 폭] }` 목록 · 줄이 더 많으면 되풀이)를 적어요. 가리킨 그림은 이름 끝에 `-on` 을 붙여요.
 `prefix` 는 글 앞에 붙일 말이고 `{n}` 이 번호예요. 번호 칸이 따로 있는 꼴은 `number` 에 `{ "glyphs": "一二三…", "x": 칸 가운데, "size", "color" }` 를 적어요. 글과 따로 놓여서 자간을 바꿔도 안 움직여요. `timebar` 는 제한 시간 막대 자리 `[x, y]`(`null` 이면 원작)예요. 이야기가 자리를 정해 준 단추(퍼즐 등)는 옮기지 않아요.
 
 ### `log` — 대사 기록
@@ -120,7 +121,10 @@
 | `frame` | `box` 와 같고 `width` 가 선 굵기 |
 | `gradient` | `rect`, `to` `[처음 진하기, 끝 진하기]`(0~1), `dir`(`down` · `up` · `right` · `left`) |
 | `mask` | `file`(`art/` 안의 그림. 투명한 그림이면 불투명한 곳, 아니면 밝은 곳이 칠해져요), `rect`, `grid` `[왼쪽, 오른쪽, 위, 아래]`(9조각. 모서리는 안 늘어나요) |
-| `text` | `text` · `font` · `weight` · `size` · `center`(`anchor` 가 `left` · `right` 면 그 끝의 자리) · `spacing`. 미리 구워야 해요 |
+| `text` | `text` · `font` · `weight` · `size` · `center`(`anchor` 가 `left` · `right` 면 그 끝의 자리) · `spacing`, `turn`(기울기 도), `tall`(세로로 늘린 손글씨 · `edge` 는 둘레의 테 굵기 · `seed` 는 삐뚤기). 미리 구워야 해요 |
+| `game` | 게임 자신의 그림(`game_art.py` 의 `pic` 이름). `file` 가림판 안에만 `at` 자리의 그림이 보여요. 밝기만 쓰는 그림은 `roles` 에 [어두운 색 이름, 밝은 색 이름]을 적어요. 게임 파일을 못 읽으면 `else` 의 겹을 그려요 |
+
+게임 그림은 저장소 · 배포 묶음에 넣지 않아요. 스킨을 만드는 PC 의 게임 파일에서 읽어 구운 그림에만 들어가요. 게임이 업데이트돼 그림이 바뀌면 다시 구워요.
 
 모든 겹에 `role`(색 이름)과 `alpha`(0~1)를 적어요. `erase: true` 면 그 자리를 뚫어요.
 
@@ -144,9 +148,11 @@
 |---|---|
 | `21-shape.js` | 고른 꼴과 색을 보고 그림 길을 바꿔요 |
 | `22-density.js` | 2배 그림을 절반으로 놓아요. 크기 · 잘라 내기 · 9조각 · 움직임도 같이 맞춰요 |
-| `44-face.js` | 52칸 글꼴을 읽고 글자마다 제 폭을 알려 줘요 |
+| `44-face.js` | 고른 글꼴(화면 글꼴 · 글꼴 모음 · 52칸 그림)을 정하고 글자마다 제 폭을 알려 줘요 |
 | `46-dialog-text.js` · `47-dialog-plan.js` | 대사 글자 자리를 한꺼번에 셈하고 놓아요 |
 | `48-shape-layout.js` | 대사 판 · 이름 · 선택지 · 대사 기록 · 화면 자리 |
 | `76-shape-preview.js` | 설정 창 견본 |
+| `78-strips.js` | 스킨이 직접 그리는 화면 — 모드 설정 창 · 이어보기 물음 · 대화방의 내 말 |
+| `79-skin-drop.js` | 메뉴 · 설정 · 이어보기를 열 때 조각이 떨어지는 움직임 |
 
 스킨 값은 `skin.json` 에만 적어요. 위 코드에는 스킨 이름도 색도 적지 않아요.

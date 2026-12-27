@@ -7,22 +7,22 @@ const { buildHarness, FULL_DISK } = require("./engine_harness.js");
 // =========================================================================
 {
   const ctx = buildHarness({}, FULL_DISK);
-  ctx.__TOUQI_MODS__.setCfg({ theme: "princess", replaceEyes: true });
-  assert.strictEqual(ctx.fileListFato("Graphics\\UI\\设置.png"), "Asset/mod/skin_princess/skin_setting.png");
+  ctx.__TOUQI_MODS__.setCfg({ theme: "meok", replaceEyes: true });
+  assert.strictEqual(ctx.fileListFato("Graphics\\UI\\设置.png"), "Asset/mod/skin_meok/skin_setting.png");
   assert.strictEqual(ctx.fileListFatoObj("Graphics/UI/设置.png").obj.w, 100);
-  assert.strictEqual(ctx.fileListFato("Graphics/Oafs/对话框眼睛/1.png"), "Asset/mod/eyes_princess/34b180a1337d_e451eb37.png");
+  assert.strictEqual(ctx.fileListFato("Graphics/Oafs/对话框眼睛/1.png"), "Asset/mod/eyes_meok/34b180a1337d_e451eb37.png");
 
   ctx.__TOUQI_MODS__.setCfg({ theme: "original", replaceEyes: true });
   assert.strictEqual(ctx.fileListFato("Graphics/Oafs/对话框眼睛/1.png"), "https://cdn.orig/graphics/oafs/对话框眼睛/1.png"); // 원작 스킨은 원작 눈알
   assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "https://cdn.orig/graphics/ui/设置.png");
 
-  ctx.__TOUQI_MODS__.setCfg({ theme: "pastel", replaceEyes: true });
-  assert.strictEqual(ctx.fileListFato("Graphics/Oafs/对话框眼睛/1.png"), "Asset/mod/eyes_pastel/34b180a1337d_e451eb37.png");
-  assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "Asset/mod/skin_pastel/skin_setting.png");
+  ctx.__TOUQI_MODS__.setCfg({ theme: "meok", replaceEyes: true });
+  assert.strictEqual(ctx.fileListFato("Graphics/Oafs/对话框眼睛/1.png"), "Asset/mod/eyes_meok/34b180a1337d_e451eb37.png");
+  assert.strictEqual(ctx.fileListFato("Graphics/UI/设置.png"), "Asset/mod/skin_meok/skin_setting.png");
 
-  const ctxModPrefix = buildHarness({}, ["mod/skin_daylight/skin_setting.png"]);
-  ctxModPrefix.__TOUQI_MODS__.setCfg({ theme: "daylight" });
-  assert.strictEqual(ctxModPrefix.fileListFato("Graphics/UI/设置.png"), "mod/skin_daylight/skin_setting.png");
+  const ctxModPrefix = buildHarness({}, ["mod/skin_meok/skin_setting.png"]);
+  ctxModPrefix.__TOUQI_MODS__.setCfg({ theme: "meok" });
+  assert.strictEqual(ctxModPrefix.fileListFato("Graphics/UI/设置.png"), "mod/skin_meok/skin_setting.png");
 }
 
 // =========================================================================
@@ -107,13 +107,13 @@ const { buildHarness, FULL_DISK } = require("./engine_harness.js");
   assert.strictEqual(ctx.__logs.shakeCalls.at(-1)[0], "8");
   assert.strictEqual(ctx.__logs.flashCalls.at(-1)[0], "255,0,0");
 
-  ctx.__TOUQI_MODS__.setCfg({ horrorCalm: "soft", theme: "princess" });
+  ctx.__TOUQI_MODS__.setCfg({ horrorCalm: "soft", theme: "meok" });
   new im.IShake(shakeEv).init();
   new im.IFlash(flashEv).init();
   new im.ISimpleEffect(effOnEv).init();
   new im.ISimpleEffect(effType4Ev).init();
   assert.strictEqual(ctx.__logs.shakeCalls.at(-1)[0], "1");
-  assert.strictEqual(ctx.__logs.flashCalls.at(-1)[0], "210,150,175");
+  assert.strictEqual(ctx.__logs.flashCalls.at(-1)[0], "90,24,20");
   assert.strictEqual(ctx.__logs.simpleEffectCalls.at(-2)[2], "30");
   assert.strictEqual(ctx.__logs.simpleEffectCalls.at(-1)[2], "70");
 
@@ -160,12 +160,8 @@ const { buildHarness, FULL_DISK } = require("./engine_harness.js");
     [{ textOutline: "off", theme: "original" }, 250],
     [{ textOutline: "standard", theme: "original" }, 255],
     [{ textOutline: "strong", theme: "original" }, 254],
-    [{ textOutline: "standard", theme: "princess" }, 253],
-    [{ textOutline: "standard", theme: "daylight" }, 252],
-    [{ textOutline: "standard", theme: "pastel" }, 251],
-    [{ textOutline: "strong", theme: "princess" }, 249],
-    [{ textOutline: "strong", theme: "daylight" }, 248],
-    [{ textOutline: "strong", theme: "pastel" }, 247],
+    [{ textOutline: "standard", theme: "meok" }, 255],
+    [{ textOutline: "strong", theme: "meok" }, 254],
   ];
   const bf = ctx.BitmapFont.getInstance();
   for (const [patch, expectedAlpha] of expected) {
@@ -229,7 +225,7 @@ const { buildHarness, FULL_DISK } = require("./engine_harness.js");
 // =========================================================================
 {
   const left = ["ribbon/0000.png", "blush/0000.png", "ribbon_blush/0000.png", "cute/mascot_fox_normal.png", "symbols/default.png", "audio/ui_click.mp3"];
-  const old = { theme: "princess", ribbon: true, cheekBlush: true, cuteParticles: "sparkle", miniMascot: "fox", speakerSymbol: true, qteMult: 2 };
+  const old = { theme: "meok", ribbon: true, cheekBlush: true, cuteParticles: "sparkle", miniMascot: "fox", speakerSymbol: true, qteMult: 2 };
   const index = {
     v: 2, standing: { "graphics/half/q版/测试哭.png": "0000.png" }, eyes: {}, skin: {},
     symbols: { d: "default", e: {}, c: [] }, audio: { ui: { "audio/se/click-3.mp3": "ui_click.mp3" }, hs: [], hb: [], im: [] },
@@ -244,7 +240,7 @@ const { buildHarness, FULL_DISK } = require("./engine_harness.js");
   assert.strictEqual(ctx.fileListFato("Audio/SE/click-3.mp3"), "https://cdn.orig/audio/se/click-3.mp3");
   const now = ctx.__TOUQI_MODS__.getCfg();
   for (const k of ["ribbon", "cheekBlush", "cuteParticles", "miniMascot", "speakerSymbol"]) assert.ok(!(k in now), k);
-  assert.deepStrictEqual([now.theme, now.qteMult], ["princess", 2], "남긴 항목은 그대로예요");
+  assert.deepStrictEqual([now.theme, now.qteMult], ["meok", 2], "남긴 항목은 그대로예요");
   assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.__TOUQI_MODS__.getStatus().errors)), []);
 }
 

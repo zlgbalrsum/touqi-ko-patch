@@ -72,8 +72,8 @@ class AssetOwner(unittest.TestCase):
     def test_legacy_index_cannot_retire_current_eyes(self):
         name = "123456789abc_12345678.png"
         root = self.root / "resources"
-        put(root / "skins/cache/pastel" / name, b"recent")
-        current = put(self.assets / "eyes_pastel" / name, b"recent")
+        put(root / "skins/cache/meok" / name, b"recent")
+        current = put(self.assets / "eyes_meok" / name, b"recent")
         doc(self.assets / "mod-index.json", {"v": 2})
         with patch.object(link, "_material_roots", return_value=(root,)):
             self.assertEqual(0, link.remove_retired(self.game))

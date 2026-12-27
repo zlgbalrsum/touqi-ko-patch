@@ -14,8 +14,10 @@ sys.dont_write_bytecode = True
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
+import time
 import zipfile
 from pathlib import Path
 
@@ -174,6 +176,50 @@ class World:
     def mods(self, *args: object, kill: tuple[str, int] | None = None) -> tuple[int, str]:
         return self.run(self.ko / "mods" / "mod_manager.py", *args, kill=kill)
 
+    def window(self, root: Path, steps: str, *files: Path) -> list:
+        """「모드-설정.bat」 창을 숨긴 브라우저로 열어 진짜로 눌러요. `steps` 는 카드(theme) · 글꼴(own) · 적용(apply) · 읽기(read)예요."""
+        from playwright.sync_api import sync_playwright
+
+        log = self.box / "mod-window.log"
+        with log.open("wb") as sink:
+            gui = subprocess.Popen([sys.executable, "-u", "-B", str(root / "mods" / "mod_gui.py"), "--no-browser", "--game-dir", str(self.game)],
+                                   stdout=sink, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=box_env(self.box),
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        seen: list = []
+        try:
+            until = time.monotonic() + 60
+            while not (url := re.search(r"http://127\.0\.0\.1:\d+/", log.read_text(encoding="utf-8", errors="replace"))):
+                if gui.poll() is not None or time.monotonic() > until:
+                    raise RuntimeError("모드 창이 안 열려요: " + log.read_text(encoding="utf-8", errors="replace")[-400:])
+                time.sleep(0.2)
+            with sync_playwright() as play:
+                try:
+                    browser = play.chromium.launch(channel="chrome", headless=True, args=["--mute-audio"])
+                except Exception:  # noqa: BLE001 - Chrome 이 없는 PC
+                    browser = play.chromium.launch(channel="msedge", headless=True, args=["--mute-audio"])
+                page = browser.new_page(viewport={"width": 1200, "height": 1000})
+                page.goto(url.group(0) + "#mods")
+                page.wait_for_function("() => loaded && status && !status.unread", timeout=120000)
+                for step in steps.split():
+                    if step == "theme":
+                        page.click("[data-theme=meok]")
+                    elif step == "own":
+                        page.set_input_files("#own-font-file", files[0])
+                        page.wait_for_function("() => state.screen_font === 'own'", timeout=30000)
+                    elif step == "apply":
+                        page.click("#btn-apply", timeout=10000)
+                        page.wait_for_selector("#btn-close-job", timeout=600000)
+                        seen.append(page.inner_text("#job-status-text"))
+                        page.click("#btn-close-job")
+                        page.wait_for_function("() => loaded && !busy", timeout=120000)
+                    else:
+                        seen.append(page.evaluate("() => [state.theme, state.screen_font, !document.querySelector('#btn-apply').disabled]"))
+                browser.close()
+        finally:
+            gui.kill()
+            gui.wait(30)
+        return seen
+
     def whole(self) -> bool:
         """위치표와 팩 여섯 개의 짝이 맞는지."""
         entries = mods_link.pack_entries(self.data / "filemap.bin")
@@ -305,6 +351,81 @@ def killed_install(w: World) -> None:
     expect("그래도 표시를 보고 끝까지 다시 깔아요", code == 0 and "끊긴 흔적" in out and w.snap() == done, out[-400:])
 
 
+def first_install_interrupted(w: World) -> None:
+    """첫 설치가 끊긴 자리에서 모드가 게임의 원본을 덮지 않아요."""
+    w.install(*QUIET, kill=("data05.bin", 1))
+    before = w.snap()
+    for action in (("apply", "--theme", "meok", "--screen-font", "chosungu"), ("restore", "--target", "ko")):
+        code, out = w.mods(*action)
+        expect(f"첫 설치가 끊겼으면 {action[0]} 전에 설치를 마치라고 해요",
+               code != 0 and "install.bat" in out and w.snap() == before and w.status().get("interrupted") == "install",
+               (code, out[-400:]))
+    code, out = w.install()
+    expect("다시 설치하면 게임 팩이 모두 맞아요", code == 0 and w.whole(), (code, out[-400:]))
+    code, out = w.restore()
+    expect("되돌리면 엔진과 셰이더도 모두 원본이에요", code == 0 and w.snap() == w.clean, (code, out[-400:]))
+
+
+def skin_update_via_library(w: World) -> None:
+    """옛 스킨을 켠 채 라이브러리 바로 가기를 통해 새 판을 설치하고 다시 원복해요."""
+    old = w.unzip("old-skin", a.old_zip)
+    code, out = w.install(root=old)
+    expect("전제: 이전 판이 깔려요", code == 0 and w.whole(), (code, out[-400:]))
+    # 공개 1.4.3은 주사, 다음 판부터 두칠 테마 스킨을 써요.
+    palettes = json.loads((old / "mods/ingame/palettes.json").read_text(encoding="utf-8"))["palettes"]
+    theme = "meok" if any(row["id"] == "meok" for row in palettes) else "jusa"
+    code, out = w.run(old / "mods/mod_manager.py", "apply", "--theme", theme, "--replace-eyes")
+    expect("전제: 이전 스킨이 켜져요", code == 0 and w.whole(), (code, out[-400:]))
+    previous = mods_link.skin_art(mods_link._load(w.game / "Asset/mod/mod-index.json"), theme)
+    eyes = {k: v for k, v in w.snap().items() if k.startswith(f"Asset/mod/eyes_{theme}/")}
+    expect("전제: 옛 판의 그림과 눈이 있어요", bool(previous and eyes), (previous, len(eyes)))
+    library = w.box / "library" / "steamapps"
+    library.parent.mkdir()
+    if sys.platform == "win32":
+        code, out = w.call("cmd", "/d", "/c", "mklink", "/J", library, w.box / "steamapps")
+        if code != 0:
+            raise RuntimeError(out)
+    else:
+        library.symlink_to(w.box / "steamapps", target_is_directory=True)
+    via = library / "common" / w.game.name
+    if via.resolve() != w.game.resolve():
+        raise RuntimeError("시험용 게임 폴더를 다시 확인해 주세요.")
+    w.game = via
+    code, out = w.online(old, a.zip, "--yes", "--update-only")
+    expect("바로 가기로도 스킨을 켜 둔 채 업데이트돼요",
+           code == 0 and w.installed(old) == meta_of(a.zip)[0] and w.whole(), (code, out[-500:]))
+    if theme == "jusa":
+        now = w.snap()
+        expect("없어진 스킨은 새 판에서 다시 적용하는 길을 알려 줘요", "쓰던 스킨은 이제" in out and "적용" in out, out[-500:])
+        expect("옛 주사 스킨과 눈 그림이 남지 않아요",
+               not any(k.startswith(("Asset/mod/skin_jusa/", "Asset/mod/eyes_jusa/")) for k in now))
+    elif previous < mods_link.SKIN_ART_NOW:
+        expect("옛 그림은 모드 창에서 다시 적용하라고 알려 줘요", "스킨 그림은 옛 판" in out, out[-500:])
+    if theme == "meok" and previous and not mods_link.is_old_eye_dir("eyes_meok", {"skin_art": {"meok": previous}}):
+        now = w.snap()
+        expect("스킨 색으로 바꿨던 눈 그림은 그대로 남아요", bool(eyes) and all(now.get(k) == v for k, v in eyes.items()))
+    code, out = w.install(root=old)
+    expect("바로 가기로도 다시 깔려요", code == 0 and w.whole(), (code, out[-500:]))
+    code, out = w.restore(root=old)
+    expect("원복하면 원본과 같아요", code == 0 and w.snap() == w.clean, (code, out[-500:]))
+
+
+def reapply_after_restore(w: World) -> None:
+    """원작으로 되돌렸다가 모드 창만 사용해 한패를 다시 얹어도 업데이트를 확인해요."""
+    w.install()
+    for action in (("apply", "--theme", "meok", "--screen-font", "chosungu"), ("restore", "--target", "ko")):
+        code, out = w.restore()
+        expect("전제: 원작으로 모두 되돌아왔어요", code == 0 and w.snap() == w.clean, (code, out[-400:]))
+        code, out = w.mods(*action)
+        expect(f"{action[0]} 뒤 한패가 켜지고 지금 판 번호가 기록돼요",
+               code == 0 and w.whole() and w.installed(w.ko) == meta_of(a.zip)[0], (code, out[-400:]))
+        before = w.snap()
+        code, out = w.install(*PLAY)
+        expect("원작을 켤지 묻지 않고 현재 판을 확인해요",
+               code == 0 and "원작으로 되돌려 둔" not in out and "이미 최신" in out and w.snap() == before,
+               (code, out[-400:]))
+
+
 def killed_restore(w: World) -> None:
     w.install()
     done = w.snap()
@@ -376,7 +497,8 @@ def empty_shells(w: World) -> None:
 
 
 def game_updated(w: World) -> None:
-    clean_old = {rel: (w.game / rel).read_bytes() for rel in ("Asset/script/engine.cg", "Asset/font/msyh.ttc", "Asset/shader/bitmap.cmgl")}
+    # 무결성 검사로 이 문자 글꼴도 게임 원본으로 되돌아온 뒤에 새 빌드를 만들어요.
+    clean_old = {rel: (w.game / rel).read_bytes() for rel in (*NON_PACKS, "Asset/font/msyi.ttf")}
     packs = {f"Asset/data/{fp.name}": fp.read_bytes() for fp in w.data.glob("*.bin")}
     w.install(*QUIET, "--name-mode", "pinyin")
     patched = {rel: (w.game / rel).read_bytes() for rel in packs}
@@ -484,10 +606,10 @@ def old_mods_unknown_with_shader(w: World) -> None:
 
 
 def _old_mods_with_shader(w: World, *, known_build: bool) -> None:
-    sys.path.insert(0, str(w.ko / "mods"))
-    from skins import patch_shaders
-
-    raw = patch_shaders.build_normal_shader(b"", "princess")
+    # 이제 만들지 않는 옛 스킨 셰이더라, 이전 배포본에 든 코드로 만들어요
+    code = "import sys; sys.path.insert(0, sys.argv[1]); from skins import patch_shaders as p; sys.stdout.buffer.write(p.build_normal_shader(b'', 'princess'))"
+    raw = subprocess.run([sys.executable, "-B", "-c", code, str(w.unzip("old-kit", a.old_zip) / "mods")], check=True, capture_output=True,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     old = w.old_mod_pack()
     mf = json.loads((old / "manifest.json").read_text(encoding="utf-8"))
     # 파일을 바꾸면 전체 목록으로 구판 번호를 알아낼 수 없어요. 두 조건을 독립적으로 만들어요.
@@ -549,7 +671,7 @@ def mods_off_keeps_menu(w: World) -> None:
     """「모드만 빼기」는 게임 안 [모드 설정] 화면을 남기고, 다음에 켤 때 옛 방식(팩에 굽기)으로 돌아가지 않아요."""
     w.install()
     ko = w.snap()
-    w.mods("apply", "--theme", "princess", "--replace-eyes", "--timeout-mult", "2", "--name-mode", "pinyin")
+    w.mods("apply", "--theme", "meok", "--replace-eyes", "--timeout-mult", "2", "--name-mode", "pinyin")
     code, out = w.mods("restore", "--target", "ko")
     now = w.snap()
     expect("모드만 빼도 게임 안 설정 화면은 남아요", code == 0 and "Asset/mod/mod-index.json" in now, (code, out[-400:]))
@@ -562,11 +684,82 @@ def mods_off_keeps_menu(w: World) -> None:
     expect("그 밖의 파일은 한패를 막 깐 때와 같아요", not d, d)
     st = w.status()
     expect("다음에 켤 때 옛 방식을 처음 값으로 쓰지 않아요", st["ingame_menu"] is True and st["active_mods"]["mode"] == "ko_vanilla", st["ingame_menu"])
-    expect("빼기 전에 고른 조합을 다시 불러올 수 있어요", ((st["active_mods"].get("last_options") or {}).get("theme")) == "princess", st["active_mods"].get("last_options"))
+    expect("빼기 전에 고른 조합을 다시 불러올 수 있어요", ((st["active_mods"].get("last_options") or {}).get("theme")) == "meok", st["active_mods"].get("last_options"))
     code, out = w.install(*QUIET, "--no-mod-menu")
     expect("설정 화면을 뺀 설치가 끝까지 돌아요", code == 0, out[-400:])
     code, out = w.mods("restore", "--target", "ko")
     expect("설정 화면을 빼고 깐 사람에게는 안 넣어요", code == 0 and "Asset/mod/mod-index.json" not in w.snap(), out[-400:])
+
+
+def screen_font_survives(w: World) -> None:
+    """모드 창에서 스킨 카드를 누르면 화면 글꼴이 조선굴림으로 바뀌어요. 그 뒤에도 다시 깔기와 자동 업데이트가 돼야 해요."""
+    slot, malgun = w.game / "Asset/font/msyh.ttc", sha256_file(w.game / "Asset/font/malgun.ttf")
+    pretty = w.ko / "mods/assets/screen-fonts/chosungu/ChosunGu.TTF"
+    chosun = sha256_file(pretty)
+    record = w.ko / "backup/mods/active-mods.json"
+    state = lambda: json.loads(record.read_text(encoding="utf-8"))  # noqa: E731
+
+    def older() -> None:  # 새 판이 나온 것과 같게, 깔린 판 번호를 낮춰요
+        fp = w.ko / "backup/installed-version.json"
+        fp.write_text(json.dumps(json.loads(fp.read_text(encoding="utf-8")) | {"version": "1.0.0"}), encoding="utf-8")
+
+    w.bat(w.ko / "install.bat", *QUIET)
+    seen = w.window(w.ko, "theme read apply read")
+    expect("스킨 카드를 누르고 [적용]하면 조선굴림까지 깔려요", seen[0] == ["meok", "chosungu", True] and "다 됐어요" in seen[1]
+           and seen[2] == ["meok", "chosungu", False] and sha256_file(slot) == chosun, seen)
+    expect("적용 기록에 깔린 화면 글꼴의 지문이 남아요", state().get("screen_font_sha256") == chosun, state().get("screen_font_sha256"))
+    art = mods_link.skin_art(mods_link._load(w.game / "Asset/mod/mod-index.json"), "meok")
+    expect("이번에 만든 스킨 그림의 판이 설치기의 기준과 같아요", art == mods_link.SKIN_ART_NOW, art)
+    code, out = w.bat(w.ko / "install.bat", *QUIET)
+    now = state()
+    expect("그 위에 install.bat 을 다시 눌러도 깔려요", code == 0 and w.whole() and sha256_file(slot) == malgun, (code, out[-700:]))
+    expect("빠진 화면 글꼴을 기억하고 [적용]을 누르라고 알려 줘요", now["mode"] == "modded" and now["options"]["theme"] == "meok"
+           and now.get("dropped_screen_font") == "chosungu" and "글꼴은 빠졌으니" in out, (now.get("dropped_screen_font"), out[-400:]))
+    seen = w.window(w.ko, "read apply read")
+    expect("모드 창이 조선굴림을 골라 둔 채 열리고 [적용] 한 번이면 돌아와요", seen[0] == ["meok", "chosungu", True]
+           and seen[2] == ["meok", "chosungu", False] and sha256_file(slot) == chosun, seen)
+    older()
+    code, out = w.bat(w.ko / "play.bat", "--no-update")
+    expect("play.bat 의 자동 업데이트도 돼요", code == 0 and w.installed(w.ko) != "1.0.0" and sha256_file(slot) == malgun, (code, out[-700:]))
+    w.window(w.ko, "apply")
+    record.write_text(json.dumps({k: v for k, v in state().items() if k != "screen_font_sha256"}), encoding="utf-8")
+    code, out = w.install()
+    expect("지문이 안 적힌 기록(적용 도중 끊김)이어도 다시 깔려요", code == 0 and sha256_file(slot) == malgun, (code, out[-700:]))
+
+    mine = w.box / "나의 글꼴.ttf"
+    mine.write_bytes(pretty.read_bytes() + b"\0" * 16)  # 함께 받은 조선굴림과 지문이 다른 글꼴
+    seen = w.window(w.ko, "own apply read", mine)
+    expect("내 글꼴을 넣고 [적용]하면 그 파일이 깔려요", seen[1] == ["meok", "own", False] and sha256_file(slot) == sha256_file(mine), seen)
+    code, out = w.bat(w.ko / "install.bat", *QUIET)
+    expect("내 글꼴 위에도 다시 깔려요", code == 0 and sha256_file(slot) == malgun and state().get("dropped_screen_font") == "own", (code, out[-700:]))
+    w.window(w.ko, "apply")
+    expect("[적용] 한 번이면 내 글꼴이 돌아와요", sha256_file(slot) == sha256_file(mine))
+    beside = w.unzip("touqi-ko-patch-new")
+    code, out = w.bat(beside / "install.bat", *QUIET)
+    expect("새 폴더에 푼 판으로도 깔려요", code == 0 and w.whole() and sha256_file(slot) == malgun, (code, out[-700:]))
+    code, out = w.bat(beside / "restore.bat")
+    left = {k for k in w.clean.keys() | w.snap().keys() if w.clean.get(k) != w.snap().get(k)}
+    expect("원작으로 되돌리면 원본과 다른 파일이 없어요", code == 0 and not left, (code, sorted(left)[:5], out[-400:]))
+
+
+def screen_font_on_new_build(w: World) -> None:
+    """화면 글꼴을 바꿔 둔 채 게임이 팩만 업데이트해도 새 판이 깔려요. 모르는 글꼴은 그대로 두고 멈춰요."""
+    clean, slot = sha256_file(w.game / "Asset/font/msyh.ttc"), w.game / "Asset/font/msyh.ttc"
+    packs = {f"Asset/data/{fp.name}": fp.read_bytes() for fp in w.data.glob("*.bin")}
+    w.install()
+    code, out = w.mods("apply", "--theme", "original", "--screen-font", "chosungu")
+    expect("전제: 조선굴림이 깔려 있어요", code == 0 and sha256_file(slot) == mods_link._load(w.ko / "backup/mods/active-mods.json").get("screen_font_sha256"), out[-400:])
+    placed = slot.read_bytes()
+    slot.write_bytes(b"someone else's font")
+    code, out = w.install()
+    expect("우리가 놓지 않은 글꼴이면 그대로 두고 멈춰요", code == 1 and slot.read_bytes() == b"someone else's font" and "기준 원본과 다릅니다" in out, (code, out[-400:]))
+    slot.write_bytes(placed)
+    w.steam_verify(packs)
+    w.next_build(4, w.ko)
+    code, out = w.install()
+    expect("팩만 업데이트된 새 빌드에도 깔려요", code == 0 and w.whole(), (code, out[-700:]))
+    code, out = w.restore()
+    expect("되돌리면 글꼴도 원본이에요", code == 0 and sha256_file(slot) == clean, (code, out[-400:]))
 
 
 def play_after_restore(w: World) -> None:
@@ -607,8 +800,8 @@ def leftover_pictures(w: World) -> None:
     """원작으로 되돌릴 때 모드 그림 하나가 잠겨 있어도 나머지는 다 지우고, 다시 누르면 마저 지워요."""
     for label, undo in (("모드 창", lambda: w.mods("restore", "--target", "original")), ("restore.bat", w.restore)):
         w.install()
-        code, out = w.mods("apply", "--theme", "princess", "--replace-eyes")
-        pic = next(iter(sorted((w.game / "Asset/mod/skin_princess").rglob("*.png"))), None)
+        code, out = w.mods("apply", "--theme", "meok", "--replace-eyes")
+        pic = next(iter(sorted((w.game / "Asset/mod/skin_meok").rglob("*.png"))), None)
         if code or pic is None:
             expect("전제: 스킨 그림이 깔려요", False, (code, out[-300:]))
             return
@@ -627,10 +820,10 @@ def leftover_pictures(w: World) -> None:
 def interrupted_is_told(w: World) -> None:
     """도중에 끊긴 적용을 「적용됨」이라고 하지 않고, 고치기 한 번으로 풀어요."""
     w.install()
-    w.mods("apply", "--theme", "princess")
+    w.mods("apply", "--theme", "meok")
     done = w.snap()
     expect("전제: 다 적용됐으면 끊김이 아니에요", w.status().get("interrupted") in (None, ""))
-    w.mods("apply", "--theme", "pastel", "--name-mode", "pinyin", kill=("data04.bin", 1))
+    w.mods("apply", "--theme", "original", "--name-mode", "pinyin", kill=("data04.bin", 1))
     st = w.status()
     expect("끊긴 적용을 상태가 알려 줘요", st.get("interrupted") == "apply", st.get("interrupted"))
     code, out = w.mods("repair")
@@ -683,9 +876,10 @@ def game_update_waiting(w: World) -> None:
 
 
 TESTS = (updated_from_old, update_under_running_bat, killed_install, killed_restore, gap_from_old_version, one_at_a_time, empty_shells, game_updated,
+         first_install_interrupted, skin_update_via_library, reapply_after_restore,
          game_updated_packs_only, game_brought_new_engine, forced_on_other_build, old_mods_after_update,
          old_mods_with_shader, old_mods_unknown_with_shader, baked_mod_without_backup, inside_updates,
-         mods_off_keeps_menu, play_after_restore, restore_blocked, leftover_pictures, interrupted_is_told, no_python_needed, game_update_waiting)
+         mods_off_keeps_menu, screen_font_survives, screen_font_on_new_build, play_after_restore, restore_blocked, leftover_pictures, interrupted_is_told, no_python_needed, game_update_waiting)
 
 if __name__ == "__main__":
     a = ap.parse_args()

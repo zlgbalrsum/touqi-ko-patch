@@ -43,7 +43,7 @@ from safe_io import check_child  # noqa: E402
 
 from skins import shapes  # noqa: E402
 
-from . import horror_sounds, modal_look, settings  # noqa: E402
+from . import horror_sounds, modal_look, screen_font, settings  # noqa: E402
 from .xor_codec import (
     NodeUnavailableError,
     decrypt_engine_cg,
@@ -59,8 +59,8 @@ DEFAULTS_PLACEHOLDER = "/*__TOUQI_MOD_DEFAULTS__*/null"
 INDEX_PLACEHOLDER = "/*__TOUQI_MOD_INDEX__*/null"
 HUE_PLACEHOLDER = "/*__TOUQI_MOD_WINDOW_HUE__*/null"
 
-# 스킨 그림을 만들 수 있는 판(원작 빼고). 목록 원본은 palettes.json 이에요
-SKIN_THEMES: tuple[str, ...] = tuple(p["id"] for p in settings.palettes()["palettes"] if p["id"] != "original")
+# 만들어 둔 그림 묶음(`skins/cache/<이름표>`). 스킨 색의 원본은 palettes.json, 점무늬 두 벌은 skins/calm_skins.py 의 DOT_LEVELS 예요
+SKIN_THEMES: tuple[str, ...] = (*(p["id"] for p in settings.palettes()["palettes"] if p["id"] != "original"), "dotsoft", "dotstrong")
 EYE_GROUPS: tuple[str, ...] = ("对话框眼睛", "背景眼", "直播眼", "番外眼")
 # 주인공 머리 그림의 눈. 목록 원본은 skins/eye_tint.py 의 AVATAR_EYE_PATHS 와 같아야 해요(시험이 대조해요).
 AVATAR_EYE_PATHS: frozenset[str] = frozenset(
@@ -345,17 +345,65 @@ def _dirs_on_disk(mod_root: Path, skin_art: dict[str, Any]) -> list[str]:
     """깔려 있는 재료 폴더 이름(`audio` · `skin_night` · `fonts/jua`). 없앤 항목의 폴더와 곧 지울 옛 눈알 폴더는 빼요."""
     link = _mods_link()
     dirs = [d for d in mod_root.iterdir() if d.is_dir() and d.name != "fonts"] if mod_root.is_dir() else []
-    dirs = [d for d in dirs if link is None or link.is_asset_dir(d.name) and d.name not in link.RETIRED_DIRS]
+    dirs = [d for d in dirs if link is None or link.is_asset_dir(d.name) and not link.is_retired_dir(d.name)]
     dirs = [d for d in dirs if link is None or not link.is_old_eye_dir(d.name, {"skin_art": skin_art})]
-    dirs += [d for d in (mod_root / "fonts").iterdir() if d.is_dir()] if (mod_root / "fonts").is_dir() else []
+    # 옛 판에서 온 구운 글꼴은 설정 화면을 넣은 뒤에 정리해요. 첫 설치부터 목록에 싣지 않아요.
+    fonts = mod_root / "fonts"
+    retired = getattr(link, "RETIRED_FONTS", ())
+    if fonts.is_dir():
+        dirs += [d for d in fonts.iterdir() if d.name.casefold() not in retired and d.is_dir()]
     return [d.relative_to(mod_root).as_posix() for d in dirs if any(d.iterdir())]
 
 
 def _check_asset_dir(name: str) -> None:
     """원복 도구가 지울 줄 아는 폴더에만 써요. 목록은 tools/mods_link.py 의 ASSET_DIRS 한 곳이에요."""
     link = _mods_link()
-    if link is not None and (not link.is_asset_dir(name) or name in link.RETIRED_DIRS):
+    if link is not None and (not link.is_asset_dir(name) or link.is_retired_dir(name)):
         raise ValueError(f"원복 도구가 모르는 폴더예요. tools/mods_link.py 의 ASSET_DIRS 에 먼저 더해 주세요: Asset/mod/{name}")
+
+
+# 설치 목록에 파일별 지문을 적기 전의 모드 창 아이콘이에요.
+# 공개 1.4.3의 tools/modal-icons.json과 ZIP 두 곳에서 확인한, 이번에 바뀐 그림만 남겨요.
+_PREVIEW_143 = {
+    "look-ikki-close.png": "74df5aad32f64cef6f116c01d6085eb9a3a311a5eca33a1e0e9599b6314fec2c",
+    "look-ikki-tab-blind.png": "77f21afd3f23a94c6bfc51e986dd682f21c93f25f7221c9285891db8e201e769",
+    "look-ikki-tab-book.png": "32b11f94ac75ac6a4b4c10e5683dfee3ec72aeafd4438d9c6e56fcd804b77c05",
+    "look-ikki-tab-brush.png": "bd2688d4d4d79e927d3e4cab57b15d3d101abcf56de497795e0b486ade324c7a",
+    "look-ikki-tab-incense.png": "66085c42525070c547cbcd1c82bb079e7c82928cd9953513cf04ceb2c5d74f4b",
+    "look-ikki-tab-lantern.png": "49d81a9da481e9bafdb61fd0b8556981fb69a293723a0209575d421305a72879",
+    "look-jijeon-close.png": "fc0e450745c37d34613e4b1cbcf4fa29b5327a0f94fecd1c40bc752a7eef1add",
+    "look-jijeon-tab-blind.png": "4a4cfb548a0b9d32d8778e55967b7db8644f176be7ad64ce6fc27a9de05ccbc9",
+    "look-jijeon-tab-book.png": "69d7438191a58c3838df989f07bbd8d726354fe4edd7c9ef99bdd26175a5474b",
+    "look-jijeon-tab-brush.png": "dd5be5110e83e3e0b5b6ddbf61423ceaccde399834734476a82a42f3697201c2",
+    "look-jijeon-tab-incense.png": "c94aa1c2799e9f5d527754ad9ed447aa25f3802e3294ef36f8410ad089fc20ab",
+    "look-jijeon-tab-lantern.png": "fe4d4b772b7b2b09e6a3db3e144db688e951802f46b04e14363b7e5e6ffb3c0c",
+    "look-jusa-close.png": "9fdc56d1f9c5ff7ad2736eff4a19d146fc7adabd6ca354129515a17785555aff",
+    "look-jusa-tab-blind.png": "725f6a1d16dc546d45320ac2ebcd70da8e13035e4859cb81c24f03eb7078a687",
+    "look-jusa-tab-book.png": "6cf07bc4a017e324843d952cfdf26f1d4bdd22076fc627542a8892df10d32e80",
+    "look-jusa-tab-brush.png": "e3222083dba160f9470b8aeba2dd44089e89dcb8c0377cc6d3e40db85e3d5ea4",
+    "look-jusa-tab-incense.png": "07bd2a387dfc9ee6dc68277dabb83bc37eb6537f15b83d20be49995e204dbc91",
+    "look-jusa-tab-lantern.png": "a4f7fdaa6389f38ff3257a3d200805ca2770ad08bcd6b1e0c4a1b48847d35ce5",
+}
+
+
+def _legacy_preview_updates(mods_path: Path, touqi_path: Path, old_index: dict) -> dict:
+    """옛 설치에 미리보기가 명시돼 있을 때만 이번 묶음의 공식 그림 지문을 읽어요."""
+    have = old_index.get("have")
+    if (old_index.get("v") != 2 or not isinstance(have, list) or "preview" not in have
+            or "installed_files" in old_index or "pending_files" in old_index):
+        return {}
+    # 그림과 함께 받은 목록이 우선이에요. 옛 분리 배치에는 한패 쪽에만 목록이 있어요.
+    for root in dict.fromkeys((mods_path.resolve().parent, touqi_path.resolve())):
+        fp = ko_patch.tools_dir(root) / "modal-icons.json"
+        try:
+            check_child(root, fp)
+            data = json.loads(fp.read_text(encoding="utf-8-sig"))
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            return {}
+        return data["files"] if isinstance(data, dict) and isinstance(data.get("files"), dict) else {}
+    return {}
 
 
 def deploy_loose_assets(
@@ -365,12 +413,13 @@ def deploy_loose_assets(
     dry_run: bool = False,
     skins: bool = True,
     before_replace: Callable[[Path], None] | None = None,
+    screen: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """스킨 · 눈 그림 · 글꼴 · 견본 · 무음 소리를 Steam `Asset/mod/`에 순수 ASCII 파일명으로 증분 배치합니다.
 
     `skins=False` 면 만들어 둔 스킨 그림이 있어도 안 풀어요(모드를 빼고 설정 화면만 남길 때).
     """
-    _ = Path(touqi_dir)
+    touqi_path = Path(touqi_dir)
     steam_path = Path(steam_dir)
     mods_path = Path(mods_dir)
     mod_root = steam_path / "Asset" / "mod"
@@ -401,6 +450,7 @@ def deploy_loose_assets(
         raise OSError("설치 목록을 읽지 못해 기존 파일을 보존했어요. 목록을 먼저 확인해 주세요.")
     skin_art = old_index.get("skin_art")
     skin_art = dict(skin_art) if isinstance(skin_art, dict) else {}
+    link = _mods_link()
     for theme in SKIN_THEMES if skins else ():
         tdir = skins_cache_root / theme
         mf_path = tdir / "cache_manifest.json"
@@ -410,17 +460,24 @@ def deploy_loose_assets(
         mf = json.loads(mf_path.read_text(encoding="utf-8"))
         skin_art[theme] = mf.get("schema_version")
         overrides = mf.get("overrides") or {}
-        for logical_path, cache_fname in sorted(overrides.items()):
+        # 대화 얼굴은 색 선택과 상관없이 달의 틈을 남겨요. 눈 색을 켜면 런타임이 eyes 쪽을 먼저 읽어요.
+        plain = mf.get("plain_eyes") or {}
+        files = [(lp, name, _is_eye_logical_path(lp)) for lp, name in overrides.items()
+                 if name != plain.get(lp) or not _is_eye_logical_path(lp)]
+        files.extend((lp, name, False) for lp, name in plain.items() if lp in overrides and _is_eye_logical_path(lp))
+        for logical_path, cache_fname, is_eye in sorted(files):
             src = tdir / cache_fname
             check_child(tdir, src)
             if not src.is_file() or src.stat().st_size <= 0:
-                skin_art[theme] = 0  # 빠진 그림이 있으면 그 자리에 옛 그림이 남을 수 있어요
+                # 한 장이 빠져도 이미 바꾼 눈을 장미로 오인해 걷어 내면 안 돼요.
+                skin_art[theme] = (link.incomplete_skin_art(old_index, theme, mf.get("schema_version"))
+                                   if hasattr(link, "incomplete_skin_art") else 0)
                 continue
             norm = _norm_logical_path(logical_path)
             ext = src.suffix.lower() or ".png"
             ascii_name = cache_fname if _is_ascii(cache_fname) else hashlib.sha1(norm.encode("utf-8")).hexdigest()[:16] + ext
 
-            if _is_eye_logical_path(logical_path):
+            if is_eye:
                 eyes_map[norm] = ascii_name
                 enqueue_copy(src, mod_root / f"eyes_{theme}" / ascii_name)
             else:
@@ -437,12 +494,13 @@ def deploy_loose_assets(
     audio_index = horror_sounds.INDEX if silence.is_file() else None
     enqueue_copy(silence, mod_root / "audio" / silence.name)
 
-    # 3) 구운 글꼴 묶음과 설정 창 견본 그림 -> `Asset/mod/fonts/<이름표>/` · `Asset/mod/preview/`
+    # 3) 꼴 스킨의 2배 글꼴과 설정 창 견본 그림 -> `Asset/mod/fonts/<이름표>/` · `Asset/mod/preview/`
+    #    나머지 구운 글꼴은 데이터 팩에 넣는 「폰용」 것이라 여기서는 안 깔아요(qol/font_preset.py)
     fonts = _load_fonts(mods_path / "assets" / "fonts")
     # 2배 글꼴은 꼴 그림이 깔릴 때만 함께 깔아요. 한패만 깐 사람에게는 필요 없어요
     laid = {dst.relative_to(mod_root).parts[0] for _src, dst in copy_plan}
     faces = {f"{s['text']['face']}hd" for k, s in shapes.usable().items() if skins and (f"shape_{k}" in laid or (mod_root / f"shape_{k}").is_dir())}
-    fonts = {k: v for k, v in fonts.items() if not k.endswith("hd") or k in faces}
+    fonts = {k: v for k, v in fonts.items() if k in faces}
     for font_id, files in fonts.items():
         for fp in files:
             enqueue_copy(fp, mod_root / "fonts" / font_id / fp.relative_to(mods_path / "assets" / "fonts" / font_id))
@@ -451,7 +509,6 @@ def deploy_loose_assets(
         enqueue_copy(fp, mod_root / "preview" / fp.name)
 
     # 그림이 빠진 캐시의 눈알 폴더는 설치기가 옛 것으로 보고 지워요. 깔지도, 있다고 적지도 않아요
-    link = _mods_link()
     if link is not None:
         copy_plan = [(s, d) for s, d in copy_plan if not link.is_old_eye_dir(d.relative_to(mod_root).parts[0], {"skin_art": skin_art})]
         planned = {d.name for _s, d in copy_plan if d.parent.name.startswith("eyes_")}
@@ -476,6 +533,7 @@ def deploy_loose_assets(
     installed = dict(previous) if isinstance(previous, dict) else {}
     if hasattr(link, "asset_inventory"):
         installed = link.asset_inventory(mod_root, old_index)
+    preview_updates = _legacy_preview_updates(mods_path, touqi_path, old_index)
     pending: dict[str, str] = {}
     changes: list[tuple[Path, Path, str | None]] = []
     for src, dst in copy_plan:
@@ -491,6 +549,11 @@ def deploy_loose_assets(
                     installed[rel] = digest
                 skipped += 1
                 continue
+            # 파일명과 옛 그림·새 그림 지문이 모두 일치할 때만 구형 목록을 보완해요.
+            # 교체 도중 끊겨도 다음 시도에서 두 판을 구분할 수 있게 이전 지문부터 적어요.
+            if (rel == f"preview/{dst.name}" and _PREVIEW_143.get(dst.name) == actual
+                    and preview_updates.get(dst.name) == digest):
+                installed[rel] = actual
             if installed.get(rel) != actual:
                 raise FileExistsError(f"직접 넣거나 바꾼 파일을 보존했어요. 다른 곳에 보관한 뒤 다시 적용해 주세요: {rel}")
         pending[rel] = digest
@@ -518,12 +581,25 @@ def deploy_loose_assets(
         installed.update(pending)
 
     # 5) 엔진에 끼워 넣는 목록과 `Asset/mod/mod-index.json`
+    # 화면 글꼴과 모니터는 이 PC 의 값이라 그림 목록과 따로 받아요(screen_font.py)
+    # 한패 설치기는 이 값을 안 넘겨요. 그때도 모니터는 여기서 읽어요(안 그러면 배율이 다른 PC 의 글자가 어림값으로 그려져요)
+    screen = {k: v for k, v in {"screen": screen_font.screen_size(), **(screen or {})}.items() if v}
+    have -= {"fonts/engine", "fonts/faces"}
+    if "engineFont" in screen:
+        have.add("fonts/engine")
+    # 게임 안에서 고르는 아홉 글꼴. 게임의 msyi.ttf 자리에 넣어요. 내 글꼴과 자리가 겹치면 이번에는 못 골라요
+    face_plan = link.face_backup_plan(steam_path) if hasattr(link, "face_backup_plan") else None
+    mix = screen_font.faces_table() if face_plan is not None else None
+    if mix and not screen.get("engineFont", {}).get("clash"):
+        have.add("fonts/faces")
+        screen["faces"] = screen_font.faces_entry(mix, steam_path / "Asset" / "font")
     compact_index: dict[str, Any] = {
         "v": 2,
         "eyes": eyes_map,
         "skin": skin_map,
         "audio": audio_index,
         "have": sorted(have),
+        **screen,
     }
     if not dry_run:
         index_payload = {
@@ -537,6 +613,11 @@ def deploy_loose_assets(
                 "fonts": len(fonts),
             },
         }
+        # 보관본 교체 전후 모두 재시도할 수 있게 원본과 직전 보관본 지문을 설치 목록에만 남겨요.
+        if mix and "faces" in screen:
+            index_payload["face_originals"] = list(dict.fromkeys(d for d in face_plan if d))
+        elif "face_originals" in old_index:
+            index_payload["face_originals"] = old_index["face_originals"]
         if pending or old_index != index_payload:
             if not pending and before_replace is not None:
                 before_replace(index_path)
@@ -544,6 +625,9 @@ def deploy_loose_assets(
                 index_path,
                 (json.dumps(index_payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
             )
+        # 표시(mod-index.json)를 적은 다음에 넣어요. 도중에 끊겨도 원복 도구가 원본을 찾아요
+        if mix and "faces" in screen:
+            link.place_faces(steam_path, screen_font.FACES / "faces.ttf", before_replace, expected=face_plan)
 
     return {
         "dry_run": dry_run,
@@ -702,6 +786,7 @@ def install_ingame_runtime(
     dry_run: bool = False,
     skins: bool = True,
     before_replace: Callable[[Path], None] | None = None,
+    screen: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """인게임 모드 설정 UI·런타임 훅을 `engine.cg`와 `bitmap.cmgl`에 안전하게 설치합니다."""
     touqi_path = Path(touqi_dir)
@@ -724,7 +809,7 @@ def install_ingame_runtime(
 
     bk_info = _ensure_ingame_backups(touqi_path, steam_path, backup_path, dry_run=dry_run)
     assets_info = deploy_loose_assets(touqi_path, steam_path, mods_path, dry_run=dry_run, skins=skins,
-                                      before_replace=before_replace)
+                                      before_replace=before_replace, screen=screen)
 
     cur_cipher = engine_path.read_bytes()
     base_js, key = decrypt_engine_cg(cur_cipher)

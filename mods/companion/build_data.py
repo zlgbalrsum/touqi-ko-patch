@@ -1015,6 +1015,14 @@ def _write_json(path: Path, obj: Any) -> int:
     return len(raw)
 
 
+def companion_speakers(touqi_dir: Path, notes: dict) -> dict:
+    """배포판의 치환표에 빠지는 같은 이름과 주인공도 인물 목록에는 남겨요."""
+    speakers = {zh: {} for zh in notes["speakers"]}
+    speakers.update(ko_patch.load_glossary(touqi_dir)["speakers"])
+    speakers.setdefault(r"\t[1]", {})
+    return speakers
+
+
 def build_all(touqi_dir: Path, out_dir: Path, steam_dir: Path | None = None) -> dict[str, Any]:
     _ensure_touqi_tools(touqi_dir)
     from check_batches import load_done_items
@@ -1093,13 +1101,14 @@ def build_all(touqi_dir: Path, out_dir: Path, steam_dir: Path | None = None) -> 
         elif rid.startswith("v_"):
             dyn_hanja[rid] = val
 
-    glossary_raw = ko_patch.load_glossary(touqi_dir)
+    notes = ko_patch.load_companion_notes(touqi_dir)
+    speakers = companion_speakers(touqi_dir, notes)
     glossary_hanja_raw = json.loads((translations_dir / "glossary-hanja.json").read_text(encoding="utf-8"))
     hanja_spk_override: dict[str, str] = glossary_hanja_raw.get("speakers", {})
 
     spk_hanja_map: dict[str, str] = {}
     spk_pinyin_map: dict[str, str] = {}
-    for zh, meta in glossary_raw["speakers"].items():
+    for zh, meta in speakers.items():
         ko_pin = (meta.get("ko") or zh).strip()
         if zh in hanja_spk_override and hanja_spk_override[zh].strip():
             ko_han = hanja_spk_override[zh].strip()
@@ -1962,15 +1971,13 @@ def build_all(touqi_dir: Path, out_dir: Path, steam_dir: Path | None = None) -> 
         candidates.extend(pref_hits)
         return candidates[:8]
 
-    notes = ko_patch.load_companion_notes(touqi_dir)
-
     def note_text(text: str, names: dict[str, str]) -> str:
         """설명 속 `{원문 이름}` 을 고른 이름 표기로 바꿔요."""
         return re.sub(r"\{([^{}]+)\}", lambda m: names.get(m.group(1), m.group(1)), text)
 
     speakers_list: list[dict[str, Any]] = []
     matched_sprite_speakers = 0
-    for zh, meta in glossary_raw["speakers"].items():
+    for zh in speakers:
         sprites = match_speaker_sprites(zh)
         if sprites:
             matched_sprite_speakers += 1
@@ -1979,8 +1986,8 @@ def build_all(touqi_dir: Path, out_dir: Path, steam_dir: Path | None = None) -> 
         speakers_list.append(
             {
                 "zh": zh,
-                "ko_hanja": spk_hanja_map[zh],
-                "ko_pinyin": spk_pinyin_map[zh],
+                "ko_hanja": map_sender(zh, "hanja"),
+                "ko_pinyin": map_sender(zh, "pinyin"),
                 "category": extra.get("category", ""),
                 "note_hanja": note_text(extra.get("note", ""), spk_hanja_map),
                 "note_pinyin": note_text(extra.get("note", ""), spk_pinyin_map),

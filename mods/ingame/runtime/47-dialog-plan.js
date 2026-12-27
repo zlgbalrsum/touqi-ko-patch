@@ -112,7 +112,7 @@
     for (var i = 0; i < end; i++) {
       // 뒤에 글자가 없는 마지막 한 칸은 자간이 아닌 실제 글자 폭만 써요.
       var last = i === end - 1 && look.spacing;
-      sum += glyphAdvance(line[i].ch, last ? { face: look.face, size: look.size, spacing: 0 } : look);
+      sum += glyphAdvance(line[i].ch, last ? { face: look.face, size: look.size, spacing: 0, wide: look.wide } : look);
     }
     return sum;
   }
@@ -175,7 +175,7 @@
     var base = o.reflow && lines.length > 1 ? joinSoftLines(lines) : lines;
 
     function attempt(spacing, size, tight) {
-      var look = { face: o.look.face, size: size, spacing: spacing };
+      var look = { face: o.look.face, size: size, spacing: spacing, wide: o.look.wide };
       var least = Math.min(o.step, look.face ? size + LINE_AIR : tight ? size : 30);
       var rows = [];
       base.forEach(function (l) { rows = rows.concat(l.length ? wrapLine(l, look, room) : [l]); });
@@ -255,7 +255,14 @@
       }
     }
 
-    var got = solve(o.x);
+    // 원작 창은 왼쪽 인물의 옷자락과 여덟 칸까지 겹쳐요. 글꼴 파일로 그리는 대사는 획이 닿지 않게
+    // 인물 바깥에 놓아요. 도트 · 스킨과 원래부터 인물 위에 뜨는 해설은 그대로 둬요.
+    var start = o.x;
+    if (!o.boxed && o.look.face && o.look.face.engine && o.left && o.y0 >= 340 && start >= o.left - PORTRAIT_GAP) {
+      start = Math.max(start, o.left + 3);
+    }
+    var got = solve(start);
+    if (start !== o.x && (!got || !got.fits)) got = solve(o.x);
     if (o.boxed) {
       // 이름 줄에 맞춰 들여 놓은 글이 그대로 안 들어가거나 줄을 붙여야 하면 원작 자리(back)까지만 물러나요.
       // 그보다 왼쪽은 창 안이어도 인물이 서 있거나 이름표와 떨어져요. 그래도 줄을 붙여야 하면 문장이 끝난 줄까지 이어요
@@ -290,14 +297,14 @@
     }
     if (!got) {
       // 그래도 안 되면 원문 줄 그대로, 원작 간격으로 놓아요
-      got = { rows: lines, look: { face: o.look.face, size: o.look.size, spacing: 0 }, step: Math.min(o.step, FONT_LINE_STEP), y: o.y };
+      got = { rows: lines, look: { face: o.look.face, size: o.look.size, spacing: 0, wide: o.look.wide }, step: Math.min(o.step, FONT_LINE_STEP), y: o.y };
       got.y = Math.min(got.y, Math.max(o.y0, bottom - (lines.length - 1) * got.step - o.look.size));
     }
     // 한 줄이 넓어져 줄 수가 줄면, 줄어든 만큼의 절반을 내려서 창 가운데에 둬요
     var fewer = lines.length - got.rows.length;
     if (o.boxed && fewer > 0) got.y = Math.max(got.y, Math.min(got.y + fewer * got.step / 2, bottom - (got.rows.length - 1) * got.step - got.look.size));
     var plan = { at: [], chars: [], spacing: got.look.spacing, step: got.step, lines: got.rows.length, look: got.look, dead: false };
-    var snap = o.look.face || got.look.size !== GAME_CELL ? 2 : 1; // 반 칸까지 써요(52칸 글자의 한 점)
+    var snap = o.look.face || (o.look.wide || 1) !== 1 || got.look.size !== GAME_CELL ? 2 : 1; // 반 칸까지 써요(52칸 글자의 한 점)
     got.rows.forEach(function (row, n) {
       var left = x;
       row.forEach(function (g) {

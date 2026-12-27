@@ -1,5 +1,7 @@
 # 두칠을 폰으로 하기
 
+<p align="center"><img src="readme/phone.svg" alt="주홍 별 앞에 눕힌 폰이 있고, 화면에 나무와 달 그림이 다섯 조각으로 걸려 있습니다." width="100%"></p>
+
 무료 앱 **Steam Link**로 PC에서 돌아가는 게임을 폰 화면에 띄웁니다. 폰에는 게임을 깔지 않습니다. 한국어 패치와 모드, 세이브는 PC에 있는 그대로 씁니다.
 
 ![여섯 단계 요약](play-on-phone/summary.png)
@@ -148,3 +150,7 @@ PC로 이 글을 보고 있다면 맨 아래 QR 코드를 폰 카메라로 비�
 ![이 안내를 폰에서 여는 QR 코드](play-on-phone/qr.png)
 
 이 안내의 그림은 모두 직접 그렸습니다. Valve의 화면이나 로고가 아니고, 숫자는 예시입니다. Steam과 Steam Link는 Valve Corporation의 상표입니다.
+
+<p align="center"><a href="../README.md"><b>두칠 한국어 패치로 돌아가기</b></a></p>
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/foot-dark.svg"><img src="readme/foot-light.svg" alt="향에서 피어오르는 연기" width="100%"></picture></p>

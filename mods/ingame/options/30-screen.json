@@ -2,10 +2,14 @@
   "tab": "screen",
   "label": "화면",
   "options": [
-    { "key": "partDialog", "label": "대화 창", "type": "choice", "values": "@parts", "default": "auto", "apply": "now" },
-    { "key": "partName", "label": "이름표", "type": "choice", "values": "@parts", "default": "auto", "apply": "now" },
-    { "key": "partMenu", "label": "메뉴와 설정", "type": "choice", "values": "@parts", "default": "auto", "apply": "next" },
-    { "key": "partChoice", "label": "선택지", "type": "choice", "values": "@parts", "default": "auto", "apply": "next" },
+    {
+      "key": "sharpText",
+      "label": "또렷한 글자",
+      "help": "대화방 · 설정 창 · 안내 글을 창 크기에 맞춰 또렷하게 그려요. 화면을 새로 열면 바뀌어요",
+      "type": "bool",
+      "default": true,
+      "apply": "next"
+    },
     {
       "key": "dialogOpacity",
       "label": "대화 창 진하기",

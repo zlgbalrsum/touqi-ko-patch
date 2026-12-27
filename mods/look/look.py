@@ -1,7 +1,7 @@
 """두칠 화면의 색 · 아이콘 · 글꼴 · 공용 부품. 모드 창과 컴패니언이 똑같이 받아 써요(표준 라이브러리만).
 
 고칠 곳
-  색          look.json   — 색 세 벌 × 낮 · 밤. 여기 한 값을 바꾸면 두 화면이 함께 바뀌어요
+  색과 치수   look.json   — 색 세 벌 × 낮 · 밤. 여기 한 값을 바꾸면 두 화면이 함께 바뀌어요
   아이콘      icons.json  — 두칠 아이콘 한 벌
   부품        base.css · look.js
 폰 안내와 README 머리 그림은 파일로 굳혀 두니 색을 바꾼 뒤 `python -B tools/build_look.py` 를 한 번 돌려요.
@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 import threading
-import urllib.parse
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -20,13 +20,16 @@ import safe_io
 
 LOOK_DIR = Path(__file__).resolve().parent
 FONTS = {"font-400.woff2": 400, "font-700.woff2": 700}
+BUTTON_SOUNDS = {name: f"/look/{name}.wav" for name in ("tap", "slide", "press", "return")}
 SAVE_NAME = "look.json"
+EMBER = {"ember": "main-icon", "ember-gold": "pair-text", "strip-ember": "strip-icon", "strip-ember-gold": "strip-pair"}
 SEAL = ('<svg class="seal" viewBox="0 0 24 24" aria-hidden="true"><path class="b" d="M4 1.5h15.5l3 3V20l-2.5 2.5H4.5l-3-3V4z"/>'
         '<path class="c" d="M5 12.2 19 9.4M10.8 5v11l1.7 1.8h6.3v-2.8"/></svg>')
 
 _lock = threading.RLock()
 # 마지막으로 읽은 값과, 아직 저장하지 못한 칸만 따로 기억해요.
 _unsaved: dict[str, tuple[dict[str, Any], dict[str, str]]] = {}
+_pending_sound: dict[Path, tuple[int | None, str]] = {}
 
 
 def source() -> dict[str, Any]:
@@ -45,16 +48,26 @@ def icon(name: str, cls: str = "") -> str:
 def colors(hue: str, tone: str) -> dict[str, str]:
     """색 한 벌(낮 · 밤이 함께 쓰는 뜻 색 + 고른 색)."""
     src = source()
-    return {**src["common"][tone], **next(h for h in src["hues"] if h["id"] == hue)[tone]}
+    hues = {h["id"]: h[tone] for h in src["hues"]}
+    return {**src["common"][tone], **hues[hue], **{name: hues[src["ember"]][key] for name, key in EMBER.items()}}
 
 
 def tab_icon(hue: str) -> str:
-    """브라우저 탭 아이콘 — 화면 왼쪽 위와 같은 도장이에요. 탭 띠가 밝든 어둡든 보이게 도장만 두고 바탕은 비워요."""
-    c = colors(hue, "day")
-    seal = (SEAL.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1).replace('viewBox="0 0 24 24"', 'viewBox="1 1 22 22"', 1)
-            .replace('class="b"', f'fill="{c["strip-icon"]}"', 1)
-            .replace('class="c"', f'fill="none" stroke="{c["strip"]}" stroke-width="2.6"', 1))
-    return '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,' + urllib.parse.quote(seal, safe="") + '">'
+    """탭에는 고른 색의 등롱을 걸어요. 화면 안의 七 도장은 그대로예요."""
+    return f'<link rel="icon" type="image/x-icon" href="/look/lantern-{hue}.ico">'
+
+
+def controls(src: dict[str, Any]) -> dict[str, int]:
+    """게임과 웹에 같은 치수를 보내고, 설명 등 다른 항목은 내보내지 않아요."""
+    keys = ("height", "text", "minText", "pad", "row", "gap", "switchW", "switchH", "tap")
+    c = {key: src["controls"][key] for key in keys}
+    if any(type(v) is not int or v < 0 for v in c.values()) or c["tap"] < 28 or not 0 < c["minText"] <= 20:
+        raise ValueError("look.json의 조작 치수를 확인해 주세요.")
+    # 웹에서 사용자 조절값에 적용하는 범위를 원본에도 적용해요.
+    c["height"] = min(c["tap"], max(28, c["height"]))
+    c["text"] = min(20, max(c["minText"], c["text"]))
+    c["row"] = min(12, c["row"])
+    return c
 
 
 def css() -> str:
@@ -67,7 +80,13 @@ def css() -> str:
         for tone in ("day", "night"):
             body = "; ".join(f"--{k}:{v}" for k, v in colors(hue["id"], tone).items())
             out.append(f":root[data-hue={hue['id']}][data-tone={tone}]{{ color-scheme:{'dark' if tone == 'night' else 'light'}; {body} }}")
-    out.extend((LOOK_DIR / name).read_text(encoding="utf-8") for name in ("design-shared.css", "base.css"))
+    # 게임 설정 창도 이 치수를 읽어요. 옛 화면에 저장된 사용자 조절값은 그대로 적용해요.
+    c = controls(src)
+    defaults = {"control": c["height"], "body": c["text"], "row": c["row"]}
+    for key, value in defaults.items():
+        out.append(f'@property --ds-user-{key} {{ syntax: "<length>"; inherits: true; initial-value: {value}px; }}')
+    out.append(":root{ " + "; ".join(f"--tq-{k}:{v}px" for k, v in c.items()) + " }")
+    out.extend((LOOK_DIR / name).read_text(encoding="utf-8") for name in ("base.css", "icons.css"))
     return "\n".join(out)
 
 
@@ -132,12 +151,68 @@ def _update(state_dir: Path, raw: Any = None) -> dict[str, str]:
         return _merge(state_dir, change, False)
 
 
+def _sound_path(state_dir: Path) -> Path:
+    # 백업은 첫 설치 전에 없고 게임 판이 바뀌면 이동해요. 두 창이 함께 쓰는 패치 폴더를 기준으로 삼아요.
+    root = state_dir.parent.parent if state_dir.name == "mods" and state_dir.parent.name in ("backup", "backups") else state_dir
+    return root / ".touqi-button-sound.json"
+
+
+def _sound_record(path: Path) -> dict[str, Any]:
+    safe_io.check_child(path.parent, path)
+    try:
+        item = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return {}
+    if (not isinstance(item, dict) or item.get("buttonSound") not in ("on", "off")
+            or type(item.get("revision")) is not int or item["revision"] < 0):
+        raise ValueError("버튼 소리 설정을 읽지 못했어요.")
+    return item
+
+
+def _sound(state_dir: Path, raw: Any = None) -> dict[str, str]:
+    path = _sound_path(Path(state_dir))
+    raw = raw if isinstance(raw, dict) else {}
+    change = raw.get("buttonSound")
+    wanted = change if change in ("on", "off") else None
+    # 사용자가 보고 누른 판을 기준으로 해요. 옛 창은 잠금을 잡기 직전에 미리 읽어요.
+    stamp = raw.get("soundRevision")
+    seen = int(stamp) if isinstance(stamp, str) and re.fullmatch(r"[0-9]{1,18}", stamp) else None
+    with _lock:
+        pending = _pending_sound.get(path)
+        try:
+            if wanted and "soundRevision" not in raw:
+                seen = _sound_record(path).get("revision", 0)
+            with safe_io.lock_folders(path) if wanted or pending else nullcontext():
+                item = _sound_record(path)
+                revision = item.get("revision", 0)
+                if pending and not wanted:
+                    seen, wanted = pending
+                # 보류 중 다른 창이 새로 저장했다면 값이 돌아왔어도 덮지 않아요.
+                conflict = wanted is not None and seen != revision
+                if wanted and not conflict:
+                    item.update(buttonSound=wanted, revision=revision + 1)
+                    safe_io.atomic_write_bytes(path, (json.dumps(item) + "\n").encode("utf-8"))
+                _pending_sound.pop(path, None)
+                out = {"buttonSound": item["buttonSound"], "soundRevision": str(item["revision"])} if item else {}
+                if conflict:
+                    out["soundChanged"] = "true"
+                return out
+        except (RuntimeError, ValueError, OSError):
+            if wanted:
+                _pending_sound[path] = (seen, wanted)
+            prior, value = _pending_sound.get(path, (None, "off"))
+            out = {"buttonSound": value, "soundPending": "true"}
+            if prior is not None:
+                out["soundRevision"] = str(prior)
+            return out
+
+
 def read(state_dir: Path) -> dict[str, str]:
-    return _update(state_dir)
+    return {**_update(state_dir), **_sound(state_dir)}
 
 
 def save(state_dir: Path, raw: Any) -> dict[str, str]:
-    return _update(state_dir, raw)
+    return {**_update(state_dir, raw), **_sound(state_dir, raw)}
 
 
 def choices() -> dict[str, Any]:
@@ -154,22 +229,41 @@ def render(page: str, state_dir: Path) -> str:
     head = (tab_icon(picked["hue"]) + '\n<link rel="stylesheet" href="/look.css">\n<script>'
             + ("matchMedia('(prefers-color-scheme: dark)').matches&&(document.documentElement.dataset.tone='night');" if picked["tone"] == "auto" else "")
             + "</script>\n<script src=\"/look.js\"></script>")
-    page = page.replace("<html lang=\"ko\"", f"<html lang=\"ko\" data-hue=\"{picked['hue']}\" data-tone=\"{tone}\" data-tone-set=\"{picked['tone']}\"", 1)
+    page = page.replace("<html lang=\"ko\"", f"<html lang=\"ko\" data-hue=\"{picked['hue']}\" data-tone=\"{tone}\" data-tone-set=\"{picked['tone']}\" data-button-sound=\"{picked.get('buttonSound', 'on')}\"", 1)
+    mark = "server" if picked.get("soundPending") else "changed" if picked.get("soundChanged") else ""
+    revision = picked.get("soundRevision", "" if mark == "server" else "0")
+    page = page.replace('<html lang="ko"', f'<html lang="ko" data-sound-revision="{revision}" data-sound-pending="{mark}"', 1)
     page = page.replace("<!--look-->", head, 1).replace("<!--seal-->", SEAL)
     return re.sub(r'<i data-ic="([\w-]+)"(?: class="([\w ]+)")?></i>', lambda m: icon(m[1], m[2] or ""), page)
 
 
 def js() -> str:
-    data = json.dumps({"icons": icons(), **choices()}, ensure_ascii=False)
+    data = json.dumps({"icons": icons(), "sounds": BUTTON_SOUNDS, **choices()}, ensure_ascii=False)
     return (LOOK_DIR / "look.js").read_text(encoding="utf-8").replace('"__LOOK_DATA__"', data, 1)
 
 
 def asset(path: str) -> tuple[str, bytes] | None:
     """두 서버가 함께 쓰는 주소. 우리 것이 아니면 None."""
+    if path == "/favicon.ico" or path.startswith("/look/lantern-"):
+        src = source()
+        name = f"lantern-{src['default']['hue']}.ico" if path == "/favicon.ico" else path.removeprefix("/look/")
+        if name not in {f"lantern-{h['id']}.ico" for h in src["hues"]}:
+            return None
+        return "image/x-icon", (LOOK_DIR / name).read_bytes()
     if path == "/look.css":
         return "text/css; charset=utf-8", css().encode("utf-8")
     if path == "/look.js":
         return "application/javascript; charset=utf-8", js().encode("utf-8")
+    if path in BUTTON_SOUNDS.values():
+        file = LOOK_DIR / path.rsplit("/", 1)[-1]
+        try:
+            if file.resolve(strict=True) == file and file.is_file():
+                return "audio/wav", file.read_bytes()
+        except (OSError, RuntimeError):
+            pass
+        return None
+    if path == "/look/title.woff2":
+        return "font/woff2", (LOOK_DIR / "title.woff2").read_bytes()
     name = path.removeprefix("/look/")
     if path.startswith("/look/") and name in FONTS:
         return "font/woff2", (LOOK_DIR / name).read_bytes()

@@ -2,8 +2,8 @@
 // 모의 엔진에 장면을 바꾸며 끊어진 참조와 일시 오류를 섞어요. 실제 저장과 출력을 쓰지 않아요.
 const assert = require("node:assert/strict");
 const { buildHarness, FULL_DISK } = require("./engine_harness.js");
-const cfg = { theme: "princess" };
-const expected = "Asset/mod/skin_princess/skin_setting.png";
+const cfg = { theme: "meok" };
+const expected = "Asset/mod/skin_meok/skin_setting.png";
 const panel = "Graphics/UI/设置.png";
 const make = (before, late = false) => buildHarness(
   late ? { touqi_mod_cfg: JSON.stringify(cfg) } : {}, FULL_DISK, null, { before, asyncStorage: late }
@@ -158,7 +158,7 @@ tests["교체 도중 다른 그림이 선택됐으면 이전 시도의 실패가
   };
   ctx.__TOUQI_MODS__.setCfg(cfg);
   ctx.__TOUQI_MODS__.refreshLiveScene();
-  assert.equal(bg.imageUrl, "Asset/mod/skin_princess/skin_dialog.png");
+  assert.equal(bg.imageUrl, "Asset/mod/skin_meok/skin_dialog.png");
   assert.equal(bg.element.url, bg.imageUrl);
 };
 
@@ -190,10 +190,10 @@ tests["일부 막대가 끊겨도 나머지 조각을 그린 뒤 끊긴 조각�
   ctx.__TOUQI_MODS__.setCfg(cfg);
   ctx.__TOUQI_MODS__.refreshLiveScene();
   assert.deepEqual([bar.shown, next.count, entry.count], [48, 1, 1]);
-  assert.equal(bar.parts[1].url, "Asset/mod/skin_princess/skin_dialog.png");
+  assert.equal(bar.parts[1].url, "Asset/mod/skin_meok/skin_dialog.png");
   bad = false;
   ctx.__TOUQI_MODS__.refreshLiveScene();
-  assert.deepEqual(paths, ["Asset/mod/skin_princess/skin_dialog.png", expected]);
+  assert.deepEqual(paths, ["Asset/mod/skin_meok/skin_dialog.png", expected]);
 };
 
 tests["막대 너비 조절이 끊겨도 값이 유지되고 다음 갱신에 복구돼요"] = () => {

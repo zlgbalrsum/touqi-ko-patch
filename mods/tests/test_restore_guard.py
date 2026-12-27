@@ -80,23 +80,23 @@ class RestoreGuard(unittest.TestCase):
         from ingame import patch_ingame_menu as menu
 
         source = self.root / "mods"
-        for rel in ("audio/silence.mp3", "fonts/test/18.xfi", "fonts/test/LICENSE.txt", "preview/custom.png"):
+        for rel in ("audio/silence.mp3", "preview/test.png", "preview/custom.png"):
             put(source / "assets" / rel)
-        cache = source / "skins/cache/princess"
+        cache = source / "skins/cache/meok"
         put(cache / "placed.png")
         doc(cache / "cache_manifest.json", {"schema_version": 9, "overrides": {"Graphics/UI/a.png": "placed.png"}})
         result = menu.deploy_loose_assets(self.root, self.game, source)
         self.assertNotIn("installed_files", result["compact_index"])
         index = json.loads((self.assets / "mod-index.json").read_text(encoding="utf-8"))
-        self.assertEqual(5, len(index["installed_files"]))
+        self.assertEqual(4, len(index["installed_files"]))
         menu.deploy_loose_assets(self.root, self.game, source, skins=False)
-        ours = self.assets / "skin_princess/placed.png"
-        for fp in (ours, self.assets / "audio/silence.mp3", self.assets / "fonts/test/18.xfi"):
+        ours = self.assets / "skin_meok/placed.png"
+        for fp in (ours, self.assets / "audio/silence.mp3", self.assets / "preview/test.png"):
             fp.write_bytes(b"edited")
-        unknown = put(self.assets / "fonts/test/note.md")
-        self.assertEqual(3, link.remove_assets(self.game, settings=False))
+        unknown = put(self.assets / "preview/note.md")
+        self.assertEqual(2, link.remove_assets(self.game, settings=False))
         self.assertEqual(b"edited", ours.read_bytes())
-        self.assertEqual(b"edited", (self.assets / "fonts/test/18.xfi").read_bytes())
+        self.assertEqual(b"edited", (self.assets / "preview/test.png").read_bytes())
         self.assertEqual(b"edited", (self.assets / "audio/silence.mp3").read_bytes())
         self.assertEqual(b"sample", unknown.read_bytes())
         self.assertEqual(0, link.remove_assets(self.game, settings=False))
@@ -317,7 +317,8 @@ class RestoreGuard(unittest.TestCase):
         from skins import patch_shaders
 
         backup(self.bak, "Asset/data/data02.bin", build="20")
-        current = put(self.game / self.shader, patch_shaders.build_normal_shader(b"", "princess"))
+        self.enterContext(patch.dict(patch_shaders.OLD_NORMAL_SHA256, {patch_shaders.sha256_bytes(b"old-skin"): "princess"}))
+        current = put(self.game / self.shader, b"old-skin")
         previous = backup(self.mod, self.shader, data=b"old-version", build="10")
         before = current.read_bytes()
         self.assertTrue(link.is_mod_shader(self.shader, current))

@@ -65,12 +65,12 @@
       "help": "흑백 점무늬 배경을 살짝 흐리고 흰 점을 낮춰요",
       "type": "choice",
       "values": [
-        { "value": "auto", "text": "스킨 따라" },
         { "value": "off", "text": "원작" },
-        { "value": "soft", "text": "부드럽게", "needs": "skin_eyeease" },
-        { "value": "strong", "text": "더 부드럽게", "needs": "skin_night" }
+        { "value": "soft", "text": "부드럽게", "needs": "skin_dotsoft" },
+        { "value": "strong", "text": "더 부드럽게", "needs": "skin_dotstrong" }
       ],
-      "default": "auto",
+      "aliases": { "auto": "off" },
+      "default": "off",
       "apply": "now"
     }
   ]
