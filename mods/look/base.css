@@ -519,3 +519,39 @@ a.btn{ text-decoration:none } .app a.ib{ text-decoration:none }
   .app .veil :is(.in,.btn,.ib,.chip,.switch,.pick-card,.help,.variant-btn):focus-visible{outline:2px dashed CanvasText;outline-offset:1px}
   .app .veil .switch[aria-checked=true]:focus-visible{outline-color:CanvasText}
 }
+
+/* 아주 좁은 창과 낮은 가로 창에서는 제목도 함께 움직여요. */
+@media(max-width:260px),(max-height:400px){
+  .app .veil>.win .win-head{position:relative}
+  .app .veil>.win{scroll-padding-block:8px}
+}
+@media(max-width:260px){
+  .app.patch-window .veil{--pad:10px;padding:6px}
+  .app .veil>.win .win-head{gap:4px;padding-inline:10px 4px}
+  .app .veil .win-head::before,.app .veil .win-head .stripes{display:none}
+  .app .veil .win-head h2{max-width:none;flex:1;font-size:21px}
+  .app .veil .win-body{padding-block:10px;gap:9px}
+  .app .veil .hues{grid-template-columns:1fr}
+  .app .veil .hues .pick-card{display:grid;grid-template-columns:40% minmax(0,1fr);align-items:center}
+  .app .veil .hues .swatch{width:100%;height:auto;aspect-ratio:1.65}
+  .app .veil .hues .mark{right:auto;left:-18px;bottom:0}
+  .app .veil .chips:has([data-look-tone]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .app .veil [data-look-tone=auto]{grid-column:1/-1}
+  .app .veil .field>.chips .chip{min-width:0}
+  .app .veil .opt{flex-wrap:wrap;gap:3px}
+  .app .veil .opt>.help,.app .veil .button-sound>span{flex:1 0 100%}
+  .app .veil .opt>.switch{margin-left:auto}
+  .app .veil .button-sound>small{margin-left:0}
+  .app .veil .acts .btn{flex-basis:100%;min-width:0}
+  .app .veil .in{padding-inline:4px}
+  .app .veil .modal-box .win-head:has(.btn:not([hidden])){grid-template-columns:minmax(0,1fr) var(--sk-tap)}
+  .app .veil .modal-box .win-head .ib{grid-column:2}
+  .app .veil .modal-box .win-head .btn{grid-column:1/-1}
+}
+/* 확대된 설명은 단추 옆 빈 자리 안에서만 스크롤해요. */
+.app.patch-window #patch-help{
+  pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  background:var(--stock,var(--pulp)),var(--bone);clip-path:var(--rag)
+}
+@media(max-width:260px){.app.patch-window #patch-help{padding:9px}}
+@media(forced-colors:active){.app.patch-window #patch-help{background:Canvas;clip-path:none}}

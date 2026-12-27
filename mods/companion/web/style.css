@@ -553,3 +553,67 @@ mark.hl{padding-inline:1px;background:var(--gold);color:var(--ground)}
     forced-color-adjust:none;background:linear-gradient(CanvasText 0 0) center/100% 3px no-repeat;--main-icon:Highlight;--focus:CanvasText
   }
 }
+
+/* 확대해도 한 분류의 글자와 숫자가 같은 누름 칸에 남아요. */
+.magazine #forum-kind-pills{overflow:visible;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.5fr) minmax(0,1fr)}
+.magazine #forum-kind-pills .chip{white-space:normal;flex-wrap:wrap;row-gap:0;min-width:0}
+.magazine #forum-kind-pills .chip::after{inset-inline:0}
+.magazine .cp-main .chip-label{white-space:normal;overflow-wrap:anywhere}
+.magazine #forum-tag-chips .chip{white-space:normal}
+.app.magazine .search-wrap .in:not(:placeholder-shown){padding-right:var(--sk-tap)}
+@container catalog (max-width:268px){
+  .magazine #forum-kind-pills{grid-template-columns:1fr 1fr 1.85fr 1fr}
+  .magazine #forum-kind-pills .chip{flex-direction:column;flex-wrap:nowrap;gap:0;padding:5px 2px;min-height:var(--sk-tap);margin:0}
+  .magazine #forum-kind-pills .chip::after{inset:0}
+}
+@container catalog (max-width:194px){
+  .magazine #forum-kind-pills{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .magazine #forum-kind-pills .chip{flex-direction:row;flex-wrap:wrap;column-gap:3px}
+}
+@media(max-width:305px){
+  .app.magazine #app-header{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:102px auto auto}
+  .app.magazine #main-tabs{grid-area:1/1/2/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .app.magazine #app-header #main-tabs .tab{min-width:0;width:100%}
+  .app #app-header .tq-brand{grid-area:2/1;align-self:center;top:auto;left:auto;display:block;height:auto;width:auto}
+  .app #app-header .tq-brand :is(.lantern,strong),.app #app-header .tq-brand::before{display:none}
+  .app #app-header .tq-brand h1{position:static;rotate:0;white-space:normal;line-height:1.4}
+  .app #app-header .tq-tools{grid-area:2/2/4/3;align-self:center}
+  .app #app-header .local-status{grid-area:3/1;padding:0;min-height:21px;overflow-wrap:anywhere}
+  .magazine #forum-tag-chips{flex-basis:100%}
+  .magazine .tag-panel{flex-wrap:wrap}
+  .magazine #forum-tag-more{margin-left:auto}
+  .magazine .cp-main :is(.btn,.chip){max-width:100%}
+  .magazine .cp-main .audio-card-top{flex-wrap:wrap}
+  .magazine .cp-main .audio-play-btn{min-width:var(--sk-tap);width:var(--sk-tap)}
+  .audio-card{grid-template-columns:minmax(0,1fr)}
+  .app.magazine .cp-main .in{max-width:100%}
+}
+@media(max-width:205px){
+  .app #app-header .tq-tools{grid-area:2/2}
+  .app #app-header .local-status{grid-area:3/1/4/-1}
+}
+/* 곡과 출처가 길면 줄을 늘리고, 좁아질수록 시간·음량의 자리를 따로 둬요. */
+.audio-player .player-titles :is(b,span){
+  white-space:normal;line-height:1.45;overflow-wrap:anywhere;overflow:visible;text-overflow:clip
+}
+.audio-player .player-titles{max-height:clamp(44px,62dvh - 142px,6em);overflow:auto;scrollbar-width:thin}
+.audio-player{max-height:max(62dvh, min(190px, 100dvh));overflow:auto;overscroll-behavior:contain}
+.player-seek .num{white-space:nowrap}
+@media(max-width:490px){
+  .audio-player{
+    grid-template-columns:repeat(3,var(--sk-hit)) minmax(0,1fr) var(--sk-hit);
+    grid-template-areas:"title title title title close" "play prev next seek seek" "mix repeat mute volume volume";
+    padding-inline:8px;
+  }
+}
+@media(max-width:305px){
+  .audio-player{
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    grid-template-areas:"title title title title close" "play prev next mix repeat" "seek seek seek seek seek" "mute volume volume volume volume";
+    padding-inline:4px;
+  }
+  .app .audio-player .ib{width:100%;height:var(--sk-tap);margin:0}
+  .app .audio-player .ib::after{inset:0}
+  .audio-player .player-seek{padding-inline:3px}
+  .audio-player #player-vol{width:calc(100% - 8px);margin-inline:4px}
+}

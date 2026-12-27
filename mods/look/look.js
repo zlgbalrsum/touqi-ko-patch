@@ -363,16 +363,20 @@ const Look = (() => {
     tip.replaceChildren(make("b", "", el.dataset.helpName || $(".nm > span:last-child", el)?.textContent || el.textContent.trim()), el.dataset.help);
     document.body.append(tip);
     tip.hidden = false;
+    tip.scrollTop = 0;
     placeTip(el);
   }
   function placeTip(el) {
-    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, over = r.top - h - 4;
+    const r = el.getBoundingClientRect();
+    tip.style.maxHeight = helpOwner ? Math.max(52, Math.max(r.top, innerHeight - r.bottom) - 9) + "px" : "";
+    const w = tip.offsetWidth, h = tip.offsetHeight, over = r.top - h - 4;
     tip.style.left = Math.max(14, Math.min(r.left, innerWidth - w - 14)) + "px";
     const top = r.bottom + h + 70 > innerHeight && over > 0 ? over : r.bottom + 4;
     tip.style.top = (el.closest(".patch-window") ? Math.max(4, Math.min(top, innerHeight - h - 4)) : top) + "px";
   }
   const helped = e => e.target.closest?.("[data-help]");
   document.addEventListener("pointerdown", e => {
+    if (helpOwner && tip.contains(e.target)) { e.preventDefault(); return; }
     held = false;
     at = [e.clientX, e.clientY];
     const el = helped(e);
@@ -433,9 +437,24 @@ const Look = (() => {
     else { showTip(el); pinned = el === helpOwner; }
     tapped = null;
   });
-  addEventListener("resize", () => { if (helpOwner) hideTip(); });
+  addEventListener("resize", () => {
+    const el = helpOwner;
+    if (!el) return;
+    if (!el.getClientRects().length || !(pinned || el === document.activeElement)) return hideTip();
+    // 설정 탭의 설명과 안내지를 옮긴 뒤 최종 줄 위치에서 한 번만 맞춰요.
+    requestAnimationFrame(() => {
+      if (el !== helpOwner || !el.getClientRects().length) return;
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      placeTip(el);
+    });
+  });
   document.addEventListener("keydown", e => {
     held = false;
+    if (helpOwner === e.target && (e.key === "PageUp" || e.key === "PageDown") && tip.scrollHeight > tip.clientHeight) {
+      tip.scrollTop += (e.key === "PageUp" ? -1 : 1) * (tip.clientHeight - 28);
+      e.preventDefault();
+      return;
+    }
     if (e.key === "Escape") { if (tip && !tip.hidden) hideTip(); else if (closeNow) { sound(e, "return"); closeNow(); } else return; e.stopImmediatePropagation(); return; }
     const r = e.target.closest?.("[role=radio]");   // 고르는 카드는 화살표로도 옮겨 가요
     if (!r || !/^Arrow/.test(e.key)) return;

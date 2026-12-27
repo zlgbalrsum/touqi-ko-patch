@@ -263,6 +263,23 @@ function applyNotes(on) {
 
 const hasNotes = () => Boolean(state.counts.terms || state.counts.notes);
 
+// 긴 검색 예시는 읽기 이름에 덧붙이고, 칸이 좁아지면 짧은 이름을 써요.
+const searchContext = document.createElement("canvas").getContext?.("2d");
+function searchHint(input, full) {
+  if (full) input.setAttribute("aria-description", full);
+  const hint = input.getAttribute("aria-description");
+  if (!hint || !input.clientWidth) return;
+  const style = getComputedStyle(input);
+  const space = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const width = searchContext;
+  if (width) width.font = [style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+  const compact = hint.replaceAll(" · ", "·").replace(/에서 찾기$/, " 검색");
+  const name = input.getAttribute("aria-label") || "찾기";
+  const spacing = parseFloat(style.letterSpacing) || 0;
+  const fits = text => width && width.measureText(text).width + text.length * spacing + 4 <= space;
+  input.placeholder = width ? [hint, compact, name].find(fits) || "찾기" : name;
+}
+
 function paintGlossaryBar() {
   const c = state.counts;
   const terms = state.notesOn && c.terms > 0;
@@ -272,7 +289,7 @@ function paintGlossaryBar() {
   document.getElementById("tab-glossary").setAttribute("aria-label", terms ? "인물과 용어" : "인물");
   const search = document.getElementById("glossary-search");
   search.setAttribute("aria-label", terms ? "인물과 용어 찾기" : "인물 찾기");
-  search.placeholder = `한자 독음 · 중국어 발음 · 원문${state.notesOn ? " · 설명" : ""}에서 찾기`;
+  searchHint(search, `한자 독음 · 중국어 발음 · 원문${state.notesOn ? " · 설명" : ""}에서 찾기`);
   for (const b of document.querySelectorAll("[data-gloss-sub]")) {
     if (b.dataset.glossSub === "terms") b.hidden = !terms;
     b.lastChild.textContent = b.dataset.glossSub === "terms" ? `용어 ${c.terms ?? ""}` : `인물 ${c.speakers ?? ""}`;
@@ -1815,6 +1832,7 @@ async function playTrackByPath(logicalPath) {
 function loadAndPlayCurrent() {
   const track = state.playlist[state.playIndex];
   if (!track) return;
+  document.querySelector("#audio-player .player-titles").scrollTop = 0;
   audioEl.src = assetUrl(track.path);
   audioEl.play().catch(() => {});
   updatePlayerUI();
@@ -1930,6 +1948,7 @@ function showPicture(modal) {
   if (activePicture && activePicture !== modal) activePicture.hidden = true;
   activePicture = modal;
   modal.hidden = false;
+  modal.querySelector(".modal-box").scrollTop = 0;
   modal.querySelector(".win-head .ib")?.focus({ preventScroll: true });
 }
 
@@ -2224,6 +2243,12 @@ function observeLayoutOffsets() {
     const header = document.getElementById("app-header");
     if (header) ro.observe(header);
     ro.observe(document.getElementById("audio-player"));
+    const hints = new ResizeObserver(entries => entries.forEach(({target}) => searchHint(target)));
+    document.querySelectorAll("input[type=search]").forEach(input => {
+      searchHint(input, input.getAttribute("aria-description") || input.placeholder);
+      hints.observe(input);
+    });
+    document.fonts.ready.then(() => document.querySelectorAll("input[type=search]").forEach(input => searchHint(input)));
   }
   window.visualViewport?.addEventListener("resize", syncLayoutOffsets);
   window.addEventListener("resize", syncLayoutOffsets);

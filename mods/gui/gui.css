@@ -569,3 +569,43 @@ body.app .tq-top.mid{
 }
 @media(max-width:900px){.loom::before{opacity:.36}}
 @media(prefers-reduced-motion:reduce){.loom span{display:none}.app *::before,.app *::after{transition:none!important;animation:none!important}}
+
+/* 브라우저를 크게 확대해도 설치부터 보기 설정까지 모두 닿게 둬요. */
+@media(max-width:300px){
+  .app .pages .fold>summary.win-head{flex-wrap:wrap;gap:3px 6px;height:auto;padding-block:9px}
+  .app .pages .tq-main .fold>summary>.hint{flex:1 0 100%;min-width:0;white-space:normal;line-height:1.45}
+  .app .pages .fold>summary>.stripes{display:none}
+  .app .pages .opt{flex-wrap:wrap}
+  .app .pages .opt .help,.app .pages .wardrobe .opt .help,.app .pages .opt:has(.chips) .help{flex:1 0 100%;min-width:0}
+  .app .pages .opt .help>span{min-width:0}
+  .app .pages .opt>.chips{flex:1 1 100%;max-width:100%;flex-wrap:wrap}
+  .app .pages .opt>.switch{margin-left:auto}
+  .app .sheet :is(.btn,.chip){white-space:normal;word-break:keep-all;overflow-wrap:anywhere;max-width:100%;padding-inline:6px}
+  .app .pages .tq-main .win-head h2{min-width:0}
+  .app .pages .tq-main .wardrobe .win-head{flex-wrap:wrap;gap:2px}
+  .app .pages .tq-main .wardrobe .win-head .stripes{display:none}
+  .app .sheet .applybar{position:static;margin-inline:0}
+  .app #theme-grid,.app #tab-home .picks{grid-template-columns:minmax(0,1fr)}
+  .app .pages .notice{display:flow-root;padding:10px}
+  .app .pages .notice>.ic{float:left;margin:3px 5px 3px 0}
+  .app .pages .notice>span{display:block;min-width:0}
+  .app .pages .notice .todo{padding-left:22px}
+  .app .pages .row{padding-inline:10px}
+  .app .pages .row>.btn{min-width:0}
+  .app #job .acts .btn{min-width:0;flex-basis:100%}
+  .app .pages .tq-main .cta .btn{min-width:0}
+  .app #thanks{padding-inline:10px}
+}
+@media(max-width:290px){
+  body.app .tq-top.mid{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:2px;padding-inline:4px}
+  .app .tq-top.mid .tabs{display:grid;grid-column:1;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+  .app .tq-top.mid .tq-tools{grid-column:2}
+  .app.app .tq-top .tab:nth-child(n),.app.app .tq-top #btn-look{width:100%;min-width:0;--rot:0deg}
+  .app .emblem{position:relative;left:auto;top:auto;display:flex;align-self:center;align-items:center;
+    justify-content:center;gap:6px;width:100%;height:auto;aspect-ratio:auto}
+  .app .emblem::after,.app .emblem .lantern{display:none}
+  .app .emblem .mast,.app .emblem .tq-brand{position:static}
+  .app .emblem .mast{font-size:22px}
+  .app .emblem .tq-brand b{white-space:normal}
+  .app .sheet .applybar .btn{min-width:0}
+}

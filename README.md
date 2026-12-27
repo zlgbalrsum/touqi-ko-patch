@@ -11,7 +11,7 @@ Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)의 �
 
 게임 화면은 처음에 원작 그대로입니다. 같은 ZIP에 든 **두칠 테마 스킨**을 켜면 대화창, 선택지, 대화방과 메뉴에 먹빛 종이와 붉은 실이 드리웁니다. 글꼴과 공포 연출도 따로 조절할 수 있습니다.
 
-- **받을 파일** — `Assets`에서 `touqi-ko-patch-v1.5.0.zip` 하나만 받아 주십시오. (`latest.json`은 자동 업데이트용입니다.)
+- **받을 파일** — `Assets`에서 `touqi-ko-patch-v1.5.1.zip` 하나만 받아 주십시오. (`latest.json`은 자동 업데이트용입니다.)
 - **폰으로 하기** — 무료 앱 Steam Link로 누워서 폰으로 합니다. 받는 곳과 누를 순서를 그림으로 정리했습니다. 패치 폴더의 <b>`폰으로-하기.bat`</b>을 누르면 인터넷 없이도 열립니다.
 
 <p align="center"><a href="#01-개요"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-01-dark.svg"><img src="docs/readme/tab-01-light.svg" alt="01 개요" width="48"></picture></a><a href="#02-설치"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-02-dark.svg"><img src="docs/readme/tab-02-light.svg" alt="02 설치" width="48"></picture></a><a href="#03-모드"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-03-dark.svg"><img src="docs/readme/tab-03-light.svg" alt="03 모드" width="48"></picture></a><a href="#04-갱신--원복"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-04-dark.svg"><img src="docs/readme/tab-04-light.svg" alt="04 갱신 · 원복" width="48"></picture></a><a href="#05-수칙--qa"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-05-dark.svg"><img src="docs/readme/tab-05-light.svg" alt="05 수칙 · Q&amp;A" width="48"></picture></a><a href="#06-이용-안내"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-06-dark.svg"><img src="docs/readme/tab-06-light.svg" alt="06 이용 안내" width="48"></picture></a></p>
@@ -248,6 +248,11 @@ install.bat --game-dir "C:\Program Files (x86)\Steam\steamapps\common\頭七"
 </details>
 
 <h3 id="바뀐-점"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chapter-news-dark.svg"><img src="docs/readme/chapter-news-light.svg" alt="바뀐 점" width="100%"></picture></h3>
+
+**v1.5.1**
+- 설정 창을 좁히거나 글자를 키워도 긴 공지와 설정 단추가 겹치지 않도록 배치를 고쳤습니다.
+- 컴패니언에서 개인 쪽지와 편지의 분류 이름과 글 개수가 겹치지 않도록 고쳤습니다. 검색 안내와 재생 중인 곡의 긴 제목도 창 너비에 맞춥니다.
+- 인물 정보와 그림을 열었다가 닫을 때 제목과 닫기 단추가 가려지던 문제를 고쳤습니다.
 
 **v1.5.0**
 - 한글 패치의 대사와 선택지 문구를 다듬었습니다.
