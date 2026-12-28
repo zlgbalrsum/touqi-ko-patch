@@ -143,8 +143,10 @@
       var el = slots ? text.call(this, slots, _font, useBitmap) : text.apply(this, arguments);
       sharpEls.drop(el);
       var bold = (pickedInk || face) && textCfg().fontWeight === "bold" && typeof style === "function";
-      if (!useBitmap && !cfg.paused && (face || bold || textCfg().sharpText || wideOf(textCfg()) !== 1)) {
-        sharpEls.set(el, { sharp: textCfg().sharpText, wide: wideOf(textCfg(), face), size: 0, line: null, r: 1, sx: 1, sy: 1, face: face, bold: bold, edge: Boolean(pickedInk && face && !bold && typeof style === "function") });
+      // 화면 글꼴은 별도 글자표(face)가 없어요. 실제로 고른 글을 그릴 때만 먹선을 써요.
+      var edge = pickedInk && !bold && typeof style === "function";
+      if (!useBitmap && !cfg.paused && (face || bold || edge || textCfg().sharpText || wideOf(textCfg()) !== 1)) {
+        sharpEls.set(el, { sharp: textCfg().sharpText, wide: wideOf(textCfg(), face), size: 0, line: null, r: 1, sx: 1, sy: 1, face: face, bold: bold, edge: edge });
       }
       return el;
     };
@@ -159,9 +161,12 @@
     // 도트 글자는 셰이더가 외곽선을 그려요. 모음 글꼴의 글자는 여기서 같은 규칙(밝은 글자에만)으로 둘러요
     function edgeText(self, el, color) {
       var c = lookupColorMeta(color);
-      var alpha = EDGE_ALPHA[textCfg().textOutline] || 0;
+      var values = textCfg();
+      var hue = markingColor(values.edgeTint);
+      var weight = values.edgeWidth;
+      var alpha = inkDensity(EDGE_ALPHA[values.textOutline] || 0, values.edgeDensity);
       if (!c || c.a < 40 || lumaOf([c.r, c.g, c.b]) < OUTLINE_LUMA) alpha = 0;
-      style.call(self, el, { style: alpha ? 1 : 0, color: makeSALColor(0, 0, 0, alpha), offsetX: 1, offsetY: 1 });
+      style.call(self, el, { style: alpha ? 1 : 0, color: makeSALColor(hue[0], hue[1], hue[2], alpha), offsetX: weight, offsetY: weight });
     }
     // 「굵게」 는 글자색 그대로인 테두리를 둘러서 만들어요. 글자색이 바뀌면 테두리도 같이 바꿔요
     var setColor = root.SAL_setTextColor;

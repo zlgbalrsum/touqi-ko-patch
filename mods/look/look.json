@@ -16,6 +16,11 @@
     "tone": "auto"
   },
   "ember": "jusa",
+  "popup": {
+    "veil-center": "rgb(8 6 5/.50)",
+    "veil-edge": "rgb(8 6 5/.77)",
+    "swatch-dot": "rgb(15 8 4/.24)"
+  },
   "tones": {
     "auto": "PC 설정 따라",
     "day": "낮",

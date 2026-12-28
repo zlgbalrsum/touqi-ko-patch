@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-window-kind="companion">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -30,7 +30,7 @@
     </nav>
     <div class="tq-tools">
       <button type="button" id="btn-spoiler" class="ib" aria-pressed="true" aria-label="뒤쪽 이야기 가리기"><i data-ic="blind"></i><span class="tool-caption">뒤쪽 가림</span></button>
-      <button type="button" id="btn-settings" class="ib" aria-label="보기 설정" title="보기 설정 · 버튼 소리" aria-description="버튼 소리도 바꿀 수 있어요."><i data-ic="brush"></i><span class="tool-caption">보기 설정</span></button>
+      <button type="button" id="btn-settings" class="ib" aria-label="보기 설정" title="보기 설정 · 버튼 소리 · 창 크기" aria-description="버튼 소리와 창 크기도 바꿀 수 있어요."><i data-ic="brush"></i><span class="tool-caption">보기 설정</span></button>
     </div>
   </header>
 
@@ -97,7 +97,10 @@
           <button type="button" class="chip" aria-pressed="false" data-codex-sub="cgs"><i data-ic="eye" class="s"></i>그림 125</button>
         </div>
         <div class="toolbar-inline">
-          <input type="search" id="codex-search" class="in" aria-label="엔딩과 그림 찾기" placeholder="이름 · 스토리에서 찾기">
+          <div class="search-wrap">
+            <input type="search" id="codex-search" class="in" aria-label="엔딩과 그림 찾기" placeholder="이름 · 스토리에서 찾기" autocomplete="off">
+            <button type="button" id="codex-search-clear" class="ib" hidden aria-label="찾는 말 지우기"><i data-ic="close"></i></button>
+          </div>
           <select id="codex-chapter-filter" class="in" aria-label="장 고르기"></select>
         </div>
         <p id="codex-spoiler-hint" class="hint"></p>
@@ -114,7 +117,12 @@
           <button type="button" class="chip" aria-pressed="false" data-gloss-sub="terms" hidden><i data-ic="book" class="s"></i>용어 148</button>
           <button type="button" id="glossary-sprite-only" class="chip" aria-pressed="false">그림 있는 인물만</button>
         </div>
-        <div class="toolbar-inline"><input type="search" id="glossary-search" class="in" aria-label="인물 찾기" placeholder="한자 독음 · 중국어 발음 · 원문에서 찾기"></div>
+        <div class="toolbar-inline">
+          <div class="search-wrap">
+            <input type="search" id="glossary-search" class="in" aria-label="인물 찾기" placeholder="한자 독음 · 중국어 발음 · 원문에서 찾기" autocomplete="off">
+            <button type="button" id="glossary-search-clear" class="ib" hidden aria-label="찾는 말 지우기"><i data-ic="close"></i></button>
+          </div>
+        </div>
         <div id="glossary-cat-pills" class="chips" role="group" aria-label="갈래" hidden></div>
         <div id="glossary-notes-off" class="hint notes-off" hidden><span>인물 설명과 용어 풀이는 스포일러가 있어서 꺼 뒀어요.</span><button type="button" id="btn-notes-settings" class="chip"><i data-ic="brush" class="s"></i>보기 설정</button></div>
         <div id="glossary-match-info" class="hint"></div>
@@ -131,7 +139,10 @@
           <button type="button" class="chip" aria-pressed="false" data-audio-sub="voice"><i data-ic="voice" class="s"></i>목소리 11</button>
         </div>
         <div class="toolbar-inline">
-          <input type="search" id="audio-search" class="in" aria-label="곡 찾기" placeholder="곡 이름 · 원문 · 나오는 스토리에서 찾기">
+          <div class="search-wrap">
+            <input type="search" id="audio-search" class="in" aria-label="곡 찾기" placeholder="곡 이름 · 원문 · 나오는 스토리에서 찾기" autocomplete="off">
+            <button type="button" id="audio-search-clear" class="ib" hidden aria-label="찾는 말 지우기"><i data-ic="close"></i></button>
+          </div>
           <button type="button" id="btn-audio-play-all" class="btn pri"><i data-ic="play" class="s"></i>처음부터</button>
           <button type="button" id="btn-audio-shuffle-all" class="btn"><i data-ic="shuffle" class="s"></i>섞어서</button>
         </div>

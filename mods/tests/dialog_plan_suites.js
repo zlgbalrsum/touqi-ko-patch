@@ -43,6 +43,42 @@ assert.equal(check("가가가 가가가 가가가 가가가", face, 0, { right: 
 // 원작 창의 첫 글자가 소매와 실제로 닿았던 자리예요. 도트와 별도 해설의 자리는 그대로예요.
 const original = { x0: 342, y0: 423, x: 342, y: 423, back: 342, step: 39, top: 405, bottom: 534, right: 806, limit: 700, left: 350, boxed: false };
 const fileFace = { ...face, engine: true };
+{
+  const p = check("가가가가가가가가", null, 0, { ...original, limit: 462, align: "center", originalSize: 26 });
+  assert.equal(p.lines, 1, "오른쪽 인물이 가까워도 원래 들어갔던 폭은 유지해요");
+  assert.equal(p.at[0][0], 342);
+}
+// 자동 접힘과 강제 개행은 간격이 달라요. 마지막 글자는 공백만큼 쓸데없이 밀리지 않아요.
+{
+  const o = { x0: 120, y0: 410, x: 120, y: 410, step: 35, right: 180, limit: 180,
+    top: 405, bottom: 534, boxed: false, originalSize: 26, paragraphGap: 12, align: "center" };
+  const p = planDialog("가나다라\n마바", { ...o, look: { face: null, size: 26, spacing: 0 } });
+  assert.deepStrictEqual(Array.from(p.at, e => e[1]), [410, 410, 445, 445, 492, 492]);
+  tests++;
+}
+for (const f of [face, null]) for (const align of ["left", "center", "right"]) {
+  for (const size of [22, 26, 31]) for (const inset of [0, 8, 40]) for (const wordGap of [-3, 0, 12]) {
+    const p = check("가가 나나\n가나.\n가나", f, 0, {
+      originalSize: 26, paragraphGap: 18, align, inset, look: { face: f, size, spacing: 0, wordGap }
+    });
+    for (const [i, pt] of p.at.entries()) {
+      assert.ok(Number.isFinite(pt[0]) && Number.isFinite(pt[1]));
+      if (p.chars[i] === " ") continue;
+      assert.ok(pt[1] + p.look.size <= 540);
+    }
+  }
+}
+// 문단 간격만 넣으면 남는 높이 안에서만 넓히고 85%~120% 글자 크기는 유지해요.
+for (const scale of [85, 99, 100, 101, 112, 120]) {
+  const size = 26 * scale / 100;
+  const p = check("가\n나\n가", null, 0, {
+    y: 415, top: 415, bottom: 525, step: 38, originalSize: 26,
+    look: { face: null, size, spacing: 0 }, paragraphGap: 18
+  });
+  assert.equal(p.look.size, size);
+  assert.ok(p.at[2][1] + size <= 525);
+  assert.ok(p.at[1][1] - p.at[0][1] < 56);
+}
 assert.ok(check("가가 나나", fileFace, 0, original).at[0][0] > original.left);
 assert.equal(check("가가 나나", null, 0, original).at[0][0], original.x0);
 assert.equal(check("가가 나나", fileFace, 0, { ...original, left: 400 }).at[0][0], original.x0);

@@ -1,7 +1,7 @@
   // =========================================================================
   // 80. `[모드 설정]` 창 — 안 B 「상하 와이드 · 초대형 미리보기형」
   //   - 직각(r=0) · 1px 단선 외곽 1겹 · 슬림 헤더(54px) · 상단 초대형 무대(884x192) · 하단 2열 콤팩트 그리드 · 슬림 푸터(42px)
-  //   - 스킨 · 글자 · 화면 · 편의 4탭 1쪽 완결, 색·효과만 2단 소탭(공포·속도 | 밝기·색조)
+  //   - 글자는 기본 · 배치 · 먹선, 색·효과는 공포·속도 · 밝기·색조 소탭으로 나눠요.
   //   - 색은 모두 lookOf(00-base.js)와 PALETTES/TEXT_COLORS 원본에서만 받아요(하드코딩 색상 0건)
   // =========================================================================
   var MODAL = {
@@ -43,6 +43,18 @@
   var SHORT_TEXT_COLOR = {
     auto: "스킨", white: "흰색", warm: "따뜻", paper: "종이", cool: "차갑", pink: "분홍", mint: "민트"
   };
+  var TEXT_PAGES = ["기본", "배치", "먹선"];
+  var TEXT_ROWS = [
+    null,
+    [["dialogScale", "wordGap", "paragraphGap", "dialogAlign", "dialogInset"], ["letterSpacing", "textWide", "lineHeight"]],
+    [["textOutline", "edgeTint", "edgeWidth", "edgeDensity"], ["textShadow", "shadowTint", "shadowX", "shadowY", "shadowDensity"]]
+  ];
+
+  function outlineNote(c) {
+    if (!fileFaceOf(c)) return "도트 외곽선은 기본 세 단계로만 바꿔요";
+    if (c.fontWeight === "bold") return "보통 굵기일 때 외곽선을 그려요";
+    return "밝은 글자에 외곽선을 그려요";
+  }
   var EFFECT_SUBTABS = [
     { id: "fx", label: "공포·속도", keys: ["flashCalm", "shakeCalm", "effectCalm", "textSpeed", "menuMotion", "reduceMotion"] },
     { id: "tone", label: "밝기·색조", keys: ["dim", "warm", "desat", "redCalm", "flashLimit", "softDots"] }
@@ -63,6 +75,7 @@
   // 왼쪽 4px 색 띠에 넣을 색 하나. 글자 색을 고르는 줄에만 있어요
   function swatchOf(opt, v) {
     if (!opt || !v) return null;
+    if (opt.key === "edgeTint" || opt.key === "shadowTint") return markingColor(v.value);
     return opt.key === "textColor" && hasOwn(TEXT_COLORS, v.value) ? TEXT_COLORS[v.value] : null;
   }
 
@@ -106,6 +119,12 @@
       instrumentSSystemInstance(sysInst);
       if (sysInst._touqiModal && sysInst._touqiModal === activeModModal) return activeModModal;
       if (sysInst._touqiModal) sysInst._touqiCloseModal();
+      // 동시에 편집하지 않아요. PC에서 저장하지 않은 임시 효과는 원래대로 돌려요.
+      restoreSettings("pc", sysInst);
+      if (pcLink && pcLink.phase === "online") {
+        pcLink.draft = null;
+        liveRevision++;
+      }
 
       var gw = typeof root.gGameWidth === "number" && root.gGameWidth > 0 ? root.gGameWidth : 960;
       var gh = typeof root.gGameHeight === "number" && root.gGameHeight > 0 ? root.gGameHeight : BASE_HEIGHT;
@@ -133,6 +152,64 @@
       var footerChanges = 0;
       var redraw = false;
       var closed = false;
+      var edited = false;
+      var forceNotice = false;
+      var inspecting = false;
+      var linking = false;
+      var hiddenForLook = [];
+
+      function previewFailed() {
+        message = liveProblem || "미리보기를 갱신하지 못했어요";
+        forceNotice = redraw = true;
+      }
+
+      function flushDraft() {
+        if (closed || !edited || readingSettings || settingsReadFailed || safeMode) return;
+        edited = false;
+        if (!previewSettings(draft, "menu", sysInst) && liveProblem) previewFailed();
+      }
+
+      function showBehind(show) {
+        inspecting = show;
+        if (!show) {
+          hiddenForLook.forEach(function (node) {
+            try { if (isLiveNode(node)) node.setVisible(true); } catch (_ignore) {}
+          });
+          hiddenForLook = [];
+          return;
+        }
+        [sysInst.container, sysInst.mask].forEach(function (node) {
+          try {
+            if (!node || node === overlay || node.visible !== true || typeof node.setVisible !== "function") return;
+            hiddenForLook.push(node);
+            node.setVisible(false);
+          } catch (_ignore) {}
+        });
+      }
+
+      function inspectGame() {
+        flushDraft();
+        showBehind(!inspecting);
+        focus = null;
+        adjusting = "";
+      }
+
+      function toggleLinkPanel() {
+        message = "";
+        linking = !linking;
+        focus = null;
+        adjusting = "";
+      }
+
+      function cancelDraft() {
+        showBehind(false);
+        pickedBeforeRead = {};
+        edited = false;
+        draft = copyCfg(savedCfg);
+        restoreSettings("menu", sysInst);
+        message = liveProblem || "저장한 설정으로 돌아왔어요";
+        focus = null;
+      }
 
       var overlay = new root.OContainer(gw, gh);
       overlay.setPosition(gx, 0);
@@ -145,6 +222,9 @@
       function closeModal() {
         if (closed) return;
         closed = true;
+        showBehind(false);
+        restoreSettings("menu", sysInst);
+        if (pcLink && pcLink.phase !== "online" && activeModModal === overlay) pcStop("연결 요청을 취소했어요");
         if (activeModModal === overlay) {
           typing = null;
           previewAnim = null;
@@ -177,22 +257,25 @@
       }
 
       function requestClose(was) {
+        if (linking) return toggleLinkPanel();
+        if (inspecting) return inspectGame();
         if (!changedCount() || was === "close") return closeModal();
         asking = "close";
-        message = "한 번 더 닫으면 바뀐 설정을 적용하지 않고 닫아요";
+        message = "한 번 더 닫으면 미리보기를 적용하지 않고 닫아요";
       }
 
       function commit(next, done, reset) {
-        var ok = commitCfg(next, sysInst, reset);
+        flushDraft();
+        var ok = saveLiveSettings(next, "menu", sysInst, reset);
         if (safeMode) {
           message = ok ? done + ". 적용을 눌러야 모드가 다시 켜져요" : "저장하지 못했어요. 보호를 유지해요. 적용을 다시 눌러 주세요";
           return ok;
         }
         var wait = OPTIONS.some(function (o) { return needsRestart(o, savedCfg); });
         if (!ok) {
-          message = wait ? "저장하지 못했어요. 재시작 항목은 저장에 성공해야 바뀌어요" : "저장하지 못했어요. 이번에 켠 동안만 먹어요";
-        } else message = wait ? done + ". 일부는 게임을 다시 켜면 바뀌어요" : done;
-        return true; // 보호 중이 아니면 저장에 실패해도 지금 실행에 한해 반영됐어요.
+          message = "저장하지 못했어요. 적용을 다시 눌러 주세요";
+        } else message = liveProblem || (wait ? done + ". 일부는 게임을 다시 켜면 바뀌어요" : done);
+        return ok;
       }
 
       function waitForRead(apply) {
@@ -209,12 +292,16 @@
 
       function editOption(key, value) {
         draft[key] = value;
+        edited = true;
         if (readingSettings || settingsReadFailed) pickedBeforeRead[key] = true;
       }
 
       function applyDraft() {
         if (waitForRead(true)) return;
-        if (commit(draft, "적용했어요")) draft = copyCfg(savedCfg);
+        if (commit(draft, "적용했어요")) {
+          draft = copyCfg(savedCfg);
+          edited = false;
+        }
       }
 
       function cancelWaitingApply() {
@@ -249,10 +336,14 @@
         if (waitForRead(false)) return;
         if (was !== "tab") {
           asking = "tab";
-          message = tab === "effect" ? "한 번 더 누르면 색·효과 두 쪽 모두 처음 값으로 저장해요" : "한 번 더 누르면 이 탭만 처음 값으로 저장해요";
+          message = tab === "text" ? "다시 누르면 글자 세 쪽 모두 처음 값으로 저장해요" :
+            tab === "effect" ? "한 번 더 누르면 색·효과 두 쪽 모두 처음 값으로 저장해요" : "한 번 더 누르면 이 탭만 처음 값으로 저장해요";
           return;
         }
-        if (commit(resetInto(savedCfg, tab), "이 탭을 처음 값으로 돌렸어요", true)) draft = resetInto(draft, tab);
+        if (commit(resetInto(savedCfg, tab), "이 탭을 처음 값으로 돌렸어요", true)) {
+          draft = resetInto(draft, tab);
+          edited = changedCount() > 0;
+        }
       }
 
       function resetAll(was) {
@@ -270,10 +361,12 @@
           asking = "look" + slot;
           return;
         }
-        var ok = saveCfgToStorage(withLook(savedCfg, slot, draft));
+        var kept = normalizeCfg(withLook(savedCfg, slot, draft));
+        var ok = writeStorage(STORAGE_KEY, JSON.stringify(kept));
+        if (ok) savedCfg = kept;
         var snapshot = copyCfg(savedCfg);
         draft.looks = snapshot.looks;
-        message = ok ? "내 판 " + slot + "에 담았어요" : "저장하지 못했어요. 이번에 켠 동안만 남아요";
+        message = ok ? "내 판 " + slot + "에 담았어요" : "저장하지 못했어요. 다시 담아 주세요";
       }
 
       function openLook(slot) {
@@ -284,7 +377,8 @@
         }
         var got = loadLook(draft, slot);
         draft = got.draft;
-        message = got.missing ? "재료가 없는 것은 빼고 불러왔어요. 적용을 눌러야 먹어요" : "내 판 " + slot + "을 불러왔어요. 적용을 눌러야 먹어요";
+        edited = true;
+        message = got.missing ? "재료가 없는 것은 빼고 불러왔어요. 적용하면 저장돼요" : "내 판 " + slot + "을 불러왔어요. 적용하면 저장돼요";
       }
 
       function applyBundle(b) {
@@ -400,6 +494,8 @@
 
       function render() {
         try {
+          if (!drag) flushDraft();
+          forceNotice = false;
           redraw = false;
           if (!drag || !drag.bar) typing = null;
           previewAnim = null;
@@ -407,7 +503,7 @@
           overlay.clearChildren();
           items = [];
           bars = [];
-          pages = tab === "effect" ? EFFECT_SUBTABS.length : 1;
+          pages = tab === "text" ? TEXT_PAGES.length : tab === "effect" ? EFFECT_SUBTABS.length : 1;
           if (page >= pages) page = 0;
 
           var look = windowLook();
@@ -420,7 +516,7 @@
           }
           mx = Math.floor((gw - MODAL.w) / 2);
           my = Math.floor((gh - MODAL.h) / 2);
-          if (stripsOn(draft)) {
+          if (stripsOn(draft) && !inspecting && !linking) {
             mx = Math.floor((gw - 960) / 2);
             my = 0;
             footerChanges = changedCount();
@@ -445,6 +541,7 @@
               },
               goTab: goTab, setPage: function (n) { page = n; }, setList: function (l) { list = l; },
               pick: pick, step: step, changedCount: changedCount, applyDraft: applyDraft, requestClose: requestClose,
+              inspectGame: inspectGame, toggleLink: toggleLinkPanel, linked: pcStatus().phase === "online",
               resetTab: resetTab, resetAll: resetAll, saveLook: saveLook, loadLook: openLook, applyBundle: applyBundle,
               preview: drawPreview
             });
@@ -529,7 +626,9 @@
               var bw = i === values.length - 1 ? cx + cw - bx : each;
               var on = sameValue(draft[opt.key], v.value);
               var kind = on ? "on" : valueReady(opt, v) ? "" : "faded";
-              button(opt.key + ":" + v.value, v.text, bx, y, bw, h, kind, function () { pick(opt, v); });
+              var swatch = swatchOf(opt, v);
+              button(opt.key + ":" + v.value, v.text, bx, y, bw, h, kind, function () { pick(opt, v); },
+                swatch ? { leftBar: swatch, leftBarW: 5 } : null);
             });
           }
 
@@ -625,6 +724,41 @@
             });
           }
 
+          if (inspecting) {
+            // 입력은 계속 이 창이 받아요. 숨긴 바탕을 만져도 대사가 넘어가지 않아요.
+            rect(0, 0, MODAL.w, MODAL.headerH, pal.strip);
+            text(message || "지금 보이는 모습 · 적용하면 저장돼요", 15, pal.stripText, 18, 16, 480);
+            button("back", "설정으로", 522, HEAD_ROW, 110, KNOB, "strip", inspectGame, {active:true});
+            button("cancel", "변경 취소", 642, HEAD_ROW, 112, KNOB, "strip", cancelDraft, {active:true});
+            button("apply", "적용", 764, HEAD_ROW, 135, KNOB, "main", applyDraft);
+            sysInst._touqiModalDraft = draft;
+            return;
+          }
+          if (linking) {
+            if (graphic) put(root.SALGraphic(0, [0, 0, gw, gh], rgbCol(pal.veil, look.veilAlpha)));
+            var status = pcStatus();
+            var linkReady = status.phase === "confirm";
+            boxFrame(144, 112, 632, 280, pal.paper, pal.edge);
+            rect(145, 113, 630, 54, pal.strip);
+            text("PC 연결", 20, pal.stripText, 166, 128);
+            text(status.label ? "창 번호  " + status.label : "이 PC에서만", 16, pal.stripPair, 596, 130, 160);
+            text("모드 설정 창의 ‘게임에 바로 적용’을 먼저 열어 주세요.", 18, pal.text, 168, 186, 586);
+            text("지금 고른 설정만 주고받아요. 저장과 취소는 PC에서도 할 수 있어요.", 15, pal.muted, 168, 222, 586);
+            text(status.note || message || "두 창의 번호가 같을 때만 연결해 주세요.", 15, pal.title, 168, 264, 586);
+            button("back", "설정으로", 168, 321, 132, KNOB, "", toggleLinkPanel);
+            if (status.phase !== "off") {
+              button("unlink", "연결 끊기", linkReady ? 450 : 610, 321, 138, KNOB, "", function () { pcStop(); });
+            }
+            if (linkReady) {
+              button("confirm", "연결 확인", 610, 321, 138, KNOB, "main", pcConfirm);
+            } else if (status.phase === "off") {
+              button("connect", "연결 요청", 610, 321, 138, KNOB, "main", function () {
+                pcStart();
+              });
+            }
+            sysInst._touqiModalDraft = draft;
+            return;
+          }
           // ---- 0. 창 외곽: 뒤 막 → 직각 1px 외곽선 → 모달 종이 바탕 ----
           if (graphic) put(root.SALGraphic(0, [0, 0, gw, gh], rgbCol(pal.veil, look.veilAlpha)));
           rect(0, 0, MODAL.w, MODAL.h, pal.edge);
@@ -640,8 +774,8 @@
             text(state, 12, pal.stripPair, MODAL.pad + 106, 20, 84);
           }
 
-          var tabStartX = 216;
-          var tabW = 104;
+          var tabStartX = 207;
+          var tabW = 76;
           var tabGap = GAP;
           SCHEMA.tabs.forEach(function (t, i) {
             var on = t.id === tab;
@@ -654,6 +788,9 @@
             });
           });
 
+          button("inspect", "게임 보기", 630, HEAD_ROW, 84, KNOB, "strip", inspectGame, {active:true, padX:4});
+          button("link", "PC 연결", 721, HEAD_ROW, 90, KNOB, "strip", toggleLinkPanel,
+            {active:true, padX:4, displayLabel:pcStatus().phase === "online" ? "PC 연결 중" : "PC 연결"});
           button("close", "닫기", MODAL.w - MODAL.pad - 84, HEAD_ROW, 84, KNOB, "strip", requestClose, {
             active: true, border: pal.closeLine, displayLabel: asking === "close" ? "그냥 닫기" : "× 닫기"
           });
@@ -696,6 +833,22 @@
           }
 
           function renderTextTab() {
+            if (page) {
+              TEXT_ROWS[page].forEach(function (keys, col) {
+                var x = col ? MODAL.col2X : MODAL.col1X;
+                keys.forEach(function (key, row) {
+                  var opt = OPTION_BY_KEY[key];
+                  var y = TOP + ROW * row;
+                  if (opt.type === "range") renderSlider(opt, x, y, MODAL.colW, KNOB, 112, "");
+                  else renderSegment(opt, x, y, MODAL.colW, KNOB, 112, "");
+                });
+              });
+              if (page === 1) {
+                renderHintBox("배치는 대사에 맞춰요. 긴 글은 창 안에 들어가게 조절해요.", MODAL.col2X, TOP + ROW * 3, MODAL.colW, KNOB);
+                renderHintBox("문단 간격은 자동으로 접힌 줄 사이엔 더하지 않아요.", MODAL.col2X, TOP + ROW * 4, MODAL.colW, KNOB);
+              } else renderHintBox(outlineNote(draft), MODAL.col1X, TOP + ROW * 4, MODAL.colW, KNOB);
+              return;
+            }
             // 좌열: 글꼴(3x3) · 굵기+크기 나란히 · 글자 색(7칩 1줄)
             var y1 = TOP;
             var fontOpt = OPTION_BY_KEY.font;
@@ -819,7 +972,7 @@
             // 우열: 눈알을 스킨 색으로 · 무서운 소리 · 안내 박스
             renderToggleRow(OPTION_BY_KEY.replaceEyes, MODAL.col2X, y0, MODAL.colW, KNOB, "즉시 반영 · 원작 스킨은 그대로");
             renderSegment(OPTION_BY_KEY.cuteAudio, MODAL.col2X, y0 + 58, MODAL.colW, KNOB, 180,
-              root.oaudio && root.oaudio._touqiMuteHorrorBgs ? "즉시 반영 · 공포 효과음 제어" : "다음 소리부터 반영해요");
+              root.oaudio && root.oaudio._touqiMuteHorrorBgs ? "저장할 때 바로 바뀌어요" : "저장 후 다음 소리부터");
             renderHintBox("위 초대형 무대에서 5가지 편의 항목 변화를 즉시 확인해요.", MODAL.col2X, y0 + 116, MODAL.colW, 36);
           }
 
@@ -833,6 +986,15 @@
           var noteX = MODAL.pad + 118 + resetAllW + 14;
           var applyX = MODAL.w - MODAL.pad - 128;
           var noteMaxW = applyX - noteX - 12;
+          if (tab === "text") {
+            var tile = 60;
+            var span = (tile + GAP) * TEXT_PAGES.length;
+            noteMaxW -= span;
+            TEXT_PAGES.forEach(function (title, index) {
+              button("letters:" + index, title, applyX - span + index * (tile + GAP), FOOT_ROW, tile, KNOB,
+                index === page ? "on" : "", function () { page = index; });
+            });
+          }
           var note = message;
           if (device && focus && focus.side && !asking && !readingSettings && !settingsReadFailed) {
             var enter = device === "pad" ? "A" : "Enter";
@@ -843,7 +1005,7 @@
           if (!note && changed) note = "바뀐 설정 " + changed + "가지 · 적용을 누르면 게임에 저장돼요";
           if (!note && device && HINTS[device]) note = HINTS[device];
           SCHEMA.tabs.forEach(function (t) { if (!note && t.id === tab && t.note) note = t.note; });
-          if (!note) note = "바꾼 값은 위 무대에 바로 반영돼요";
+          if (!note) note = "게임 보기로 확인하고 적용을 눌러 저장해요";
           text(note, 12, pal.muted, noteX, MODAL.footerY + 13, noteMaxW);
 
           button("apply", "적용", applyX, FOOT_ROW, 128, KNOB, "main", applyDraft, {
@@ -886,11 +1048,15 @@
           }
           if (name !== "left" && name !== "right" && name !== "ok") adjusting = "";
           if (name === "back") {
+            if (linking) return act(toggleLinkPanel)();
+            if (inspecting) return act(inspectGame)();
             if (!list) return act(requestClose)();
             asking = message = "";
             previewTrigger = null;
             list = null;
-          } else if (name === "apply") act(applyDraft)(true);
+          } else if (linking && name === "apply") return;
+          else if ((linking || inspecting) && (name === "tabPrev" || name === "tabNext" || name === "pagePrev" || name === "pageNext")) return;
+          else if (name === "apply") act(applyDraft)(true);
           else if (name === "tabPrev" || name === "tabNext") {
             var ids = SCHEMA.tabs.map(function (t) { return t.id; });
             asking = message = "";
@@ -998,6 +1164,9 @@
       if (typeof root.SAL_mouseWheel === "function") root.SAL_mouseWheel(root.g, uiWheel, null, panel);
 
       overlay._touqiClose = closeModal;
+      overlay._touqiPreviewFailed = previewFailed;
+      overlay._touqiRemoteChanged = function () { if (!closed) redraw = true; };
+      overlay._touqiFlush = flushDraft;
       overlay._touqiLoaded = function (previous) {
         if (closed) return;
         var apply = applyWhenReady;
@@ -1015,6 +1184,7 @@
           });
           pickedBeforeRead = {};
           draft = incoming;
+          edited = changedCount() > 0;
           message = safeMode ? SAFE_NOTE : "";
           if (apply && !safeMode) applyDraft();
         }
@@ -1022,10 +1192,10 @@
       };
       overlay._touqiTick = function () {
         if (closed) return;
-        if (drag && drag.moved) {
+        if (drag && drag.bar && (drag.moved || forceNotice)) {
           drag.moved = false;
           // 바뀐 항목 수가 달라질 때만 단추도 갱신해요. 계속 끄는 동안은 견본만 바꿔요.
-          if (footerChanges !== changedCount()) {
+          if (forceNotice || footerChanges !== changedCount()) {
             var opt = drag.bar.opt;
             render();
             drag.bar = bars.filter(function (b) { return b.opt === opt; })[0];

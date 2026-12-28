@@ -13,7 +13,33 @@
     mint: [206, 246, 226]
   };
   var SHADOW_ALPHA = { soft: 120, strong: 200 };
-  var SHADOW_SHIFT = 2;
+  var INK_TONES = {
+    ink: [0, 0, 0], umber: [63, 38, 21], indigo: [25, 36, 66], wine: [73, 22, 36]
+  };
+  function markingColor(name) {
+    return hasOwn(INK_TONES, name) ? INK_TONES[name] : INK_TONES.ink;
+  }
+
+  function inkDensity(alpha, percent) {
+    return Math.min(255, Math.round(alpha * (percent == null ? 100 : percent) / 100));
+  }
+
+  function dialogShadow(c, framed) {
+    var alpha = SHADOW_ALPHA[c.textShadow];
+    if (alpha) {
+      alpha = inkDensity(alpha, c.shadowDensity);
+      return alpha ? { alpha: alpha, x: c.shadowX, y: c.shadowY, rgb: markingColor(c.shadowTint) } : null;
+    }
+    // 스킨 고유 그림자에는 사용자 그림자 조정을 덧씌우지 않아요.
+    var shape = framed && shapeOf(c);
+    var own = shape && shape.text.shadow;
+    return own ? { alpha: own.alpha, x: own.x, y: own.y, rgb: shapeColor(c, own.color) } : null;
+  }
+
+  function letterSize(size, c) {
+    // 글자 하나를 먼저 반올림하면 99%와 101%가 같아져요. 화면에 놓는 자리만 나중에 맞춰요.
+    return !c.dialogScale || c.dialogScale === 100 ? size : size * c.dialogScale / 100;
+  }
   var OUTLINE_LUMA = 0.745; // 외곽선 셰이더는 이보다 어두운 글자에 외곽선을 안 그려요
 
   function lumaOf(rgb) {
@@ -207,12 +233,8 @@
       shiftX: low && !msg.isRoll ? shape.dialog.shift[0] : 0,
       shiftY: low && !msg.isRoll ? baseY - y0 : 0,
       top: y0,
-      shadow: SHADOW_ALPHA[cfg.textShadow] ? { alpha: SHADOW_ALPHA[cfg.textShadow], x: SHADOW_SHIFT, y: SHADOW_SHIFT, rgb: [0, 0, 0] } : null
+      shadow: dialogShadow(cfg, framed)
     };
-    if (framed && !st.shadow && shape.text.shadow) {
-      var own = shape.text.shadow;
-      st.shadow = { alpha: own.alpha, x: own.x, y: own.y, rgb: shapeColor(cfg, own.color) };
-    }
     var standardStep = Math.floor(msg.lineHeight * 1.5) === FONT_LINE_STEP;
     if (standardStep && !msg.isRoll && step !== FONT_LINE_STEP) {
       var nLines = countLines(msg._touqiTalkText);
@@ -226,16 +248,18 @@
       }
     }
     var usual = standardStep && !msg.isRoll && !msg._touqiHasFace;
-    if (usual && talk && (face || framed || spacing || wide !== 1 || step !== FONT_LINE_STEP)) {
+    var tuned = letterSize(size, cfg) !== size || cfg.dialogAlign !== "left" || cfg.dialogInset || cfg.wordGap || cfg.paragraphGap;
+    if (usual && talk && (face || framed || spacing || wide !== 1 || step !== FONT_LINE_STEP || tuned)) {
       try {
         var free = portraitLimits();
         var place = low ? dialogStart(shape.dialog, x0, y0, free.left) : { x: x0, y: y0 };
         st.plan = planDialog(msg._touqiTalkText, {
           x0: x0, y0: y0, left: free.left,
           x: place.x, y: place.y, back: place.back, boxed: low,
-          look: { face: face, size: size, spacing: spacing, wide: wide }, step: step,
+          look: { face: face, size: letterSize(size, cfg), spacing: spacing, wide: wide, wordGap: cfg.wordGap }, step: step,
+          align: cfg.dialogAlign, inset: cfg.dialogInset, paragraphGap: cfg.paragraphGap, originalSize: size,
           right: low ? shape.dialog.right : PLAN_RIGHT, top: low ? shape.dialog.top : PLAN_TOP, bottom: low ? shape.dialog.bottom : PLAN_BOTTOM,
-          limit: free.right - (spacing > 0 || low ? 8 : 0), reflow: Boolean(spacing || wide !== 1 || (face && words.reflow))
+          limit: free.right - (spacing > 0 || low || tuned ? 8 : 0), reflow: Boolean(spacing || wide !== 1 || (face && words.reflow))
         });
         // 줄이 많아 창에 안 들어가면 글자를 조금 줄여서 놓아요
         if (st.plan) {
@@ -267,6 +291,7 @@
   }
 
   var drawing = null; // 지금 updateMessage 가 돌고 있는 대사
+  var plainLayout = { spacing: 0, wide: 1 }; // 원작 글자도 원래 위치와 색만 따로 기억해요.
 
   function clearShadows(msg) {
     var list = msg._touqiShadows || [];
@@ -281,7 +306,7 @@
     var look = d.style.plan && !d.style.plan.dead && d.style.plan.look;
     var k = look && !look.face ? look.size / GAME_CELL : 1;
     var wide = d.style.ink ? 1 : look ? look.wide || 1 : d.style.wide;
-    if (k !== 1 || wide !== 1) root.SAL_setElementScale(el, k * wide, k);
+    if ((k !== 1 || wide !== 1) && typeof root.SAL_setElementScale === "function") root.SAL_setElementScale(el, k * wide, k);
   }
 
   function addShadow(d, x, y) {
@@ -301,6 +326,13 @@
     root.SAL_setPosition = function (el, x, y) {
       var d = drawing;
       if (!d || !el || el !== d.glyph || d.msg.isRoll) return origSetPosition.apply(this, arguments);
+      if (el === d.found && d.msg.bitMapFontArr) {
+        d.msg._touqiPrinted[d.msg.bitMapFontArr.length] = {
+          ch: d.ch, color: d.originalColor, x: x, y: y,
+          measured: Boolean(d.style.ink || d.style.spacing || d.style.wide !== 1)
+        };
+      }
+      if (d.style === plainLayout) return origSetPosition.apply(this, arguments);
       var plan = d.style.plan;
       if (plan && !plan.dead) {
         var i = d.msg.bitMapFontArr.length; // 지금 놓는 글자의 번호(빈칸도 세요)
@@ -345,6 +377,20 @@
     };
   }
 
+  function dialogGlyphColor(style, color) {
+    if (!style.rgb && !style.ground) return color;
+    var now = lookupColorMeta(color);
+    var base = root.tv.data.System.FontTalkColor;
+    if (now && style.rgb && now.r === base.R && now.g === base.G && now.b === base.B) {
+      return makeSALColor(style.rgb[0], style.rgb[1], style.rgb[2], 255);
+    }
+    if (now && style.ground) {
+      var told = readableOn([now.r, now.g, now.b], style.ground, 4.5);
+      return makeSALColor(told[0], told[1], told[2], now.a);
+    }
+    return color;
+  }
+
   function patchFindForDialog(font) {
     if (!font || font._touqiDialogPatched || typeof font.findBitmapTxt !== "function") return;
     font._touqiDialogPatched = true;
@@ -352,30 +398,189 @@
     font.findBitmapTxt = function (ch, color) {
       var d = drawing;
       if (!d) return find.apply(this, arguments);
-      var use = color;
-      if (d.style.rgb || d.style.ground) {
-        // 대사 기본색만 바꿔요. 글 안에서 따로 칠한 색은 그대로예요
-        var now = lookupColorMeta(color);
-        var base = root.tv.data.System.FontTalkColor;
-        if (now && d.style.rgb && now.r === base.R && now.g === base.G && now.b === base.B) {
-          use = makeSALColor(d.style.rgb[0], d.style.rgb[1], d.style.rgb[2], 255);
-        } else if (now && d.style.ground) {
-          var told = readableOn([now.r, now.g, now.b], d.style.ground, 4.5);
-          use = makeSALColor(told[0], told[1], told[2], now.a);
-        }
-      }
+      d.originalColor = color;
       d.ch = ch;
-      d.found = find.call(this, ch, use);
+      d.found = find.call(this, ch, dialogGlyphColor(d.style, color));
       return d.found;
     };
+  }
+
+  // 설정을 열 때 그려져 있던 부분만 바꿔요. Talk · updateMessage를 호출하지 않아서
+  // 대사가 밀리거나 음성·시간·이야기 효과가 처음부터 다시 시작하지 않아요.
+  function letterRun(msg) {
+    return { glyphs: msg.bitMapFontArr.slice(), shadows: msg._touqiShadows, style: msg._touqiStyle };
+  }
+
+  function showRun(run, visible) {
+    run.glyphs.concat(run.shadows).forEach(function (el) {
+      if (el) root.SAL_setElementVisible(el, visible);
+    });
+  }
+
+  function disposeRun(msg, run) {
+    run.glyphs.concat(run.shadows).forEach(function (el) {
+      if (!el) return;
+      try {
+        var view = msg.view;
+        if (view && Array.isArray(view.childList) && view.childList.indexOf(el) >= 0 && typeof view.removeChild === "function")
+          view.removeChild(el);
+        else root.SAL_destroyElement(el);
+      } catch (_e) {}
+    });
+  }
+
+  function swapRun(msg, run) {
+    // 엔진이 들고 있는 목록과 글자 번호는 바꾸지 않아요. 빈칸은 0 그대로예요.
+    run.glyphs.forEach(function (el, i) { msg.bitMapFontArr[i] = el; });
+    msg._touqiShadows = run.shadows;
+    msg._touqiStyle = run.style;
+  }
+
+  function settleLiveLetters(msg, restore) {
+    var old = msg._touqiOriginalLetters;
+    if (!old) return false;
+    var firstFace = old.style && old.style.ink && old.style.ink.face;
+    var canReturn = restore && (firstFace || null) === readyFace(cfg) && old.glyphs.length === msg.bitMapFontArr.length;
+    if (canReturn) {
+      showRun(old, msg._touqiLettersVisible);
+      var current = letterRun(msg);
+      swapRun(msg, old);
+      disposeRun(msg, current);
+    } else disposeRun(msg, old);
+    msg._touqiOriginalLetters = null;
+    return canReturn;
+  }
+
+  // 원래 자리에서 시작해야 하는 얼굴 대사·변수 대사는 새 변수값으로 전체 폭을 짐작할 수 없어요.
+  // 이미 찍힌 줄을 직접 재서 자간을 먼저 양보하고, 그래도 길 때만 글자 자체를 줄여요.
+  function fitPrintedRows(msg, glyphs, letters, style, look) {
+    var shape = style.ground && shapeOf(cfg);
+    var edge = shape ? shape.dialog.right : PLAN_RIGHT;
+    var right = Math.min(edge, portraitLimits().right - 8);
+    if (msg._touqiHasFace && msg._touqiFaceSide === "1") right = Math.min(right, 960 - messageFaceWidth(msg));
+    var lines = [], row;
+    glyphs.forEach(function (el, i) {
+      if (!el) {
+        if (row) row.cells.push({ ch: " " });
+        return;
+      }
+      var p = letters[i];
+      if (!row || row.y !== p.y) {
+        var x = p.x + (style.shiftX || 0);
+        var bound = right > x + GAME_CELL ? right : edge > x + GAME_CELL ? edge : 960;
+        row = { y: p.y, room: Math.max(1, bound - x), cells: [] };
+        lines.push(row);
+      }
+      row.cells.push(p);
+    });
+    function fit() {
+      var ratio = 1;
+      lines.forEach(function (line) {
+        var width = lineWidth(line.cells, look);
+        if (width > line.room) ratio = Math.min(ratio, (line.room - 0.5) / width);
+      });
+      return ratio;
+    }
+    var scale = fit();
+    while (scale < 1 && look.spacing > 0) {
+      look.spacing = Math.max(0, look.spacing - 1);
+      scale = fit();
+    }
+    style.spacing = look.spacing;
+    if (scale < 1) {
+      if (style.ink) style.ink.size = look.size *= scale;
+      else style.wide = look.wide *= scale;
+    }
+  }
+
+  function refreshPrinted(msg, boxX, boxY) {
+    if (drawing || typeof origSetPosition !== "function" || typeof msg.view.setChildIndex !== "function" ||
+      typeof root.SAL_setElementVisible !== "function" || typeof root.SALText !== "function" ||
+      !Array.isArray(msg.bitMapFontArr) || !msg.bitMapFontArr.length) return false;
+    var visible = msg._touqiLettersVisible;
+    var current = letterRun(msg);
+    var style = styleForMessage(msg, boxX, boxY) || plainLayout;
+    var plan = style.plan;
+    var letters = msg._touqiPrinted;
+    // 그림 문자를 추측하지 않아요. 직전 시험판을 남기지 않고 가능한 원래 모습으로 돌려요.
+    if (current.glyphs.some(function (el, i) { return el && !letters[i]; })) {
+      settleLiveLetters(msg, true);
+      return false;
+    }
+    // 표시 중에 변수가 바뀌면 새 값이나 다음 대사를 끌어오지 않고 보이는 줄만 다시 재요.
+    if (plan && current.glyphs.some(function (el, i) {
+      return el && (plan.chars[i] !== letters[i].ch || !plan.at[i]);
+    })) {
+      plan = style.plan = null;
+      style.wide = Math.min(1, style.wide);
+    }
+    var remeasure = !plan && (style.ink || style.spacing || style.wide !== 1 || letters.some(function (p) { return p && p.measured; }));
+    var loose = { face: style.ink && style.ink.face, size: style.ink ? style.ink.size : GAME_CELL,
+      spacing: style.spacing, wide: style.wide };
+    if (remeasure) {
+      if (style === plainLayout) style = { spacing: 0, wide: 1 };
+      fitPrintedRows(msg, current.glyphs, letters, style, loose);
+    }
+    var row, cursor;
+    var next = { glyphs: [], shadows: [], style: style === plainLayout ? null : style };
+    var d = { style: style, msg: { view: msg.view, _touqiShadows: next.shadows }, setChildIndex: msg.view.setChildIndex };
+    try {
+      withInk(style.ink || null, function () {
+        current.glyphs.forEach(function (el, i) {
+          if (!el) {
+            if (!plan && row !== undefined) cursor += glyphAdvance(" ", loose);
+            next.glyphs.push(el);
+            return;
+          }
+          var p = letters[i];
+          var x = plan ? plan.at[i][0] : p.x + (style.shiftX || 0);
+          var y = plan ? plan.at[i][1] : p.y + (style.shiftY || 0);
+          // 얼굴을 끼운 대사는 엔진이 밀어 둔 첫 자리에서 시작하고 바뀐 폭과 빈칸을 더해요.
+          if (remeasure) {
+            if (row !== p.y) { row = p.y; cursor = x; }
+            x = Math.round(cursor);
+            cursor += glyphAdvance(p.ch, loose);
+          }
+          if (!plan && style.extraLine) y += Math.max(0, Math.round((p.y - style.top) / FONT_LINE_STEP)) * style.extraLine;
+          var color = dialogGlyphColor(style, p.color);
+          var fresh = root.SALText(p.ch, null, !root.systemFont);
+          if (!fresh) throw new Error("대사 글자를 준비할 수 없어요");
+          next.glyphs.push(fresh);
+          root.SAL_setTextFontSize(fresh, root.tv.data.System.FontSize);
+          root.SAL_setTextColor(fresh, encodeOpaqueTextColor(color));
+          var meta = lookupColorMeta(color);
+          if (meta && glyphColorMeta && typeof fresh === "object") glyphColorMeta.set(fresh, meta);
+          d.ch = p.ch;
+          d.glyph = d.found = fresh;
+          fitGlyph(d, fresh);
+          msg.view.setChildIndex(fresh, 42);
+          origSetPosition(fresh, x, y);
+          addShadow(d, x, y);
+        });
+      });
+      if (!visible) showRun(next, false);
+      if (!msg._touqiOriginalLetters) {
+        showRun(current, false);
+        msg._touqiOriginalLetters = current;
+      } else disposeRun(msg, current);
+      swapRun(msg, next);
+      return true;
+    } catch (err) {
+      disposeRun(msg, next);
+      showRun(current, visible);
+      throw err;
+    }
   }
 
   function patchDialog(msg) {
     if (typeof msg.updateMessage !== "function" || typeof msg.refresh !== "function" || !msg.view) return;
     msg._touqiShadows = [];
+    msg._touqiPrinted = [];
+    msg._touqiLettersVisible = true;
     var box = root.tv.data.System.MessageBox;
     var boxX = box && box.Talk ? box.Talk.backX : 0;
     var boxY = box && box.Talk ? box.Talk.backY : 0;
+    var unseenSave = false;
 
     function around(name, before, after) {
       var orig = msg[name];
@@ -393,6 +598,7 @@
       boxY = y;
     });
     around("Talk", function (t) {
+      msg._touqiLettersVisible = true;
       msg._touqiTalkText = t && t[2];
       msg._touqiHasFace = Boolean(t && t[3]); // 얼굴 그림이 붙는 대사는 엔진이 옆으로 더 밀어요
       msg._touqiFaceSide = t && t[4] != null ? String(t[4]) : "0";
@@ -406,11 +612,60 @@
     }, function () {
       msg._touqiStyle = styleForMessage(msg, boxX, boxY);
     });
-    around("clearTextBitmapFont", function () { clearShadows(msg); });
-    around("dispose", function () { clearShadows(msg); });
+    function clearPrinted() {
+      msg._touqiPrinted = [];
+      msg._touqiInkPending = false;
+      unseenSave = false;
+      settleLiveLetters(msg, false);
+      clearShadows(msg);
+    }
+    around("clearTextBitmapFont", clearPrinted);
+    around("dispose", clearPrinted);
+    function finishHiddenLetters() {
+      if (!msg._touqiInkPending || !msg._touqiLettersVisible || !msg.view || msg.view.visible === false ||
+        (msg.isShowing && !msg.isShowing()) || drawing) return;
+      try {
+        msg._touqiRestyle(liveOwner ? "preview" : "commit", true);
+        refreshName(msg);
+      } catch (err) {
+        if (hookErrors.length < 20) hookErrors.push("글자 표시: " + err.message);
+      } finally {
+        // 아직 못 읽는 특수 글자가 있어도 매 프레임 다시 그리지는 않아요.
+        msg._touqiInkPending = false;
+      }
+    }
     around("setFontVisible", null, function (on) {
+      msg._touqiLettersVisible = Boolean(on);
       msg._touqiShadows.forEach(function (el) { root.SAL_setElementVisible(el, on); });
+      if (on) finishHiddenLetters();
     });
+    var setViewVisible = msg.view.setVisible;
+    if (typeof setViewVisible === "function") msg.view.setVisible = function (on) {
+      var result = setViewVisible.apply(this, arguments);
+      if (on) finishHiddenLetters();
+      return result;
+    };
+    msg._touqiRestyle = function (phase, changed) {
+      if (phase === "restore" && (msg._touqiOriginalLetters || unseenSave)) {
+        msg._touqiInkPending = false;
+        // 감춘 채로 저장하면 첫 그림이 마지막 저장값보다 오래됐을 수 있어요.
+        if (!unseenSave && settleLiveLetters(msg, true)) return;
+        changed = true;
+      }
+      try {
+        if ((changed || msg._touqiInkPending) && !msg.isRoll && msg._touqiTalkText) {
+          msg._touqiInkPending = true;
+          if (visibleDialog(msg)) {
+            msg._touqiInkPending = !refreshPrinted(msg, boxX, boxY);
+          }
+        }
+      } finally {
+        if (phase !== "preview") {
+          settleLiveLetters(msg, false);
+          unseenSave = Boolean(msg._touqiInkPending);
+        }
+      }
+    };
 
     var plainUpdate = msg.updateMessage;
     function origUpdate() {
@@ -422,9 +677,13 @@
       });
     }
     msg.updateMessage = function () {
-      var style = msg._touqiStyle;
-      if (!style || !msg.view) return origUpdate.apply(this, arguments);
+      if (msg._touqiInkPending) finishHiddenLetters();
+      var style = msg._touqiStyle || plainLayout;
+      if (!msg.view || typeof msg.view.setChildIndex !== "function" || !msg.bitMapFontArr || !root.BitmapFont ||
+        typeof root.BitmapFont.getInstance !== "function")
+        return origUpdate.apply(this, arguments);
       var font = root.BitmapFont.getInstance();
+      if (!font) return origUpdate.apply(this, arguments);
       patchFindForDialog(font);
       var view = msg.view;
       var setChildIndex = view.setChildIndex;

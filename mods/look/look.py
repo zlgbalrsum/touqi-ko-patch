@@ -76,6 +76,7 @@ def css() -> str:
     out = [f"@font-face{{ font-family:'Touqi UI'; font-weight:{w}; font-display:swap; src:url('/look/{f}') format('woff2') }}"
            for f, w in FONTS.items()]
     out.append(":root{ " + "; ".join(f"--mix-{k}:{v}%" for k, v in src["mix"].items()) + " }")
+    out.append(":root{ " + "; ".join(f"--{k}:{v}" for k, v in src["popup"].items()) + " }")
     for hue in src["hues"]:
         for tone in ("day", "night"):
             body = "; ".join(f"--{k}:{v}" for k, v in colors(hue["id"], tone).items())
@@ -207,11 +208,62 @@ def _sound(state_dir: Path, raw: Any = None) -> dict[str, str]:
             return out
 
 
-def read(state_dir: Path) -> dict[str, str]:
-    return {**_update(state_dir), **_sound(state_dir)}
+_WINDOWS = {"gui": (1280, 800), "companion": (1366, 768)}
 
 
-def save(state_dir: Path, raw: Any) -> dict[str, str]:
+def _window_valid(item: Any) -> bool:
+    if not isinstance(item, dict) or item.keys() != {"width", "height", "locked", "fit", "revision"}:
+        return False
+    return (type(item["width"]) is int and 320 <= item["width"] <= 7680
+            and type(item["height"]) is int and 320 <= item["height"] <= 7680
+            and type(item["locked"]) is bool and type(item["fit"]) is bool
+            and type(item["revision"]) is int and 0 <= item["revision"] < 2**48)
+
+
+def window_size(state_dir: Path, window: str, change: Any = None, before: Any = None) -> dict[str, Any]:
+    """두 전용 창의 크기는 색과 달리 따로 기록해요. 종류와 경로는 서버가 정해요."""
+    width, height = _WINDOWS[window]
+    default = dict(width=width, height=height, locked=False, fit=False, revision=0)
+    path = _sound_path(Path(state_dir)).with_name(f".touqi-window-{window}.json")
+    with _lock:
+        try:
+            with safe_io.lock_folders(path) if change is not None or path.exists() else nullcontext():
+                safe_io.check_child(path.parent, path)
+                try:
+                    current = json.loads(path.read_text(encoding="utf-8-sig"))
+                except FileNotFoundError:
+                    current = default
+                if not _window_valid(current):
+                    raise ValueError()
+                if change is not None:
+                    if not _window_valid(change):
+                        return {"windowSize": current, "windowIssue": "invalid"}
+                    if change["revision"] != current["revision"]:
+                        # 이전 저장이 성공했지만 응답만 늦을 때도 다른 창이 고른 값은 지켜요.
+                        if not (_window_valid(before) and before["revision"] == change["revision"] and
+                                current == {**before, "revision": before["revision"] + 1}):
+                            return {"windowSize": current, "windowIssue": "changed"}
+                        change = {**change, "revision": current["revision"]}
+                    if change != current:
+                        next_size = {**change, "revision": current["revision"] + 1}
+                        if not _window_valid(next_size):
+                            raise ValueError()
+                        safe_io.atomic_write_bytes(path, (json.dumps(next_size) + "\n").encode("ascii"))
+                        current = next_size
+                return {"windowSize": current}
+        except (OSError, ValueError, RuntimeError):
+            # 읽을 수 없는 파일, 다른 앱이 사용 중인 파일은 덮어쓰지 않아요.
+            return {"windowIssue": "storage"}
+
+
+def read(state_dir: Path, window: str = "") -> dict[str, Any]:
+    size = window_size(state_dir, window) if window else {}
+    return {**_update(state_dir), **_sound(state_dir), **size}
+
+
+def save(state_dir: Path, raw: Any, window: str = "") -> dict[str, Any]:
+    if window and isinstance(raw, dict) and "windowSize" in raw:
+        return window_size(state_dir, window, raw["windowSize"], raw.get("beforeSize"))
     return {**_update(state_dir, raw), **_sound(state_dir, raw)}
 
 

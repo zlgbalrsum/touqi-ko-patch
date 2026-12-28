@@ -42,7 +42,7 @@
     {
       "key": "fontWeight",
       "label": "굵기",
-      "help": "도트는 굵기와 크기가 하나예요",
+      "help": "도트는 굵기가 하나예요. 대사 크기는 배치에서 따로 맞춰요.",
       "type": "choice",
       "values": [
         { "value": "regular", "text": "보통" },
@@ -54,7 +54,7 @@
     {
       "key": "fontSize",
       "label": "글자 크기",
-      "help": "도트는 굵기와 크기가 하나예요",
+      "help": "도트도 배치에서 대사 크기를 따로 맞출 수 있어요.",
       "type": "choice",
       "values": [
         { "value": "normal", "text": "보통" },
@@ -123,6 +123,69 @@
       "step": 1,
       "default": 39,
       "apply": "now"
+    },
+    {
+      "key": "dialogScale", "label": "대사 크기",
+      "help": "대사 창 글자만 조절해요. 길면 창에 들어가게 줄여요.",
+      "type": "range", "min": 85, "max": 120, "step": 1, "default": 100, "unit": "%", "apply": "now"
+    },
+    {
+      "key": "wordGap", "label": "낱말 사이",
+      "help": "대사에서 띄어 쓴 자리만 좁히거나 벌려요.",
+      "type": "range", "min": -3, "max": 12, "step": 1, "default": 0, "apply": "now"
+    },
+    {
+      "key": "paragraphGap", "label": "문단 간격",
+      "help": "자동으로 접힌 줄은 그대로 두고 원래 문단 사이만 벌려요.",
+      "type": "range", "min": 0, "max": 18, "step": 1, "default": 0, "apply": "now"
+    },
+    {
+      "key": "dialogAlign", "label": "대사 정렬",
+      "type": "choice", "values": [
+        { "value": "left", "text": "왼쪽" }, { "value": "center", "text": "가운데" }, { "value": "right", "text": "오른쪽" }
+      ],
+      "default": "left", "apply": "now"
+    },
+    {
+      "key": "dialogInset", "label": "좌우 여백",
+      "help": "대사 양쪽을 안으로 모아요. 좁으면 본문이 먼저예요.",
+      "type": "range", "min": 0, "max": 40, "step": 1, "default": 0, "apply": "now"
+    },
+    {
+      "key": "edgeTint", "label": "외곽선 색",
+      "type": "choice", "values": [
+        { "value": "ink", "text": "먹" }, { "value": "umber", "text": "밤갈" },
+        { "value": "indigo", "text": "쪽빛" }, { "value": "wine", "text": "자주" }
+      ],
+      "default": "ink", "apply": "now"
+    },
+    {
+      "key": "edgeWidth", "label": "외곽선 두께",
+      "type": "range", "min": 1, "max": 3, "step": 1, "default": 1, "apply": "now"
+    },
+    {
+      "key": "edgeDensity", "label": "외곽선 농도",
+      "type": "range", "min": 0, "max": 150, "step": 1, "default": 100, "unit": "%", "apply": "now"
+    },
+    {
+      "key": "shadowTint", "label": "그림자 색",
+      "type": "choice", "values": [
+        { "value": "ink", "text": "먹" }, { "value": "umber", "text": "밤갈" },
+        { "value": "indigo", "text": "쪽빛" }, { "value": "wine", "text": "자주" }
+      ],
+      "default": "ink", "apply": "now"
+    },
+    {
+      "key": "shadowX", "label": "그림자 좌우",
+      "type": "range", "min": -5, "max": 5, "step": 1, "default": 2, "apply": "now"
+    },
+    {
+      "key": "shadowY", "label": "그림자 높이",
+      "type": "range", "min": -5, "max": 5, "step": 1, "default": 2, "apply": "now"
+    },
+    {
+      "key": "shadowDensity", "label": "그림자 농도",
+      "type": "range", "min": 0, "max": 125, "step": 1, "default": 100, "unit": "%", "apply": "now"
     }
   ],
   "bundles": [

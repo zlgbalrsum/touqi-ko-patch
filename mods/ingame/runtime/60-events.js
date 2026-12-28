@@ -162,6 +162,8 @@
   }
 
   onApply(function (now, before) {
+    if (livePhase && livePhase !== "commit") return;
+    before = liveCommittedBefore || before;
     if (now.shakeCalm === "zero" && before.shakeCalm !== "zero") stopCurrentShake();
   });
 

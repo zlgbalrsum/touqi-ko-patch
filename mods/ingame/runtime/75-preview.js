@@ -97,14 +97,23 @@
   }
 
   // 게임 기준 26px 글자로 한 줄 폭과 자동 줄바꿈(wrapLine)을 셈해요(-4 == -3 양자화 버그 없음)
-  function planPreviewRows(rawLines, size, spacing, room, maxLines, c) {
+  function sampleLook(c, size, spacing, choice) {
     var face = c ? fileFaceOf(c) : null;
-    var look = { face: face, size: face ? faceSize(c, textLookOf(c).size) * size / GAME_CELL : size, spacing: spacing, wide: face || !c ? 1 : dotWideOf(c) };
+    var base = face ? faceSize(c, textLookOf(c).size) : GAME_CELL;
+    return { face: face, size: (choice || !c ? base : letterSize(base, c)) * size / GAME_CELL, spacing: spacing,
+      wordGap: !choice && c ? c.wordGap : 0, wide: face || !c ? 1 : dotWideOf(c) };
+  }
+
+  function planPreviewRows(rawLines, size, spacing, room, maxLines, c, paragraphs) {
+    var look = sampleLook(c, size, spacing, false);
     var out = [];
-    rawLines.forEach(function (str) {
+    rawLines.forEach(function (str, index) {
       var line = str.split("").map(function (ch) { return { ch: ch }; });
       var wrapped = wrapLine(line, look, room);
-      wrapped.forEach(function (row) { out.push(row.map(function (g) { return g.ch; }).join("")); });
+      wrapped.forEach(function (row) {
+        if (paragraphs) paragraphs.push(index);
+        out.push(row.map(function (g) { return g.ch; }).join(""));
+      });
     });
     return maxLines && out.length > maxLines ? out.slice(0, maxLines) : out;
   }
@@ -113,18 +122,23 @@
   function drawSampleLine(box, str, x, y, rgb, optSize, maxRight, choice) {
     var size = optSize || GAME_CELL;
     var sp = previewSpacing(box.draft);
-    var face = fileFaceOf(box.draft);
-    var look = { face: face, size: face ? faceSize(box.draft, textLookOf(box.draft).size) * size / GAME_CELL : size, spacing: sp, wide: face ? 1 : dotWideOf(box.draft) };
-    var small = face ? 1 : size / GAME_CELL; // 구운 글꼴은 크기를 안 먹어서 줄여 놓아요
+    var look = sampleLook(box.draft, size, sp, choice);
+    var face = look.face;
+    var small = face ? 1 : look.size / GAME_CELL;
     var limitX = maxRight || (box.x + box.w - 16);
-    var units = sp || look.wide !== 1 || small !== 1 || box.tab === "effect" || box.tab === "text" ? str.split("") : [str];
+    var units = sp || look.wordGap || look.wide !== 1 || small !== 1 || box.tab === "effect" || box.tab === "text" ? str.split("") : [str];
     var cells = [];
     var at = x;
+    if (!choice && box.draft.dialogAlign !== "left") {
+      var glyphs = str.split("").map(function (ch) { return { ch: ch }; });
+      at += alignOffset(box.draft.dialogAlign, limitX - x, lineWidth(glyphs, look));
+    }
+    var shadow = !choice && dialogShadow(box.draft, Boolean(shapeOf(box.draft)));
     for (var i = 0; i < units.length; i++) {
       var ch = units[i];
       if (units.length > 1) {
         var adv = glyphAdvance(ch, look);
-        if (ch !== " " && at + Math.min(size, adv) > limitX + 2) break;
+        if (ch !== " " && at + Math.min(adv, lineWidth([{ ch: ch }], look)) > limitX + 2) break;
         if (ch === " ") {
           at += adv;
           continue;
@@ -134,14 +148,13 @@
       var put = function (dx, dy, color, alpha) {
         var lbl = withInk(face ? look : null, function () { return new root.OText(ch, true, size); });
         lbl._touqiModUiText = true;
-        if (small * look.wide !== 1 && typeof root.SAL_setElementScale === "function") root.SAL_setElementScale(lbl.element, small * look.wide, small);
+        if ((small !== 1 || look.wide !== 1) && typeof root.SAL_setElementScale === "function") root.SAL_setElementScale(lbl.element, small * look.wide, small);
         if (typeof root.SAL_setTextColor === "function") root.SAL_setTextColor(lbl.element, rgbCol(color, alpha));
         lbl.setPosition(px + dx, y + dy);
         return box.add(lbl);
       };
       var cell = [];
-      var shadow = !choice && SHADOW_ALPHA[box.draft.textShadow];
-      if (shadow) cell.push(put(SHADOW_SHIFT, SHADOW_SHIFT, [0, 0, 0], shadow));
+      if (shadow) cell.push(put(shadow.x, shadow.y, shadow.rgb, shadow.alpha));
       var main = put(0, 0, rgb, getTextOutlineAlphaByte(box.draft));
       cell.push(main);
       cells.push(cell);
@@ -299,22 +312,26 @@
 
       // 대사 줄 배치 (글자 탭 2줄은 32~60 무클램프, 3줄이나 낮은 창에서만 하단 넘침 방지)
       var size = opts.fontSize || GAME_CELL;
-      var room = dx + dw - textX - 24;
-      var rows = planPreviewRows(lines, size, previewSpacing(c), room, opts.maxLines || 3, c);
+      textX += c.dialogInset;
+      var room = dx + dw - textX - 24 - c.dialogInset;
+      var paragraphs = [];
+      var rows = planPreviewRows(lines, size, previewSpacing(c), room, opts.maxLines || 3, c, paragraphs);
       var textY = dy + (rows.length >= 3 ? 6 : (dh >= 110 ? 10 : 8));
       var wantGap = Number(c.lineHeight) || FONT_LINE_STEP;
-      var gap = wantGap;
+      var gap = wantGap, extra = 0;
       if (rows.length > 1) {
-        var glyphH = Math.ceil(size * 1.24);
+        var actual = Math.ceil(sampleLook(c, size, 0, false).size);
+        var glyphH = Math.ceil(actual * 1.24);
         var avail = dh - (textY - dy) - glyphH - 4;
         var maxFit = Math.floor(avail / (rows.length - 1));
-        if (rows.length >= 3 || wantGap > maxFit) gap = Math.max(size + 2, Math.min(wantGap, maxFit));
+        gap = Math.max(actual + 1, Math.min(wantGap, maxFit));
+        extra = Math.min(c.paragraphGap, Math.max(0, maxFit - gap));
       }
       var cells = [];
       rows.forEach(function (rowStr, idx) {
-        var ly = textY + idx * gap;
-        if (ly + size > dy + dh) return;
-        cells = cells.concat(drawSampleLine(box, rowStr, textX, ly, textRgb, size, dx + dw - 20));
+        var ly = textY + idx * gap + paragraphs[idx] * extra;
+        if (ly + sampleLook(c, size, 0, false).size > dy + dh) return;
+        cells = cells.concat(drawSampleLine(box, rowStr, textX, ly, textRgb, size, textX + room));
       });
       return cells;
     }
@@ -349,7 +366,7 @@
       rect(sx + 14, sy + 8, 3, 32, look.stripIcon);
       var fName = faceIdOf(c) === "engine" ? engineFontName() : FONT_LABELS[c.font] || c.font;
       var fMeta = !fileFaceOf(c)
-        ? "도트 · 굵기·크기 고정"
+        ? "도트 · 대사 " + c.dialogScale + "%"
         : fName + " · " + (c.fontWeight === "bold" ? "굵게" : "보통") + (c.fontSize === "large" ? "·크게" : "");
       label(fMeta, 12, readableOn(look.stripIcon, stripBg, 4.5), sx + 26, sy + 16, 134);
       drawFontSample(box.add, c, 22, readableOn(look.stripText, stripBg, 4.5), sx + 166, sy + 11, 221, 26);

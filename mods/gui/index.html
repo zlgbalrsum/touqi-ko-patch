@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-window-kind="gui">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -17,7 +17,7 @@
     <button type="button" class="tab" role="tab" data-tab="undo" id="choose-undo" aria-controls="tab-undo"><!--glyph:undo--><span>되돌리기</span></button>
     <button type="button" class="tab" role="tab" data-tab="comp" id="choose-comp" aria-controls="tab-comp"><!--glyph:lantern--><span>컴패니언</span></button>
   </nav>
-  <div class="tq-tools"><button type="button" class="ib" id="btn-look" aria-label="색과 낮밤" title="색과 낮밤 · 버튼 소리" aria-description="버튼 소리도 바꿀 수 있어요."><!--glyph:brush--></button></div>
+  <div class="tq-tools"><button type="button" class="ib" id="btn-look" aria-label="색과 낮밤" title="색과 낮밤 · 버튼 소리 · 창 크기" aria-description="버튼 소리와 창 크기도 바꿀 수 있어요."><!--glyph:brush--></button></div>
 </header>
 <div class="folio">
   <div class="rail">
@@ -54,6 +54,7 @@
     </div></section>
     <section class="win" id="play-win" hidden><div class="win-head"><h2>더 할 수 있는 것</h2><span class="stripes"></span></div><div class="win-body rows">
       <div class="row"><i data-ic="play"></i><div class="t"><b>게임 켜기</b><small id="play-hint">첫 화면 [설정] 아래에 [모드 설정]이 보이면 잘 된 거예요</small></div><button type="button" class="btn" id="btn-play">켜기</button></div>
+      <div class="row"><i data-ic="tablet"></i><div class="t"><b>게임 창 크기</b><small>게임을 창 모드로 연 뒤 원래 비율로 키우거나 직접 맞춰요</small></div><button type="button" class="btn" id="btn-game-size" aria-haspopup="dialog">크기 조절</button></div>
       <div class="row"><i data-ic="phone"></i><div class="t"><b>폰으로 누워서 하기</b><small>무료 앱 Steam Link 로 이어요 · 그림 안내</small></div><a class="btn" href="/files/assets/phone/guide.html" target="_blank" rel="noopener" aria-label="폰으로 하기 안내">폰으로 하기</a></div>
       <div class="row"><i data-ic="refresh"></i><div class="t"><b>새 판 받기</b><small>play.bat 으로 게임을 켤 때 확인해요. Steam 에서 바로 켜면 확인하지 않아요</small></div></div>
     </div></section>
@@ -61,6 +62,10 @@
 </main>
 
 <main class="tq-main" id="tab-mods" role="tabpanel" aria-labelledby="choose-mods" hidden>
+  <div class="live-call">
+    <button type="button" class="btn" data-needs-idle id="btn-live" aria-haspopup="dialog">게임에 바로 적용</button>
+    <span class="hint">게임을 켜 둔 채 글자·스킨·효과와 편의를 조절해요.</span>
+  </div>
   <section class="win wardrobe"><div class="win-head"><h2>스킨</h2><span class="preview-caption">미리보기</span><span class="stripes"></span><a id="link-skins" style="display:none" class="btn" href="/preview/skins" target="_blank" rel="noopener">크게 보기</a></div><div class="win-body stack">
     <!--skins-->
     <div class="opt"><button type="button" class="help" aria-expanded="false" data-help="모양과 깜빡임은 원작 그대로 두고 색만 스킨에 맞춰요. 원작 스킨은 그대로예요."><span>눈알을 스킨 색으로</span></button><button type="button" class="switch" role="switch" id="opt-replace-eyes" data-key="replace_eyes" aria-label="눈알을 스킨 색으로"><!--glyph:eye-open--><!--glyph:eye-closed--><span aria-hidden="true"></span></button></div>

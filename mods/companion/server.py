@@ -549,7 +549,7 @@ class CompanionHandler(BaseHTTPRequestHandler):
         # 색 · 아이콘 · 글꼴(모드 창과 같은 것)
         state_dir = ko_patch.mod_state_dir(srv.resolver.touqi_dir)
         if path == "/api/look":
-            self._send_json(look.read(state_dir), 200)
+            self._send_json(look.read(state_dir, "companion"), 200)
             return
         # 설치 창과 같은 원본을 읽어요. 주소에 적힌 파일명을 경로로 조립하지 않아요.
         if path == "/paper.css":
@@ -643,7 +643,7 @@ class CompanionHandler(BaseHTTPRequestHandler):
         self._handle_request()
 
     def do_POST(self) -> None:
-        """고른 색 · 낮밤만 적어요. 다른 웹페이지가 보낸 것은 안 받아요."""
+        """고른 화면 설정만 적어요. 다른 웹페이지가 보낸 것은 안 받아요."""
         port = int(self.server.server_address[1])
         origin = str(self.headers.get("Origin") or "").strip().lower()
         ctype = str(self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
@@ -662,7 +662,7 @@ class CompanionHandler(BaseHTTPRequestHandler):
         except ValueError:
             self._send_error_json(400, "요청 형식이 올바르지 않아요.")
             return
-        self._send_json(look.save(ko_patch.mod_state_dir(self.server.resolver.touqi_dir), raw), 200)  # type: ignore[attr-defined]
+        self._send_json(look.save(ko_patch.mod_state_dir(self.server.resolver.touqi_dir), raw, "companion"), 200)  # type: ignore[attr-defined]
 
 
 def _check_port(port: int) -> None:

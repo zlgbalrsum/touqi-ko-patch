@@ -139,7 +139,7 @@ function whyLocked() {
   if (st.touqi_running_error) return ["게임 실행 상태를 읽지 못했어요", "게임을 닫고 맨 위에서 다시 확인해 주세요"];
   if (!st.game_found) return ["게임 폴더를 못 찾았어요", "맨 위에서 폴더를 알려 주세요"];
   if (st.interrupted) return ["끊긴 작업이 있어요", "먼저 맨 위의 [고치기]를 눌러 주세요"];
-  if (st.touqi_running) return ["게임이 켜져 있어요", "게임을 끄고 [다시 확인]을 눌러 주세요"];
+  if (st.touqi_running) return ["게임이 켜져 있어요", "위의 [게임에 바로 적용]에서 조절해요. 설치 파일을 바꿀 때만 게임을 닫아 주세요."];
   if (st.steam_build_ok === false) return ["게임이 새 판이에요", "맨 위 안내를 봐 주세요"];
   if (st.restored) return ["원작 상태예요", "「설치」에서 한국어로 바꾸면 켤 수 있어요"];
   if (!st.touqi_backup_ok) return ["한국어 패치가 아직 없어요", "「설치」에서 먼저 깔아 주세요"];
@@ -198,7 +198,7 @@ function showNotices(st) {
     if (!st.game_found) list.push(["warn", "folder", "게임 폴더를 못 찾았어요", "Steam 에서 게임을 다른 곳에 깔았다면 폴더를 알려 주세요.", { text: "폴더 알려 주기", run: askFolder }]);
     if (st.interrupted && !busy && !st.touqi_running && !st.touqi_running_error && st.steam_build_ok !== false) list.push(["bad", "danger", st.interrupted.startsWith("restore") ? "되돌리다가 끊겼어요" : st.interrupted === "install" ? "설치하다가 끊겼어요" : "지난번 적용이 도중에 끊겼어요",
       "게임을 켜기 전에 고쳐 주세요. 바꾸다 만 파일을 깨끗하게 맞춰요.", { text: "고치기", pri: true, run: () => startRequest("/api/repair", st.interrupted === "install" ? { name_mode: state.name_mode } : {}) }]);
-    if (st.touqi_running) list.push(["warn", "alert", "게임이 켜져 있어요", "게임을 끄면 이어서 할 수 있어요.", again]);
+    if (st.touqi_running) list.push(["info", "mods", "게임이 켜져 있어요", "「모드」의 [게임에 바로 적용]에서 조절해요. 설치와 복구는 게임을 닫은 뒤에 할 수 있어요.", again]);
     if (st.steam_build_ok === false) list.push(["warn", "alert", "게임이 새 판으로 바뀌었어요", st.game_update_line || "새 한국어 패치가 나올 때까지 설치 · 적용 · 되돌리기를 잠가 뒀어요. 고장이 아니에요.", again, st.game_update_steps]);
     if (st.missing_packages_help && (tab === "mods" || tab === "undo")) list.push(["warn", "chest", "모드에 필요한 부품이 아직 없어요", "처음 한 번만 받아요 · 약 70MB · 1~3분쯤 걸려요. 한국어 패치만 쓰면 없어도 돼요.",
       busy ? null : { text: "지금 받기", pri: true, run: () => startRequest("/api/packages", {}) }]);
@@ -485,6 +485,104 @@ $("#btn-restore-orig").addEventListener("click", async () => {
   const yes = await Look.ask({ title: "원작으로 되돌릴까요?", groups: [["빠지는 것", ["한국어 글 · 그림 · 글꼴", "켜 둔 스킨 · 편의"]], ["남는 것", ["세이브", "고른 이름 표기 · 원본 백업"]]], note: "도중에 막히면 아무것도 안 바뀐 채 지금 상태로 남아요.", yes: "원작으로 되돌리기" });
   if (yes) startRequest("/api/restore", { target: "original" });
 });
+// 게임 안쪽 그림의 크기예요. 설정 창과 컴패니언은 각자의 보기 설정에서 바꿔요.
+$("#btn-game-size").addEventListener("click", () => {
+  const make = Look.make, box = make("div", "window-size"), form = make("div", "window-options");
+  const note = make("p", "hint", "게임 창을 확인하고 있어요."), sizes = make("select", "in");
+  const numbers = make("div", "window-pair"), row = make("div", "opt"), aspect = make("button", "switch");
+  const apply = make("button", "btn pri", "게임 창에 적용"), undo = make("button", "btn", "처음 크기로 되돌리기");
+  const help = make("p", "hint", "제목줄과 테두리를 뺀 크기예요. 지금 열린 게임 창에만 적용해요.");
+  let waiting = false, canUndo = false, linked = true, recheck;
+  note.setAttribute("role", "status");
+  sizes.setAttribute("aria-label", "게임 화면 크기");
+  sizes.add(new Option("화면에 맞춤", "fit"));
+  for (const unit of [45,60,75,80,90,100,120,150,160,180,210,240]) {
+    sizes.add(new Option(unit * 16 + " × " + unit * 9 + (unit === 60 ? " · 기준 크기" : ""), String(unit)));
+  }
+  sizes.add(new Option("직접 입력", "custom"));
+  const [width, height] = ["가로", "세로"].map((title, index) => {
+    const field = make("input", "in"), wrap = make("label");
+    field.type = "number"; field.required = true; field.inputMode = "numeric";
+    field.setAttribute("aria-label", "게임 " + title);
+    field.min = index ? "180" : "320"; field.max = "7680";
+    field.addEventListener("input", () => {
+      sizes.value = "custom";
+      if (linked && field.validity.valid) {
+        const unit = Math.min(480, Math.round(field.valueAsNumber / (index ? 9 : 16)));
+        (index ? width : height).value = unit * (index ? 16 : 9);
+      }
+    });
+    field.addEventListener("keydown", e => {
+      if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.repeat) return;
+      e.preventDefault(); apply.click();
+    });
+    wrap.append(title, field); numbers.append(wrap);
+    return field;
+  });
+  const scale = unit => { width.value = unit * 16; height.value = unit * 9; };
+  function controls() {
+    const fit = sizes.value === "fit";
+    numbers.hidden = fit;
+    sizes.disabled = aspect.disabled = apply.disabled = waiting;
+    undo.disabled = waiting || !canUndo;
+    width.disabled = height.disabled = fit || waiting;
+    height.max = linked ? "4320" : "7680";
+    aspect.setAttribute("aria-checked", String(linked));
+    help.textContent = (fit ? "작업표시줄을 가리지 않게 " + (linked ? "원래 비율로 " : "") + "채워요." :
+      linked ? "게임 안쪽 그림을 16 × 9 단위로 맞춰요." : "제목줄과 테두리를 뺀 크기예요.") + " 지금 열린 게임 창에만 적용해요.";
+  }
+  apply.type = undo.type = aspect.type = "button";
+  aspect.setAttribute("role", "switch");
+  aspect.setAttribute("aria-label", "원래 비율 유지");
+  aspect.addEventListener("click", () => {
+    linked = !linked;
+    if (linked && !width.disabled && width.validity.valid && Number.isFinite(width.valueAsNumber)) scale(Math.round(width.valueAsNumber / 16));
+    controls();
+  });
+  sizes.addEventListener("change", () => {
+    if (!["fit", "custom"].includes(sizes.value)) scale(Number(sizes.value));
+    controls();
+    if (sizes.value === "custom") { width.focus(); width.select(); }
+  });
+  async function send(action) {
+    if (waiting) return;
+    const next = { action };
+    if (action === "apply" || action === "fit") {
+      if (action === "apply") {
+        if (!width.reportValidity() || !height.reportValidity()) return;
+        if (linked) scale(Math.round(width.valueAsNumber / 16));
+      }
+      Object.assign(next, {aspect: linked, width: action === "fit" ? 960 : width.valueAsNumber,
+        height: action === "fit" ? 540 : height.valueAsNumber});
+    }
+    clearTimeout(recheck);
+    waiting = true;
+    controls();
+    try {
+      const result = await post("/api/game-window", next);
+      canUndo = result.restore;
+      if (result.pending) {
+        note.textContent = "게임 창이 바뀌기를 기다리고 있어요.";
+        recheck = setTimeout(() => { if (box.isConnected) send("read"); }, 1200);
+      } else {
+        note.textContent = (result.limited ? "실제 적용된 크기" : result.clipped ? "화면에 맞춰 줄인 크기" :
+          result.rounded ? "화면 배율에 맞춘 크기" : "지금 게임 화면") +
+          "  " + result.width + " × " + result.height;
+      }
+    } catch (error) {
+      note.textContent = error.told ? error.message : "게임 창을 확인하지 못했어요. 다시 눌러 주세요.";
+    } finally { waiting = false; controls(); }
+  }
+  apply.addEventListener("click", () => send(sizes.value === "fit" ? "fit" : "apply"));
+  undo.addEventListener("click", () => send("restore"));
+  row.append(make("span", "", "원래 비율 유지 · 16:9"), aspect);
+  scale(60);
+  form.append(note, sizes, numbers, row, help, apply, undo);
+  box.id = "game-size";
+  box.append(form);
+  Look.dialog("게임 창 크기", [box]);
+  send("read");
+});
 $("#btn-play").addEventListener("click", async () => {
   try { await post("/api/play", {}); $("#play-hint").textContent = "Steam 에 게임을 켜 달라고 했어요"; } catch (e) { $("#play-hint").textContent = e.message; }
 });
@@ -496,7 +594,7 @@ $("#btn-companion").addEventListener("click", async () => {
   try { const { url } = await post("/api/companion", {}); hint.textContent = "새 탭으로 열었어요 · 이 PC 에서만 보여요"; if (page) page.location = url; else location.href = url; } catch (e) { page?.close(); hint.textContent = e.message; }
   finally { busy = false; syncUI(); }
 });
-$("#btn-look").addEventListener("click", () => Look.dialog("색과 낮밤", [...Look.lookPicker(), Look.make("p", "hint", "이 창과 컴패니언에 함께 들어가요. 게임 안 색은 「모드」의 스킨으로 골라요.")]));
+$("#btn-look").addEventListener("click", () => Look.dialog("색과 낮밤", [...Look.lookPicker(), Look.make("p", "hint", "색과 소리는 컴패니언과 함께 쓰고 창 크기는 따로 기억해요. 게임 안 색은 「모드」의 스킨으로 골라요.")]));
 $("#btn-close-job").addEventListener("click", () => { $("#job").hidden = true; });
 $("#btn-copy-log").addEventListener("click", async e => {
   const st = status || {}, hide = t => t.replace(/([A-Za-z]:[\\/]Users[\\/])[^\\/\n"']+/gi, "$1(가림)");

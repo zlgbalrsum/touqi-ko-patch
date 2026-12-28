@@ -55,7 +55,9 @@ BUNDLE_SCRIPTS = (
 # 시험, 저장소 전용 파일, 두칠 독립 전에 쓰던 치수 사본은 ZIP에서 빼요.
 MODS_SKIP_RE = re.compile(r"(^|/)(tests/|docs/|test_[^/]*\.py$|\.git[^/]*$)|^look/design-shared\.(css|json)$")
 MODS_REQUIRED = (
-    "LICENSE", "requirements.txt", "ko_patch.py", "mod_manager.py", "mod_gui.py", "safe_io.py",
+    "LICENSE", "requirements.txt", "ko_patch.py", "mod_manager.py", "mod_gui.py", "game_window.py", "safe_io.py",
+    "live_settings.py", "gui/live-settings.js", "gui/live-settings.css",
+    "ingame/runtime/12-preview.js", "ingame/runtime/88-remote.js",
     "companion/server.py", "companion/build_data.py", "companion/web/index.html",
     "companion/web/app.js", "companion/web/style.css",
     # 두 창에서 함께 읽는 그림, 글꼴과 사용권을 모두 확인해요.
@@ -682,6 +684,17 @@ def _render_readme(meta: dict) -> str:
         f"  (1) 모드-설정.bat 더블클릭 (처음 한 번은 화면 맨 위의 「지금 받기」를 눌러 필요한 부품을 받습니다)\n"
         f"  (2) 원하는 옵션을 고르고 「적용」 (테마 · 공포 완화 · 편의 기능 · 폰트)\n"
         f"  (3) 원복.bat: 모드만 빼거나 원작까지 되돌리기 / 컴패니언-열기.bat: 포럼 · 분기 · 도감 보기\n"
+        f"  - 게임 창: 두칠을 창 모드로 켠 다음 모드-설정.bat → 설치 → 게임 창 크기에서 조절합니다.\n"
+        f"    원래 비율 유지(16:9) 또는 자유 크기를 고릅니다. 지금 열린 게임 창에만 적용됩니다.\n"
+        f"  - 설정 창·컴패니언: 오른쪽 위 붓에서 전용 창을 열면 두 창의 크기를 따로 기억합니다.\n"
+        f"  - 게임 안 [모드 설정] → 글자의 「배치」에서 대사 간격·정렬·여백을, 「먹선」에서 외곽선과 그림자를 조절합니다.\n"
+        f"    도트 글꼴은 기존 외곽선 세 단계만 지원합니다. 외곽선 세부 조절은 밝은 글자와 보통 굵기의 파일 글꼴에서 지원합니다.\n"
+        f"  - 게임 안 설정은 「게임 보기」에서 확인하고 「변경 취소」로 되돌리거나 「적용」으로 저장합니다.\n"
+        f"    무서운 소리는 저장할 때, 또렷한 글자는 화면을 다시 열 때, 시간과 퍼즐은 새 이벤트부터 바뀝니다.\n"
+        f"  - 같은 PC에서 모드 → 게임에 바로 적용을 열고, 게임 안의 PC 연결 → 연결 요청을 누릅니다.\n"
+        f"    두 번호가 같을 때만 PC에서 이 창 허용 → 게임에서 연결 확인 → 설정으로 → 닫기를 누릅니다.\n"
+        f"    PC에서 조절하고 게임에 저장을 누릅니다. 연결이 안 되는 환경에서는 게임 안에서 직접 조절해 주십시오.\n"
+        f"    실제 게임의 로컬 연결은 미확인입니다. 새 스킨·글꼴 파일 설치와 이름 표기 변경은 게임을 끈 뒤 해 주십시오.\n"
         f"  - 예전 모드팩(touqi-mods)을 쓰던 분: 그 폴더를 이 폴더 옆에 둔 채 실행하면 백업과 설정을 이어받습니다.\n\n"
         f"3-3. 폰으로 하기 (선택)\n"
         f"  - 폰으로-하기.bat 더블클릭: 무료 앱 Steam Link로 폰에서 하는 방법을 그림으로 보여 줍니다 (인터넷 없이도 열립니다)\n\n"

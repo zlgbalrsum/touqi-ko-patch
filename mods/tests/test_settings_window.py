@@ -48,7 +48,7 @@ def test_settings_window() -> None:
         with sync_playwright() as play:
             for channel in ["msedge", "chrome", None]:
                 try:
-                    browser = play.chromium.launch(channel=channel, headless=True, args=["--mute-audio"])
+                    browser = play.chromium.launch(channel=channel, headless=True, ignore_default_args=["--hide-scrollbars"], args=["--mute-audio"])
                     break
                 except Exception:  # 브라우저 설치가 다르면 다음 후보를 써요.
                     if channel is None:

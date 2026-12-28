@@ -31,6 +31,8 @@ MODS_DIR = Path(__file__).resolve().parent
 if str(MODS_DIR) not in sys.path:
     sys.path.insert(0, str(MODS_DIR))
 
+import game_window  # noqa: E402
+import live_settings  # noqa: E402
 import mod_manager  # noqa: E402
 from ingame import screen_font  # noqa: E402
 from look import look  # noqa: E402
@@ -171,7 +173,8 @@ def _page() -> str:
         return (GUI_DIR / name).read_text(encoding="utf-8")
 
     page = (part("index.html").replace("<!--skins-->", _skin_cards())
-            .replace("/*__GUI_CSS__*/", part("gui.css")).replace("/*__GUI_JS__*/", part("gui.js"))
+            .replace("/*__GUI_CSS__*/", part("gui.css") + "\n" + part("live-settings.css"))
+            .replace("/*__GUI_JS__*/", part("gui.js") + "\n" + part("live-settings.js"))
             .replace("__PACK_VERSION__", mod_manager.ko_patch.pack_version()).replace("__DEFAULT_THEME__", mod_manager.DEFAULT_THEME))
     # 설정 창 전용 문양은 원본 한 벌을 읽어 배포본에도 그대로 넣어요.
     water = json.loads(part("skins.json"))["_window"]
@@ -224,6 +227,12 @@ class _GuiServer(ThreadingHTTPServer):
     allow_reuse_address = sys.platform != "win32"
     daemon_threads = True
     job: _JobState
+    live: live_settings.LiveLink
+
+    def server_close(self) -> None:
+        if hasattr(self, "live"):
+            self.live.close()
+        super().server_close()
 
 
 def _render_missing_preview_html(label: str, rel_path: str) -> bytes:
@@ -378,6 +387,7 @@ def _blocked_action(status: dict[str, Any], path: str) -> str:
 def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTPRequestHandler]:
     status_cache = _StatusCache(default_game_dir)
     companion = _Companion()
+    window = game_window.GameWindow()
     # 컴패니언 자료 준비와 폴더 변경도 게임 파일을 쓰는 작업과 동시에 시작하지 않아요.
     action_lock = threading.Lock()
 
@@ -451,7 +461,7 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 return
 
             if path == "/api/look":
-                self._send_json(HTTPStatus.OK, look.read(mod_manager.MOD_BACKUPS_DIR))
+                self._send_json(HTTPStatus.OK, look.read(mod_manager.MOD_BACKUPS_DIR, "gui"))
                 return
 
             made = look.asset(path)
@@ -511,7 +521,7 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 return
 
             if path == "/api/look":
-                self._send_json(HTTPStatus.OK, look.save(mod_manager.MOD_BACKUPS_DIR, body))
+                self._send_json(HTTPStatus.OK, look.save(mod_manager.MOD_BACKUPS_DIR, body, "gui"))
                 return
 
             if not action_lock.acquire(blocking=False):
@@ -548,6 +558,39 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 action_lock.release()
 
         def _action(self, path: str, body: dict[str, Any]) -> None:
+            live = self.server.live
+            if path == "/api/live":
+                # 일반 상태 조회와 다르게, 이 창에서 시작한 같은 출처의 JSON 요청만 받아요.
+                host = self.headers.get("Host", "")
+                if (self.headers.get_all("Origin") != ["http://" + host]
+                        or self.headers.get_all("Host") != [host]
+                        or self.headers.get_all("Sec-Fetch-Site", ["same-origin"]) != ["same-origin"]):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "이 설정 창에서 직접 연결해 주세요."})
+                    return
+                try:
+                    data = live.browser(body)
+                except live_settings.LinkError as exc:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": str(exc), "refresh": exc.refresh, "retry": exc.retry})
+                else:
+                    self._send_json(HTTPStatus.OK, data)
+                return
+            if live.active and path not in ("/api/game-window", "/api/companion"):
+                self._send_json(HTTPStatus.CONFLICT, {"error": "먼저 게임과 연결한 설정 창을 닫아 주세요."})
+                return
+            if path == "/api/game-window":
+                # 창 번호나 실행 파일은 요청에서 받지 않아요. 설정에서 확인한 두칠만 찾아요.
+                try:
+                    found = mod_manager.discover_steam_game_dir(status_cache.game_dir)
+                    if not found or not mod_manager._has_game_data(found) or not (found / "Touqi.exe").is_file():
+                        raise game_window.WindowUnavailable("먼저 두칠 게임 폴더를 골라 주세요.")
+                    result = window.change(found, body)
+                except (ValueError, game_window.WindowUnavailable) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except (OSError, AttributeError):
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "게임 창을 조절하지 못했어요. 창 모드에서 다시 눌러 주세요."})
+                else:
+                    self._send_json(HTTPStatus.OK, result)
+                return
             if path == "/api/game-dir":
                 raw = str(body.get("path") or "").strip().strip('"').strip()
                 try:
@@ -663,6 +706,7 @@ def create_server(port: int = 0, game_dir: Path | None = None) -> tuple[_GuiServ
     handler = make_handler(job, game_dir)
     server = _GuiServer(("127.0.0.1", port), handler)
     server.job = job
+    server.live = live_settings.LiveLink()
     actual_port = int(server.server_address[1])
     url = f"http://127.0.0.1:{actual_port}/"
     return server, url

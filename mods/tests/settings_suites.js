@@ -311,6 +311,10 @@ tests["스킨 창: 다섯 탭의 모든 조각이 화면 안에 있고, 글자�
   };
   for (const id of ["skin", "text", "screen", "effect", "ease"]) { ui.press("tab:" + id); check(id); }
   ui.press("tab:effect").press("subtab:tone"); check("밝기");
+  ui.press("tab:text").press("letters:1"); check("글자 배치");
+  ui.press("dialogAlign:right").press("letters:2"); check("글자 먹선");
+  ui.press("edgeTint:indigo").press("shadowTint:wine").press("letters:0"); check("글자 기본");
+  assert.deepStrictEqual([draftOf(ui).dialogAlign, draftOf(ui).edgeTint, draftOf(ui).shadowTint], ["right", "indigo", "wine"]);
   ui.press("tab:text").press("font"); check("글꼴 목록");
   ui.press("listBack");
 };
@@ -1101,13 +1105,16 @@ tests["다시 초기화해 단추와 종료 함수가 교체된 화면도 한 �
   noErrors(ctx);
 };
 
-tests["저장에 실패하면 이번에 켠 동안만 먹는다고 알려요"] = () => {
+tests["저장 실패를 알리고 취소하면 미리보기까지 원래 설정으로 돌아가요"] = () => {
   const ctx = stage({}, { brokenSave: true });
   ctx.tick();
   const ui = openTab(ctx, "글자").press("따뜻한 흰색").press("적용");
-  assert.ok(ui.texts().some((t) => t.includes("저장하지 못했어요") && t.includes("이번에 켠 동안만")));
+  assert.ok(ui.texts().some((t) => t.includes("저장하지 못했어요") && t.includes("다시")));
   assert.strictEqual(ctx.__storage[CFG], undefined);
   assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().textColor, "warm");
+  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().textColor, "auto");
+  ui.press("닫기").press("닫기");
+  assert.strictEqual(ctx.__TOUQI_MODS__.getActiveCfg().textColor, "auto");
   noErrors(ctx);
 };
 
@@ -1304,7 +1311,7 @@ tests["채도를 줄이면 위쪽 카드와 대사 사이에 드러난 견본 �
   assert.ok(full.every((n, i) => dim[i] < n));
 };
 
-tests["준비 중인 항목까지 다 켜도 4탭 1쪽 완결 · 색·효과 2단 소탭 · 펼친 목록이 화면 안이고 겹침 0이에요"] = () => {
+tests["모든 탭의 소탭과 펼친 목록이 화면 안이고 눌리는 칸이 겹치지 않아요"] = () => {
   const ctx = stage({}, { all: true });
   const ui = openTab(ctx);
   const seen = new Set();
@@ -1327,6 +1334,8 @@ tests["준비 중인 항목까지 다 켜도 4탭 1쪽 완결 · 색·효과 2�
       ui.press("밝기·색조");
       check("색·효과 밝기·색조");
       ui.press("공포·속도");
+    } else if (tab === "글자") {
+      for (const sub of ["배치", "먹선", "기본"]) { ui.press(sub); check("글자 " + sub); }
     } else {
       assert.ok(!ui.btn("공포·속도"), `${tab}은 1쪽 완결이어야 해요`);
       check(tab);
@@ -1471,7 +1480,8 @@ tests["대화 창 진하기: 창에서 골라 적용하면 떠 있는 대화 창
   for (let i = 0; i < 8; i++) less();
   assert.strictEqual(draftOf(ui).dialogOpacity, 60);
   ctx.tick();
-  assert.strictEqual(box.element.alpha, 1, "적용 전에는 견본만 바뀌어요");
+  assert.strictEqual(box.element.alpha, .6, "적용 전에도 열린 게임 화면이 따라와요");
+  assert.strictEqual(ctx.__TOUQI_MODS__.getCfg().dialogOpacity, 100, "저장본은 적용 전까지 유지해요");
   ui.press("적용");
   ctx.tick();
   assert.deepStrictEqual([box.element.alpha, box.alpha, stored(ctx).dialogOpacity], [0.6, 1, 60]);
@@ -1558,7 +1568,7 @@ tests["터치가 끊기면 쪽을 넘기지 않아요. 창을 열다 틀어지�
   assert.strictEqual(bad.__logs.zIndexCalls.filter((c) => c.z === 6200).at(-1).el.disposed, true);
 };
 
-tests["내 판: 담으면 그 자리만 저장하고, 불러오면 적용해야 먹어요"] = () => {
+tests["내 판: 담으면 그 자리만 저장하고, 불러오면 바로 보여 준 뒤 적용할 때 저장해요"] = () => {
   const ctx = stage(save({ qteMult: 3, 새항목: 7 }));
   let ui = openTab(ctx, "글자").press("연분홍").press("색·효과").pick("대사 속도", "빠르게").press("스킨");
   ui.pick("내 판 2", "지금 모습 담기");
@@ -1570,7 +1580,8 @@ tests["내 판: 담으면 그 자리만 저장하고, 불러오면 적용해야 
   ui = openTab(again, "스킨").pick("내 판 2", "불러오기");
   assert.strictEqual(draftOf(ui).textColor, "pink");
   assert.strictEqual(draftOf(ui).qteMult, 3, "편의 기능은 안 바꿔요");
-  assert.strictEqual(again.__TOUQI_MODS__.getActiveCfg().textColor, "auto");
+  assert.strictEqual(again.__TOUQI_MODS__.getActiveCfg().textColor, "pink");
+  assert.strictEqual(again.__TOUQI_MODS__.getCfg().textColor, "auto");
   ui.press("적용");
   assert.strictEqual(stored(again).textSpeed, "fast");
   ui.press("전체 초기화").press("한 번 더 누르면 초기화");
@@ -1893,6 +1904,9 @@ tests["재료 안내 복원 · 미리보기 예외 격리 · 슬라이더 손잡
       ui5.texts().forEach((s) => seen.add(s));
       ui5.press("공포·속도");
     }
+    if (t.id === "text") {
+      for (const sub of ["배치", "먹선", "기본"]) ui5.press(sub).texts().forEach((s) => seen.add(s));
+    }
     byTab[t.id] = seen;
   }
   for (const opt of ctx5.__TOUQI_MODS__.schema.options) {
@@ -1900,6 +1914,115 @@ tests["재료 안내 복원 · 미리보기 예외 격리 · 슬라이더 손잡
     assert.ok(byTab[opt.tab].has(opt.label) || byTab[opt.tab].has(SHORT[opt.key]), `${opt.tab} 탭에 ${opt.key}(${opt.label}) 가 빠져 있어요`);
   }
   noErrors(ctx5);
+};
+
+tests["도트 대사 크기를 한 칸씩 바꿔도 견본 끝 글자가 사라지지 않아요"] = () => {
+  for (const percent of [85, 99, 100, 101, 120]) {
+    const ctx = stage(save({ v: 3, font: "pixel", dialogAlign: "right", dialogScale: percent, letterSpacing: 5 }), {
+      all: true,
+      engine(c) { c.SAL_setElementScale = (el, sx, sy) => Object.assign(el, { sx, sy }); }
+    });
+    const ui = openTab(ctx, "글자").press("배치");
+    const rows = ui.sys._touqiModal.childList.filter(n => n.useBitmapFont && n.y > 150 && n.y < 260);
+    assert.ok(rows.some(n => n.text === "."), "문장 끝이 있어야 해요 " + percent);
+    for (const n of rows) assert.ok(Math.abs((n.element.sy || 1) - percent / 100) < .001, "글자 크기 " + percent);
+    noErrors(ctx);
+  }
+};
+
+tests["스킨 글자 세부 조절 후 페이지와 드래그 설정을 유지해요"] = () => {
+  const ctx = stripStage();
+  const ui = openTab(ctx).press("tab:text").press("letters:1");
+  const track = (id) => ui.sys._touqiModal.childList.find(n => n.text === id);
+  function adjust(label, x) {
+    const row = track(label);
+    const cy = row.y + 11;
+    ctx.drag(ui, [[550, cy], [x, cy]]);
+    ctx.tick();
+  }
+  adjust("대사 크기", 793);
+  assert.equal(draftOf(ui).dialogScale, 120);
+  ui.press("letters:2").press("textShadow:strong");
+  adjust("그림자 좌우", 463);
+  assert.equal(draftOf(ui).shadowX, -5);
+  ui.press("apply");
+  assert.equal(ctx.__TOUQI_MODS__.getCfg().shadowX, -5);
+  ui.press("tab:effect").press("subtab:tone").press("tab:text");
+  assert.ok(ui.btn("font") && !ui.btn("shadowTint:ink"));
+  noErrors(ctx);
+};
+
+tests["띠형 창의 화면 글꼴에도 고른 먹선이 보이고 적용 전 설정은 그대로예요"] = () => {
+  const ctx = stage(save({ shape: "maedan", theme: "meok", font: "engine", textColor: "white", v: 3 }), {
+    disk: STRIP_DISK, index: { ...STRIP_INDEX, have: STRIP_INDEX.have.concat("fonts/engine"), engineFont: { space: 0.3 } },
+    engine(c) {
+      c.SAL_setElementScale = () => {};
+      c.SAL_setTextStyle = (el, style) => { el.style = style; };
+      c.SAL_setTextFont = () => {};
+    }
+  });
+  const ui = openTab(ctx).press("tab:text").press("letters:2").press("edgeTint:indigo");
+  const letters = ui.sys._touqiModal.childList.filter(n => n.useBitmapFont && n.y > 420 && n.text);
+  assert.ok(letters.length > 25);
+  assert.ok(letters.every(n => n.element.style?.color.b > n.element.style?.color.r));
+  assert.equal(ctx.__TOUQI_MODS__.getCfg().edgeTint, "ink");
+  noErrors(ctx);
+};
+
+tests["일반 창과 띠형 창의 미적용 먹선 색·두께·농도, 음수·제로 그림자가 견본에 바로 보여요"] = () => {
+  for (const strip of [false, true]) {
+    const ctx = stage(save({ shape: strip ? "maedan" : "original", theme: strip ? "meok" : "original",
+      font: "engine", textColor: "white", textShadow: "soft", shadowX: -5, shadowY: -5, v: 3 }), {
+      disk: STRIP_DISK.filter(f => !f.endsWith("title-text.png")),
+      index: { ...STRIP_INDEX, have: STRIP_INDEX.have.concat("fonts/engine"), engineFont: { space: 0.3 } },
+      engine(c) {
+        c.SAL_setElementScale = () => {};
+        c.SAL_setTextStyle = (el, style) => { el.style = style; };
+        c.SAL_setTextFont = () => {};
+      }
+    });
+    const ui = openTab(ctx).press(strip ? "tab:text" : "글자");
+    if (strip) {
+      const label = ui.sys._touqiModal.childList.find(n => n.text === "글자");
+      assert.ok(label.y + label.textHeight <= ui.btn("letters:0").y);
+    }
+    ctx.tap("pgdn");
+    assert.ok(ui.texts().includes("문단 간격"));
+    ctx.tap("pgdn");
+    assert.ok(ui.texts().includes("외곽선 색"));
+    const glyphs = () => ui.sys._touqiModal.childList.filter(n => n.useBitmapFont && n.y > (strip ? 410 : 145) && n.text);
+    const offset = () => {
+      const [shadow, glyph] = glyphs();
+      assert.equal(shadow.text, glyph.text);
+      return [shadow.x - glyph.x, shadow.y - glyph.y];
+    };
+    assert.deepStrictEqual(offset(), [-5, -5]);
+    if (strip) ui.press("edgeTint:indigo");
+    else ui.pick("외곽선 색", "쪽빛");
+    const adjust = (name, pct) => {
+      const label = ui.sys._touqiModal.childList.find(n => n.text === name);
+      const y = label.y + 11;
+      const left = strip ? 463 : label.x + 112 + 34 + 6 + 8;
+      const w = strip ? 330 : 166;
+      ctx.drag(ui, [[left + 10, y], [left + w * pct, y]]);
+      ctx.tick();
+    };
+    adjust("외곽선 두께", 1);
+    adjust("외곽선 농도", 0.4);
+    const edge = glyphs()[1].element.style;
+    assert.ok(edge.color.b > edge.color.r);
+    assert.equal(edge.offsetX, 3);
+    assert.equal(edge.color.a, Math.round(draftOf(ui).edgeDensity * 1.7));
+    assert.ok(edge.color.a > 0 && edge.color.a < 170);
+    adjust("그림자 좌우", .5);
+    adjust("그림자 높이", .5);
+    assert.deepStrictEqual(offset(), [0, 0]);
+    const original = ctx.__TOUQI_MODS__.getCfg();
+    assert.deepStrictEqual([original.edgeTint, original.edgeWidth, original.edgeDensity], ["ink", 1, 100]);
+    ctx.tap("pgdn");
+    assert.ok(ui.btn(strip ? "font" : "도트"));
+    noErrors(ctx);
+  }
 };
 
 tests["안 B 색·효과 & 편의 탭 실시간 미리보기: 흔들림 · 페이드 · 움직임 정지 · QTE · [신중] · 퍼즐 · 눈알 · 소리"] = () => {

@@ -189,6 +189,8 @@
     if (!id || fileFaceOf(c) || faces[id] || !root.g || !root.tv || typeof root.SAL_setBitmapFont !== "function" || typeof root.SAL_request !== "function") return;
     loadFace(id, function () {
       if (faceIdOf(cfg) !== id) return; // 기다리던 사이에 고른 꼴을 바꿨으면 지금 화면을 그대로 둬요.
+      // 보기만 연 때는 미리보기 주인이 없어서 취소 알림도 오지 않아요.
+      if (liveOwner || activeModModal) return refreshOpenText(cfg, cfg, liveOwner ? "preview" : "commit", true);
       try { rebuildMessages(); } catch (err) { hookErrors.push("dialog: " + err.message); }
       try { rebuildChoice(true); } catch (err) { hookErrors.push("choice: " + err.message); }
     });
@@ -201,15 +203,18 @@
 
   // 글자 하나가 차지하는 폭(960×540 자리). 자간까지 넣은 값이에요
   function glyphAdvance(ch, look) {
+    // 낱말 사이는 대사 배치표에만 실어요. 이름과 메뉴의 고정 폭에는 더하지 않아요.
+    var word = ch === " " ? look.wordGap || 0 : 0;
     if (look.face && faceHas(look.face, ch)) {
       // 제 폭 글꼴의 빈칸은 원래 좁아요. 자간을 좁혀도 빈칸은 그대로 둬야 띄어쓰기가 보여요
       var gap = look.face.engine ? gapAfter(ch, look.spacing) : ch === " " ? Math.max(0, look.spacing) : look.spacing;
-      return Math.max(1, (look.face.adv[ch] / FACE_CELL * wideOf(textCfg(), look.face) + gap / GAME_CELL) * look.size);
+      return Math.max(1, (look.face.adv[ch] / FACE_CELL * wideOf(textCfg(), look.face) + (gap + word) / GAME_CELL) * look.size);
     }
     var font = root.BitmapFont && root.BitmapFont.getInstance();
     var data = font && font.bitMapDataArr && font.bitMapDataArr[encodeURIComponent(ch)];
     var w = ch === " " ? (font && font.blankSpaceW) || 6 : data ? data[3] : ch.charCodeAt(0) < 128 ? 13 : GAME_CELL;
-    return (look.spacing ? shrinkWidth(w, look.spacing) : w) * (look.wide || 1) * look.size / GAME_CELL;
+    var advance = (look.spacing ? shrinkWidth(w, look.spacing) : w) * (look.wide || 1);
+    return (word ? Math.max(1, advance + word) : advance) * look.size / GAME_CELL;
   }
 
   function textAdvance(text, look) {

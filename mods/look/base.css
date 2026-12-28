@@ -132,7 +132,7 @@ html{ height:100% } body.app{ margin:0; min-height:100dvh; display:flex; flex-di
 @media (hover:hover){ .app .ib:hover{ background:var(--soft) } }
 .app .chip[aria-pressed=true]{ background:var(--sel); border-color:var(--main-icon); color:var(--title) }
 .app .chips{ display:flex; flex-wrap:wrap; gap:var(--sk-in) var(--sk-sm) }
-.app .chips.scroll{ flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin }
+.app .chips.scroll{ flex-wrap:nowrap; overflow-x:auto }
 .app .in{ display:block; width:100%; height:var(--sk-control); margin-block:var(--sk-lining); padding:0 var(--sk-gap); border:var(--sk-hair) solid var(--line2); border-radius:var(--sk-r-control); background:var(--field); color:var(--text); font-size:var(--sk-fs); line-height:var(--sk-lh-tight) }
 .app .in::placeholder{ color:var(--muted); opacity:1 }
 .app :is(.in,.btn,.ib,.audio-play-btn,.chip,.switch,.pick-card):focus-visible{ outline:var(--sk-focus) solid var(--focus); outline-offset:1px }
@@ -167,7 +167,7 @@ html{ height:100% } body.app{ margin:0; min-height:100dvh; display:flex; flex-di
 .tq-tools{ display:flex; align-items:center; justify-content:flex-end }
 .tq-state{ grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; gap:0; min-height:26px; margin-inline:calc(-1 * var(--sk-page)) calc(var(--sk-lining) - var(--sk-page)); padding:var(--sk-row) var(--sk-page); border-top:var(--sk-hair) solid var(--line); font-size:var(--sk-fs-small); color:var(--muted) }
 .tq-state b{ color:var(--text); font-weight:var(--sk-w-bold) }
-.tabs{ grid-column:1/-1; display:flex; gap:var(--sk-sm); margin-inline:calc(-1 * var(--sk-page)) calc(var(--sk-lining) - var(--sk-page)); padding-inline:var(--sk-page); overflow-x:auto; scrollbar-width:thin; border-top:var(--sk-hair) solid var(--line) }
+.tabs{ grid-column:1/-1; display:flex; gap:var(--sk-sm); margin-inline:calc(-1 * var(--sk-page)) calc(var(--sk-lining) - var(--sk-page)); padding-inline:var(--sk-page); overflow-x:auto; border-top:var(--sk-hair) solid var(--line) }
 .app .tab{ flex:none; background:transparent; border-color:transparent }
 .tab[aria-selected=true]{ background:var(--sel); border-color:var(--main-icon); color:var(--title) }
 .tab .n{ font-size:var(--sk-fs-tiny); font-weight:var(--sk-w); color:var(--muted) }
@@ -303,7 +303,7 @@ a.btn{ text-decoration:none } .app a.ib{ text-decoration:none }
   grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
   padding:clamp(10px,3vw,26px);align-items:center;
   color:var(--bone);font:400 max(15px,var(--sk-fs))/1.52 var(--type);
-  background:radial-gradient(ellipse at center,rgb(8 6 5/.50),rgb(8 6 5/.77));
+  background:radial-gradient(ellipse at center,var(--veil-center),var(--veil-edge));
   overscroll-behavior:contain;
 }
 .app.patch-window .veil *{letter-spacing:normal;word-spacing:normal}
@@ -313,7 +313,7 @@ a.btn{ text-decoration:none } .app a.ib{ text-decoration:none }
   color:var(--bone);
   background:var(--fibre),var(--sheet);
   border:0;box-shadow:none;border-radius:0;
-  clip-path:var(--rag);scrollbar-width:thin;scrollbar-color:var(--sk-border) var(--soot);
+  clip-path:var(--rag);
   overscroll-behavior:contain;max-height:calc(min(var(--cp-vh,100dvh),100dvh) - 2 * clamp(10px,3vw,26px));
   scroll-padding-block:74px 10px;
   animation:open-page var(--sk-lift) ease-out both;
@@ -417,7 +417,7 @@ a.btn{ text-decoration:none } .app a.ib{ text-decoration:none }
 }
 .app .veil .swatch::after{
   content:"";z-index:4;background:
-    radial-gradient(circle,rgb(15 8 4/.24) .65px,transparent .8px) 0 0/3px 3px,
+    radial-gradient(circle,var(--swatch-dot) .65px,transparent .8px) 0 0/3px 3px,
     var(--fibre);pointer-events:none
 }
 .app .veil .swatch[data-hue=jusa]{--woodcut:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 76' preserveAspectRatio='none'%3E%3Cpath d='M0 46l21 6 31 8 23-14 22 7 11-9 22 6 30-13v39H0ZM0 1v4l13 4 18-1 19 8-3 1-15-6-17 2 9 4 6 7-15-9L0 12ZM88 44l8 3 6-3 8-10 4 1 1 2 8 4 7-2 4-5-3 9-7 4 1 8-21 1-1-8-9 1ZM146 -3 147 4 151 9 149 10 154 16 148 14 156 22 152 22 156 27 159 29 150 28 159 37 154 36 162 42 153 42 164 46 150 45 148 59 145 59 144 43 130 44 138 38 133 38 141 30 136 33 139 27 137 24 142 19 140 17 144 9 142 10 146 1ZM80 28 81 31 83 34 82 35 84 37 81 36 85 40 83 40 85 43 87 44 82 43 87 48 84 47 88 50 84 50 89 52 82 52 81 59 79 59 79 51 72 51 76 48 73 48 77 44 75 45 76 43 75 41 78 39 77 38 79 34 78 35 80 30ZM161 -19 162 -10 167 -3 165 -2 171 5 163 2 173 12 168 12 173 18 177 20 166 19 177 30 171 29 180 36 170 36 182 41 166 40 163 56 160 56 159 37 142 38 151 31 145 31 155 22 149 24 152 18 150 15 156 8 154 6 159 -3 156 -2 161 -13Z'/%3E%3C/svg%3E")}
@@ -508,7 +508,10 @@ a.btn{ text-decoration:none } .app a.ib{ text-decoration:none }
   }
   .app .veil .chip[aria-pressed=true]::before{background:none}
   .app .veil .hues .pick-card[aria-checked=true] .mark{display:none}
-  .app .veil .hues .pick-card[aria-checked=true] .nm::before{content:"✓";margin-right:3px}
+  .app .veil .hues .pick-card[aria-checked=true] .nm::before{
+    content:"";display:inline-block;width:.35em;height:.68em;margin:0 .4em .18em 0;
+    border:solid currentColor;border-width:0 2px 2px 0;rotate:45deg
+  }
   .app .veil .switch{forced-color-adjust:none;border:1px solid CanvasText;background:Canvas;outline:none}
   .app .veil .swatch{forced-color-adjust:none}
   .app .veil .win-head::before,.app .veil .win-head::after{display:none}
@@ -550,8 +553,103 @@ a.btn{ text-decoration:none } .app a.ib{ text-decoration:none }
 }
 /* 확대된 설명은 단추 옆 빈 자리 안에서만 스크롤해요. */
 .app.patch-window #patch-help{
-  pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;
   background:var(--stock,var(--pulp)),var(--bone);clip-path:var(--rag)
 }
 @media(max-width:260px){.app.patch-window #patch-help{padding:9px}}
 @media(forced-colors:active){.app.patch-window #patch-help{background:Canvas;clip-path:none}}
+
+/* 창 크기는 색과 달리 설정창과 컴패니언이 따로 기억해요. */
+.app .veil .window-size {
+  border-top:1px solid var(--wash); color:var(--bone);
+  font-family:var(--type); min-width:0;
+}
+.app .veil .window-toggle {
+  display:flex; align-items:center; flex-wrap:wrap; gap:4px 9px;
+  width:100%; min-height:var(--sk-tap); padding:6px 3px;
+  background:none; border:0; text-align:start; color:inherit; line-height:1.4;
+  --icon-depth:var(--bone); --icon-light:var(--ember-light);
+}
+.app .veil .window-toggle span:last-child {
+  margin-inline-start:auto; color:var(--faint); font-variant-numeric:tabular-nums;
+}
+.app .veil .window-toggle::after {
+  content:""; width:7px; height:7px; flex:none; margin-inline:3px;
+  border:solid currentColor; border-width:0 1.5px 1.5px 0; rotate:45deg;
+}
+.app .veil .window-toggle[aria-expanded=true]::after { rotate:225deg; }
+.app .veil .window-toggle:focus-visible { outline:2px dashed var(--bone); outline-offset:2px; }
+.app .veil .window-options:not([hidden]) {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding:3px 0 8px;
+}
+.app .veil .window-options :is(.btn,.in) {
+  font-variant-numeric:tabular-nums; max-width:100%; min-width:0; width:100%;
+}
+.app .veil .window-options .opt { justify-content:space-between; }
+.app .veil .window-pair:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 10px; }
+.app .veil .window-pair label { display:grid; gap:4px; color:var(--faint); }
+.app .veil .window-options .in:disabled { opacity:.65; }
+@media(max-width:300px){
+  .app .veil .window-pair:not([hidden]) { grid-template-columns:minmax(0,1fr); }
+  .app .veil .window-toggle span:last-child { flex-basis:100%; order:2; }
+  .app .veil .window-toggle::after { margin-inline-start:auto; }
+}
+.app .veil .window-size { scroll-margin-block:8px; }
+.app .veil .window-size .btn.pri { color:var(--on-main); }
+.app .veil .window-size .btn.pri::before { background:var(--fibre),var(--main); border:4px double var(--on-main); }
+.app .veil .window-size option { color:var(--bone); background:var(--soot); }
+@media(forced-colors:active) {
+  .app .veil .window-toggle, .app .veil .window-size .btn { border:1px solid ButtonText; }
+}
+
+/* 두칠의 검은 종이 위로 주사·지전 금빛·이끼 초록의 책갈피가 움직여요.
+   손가락으로 쓰는 화면은 원래 덧대는 막대를, 고대비는 시스템 색과 폭을 그대로 써요. */
+:root[data-window-kind]:has(> .app > .veil:not([hidden])) { overflow:hidden; }
+/* 본문 전체가 움직이는 화면에서만 모달 뒤의 막대 자리를 지켜요. */
+:root[data-window-kind=companion] { scrollbar-gutter:stable; background-color:var(--strip); }
+@media(max-height:480px) {
+  :root[data-window-kind=gui] { scrollbar-gutter:stable; background-color:var(--strip); }
+}
+@media (forced-colors:none) {
+  :root[data-window-kind] {
+    --bar-ink:var(--strip);
+    --bar-tab:var(--strip-icon);
+    --bar-thread:color-mix(in srgb,var(--bar-tab) 38%,var(--bar-ink));
+    --bar-size:14px;
+    scrollbar-color:var(--bar-tab) var(--bar-ink);
+  }
+  @media(max-width:480px) {
+    :root[data-window-kind] { --bar-size:12px; }
+  }
+  @media(pointer:fine) {
+    @supports selector(::-webkit-scrollbar) {
+      /* Chromium에서는 표준 색이 auto일 때 이 모양을 써요. */
+      :root[data-window-kind] { scrollbar-color:auto; }
+      :where(html[data-window-kind],html[data-window-kind] *)::-webkit-scrollbar {
+        width:var(--bar-size); height:var(--bar-size);
+      }
+      :where(html[data-window-kind],html[data-window-kind] *)::-webkit-scrollbar-track {
+        background:linear-gradient(var(--bar-thread),var(--bar-thread)) center/2px 100% no-repeat var(--bar-ink);
+      }
+      :where(html[data-window-kind],html[data-window-kind] *)::-webkit-scrollbar-track:horizontal { background-size:100% 2px; }
+      :where(html[data-window-kind],html[data-window-kind] *)::-webkit-scrollbar-corner {
+        background:var(--bar-ink);
+      }
+      :where(html[data-window-kind],html[data-window-kind] *)::-webkit-scrollbar-thumb {
+        min-width:32px; min-height:32px;
+        border:2px solid var(--bar-ink); border-radius:5px 0;
+        background:repeating-linear-gradient(var(--bar-ink) 0 1px,transparent 1px 3px) center/60% 7px no-repeat var(--bar-tab);
+      }
+      :where(html[data-window-kind],html[data-window-kind] *)::-webkit-scrollbar-thumb:horizontal {
+        background-image:repeating-linear-gradient(90deg,var(--bar-ink) 0 1px,transparent 1px 3px);
+        background-size:7px 60%;
+      }
+      :where(html[data-window-kind],html[data-window-kind] *)::-webkit-scrollbar-thumb:hover {
+        background-color:var(--strip-text);
+      }
+      :where(html[data-window-kind],html[data-window-kind] *)::-webkit-scrollbar-thumb:active {
+        background-color:var(--strip-pair);
+      }
+    }
+  }
+}

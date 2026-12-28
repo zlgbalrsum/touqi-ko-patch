@@ -157,7 +157,7 @@ body.app .tq-top.mid{
 }
 .pages{
   min-height:0;min-width:0;overflow:auto;
-  scrollbar-width:thin;scrollbar-color:var(--sk-border) transparent;scroll-padding:10px;overscroll-behavior:contain
+  scroll-padding:10px;overscroll-behavior:contain
 }
 .app .pages .tq-main{animation:leaf-in .22s ease-out;width:100%;max-width:none;padding:8px 15px 14px;gap:14px}
 @keyframes leaf-in{from{opacity:.35;transform:translateY(6px)}}

@@ -86,6 +86,7 @@
 
   var hooks = { apply: [], path: [], tick: [], preview: [] };
   var hookErrors = [];
+  var hookFailures = 0; // 오류 목록이 가득 차도 미리보기 실패를 놓치지 않아요.
   var MAX_HOOK_FAILS = 3;
 
   function addHook(kind, fn) {
@@ -107,6 +108,7 @@
         if (untilFound && got) return got;
       } catch (err) {
         h.fails += 1;
+        hookFailures++;
         if (hookErrors.length < 20) hookErrors.push(kind + ": " + String((err && err.message) || err));
       }
     }

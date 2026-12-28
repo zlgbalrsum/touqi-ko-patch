@@ -144,6 +144,9 @@
       }
       if (look) patchFontMeasure();
       var res = withInk(look, function () { return talk.apply(msg, args); });
+      var name = msg.nameText;
+      msg._touqiNameStart = name && name.text ? { text: name.text, x: name.x, y: name.y,
+        line: name.lineHeight, color: name._touqiRawColor } : null;
       try { placeName(msg, t, look); } catch (_e) {}
       return res;
     };
@@ -318,6 +321,7 @@
         var args = arguments;
         var look = inkFor(cfg, "choice") || (shapeOf(cfg) ? { face: null, size: GAME_CELL, spacing: 0 } : null);
         tc._touqiChoice = Array.prototype.slice.call(args);
+        tc._touqiChoicePending = false;
         tc._touqiBar = null; // 앞의 선택지에 붙은 시간 막대를 다음 선택지에 옮기지 않아요
         tc._touqiApart = Boolean(look);
         tc._touqiPlaced = false;
@@ -363,23 +367,85 @@
   // 선택지 모습이 바뀐 때만 다시 만들고 가장 최근에 표시한 남은 시간을 이어 가요
   function rebuildChoice(changed) {
     var tc = root.tv && root.tv.canvas && root.tv.canvas.TextChoice;
-    if (!changed || !tc || !tc.waiting || !tc._touqiChoice) return;
+    if (!tc || !tc.waiting || !tc._touqiChoice || (!changed && !tc._touqiChoicePending)) return;
     var bar = tc._touqiBar;
-    tc.initChoice.apply(tc, tc._touqiChoice);
-    if (bar) tc.setupTimeBar.apply(tc, bar);
+    try {
+      tc.initChoice.apply(tc, tc._touqiChoice);
+      if (bar) tc.setupTimeBar.apply(tc, bar);
+      tc._touqiChoicePending = false;
+    } catch (err) {
+      tc._touqiChoicePending = true;
+      throw err;
+    } finally {
+      if (bar && !tc._touqiBar && tc.waiting) tc._touqiBar = bar;
+    }
   }
 
-  onApply(function (c, before) {
+  function textDifference(before, c) {
     var now = shapeOf(c);
-    var changed = now !== shapeOf(before) || readyFace(c) !== readyFace(before) || c.textWide !== before.textWide || (fileFaceOf(c) && (c.fontSize !== before.fontSize || c.fontWeight !== before.fontWeight));
+    var changed = now !== shapeOf(before) || readyFace(c) !== readyFace(before) || c.textWide !== before.textWide ||
+      ((fileFaceOf(c) || fileFaceOf(before)) && (c.fontSize !== before.fontSize || c.fontWeight !== before.fontWeight || c.sharpText !== before.sharpText));
     var dialogPalChanged = c.theme !== before.theme;
     var recolored = Boolean(now) ? dialogPalChanged : !sameValue(dialogRgb(c, true), dialogRgb(before, true));
     var textChanged = c.letterSpacing !== before.letterSpacing || c.lineHeight !== before.lineHeight ||
       c.textColor !== before.textColor || c.textShadow !== before.textShadow;
-    if (changed || recolored || textChanged) rebuildMessages();
+    var edges = c.textOutline !== before.textOutline || c.edgeWidth !== before.edgeWidth ||
+      c.edgeDensity !== before.edgeDensity || c.edgeTint !== before.edgeTint;
+    var detail = c.shadowTint !== before.shadowTint || c.shadowX !== before.shadowX ||
+      c.shadowY !== before.shadowY || c.shadowDensity !== before.shadowDensity ||
+      c.dialogScale !== before.dialogScale || c.wordGap !== before.wordGap ||
+      c.paragraphGap !== before.paragraphGap || c.dialogAlign !== before.dialogAlign || c.dialogInset !== before.dialogInset;
     var choiceChanged = changed || c.letterSpacing !== before.letterSpacing || c.textColor !== before.textColor ||
       c.textShadow !== before.textShadow || dialogPalChanged;
-    rebuildChoice(choiceChanged);
+    return { message: changed || recolored || textChanged || edges || detail, choice: choiceChanged || edges };
+  }
+
+  // 같은 이름표를 여러 번 옮겨도 중심이 밀리지 않게 첫 배치부터 다시 재요.
+  function refreshName(msg) {
+    var start = msg._touqiNameStart;
+    var name = msg.nameText;
+    if (!start || !name || !msg._touqiTalk || !name.setText || !name.setPosition) return;
+    var look = inkFor(cfg, "name_tag");
+    if (look) patchFontMeasure();
+    keepInk(name, look);
+    name.isVertical = false;
+    if (start.line !== undefined) name.lineHeight = start.line;
+    name.setText(start.text);
+    name.setPosition(start.x, start.y);
+    if (start.color != null && name.setColor) name.setColor(start.color);
+    placeName(msg, msg._touqiTalk[0], look);
+  }
+
+  function visibleDialog(msg) {
+    return msg.view && msg.view.visible !== false && !msg.isRoll && (!msg.isShowing || msg.isShowing());
+  }
+
+  function refreshOpenText(before, after, phase, loaded) {
+    var diff = textDifference(before, after);
+    var canvas = root.tv && root.tv.canvas;
+    if (!canvas) return;
+    if (Array.isArray(canvas.message)) canvas.message.forEach(function (msg) {
+      if (!isLiveMessage(msg) || typeof msg._touqiRestyle !== "function") return;
+      try {
+        msg._touqiRestyle(phase, loaded || diff.message);
+      } catch (err) {
+        if (hookErrors.length < 20) hookErrors.push("글자 미리보기: " + err.message);
+      }
+      try {
+        if ((loaded || diff.choice) && visibleDialog(msg)) refreshName(msg);
+      } catch (err) {
+        if (hookErrors.length < 20) hookErrors.push("이름표 미리보기: " + err.message);
+      }
+    });
+    try { rebuildChoice(loaded || diff.choice); }
+    catch (err) { if (hookErrors.length < 20) hookErrors.push("선택지 미리보기: " + err.message); }
+  }
+
+  onApply(function (c, before) {
+    if (typeof livePhase !== "undefined" && livePhase) return;
+    var diff = textDifference(before, c);
+    if (diff.message) rebuildMessages();
+    rebuildChoice(diff.choice);
   });
 
   // ---- 엔진 화면의 자리 값(저장 · 대사 기록 · 메뉴) ----

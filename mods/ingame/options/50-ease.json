@@ -30,6 +30,7 @@
     {
       "key": "cuteAudio",
       "label": "무서운 소리",
+      "help": "이미 멈춘 소리는 다시 돌릴 수 없어 저장할 때 바로 바뀌어요.",
       "type": "choice",
       "values": [
         { "value": "off", "text": "원작" },

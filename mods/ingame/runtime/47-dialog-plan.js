@@ -160,10 +160,38 @@
 
   // o = { x, y: 첫 글자 자리, look: { face, size, spacing }, step: 바라는 줄 간격, right, top, bottom, limit: 인물 앞, reflow, boxed: 꼴의 창 안인지, back: 꼴의 창 안에서 왼쪽으로 물러날 수 있는 끝(원작 자리) }
   // 돌려주는 값 = { at: [[x, y], …], chars, spacing, step, lines }
+  function alignOffset(align, room, used) {
+    var left = Math.max(0, room - used);
+    return align === "right" ? left : align === "center" ? left / 2 : 0;
+  }
+
   function planDialog(text, o) {
     var lines = readDialog(text);
     if (!lines) return null;
     while (lines.length > 1 && !lines[lines.length - 1].length) lines.pop();
+    var custom = o.inset || o.paragraphGap || o.look.wordGap || (o.align && o.align !== "left") ||
+      (o.originalSize && o.originalSize !== o.look.size);
+    if (custom) {
+      var tuned = solveDialog(lines, o, true);
+      if (tuned) return tuned;
+      // 여백과 간격을 먼저 양보해요. 그래도 넘치는 대사에서만 원래 크기로 돌아가요.
+      var base = {};
+      for (var k in o) if (hasOwn(o, k)) base[k] = o[k];
+      base.inset = base.paragraphGap = 0;
+      // 문단 간격은 아래 attempt에서 남는 높이만 써서 별도 재시도가 필요 없어요.
+      if (o.inset || o.look.wordGap) {
+        base.look = { face: o.look.face, spacing: o.look.spacing, size: o.look.size, wide: o.look.wide };
+        var roomy = solveDialog(lines, base, true);
+        if (roomy) return roomy;
+      }
+      base.look = { face: o.look.face, spacing: o.look.spacing, size: o.originalSize || o.look.size, wide: o.look.wide };
+      return solveDialog(lines, base, false);
+    }
+    return solveDialog(lines, o, false);
+  }
+
+  function solveDialog(lines, o, custom) {
+    var inset = custom ? o.inset || 0 : 0;
     var plain = { face: null, size: GAME_CELL, spacing: 0 };
     var wasWide = Math.max.apply(null, lines.map(function (l) { return lineWidth(l, plain); }));
     var wasBottom = o.y0 + (lines.length - 1) * FONT_LINE_STEP + GAME_CELL;
@@ -176,14 +204,29 @@
 
     function attempt(spacing, size, tight) {
       var look = { face: o.look.face, size: size, spacing: spacing, wide: o.look.wide };
-      var least = Math.min(o.step, look.face ? size + LINE_AIR : tight ? size : 30);
+      if (o.look.wordGap) look.wordGap = o.look.wordGap;
+      var firstStep = custom ? Math.max(Math.ceil(size) + 1, o.step) : o.step;
+      var least = Math.min(firstStep, look.face ? size + LINE_AIR : tight ? size : Math.max(size, 30));
       var rows = [];
-      base.forEach(function (l) { rows = rows.concat(l.length ? wrapLine(l, look, room) : [l]); });
+      var paragraph = [];
+      base.forEach(function (l, index) {
+        (l.length ? wrapLine(l, look, room) : [l]).forEach(function (line) {
+          rows.push(line);
+          paragraph.push(index);
+        });
+      });
       var n = rows.length - 1;
       var wide = Math.max.apply(null, rows.map(function (l) { return lineWidth(l, look); }));
-      for (var step = o.step; step >= least; step--) {
-        var up = Math.max(0, o.y + n * step + size - bottom);
-        if (up === 0 || (o.y > o.top && o.y - up >= o.top)) return { rows: rows, look: look, step: step, y: o.y - up, fits: wide <= room + 0.5 };
+      for (var step = firstStep; step >= least; step--) {
+        var total = n * step + size;
+        var space = bottom - Math.min(o.top, o.y) - total;
+        if (space < 0) continue;
+        // 원래 문단 사이에만 남는 높이만큼 벌려요. 자동으로 접힌 줄은 같은 문단이에요.
+        var gap = custom && paragraph[n] ? Math.min(o.paragraphGap || 0, Math.floor(space / paragraph[n])) : 0;
+        var extra = gap * paragraph[n];
+        var up = Math.max(0, o.y + total + extra - bottom);
+        return { rows: rows, look: look, step: step, y: o.y - up, fits: wide <= room + 0.5,
+          paragraph: paragraph, gap: gap, extra: extra };
       }
       return null;
     }
@@ -193,6 +236,12 @@
     function solve(start, all, small) {
       x = start;
       room = Math.max(o.boxed ? Math.min(o.x0 + wasWide, o.right) : o.x0 + wasWide, Math.min(o.right, o.limit)) - x;
+      if (custom) {
+        // 인물 앞까지 남은 폭이 더 좁아도 원래 대사가 차지하던 자리는 창 안에서 지켜요.
+        room = Math.min(room, o.right - start) - 2 * inset;
+        x += inset;
+        if (room < o.look.size) return null;
+      }
       bottom = o.boxed ? o.bottom : Math.max(o.bottom, Math.min(540, wasBottom));
       var got = null;
       if (o.look.face) {
@@ -283,9 +332,9 @@
         bottom = 540;
         for (var pass = 0; !got && pass < 2; pass++) {
           if (pass) {
-            if (!(o.back < x)) break;
-            room += x - o.back;
-            x = o.back;
+            if (!(o.back + inset < x)) break;
+            room += x - o.back - inset;
+            x = o.back + inset;
           }
           for (var gap = want; !got && gap >= Math.min(want, FACE_TIGHTEST); gap--) {
             got = attempt(gap, Math.min(o.look.size, PLAN_SMALLEST));
@@ -295,6 +344,7 @@
       }
       if (!got) x = Math.max(o.back, Math.min(x, o.right - wasWide));
     }
+    if (custom && (!got || !got.fits)) return null;
     if (!got) {
       // 그래도 안 되면 원문 줄 그대로, 원작 간격으로 놓아요
       got = { rows: lines, look: { face: o.look.face, size: o.look.size, spacing: 0, wide: o.look.wide }, step: Math.min(o.step, FONT_LINE_STEP), y: o.y };
@@ -302,13 +352,14 @@
     }
     // 한 줄이 넓어져 줄 수가 줄면, 줄어든 만큼의 절반을 내려서 창 가운데에 둬요
     var fewer = lines.length - got.rows.length;
-    if (o.boxed && fewer > 0) got.y = Math.max(got.y, Math.min(got.y + fewer * got.step / 2, bottom - (got.rows.length - 1) * got.step - got.look.size));
+    if (o.boxed && fewer > 0) got.y = Math.max(got.y, Math.min(got.y + fewer * got.step / 2, bottom - (got.rows.length - 1) * got.step - got.look.size - (got.extra || 0)));
     var plan = { at: [], chars: [], spacing: got.look.spacing, step: got.step, lines: got.rows.length, look: got.look, dead: false };
     var snap = o.look.face || (o.look.wide || 1) !== 1 || got.look.size !== GAME_CELL ? 2 : 1; // 반 칸까지 써요(52칸 글자의 한 점)
     got.rows.forEach(function (row, n) {
-      var left = x;
+      var left = x + (custom ? alignOffset(o.align, room, lineWidth(row, got.look)) : 0);
+      var top = got.y + n * got.step + (got.gap ? got.gap * got.paragraph[n] : 0);
       row.forEach(function (g) {
-        plan.at[g.i] = [Math.round(left * snap) / snap, Math.round(got.y + n * got.step)];
+        plan.at[g.i] = [Math.round(left * snap) / snap, Math.round(top)];
         plan.chars[g.i] = g.ch;
         left += glyphAdvance(g.ch, got.look);
       });

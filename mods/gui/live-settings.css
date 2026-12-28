@@ -1,0 +1,45 @@
+.app .live-call{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.app .live-call .hint{flex:1 1 18em}
+.app .veil>.dialog.live-dialog{max-width:670px;overflow:auto}
+.app .live-dialog .live-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.live-intro ol{margin:0;padding-inline-start:1.45em}
+.live-intro li{margin-bottom:.55em}
+.live-intro .live-mark{display:inline-block;border:1px solid var(--faint);padding:6px 12px;margin:8px 12px 8px 0;
+  color:var(--ember-light);font-size:1.15em;font-variant-numeric:tabular-nums}
+.live-intro .hint{margin-block:10px 0}
+.live-groups,.live-actions{display:flex;flex-wrap:wrap;gap:6px}
+.app .veil .live-groups .btn{flex:1 1 auto;min-width:3.2em;padding-inline:8px}
+.app .veil .live-panel .btn:is([aria-pressed=true],[aria-checked=true],.pri){color:var(--on-main)}
+.app .veil .live-panel .btn:is([aria-pressed=true],[aria-checked=true],.pri)::before{
+  background:var(--fibre),var(--main);border:4px double var(--on-main)}
+.live-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,40%);gap:14px;
+  padding:10px 4px;align-items:center;border-bottom:1px solid var(--wash)}
+.live-row label{display:block;font-weight:700}
+.live-row small{display:block}
+.live-row.live-changed label::after{content:" · 변경";color:var(--ember-light);font-size:.86em}
+.live-row.live-unavailable label::after{content:" · 지금은 잠김";font-size:.86em}
+.app .veil .live-row select.in{width:100%;min-width:0;max-width:100%;padding-inline:5px;appearance:auto;
+  min-height:var(--sk-tap);text-overflow:ellipsis;background:var(--soot)}
+.live-row .live-toggle{justify-self:end}
+.live-slider{display:flex;align-items:center;gap:8px}
+.live-slider output{min-width:3.5em;text-align:end}
+.live-slider input[type=range]{flex:1 1 auto;min-width:0;width:100%;height:var(--sk-tap);padding:0;margin:0;accent-color:var(--ember-light);cursor:pointer}
+.live-slider input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.live-slider input:disabled{cursor:default}
+.live-panel>.hint{margin:0}
+.app .veil .live-panel .live-actions{justify-content:flex-end;position:sticky;bottom:0;isolation:isolate;
+  padding-block:7px;background:var(--fibre),var(--sheet);z-index:1}
+.app .veil .live-panel .live-actions .btn:first-child{margin-right:auto}
+.live-dialog .live-row :is(input,select,button){scroll-margin-block:75px}
+.app .live-panel [hidden]{display:none!important}
+@media(max-width:530px){
+  .live-row{grid-template-columns:minmax(0,1fr);gap:4px}
+  .live-row .live-toggle{justify-self:stretch}
+  .app .veil .live-panel .live-actions{position:static}
+  .app .veil .live-panel .live-actions .btn{flex:1 1 7em}
+}
+@media(max-height:420px){.app .veil .live-panel .live-actions{position:static}}
+@media(forced-colors:active){
+  .app .veil .live-panel .btn:is([aria-pressed=true],[aria-checked=true]){outline:3px solid Highlight}
+  .live-slider input[type=range]{accent-color:auto}
+}

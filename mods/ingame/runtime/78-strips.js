@@ -155,7 +155,8 @@
     });
     var tabLabel = SCHEMA.tabs.filter(function (t) { return t.id === s.tab; })[0].label;
     var listOpt = s.list && OPTION_BY_KEY[s.list.key];
-    if (listOpt || !art("title-" + s.tab, 15, s.tab === "effect" ? 129 : 165)) text(listOpt ? listOpt.label : tabLabel, 28, ink, 34, 232);
+    var divided = !listOpt && (s.tab === "effect" || s.tab === "text");
+    if (listOpt || !art("title-" + s.tab, 15, divided ? 129 : 165)) text(listOpt ? listOpt.label : tabLabel, 28, ink, 34, divided ? 210 : 232);
 
     // 적용 · 닫기 · 처음 값으로
     var changed = m.changedCount();
@@ -166,6 +167,8 @@
       action("close", s.asking === "close" ? "그냥 닫기" : "닫기", 128 + GAP, 309, 96, m.requestClose, { ask: s.asking === "close" });
     }
     text("처음 값으로", STRIP.note, dim, 32, 350, "left", 76);
+    action("inspect", "게임 보기", 32, 402, 96, m.inspectGame);
+    action("link", m.linked ? "PC 연결 중" : "PC 연결", 128 + GAP, 402, 96, m.toggleLink, { size: STRIP.note });
     [["resetTab", "tab", "이 탭", 120, m.resetTab], ["resetAll", "all", "전부", 176 + MOD_CONTROL.row, m.resetAll]].forEach(function (r) {
       action(r[0], s.asking === r[1] ? "한 번 더" : r[2], r[3], 350, 56, r[4], { size: STRIP.note, ask: s.asking === r[1] });
     });
@@ -175,7 +178,7 @@
     function row(label, draw, opt) { rows.push({ label: label, draw: draw, opt: opt }); }
     function segment(opt, x, cy) {
       visibleValues(opt).forEach(function (v) {
-        x = chip(opt.key + ":" + v.value, v.text, x, cy, sameValue(c[opt.key], v.value), function () { m.pick(opt, v); }, { faded: !valueReady(opt, v) });
+        x = chip(opt.key + ":" + v.value, v.text, x, cy, sameValue(c[opt.key], v.value), function () { m.pick(opt, v); }, { faded: !valueReady(opt, v), swatch: swatchOf(opt, v) });
       });
       return x;
     }
@@ -266,14 +269,25 @@
         });
       });
     } else if (s.tab === "text") {
-      drawer(O.font);
-      pair(O.fontWeight, O.fontSize, "크기", 640);
-      drawer(O.textColor);
-      pair(O.textOutline, O.textShadow, "그림자", 676);
-      bar(O.letterSpacing);
-      bar(O.textWide);
-      bar(O.lineHeight);
-      bundles("text");
+      var tx = 24;
+      TEXT_PAGES.forEach(function (title, i) { tx = chip("letters:" + i, title, tx, 262, s.page === i, function () { m.setPage(i); }); });
+      if (!s.page) {
+        drawer(O.font);
+        pair(O.fontWeight, O.fontSize, "크기", 640);
+        drawer(O.textColor);
+        pair(O.textOutline, O.textShadow, "그림자", 676);
+        bar(O.letterSpacing);
+        bar(O.textWide);
+        bar(O.lineHeight);
+        bundles("text");
+      } else {
+        if (s.page === 2) pair(O.textOutline, O.textShadow, "그림자", 676);
+        TEXT_ROWS[s.page].forEach(function (keys) {
+          keys.forEach(function (key) {
+            if (key !== "textOutline" && key !== "textShadow") (O[key].type === "range" ? bar : words)(O[key]);
+          });
+        });
+      }
     } else if (s.tab === "screen") {
       bar(O.dialogOpacity);
       words(O.sharpText);
@@ -314,6 +328,8 @@
 
     // 안내 한 줄
     var note = m.note(changed);
+    if (!note && s.tab === "text" && s.page === 2) note = outlineNote(c);
+    if (!note && s.tab === "text" && s.page === 1) note = "문단 간격은 자동으로 접힌 줄 사이엔 더하지 않아요";
     if (note) text(note, STRIP.note, dim, STRIP.label, STRIP.noteY, "left", STRIP.right - STRIP.label);
     m.preview();
   }
@@ -353,9 +369,18 @@
     var rgb = dialogRgb(c) || tone("text");
     var size = GAME_CELL; // 견본 함수가 꼴의 글자 크기로 바꿔 적어요
     var gap = Math.min(44, Math.max(26, Math.round(textLookOf(c).line * c.lineHeight / FONT_LINE_STEP)));
-    var rows = planPreviewRows(PREVIEW_SHORT_LINES, size, previewSpacing(c), 930 - STRIP.textX, 3, c);
+    var paragraphs = [];
+    var xText = STRIP.textX + c.dialogInset, edge = 930 - c.dialogInset;
+    var rows = planPreviewRows(PREVIEW_SHORT_LINES, size, previewSpacing(c), edge - xText, 3, c, paragraphs);
+    var glyphH = Math.ceil(sampleLook(c, size, 0, false).size);
+    var available = Math.floor((534 - STRIP.textY - glyphH) / Math.max(1, rows.length - 1));
+    gap = Math.max(glyphH + 1, Math.min(gap, available));
+    var extra = Math.min(c.paragraphGap, Math.max(0, available - gap));
     var cells = [];
-    if (tab !== "ease" && tab !== "skin") rows.forEach(function (r, i) { cells = cells.concat(drawSampleLine(box, r, STRIP.textX, STRIP.textY + i * gap, rgb, size, 940)); });
+    if (tab !== "ease" && tab !== "skin") rows.forEach(function (r, i) {
+      var y = STRIP.textY + i * gap + paragraphs[i] * extra;
+      if (y + glyphH <= 534) cells = cells.concat(drawSampleLine(box, r, xText, y, rgb, size, edge));
+    });
 
     if (tab === "skin") {
       // 고마움 글은 견본이 아니라서 고른 글꼴 · 자간 · 장평을 안 따라요. 늘 두 줄이라 아래 주소와 안 겹쳐요

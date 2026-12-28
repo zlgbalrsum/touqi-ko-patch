@@ -17,6 +17,13 @@
         var origUpdate = inst.update;
         inst.update = function () {
           var res = origUpdate.apply(this, arguments);
+          // 한 프레임에 들어온 끌기 신호는 마지막 위치로 한 번만 반영해요.
+          if (activeModModal && activeModModal._touqiFlush) {
+            try { activeModModal._touqiFlush(); } catch (_err) {
+              liveProblem = "미리보기를 갱신하지 못했어요";
+              if (activeModModal && activeModModal._touqiPreviewFailed) activeModModal._touqiPreviewFailed();
+            }
+          }
           runHook("tick", cfg);
           return res;
         };
@@ -85,6 +92,8 @@
     patchOAudioInstance(root.oaudio);
   }
   onApply(function (current, before) {
+    if (livePhase && livePhase !== "commit") return;
+    before = liveCommittedBefore || before;
     var audio = root.oaudio;
     if (current.cuteAudio !== "off" && before.cuteAudio === "off" && audio && audio._touqiMuteHorrorBgs) {
       audio._touqiMuteHorrorBgs();

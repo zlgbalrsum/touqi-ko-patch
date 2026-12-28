@@ -31,6 +31,23 @@ python tools/verify.py
 
 `pixel_fill.py --check`는 `backups/original`이 있으면 모든 글자를 원작 글꼴과 견줘요. 없으면 채운 기호만 보니, 원본 백업이 있는 작업 폴더에서 돌려요.
 
+창 크기·스크롤바·컴패니언 검색과 실시간 연결은 Windows에서 다음 순서로 확인해요. 창 시험은 사용자 게임을 실행하지 않아요. 브라우저 시험은 Edge와 Playwright를 사용하고, 모드 시험은 Node.js와 가상 게임을 사용해요.
+
+```bat
+python -B mods/tests/test_game_window.py
+python -B mods/tests/test_window_size.py
+python -B mods/tests/test_game_window_ui.py
+python -B mods/tests/test_window_size_ui.py
+python -B mods/tests/test_scrollbars.py
+python -B mods/tests/test_companion_search_ui.py
+python -B mods/tests/test_live_settings.py
+python -B mods/tests/test_live_runtime.py
+python -B mods/tests/test_live_ui.py
+python -B mods/tests/test_live_roundtrip.py
+```
+
+마지막 검사는 Edge에서 실제 설정 서버와 모드 코드를 연결하고 게임 쪽 입출력만 모의 처리해요. 두 창 승인, 드래그 중 반영, 저장 거절과 재시도, 편집 충돌과 취소를 대조해요. 실제 게임의 PC 연결과 클릭 위치를 대조하기 전에는 그 부분을 미확인으로 안내해요.
+
 새로 내려받은 사본(`git clone` · `git worktree`)에는 원본 백업 · 식자 그림 · 용어집이 없어 시험 몇 개가 멈춰요. 재료를 갖춘 작업 폴더를 이렇게 알려 주세요.
 
 ```bat

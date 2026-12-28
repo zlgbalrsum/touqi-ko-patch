@@ -205,6 +205,7 @@ const Look = (() => {
     try {
       const now = await (await fetch("/api/look", { cache: "no-store", signal: AbortSignal.timeout?.(4000) })).json();
       if (at !== picks || read !== lastRead || !now.hue) return;
+      readSize(now);
       const revision = now.soundRevision ?? (now.soundPending ? soundRevision : "0");
       const newer = soundRevision !== revision;
       soundRevision = revision;
@@ -237,6 +238,356 @@ const Look = (() => {
     f.append(l, ...kids);
     return f;
   }
+  // 일반 탭은 건드리지 않아요. '전용 창 열기'로 막 만든 빈 창에만 이 창의 표식을 줘요.
+  const paneKind = root.dataset.windowKind;
+  const paneMark = "touqi-" + paneKind + "-popup";
+  const baseSize = paneKind === "gui" ? [1280, 800] : [1366, 768];
+  const regular = { width: baseSize[0], height: baseSize[1], locked: false, fit: false, revision: 0 };
+  let pane = regular, standalone = false, paneMessage = "", pending, target, timer;
+  function validSize(s) {
+    return s && [s.width, s.height].every(n => Number.isInteger(n) && n >= 320 && n <= 7680) &&
+      Number.isSafeInteger(s.revision) && s.revision >= 0 && typeof s.locked === "boolean" && typeof s.fit === "boolean";
+  }
+  function measure() {
+    const width = window.outerWidth, height = window.outerHeight;
+    return { width, height };
+  }
+  function workArea() {
+    const { availWidth: w, availHeight: h } = screen;
+    return { width: w > 0 ? Math.min(w, 7680) : pane.width, height: h > 0 ? Math.min(h, 7680) : pane.height };
+  }
+  function bounds(s) {
+    const room = workArea();
+    return s.fit ? room : { width: Math.min(room.width, s.width), height: Math.min(room.height, s.height) };
+  }
+  const sameSize = (a, b) => Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2;
+  // Windows의 최대화된 창은 보이지 않는 양쪽 테두리만큼 작업 영역보다 커져요.
+  const fillsRoom = (size, room) => ["width", "height"].every(k => size[k] >= room[k] - 2 && size[k] <= room[k] + 24);
+  const sizeText = size => size.width + " × " + size.height;
+  function refreshSize(msg) {
+    if (msg !== undefined) paneMessage = msg;
+    const form = $("#window-size");
+    if (form) form.update();
+  }
+  function readSize(response) {
+    if (!standalone && validSize(response.windowSize) && response.windowSize.revision >= pane.revision) {
+      const advanced = response.windowSize.revision > pane.revision;
+      pane = response.windowSize;
+      saveIssue = "";
+      refreshSize(advanced ? "" : undefined);
+    }
+  }
+  // 같은 원래 탭에서 다시 열 때도 전용 창이 방금 저장한 크기와 차례를 써요.
+  // 다른 전용 창은 작성 중인 값을 지켜야 해서 알림을 받지 않아요.
+  let sizesChannel;
+  try {
+    if (paneKind && typeof BroadcastChannel !== "undefined") {
+      sizesChannel = new BroadcastChannel(paneMark);
+      sizesChannel.onmessage = e => {
+        if (standalone) return;
+        if (e.data === "closing") {
+          // 저장 응답을 받기 전에 닫힐 수 있어요. 마지막 번호는 서버에서 다시 읽어요.
+          const before = pane.revision;
+          setTimeout(() => { refresh = readSettings(); }, 300);
+          setTimeout(() => { if (pane.revision === before) refresh = readSettings(); }, 1200);
+        } else readSize({ windowSize: e.data });
+      };
+    }
+  } catch { /* 허용하지 않는 브라우저에서는 초점을 받거나 펼칠 때 서버에서 읽어요. */ }
+  // 같은 창에서 뒤이어 조절했으면 마지막 크기를 보내요. 닫을 때 앞 요청의 응답을
+  // 받기 전이라도, 저장된 값이 방금 보낸 것과 같을 때만 이어 쓸 수 있어요.
+  let writing, unconfirmed, saveIssue = "", ready = false, control = false, leaving = false;
+  function postSize(value, before) {
+    return fetch("/api/look", { method: "POST", keepalive: true, signal: leaving ? undefined : AbortSignal.timeout?.(4000),
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ windowSize: value, beforeSize: before }) });
+  }
+  async function saveSize(next) {
+    pane = next;
+    refreshSize();
+    if (writing) { pending = next; return; }
+    writing = next;
+    try {
+      const response = await postSize(next, unconfirmed), saved = await response.json();
+      if (!response.ok || !validSize(saved.windowSize)) throw new Error();
+      unconfirmed = null;
+      pane = saved.windowSize;
+      saveIssue = "";
+      if (saved.windowIssue) {
+        pending = null;
+        saveIssue = saved.windowIssue === "invalid" ? "크기를 확인하고 다시 골라 주세요." :
+          "다른 창의 선택을 유지했어요. 크기를 다시 골라 주세요.";
+        moveSize(pane);
+      }
+      sizesChannel?.postMessage(pane);
+    } catch {
+      unconfirmed = next;
+      saveIssue = "크기를 저장하지 못했어요. 지금 열린 창에만 적용돼요.";
+    } finally {
+      writing = null;
+      const change = pending;
+      pending = null;
+      if (change) saveSize({ ...change, revision: pane.revision });
+      else refreshSize();
+    }
+  }
+  // 브라우저가 창을 맞춘 순간부터 직접 조절한 값은 놓치지 않아요.
+  let finishMove, attempt, lastRoom;
+  function moveSize(wanted) {
+    if (!standalone || window.top !== window || window.name !== paneMark) return;
+    clearTimeout(timer); clearTimeout(attempt);
+    lastRoom = workArea();
+    const size = bounds(wanted);
+    target = size;
+    control = true;
+    finishMove = () => {
+      clearTimeout(attempt);
+      finishMove = null;
+      if (!sameSize(size, measure())) {
+        // 브라우저의 최소 폭이 따로 있으면 실제로 허용된 크기를 기준으로 삼아요.
+        target = measure();
+        refreshSize(fillsRoom(target, lastRoom) ? (wanted.fit ? "" : "최대화를 풀면 고른 크기로 맞출 수 있어요.") :
+          "브라우저에서 허용한 크기는 " + sizeText(target) + "예요.");
+      } else {
+        refreshSize(!wanted.fit && !sameSize(size, wanted) ? "화면에 맞춰 " + sizeText(size) + "로 줄였어요." : "");
+      }
+      $("#window-size")?.reveal();
+    };
+    try {
+      if (Number.isFinite(screen.availLeft) && Number.isFinite(screen.availTop)) {
+        const position = (at, start, room, span) => Math.max(start, Math.min(at, start + room - span));
+        const x = position(window.screenX, screen.availLeft, lastRoom.width, size.width);
+        const y = position(window.screenY, screen.availTop, lastRoom.height, size.height);
+        if (x !== window.screenX || y !== window.screenY) window.moveTo(x, y);
+      }
+      if (!sameSize(size, measure())) window.resizeTo(size.width, size.height);
+    } catch { /* 실제로 맞았는지는 위에서 확인해요. */ }
+    if (!finishMove) return;
+    if (sameSize(size, measure())) finishMove();
+    else attempt = setTimeout(finishMove, 350);
+  }
+  function manualSize() {
+    const actual = measure();
+    if (!control || finishMove || document.fullscreenElement || matchMedia("(display-mode: fullscreen)").matches) return;
+    const room = workArea(), fit = fillsRoom(actual, room);
+    if (!fit && !validSize({ ...pane, ...actual })) return;
+    if (!sameSize(lastRoom, room)) {
+      const clipped = pane.width > lastRoom.width || pane.height > lastRoom.height;
+      lastRoom = room;
+      if (pane.locked || pane.fit || clipped || !sameSize(bounds(pane), pane)) return moveSize(pane);
+    }
+    if (sameSize(target, actual)) return;
+    if (pane.locked) return moveSize(pane);
+    target = actual;
+    refreshSize("");
+    saveSize({ ...pane, ...(fit ? {} : actual), fit });
+  }
+  function resizePane() {
+    if (finishMove) {
+      if (sameSize(measure(), target)) finishMove();
+      return;
+    }
+    clearTimeout(timer);
+    timer = setTimeout(manualSize, 220);
+  }
+  function openPane(next) {
+    if (standalone) {
+      moveSize(next);
+      saveSize(next);
+      return true;
+    }
+    const { width, height } = bounds(next);
+    let other;
+    try {
+      other = open("about:blank", "_blank", "popup,width=" + width + ",height=" + height);
+      if (!other || other === window || other.closed) throw new Error();
+      other.name = paneMark;
+      other.opener = null;
+      other.sessionStorage.setItem(paneMark, JSON.stringify(next));
+      other.location.replace(location.href);
+      pane = next;
+      refreshSize("전용 창을 열었어요.");
+      return true;
+    } catch {
+      if (other && other !== window) other.close();
+      refreshSize("전용 창을 열지 못했어요. 팝업이나 브라우저 저장이 차단됐는지 확인해 주세요.");
+      return false;
+    }
+  }
+  async function startPane() {
+    let wish;
+    try {
+      if (window.name === paneMark && window.top === window && !window.opener) {
+        const raw = sessionStorage.getItem(paneMark);
+        if (raw === "open") standalone = true;
+        else if (raw) {
+          const next = JSON.parse(raw);
+          if (validSize(next)) {
+            wish = next;
+            standalone = true;
+            sessionStorage.setItem(paneMark, "open");
+          }
+        }
+      }
+    } catch { /* 저장소를 사용할 수 없으면 일반 탭으로 둬요. */ }
+    if (standalone) {
+      addEventListener("resize", resizePane);
+      addEventListener("pageshow", () => { leaving = false; });
+      addEventListener("pagehide", () => {
+        leaving = true;
+        clearTimeout(timer);
+        if (!pane.locked) manualSize();
+        if (writing && pending) {
+          postSize(pending, writing).catch(() => {});
+          pending = null;
+        } else if (!writing && unconfirmed) {
+          postSize(pane, unconfirmed).catch(() => {});
+        }
+        sizesChannel?.postMessage("closing");
+      });
+    }
+    if (wish) {
+      pane = wish;
+    } else {
+      try {
+        const saved = await (await fetch("/api/look", { cache: "no-store", signal: AbortSignal.timeout?.(4000) })).json();
+        if (!validSize(saved.windowSize)) throw new Error();
+        if (saved.windowSize.revision >= pane.revision) pane = saved.windowSize;
+      } catch {
+        saveIssue = "저장한 크기를 읽지 못했어요.";
+      }
+    }
+    ready = true;
+    refreshSize();
+    if (!standalone) return;
+    if (saveIssue) {
+      // 처음 읽지 못했을 때는 창을 그대로 둬요. 직접 움직여야만 저장을 시도해요.
+      lastRoom = workArea();
+      target = measure();
+      control = true;
+      return;
+    }
+    moveSize(pane);
+    if (wish) saveSize(pane);
+  }
+  if (paneKind) addEventListener("DOMContentLoaded", startPane);
+  function windowPicker() {
+    const box = make("div", "window-size"), open = make("button", "window-toggle"),
+      caption = make("span"), options = make("div", "window-options"),
+      presets = make("select", "in"), numbers = make("div", "window-pair"),
+      check = make("button", "switch"), row = make("div", "opt"), help = make("p", "hint"),
+      apply = make("button", "btn pri"), info = make("p", "hint"), note = make("p", "hint");
+    box.id = "window-size";
+    options.id = "window-controls";
+    options.hidden = true;
+    open.type = check.type = apply.type = "button";
+    open.setAttribute("aria-expanded", "false");
+    open.setAttribute("aria-controls", options.id);
+    open.append(icon("tablet", "s"), make("span", "", paneKind === "gui" ? "설정 창 크기" : "컴패니언 창 크기"), caption);
+    note.setAttribute("role", "status");
+    presets.setAttribute("aria-label", "전용 창 크기");
+    const add = (label, value) => presets.add(new Option(label, value));
+    add("화면에 맞춤", "fit");
+    const sizes = [[440,700],[540,800],[720,960],[800,600],[940,860],[1024,768],[1152,864],
+      [1280,720],[1280,800],[1280,960],[1366,768],[1440,900],[1536,864],[1600,900],
+      [1680,1050],[1920,1080],[1920,1200],[2048,1152],[2560,1440],[2560,1600],[3440,1440],[3840,2160]];
+    for (const [width, height] of sizes) {
+      const key = width + "x" + height;
+      add(sizeText({ width, height }), key);
+    }
+    add("직접 입력", "custom");
+    const [w, h] = ["가로", "세로"].map(title => {
+      const wrap = make("label"), field = make("input", "in");
+      field.type = "number";
+      field.inputMode = "numeric";
+      field.min = "320"; field.max = "7680"; field.required = true;
+      field.setAttribute("aria-label", title);
+      wrap.append(title, field);
+      numbers.append(wrap);
+      field.addEventListener("input", () => { presets.value = "custom"; changed(); });
+      field.addEventListener("keydown", e => {
+        if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.repeat) return;
+        e.preventDefault();
+        apply.click();
+      });
+      return field;
+    });
+    let dirty = false, editing;
+    const changed = () => {
+      if (!dirty) editing = pane;
+      dirty = true;
+    };
+    check.setAttribute("role", "switch");
+    check.setAttribute("aria-label", "창 크기 고정");
+    check.addEventListener("click", () => {
+      check.setAttribute("aria-checked", String(check.getAttribute("aria-checked") !== "true"));
+      changed();
+    });
+    row.append(make("span", "", "창 크기 고정"), check);
+    const showFields = () => {
+      const fit = presets.value === "fit";
+      if (presets.value === "custom") return;
+      const [width, height] = fit ? [workArea().width, workArea().height] : presets.value.split("x");
+      w.value = width; h.value = height;
+      w.disabled = h.disabled = fit;
+    };
+    presets.addEventListener("change", () => {
+      changed();
+      if (presets.value === "custom") {
+        w.disabled = h.disabled = false;
+        w.focus(); w.select();
+      } else showFields();
+    });
+    const edit = () => {
+      const key = pane.width + "x" + pane.height;
+      presets.value = pane.fit ? "fit" : sizes.some(s => s.join("x") === key) ? key : "custom";
+      w.disabled = h.disabled = false;
+      w.value = pane.width; h.value = pane.height;
+      showFields();
+      check.setAttribute("aria-checked", String(pane.locked));
+    };
+    box.update = () => {
+      caption.textContent = (pane.fit ? "화면에 맞춤" : sizeText(pane)) + (pane.locked ? " · 고정" : "");
+      info.textContent = standalone ? "지금 창  " + sizeText(measure()) : "다른 탭은 그대로 두고 별도 창으로 열어요.";
+      apply.disabled = !ready;
+      note.hidden = ready && !paneMessage && !saveIssue;
+      note.textContent = !ready ? "저장한 크기를 읽고 있어요." : saveIssue || paneMessage;
+      if (!dirty) edit();
+    };
+    apply.textContent = standalone ? "이 창에 적용" : "전용 창 열기";
+    help.textContent = "창 테두리를 포함한 크기예요. 직접 조절하면 마지막 크기를 기억하고, 고정하면 고른 크기로 돌아와요.";
+    apply.addEventListener("click", () => {
+      const fit = presets.value === "fit";
+      if (!fit && (!w.reportValidity() || !h.reportValidity())) return;
+      if (dirty && editing.revision !== pane.revision &&
+          (editing.width !== pane.width || editing.height !== pane.height || editing.locked !== pane.locked || editing.fit !== pane.fit)) {
+        editing = pane;
+        refreshSize("저장된 크기가 바뀌었어요. 지금 입력한 값을 적용하려면 한 번 더 눌러 주세요.");
+        return;
+      }
+      if (openPane({ ...pane, ...(fit ? {} : { width: w.valueAsNumber, height: h.valueAsNumber }), fit,
+        locked: check.getAttribute("aria-checked") === "true" })) {
+        dirty = false;
+        box.update();
+      }
+    });
+    box.reveal = () => requestAnimationFrame(() => {
+      if (!box.isConnected || options.hidden) return;
+      const head = box.closest(".dialog")?.querySelector(".win-head");
+      box.style.scrollMarginBlockStart = Math.ceil((head?.getBoundingClientRect().height || 0) + 8) + "px";
+      box.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+    open.addEventListener("click", () => {
+      options.hidden = !options.hidden;
+      open.setAttribute("aria-expanded", String(!options.hidden));
+      if (!standalone && !options.hidden) refresh = readSettings();
+      if (!options.hidden) box.reveal();
+    });
+    options.append(info, presets, numbers, row, help, apply, note);
+    box.append(open, options);
+    box.update();
+    return box;
+  }
+
   function lookPicker() {
     const hues = make("div", "picks hues");
     hues.setAttribute("role", "radiogroup");
@@ -267,7 +618,7 @@ const Look = (() => {
     const note = make("p", "hint button-sound-note");
     note.setAttribute("role", "status");
     note.hidden = !pendingSound;
-    return [group("색", hues), group("낮과 밤", tones), soundControl(), note];
+    return [group("색", hues), group("낮과 밤", tones), soundControl(), note, windowPicker()];
   }
 
   // 가로로 더 볼 수 있을 때만 세로 휠을 받아요. 끝에서는 페이지로 돌려줘요.

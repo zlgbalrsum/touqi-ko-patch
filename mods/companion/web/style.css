@@ -155,7 +155,7 @@ html{scroll-padding-top:calc(var(--header-h,150px) + 8px);scroll-padding-bottom:
 .split-layout{display:grid;grid-template-columns:minmax(308px,31fr) minmax(0,69fr);gap:clamp(24px,4.6vw,81px);align-items:start}
 .magazine .sidebar-pane{position:sticky;top:calc(var(--header-h,172px) + clamp(10px,2.3vh,30px));display:flex;flex-direction:column;min-height:0;
   height:calc(var(--cp-vh,100dvh) - var(--header-h,172px) - var(--player-h,0px) - 54px);overflow:auto;overscroll-behavior:auto;
-  scrollbar-color:var(--sk-border) transparent;scrollbar-width:thin;container:catalog/size}
+  container:catalog/size}
 .magazine .sidebar-pane .win-head,.magazine .section-title{
   color:var(--bone);display:flex;align-items:center;line-height:1.2;padding:0 5px;min-height:0;gap:12px;border:none;flex:none;margin:0 0 10px
 }
@@ -163,9 +163,11 @@ html{scroll-padding-top:calc(var(--header-h,150px) + 8px);scroll-padding-bottom:
 .magazine .sidebar-pane .win-head .stripes{margin-right:12px;height:1px;opacity:1;background:var(--redline)}
 .magazine .sidebar-pane .stripes::after{width:19px;height:19px;background:var(--sk-scarlet);mask:var(--spark);inset-inline-end:-14px}
 .pane-toolbar{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:0 6px 10px;flex:none}
-.search-wrap{position:relative}
+.search-wrap{position:relative;min-width:0}
 .app .search-wrap .ib{position:absolute;inset-inline-end:var(--sk-lining);top:50%;margin:0;translate:0 -50%}
-.app .search-wrap .in{padding-inline-end:calc(var(--sk-hit) + var(--sk-sm))}
+.app.magazine .search-wrap .ib{color:var(--bone);--icon-depth:currentColor;--icon-light:currentColor}
+.app.magazine .search-wrap .ib:hover{color:var(--ground);background:var(--bone)}
+.app.magazine .search-wrap .ib:focus-visible{outline:2px dashed var(--flame);outline-offset:-3px}
 input[type=search]::-webkit-search-cancel-button{display:none}
 .magazine .cp-main .in{
   --line2:var(--sk-border);min-width:0;border-radius:0;border:0;border-bottom:1px solid var(--ash);padding-inline:6px;
@@ -189,7 +191,7 @@ input[type=search]::-webkit-search-cancel-button{display:none}
 .magazine #forum-kind-pills{display:grid;grid-template-columns:1fr 1fr 1.5fr 1fr;gap:3px}
 .magazine #forum-kind-pills .chip{gap:4px;padding-inline:0;font-size:clamp(13px,1.12vw,16px);white-space:nowrap}
 .magazine .tag-panel{display:flex;gap:6px;align-items:start;min-width:0}
-#forum-tag-chips{flex:1;min-width:0;gap:0 2px;max-height:calc(3 * var(--sk-hit));overflow-y:auto;scrollbar-width:thin}
+#forum-tag-chips{flex:1;min-width:0;gap:0 2px;max-height:calc(3 * var(--sk-hit));overflow-y:auto}
 .magazine #forum-tag-more{flex:none;min-width:64px;padding-inline:4px;font-size:14px}
 .magazine #forum-tag-chips .chip{flex:none;max-width:100%;font-size:14px;white-space:nowrap}
 .magazine #forum-tag-chips .chip{min-width:var(--sk-tap);padding-inline:3px;color:var(--ash)}
@@ -198,7 +200,7 @@ input[type=search]::-webkit-search-cancel-button{display:none}
 .magazine .pane-toolbar>.hint{padding-left:5px}
 #graph-chapter-select{padding-right:12px}
 .magazine .item-list{
-  flex:1 0 120px;min-height:120px;padding:0 4px 22px;overflow-y:auto;scrollbar-width:thin;
+  flex:1 0 120px;min-height:120px;padding:0 4px 22px;overflow-y:auto;
   scroll-padding-block:5px 20px
 }
 /* 재생 띠나 큰 글씨로 목록 높이가 줄면 검색칸부터 마지막 글까지 한 번에 밀어요. */
@@ -331,7 +333,7 @@ mark.hl{padding-inline:1px;background:var(--gold);color:var(--ground)}
 
 
 /* 분기별 인물과 장소는 붉은 실에 꿰어 두고 선택지가 바뀌어도 좌우 순서를 지켜요. */
-.graph-breadcrumbs{display:flex;align-items:center;white-space:nowrap;overflow-x:auto;gap:6px;scrollbar-width:thin;margin-bottom:16px}
+.graph-breadcrumbs{display:flex;align-items:center;white-space:nowrap;overflow-x:auto;gap:6px;margin-bottom:16px}
 .graph-breadcrumbs .chip{flex:none;max-width:86%}
 .graph-flow-grid{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:30px;position:relative;isolation:isolate}
 .flow-col{display:flex;flex-direction:column;gap:12px;min-width:0;position:relative}
@@ -374,8 +376,8 @@ mark.hl{padding-inline:1px;background:var(--gold);color:var(--ground)}
   clip-path:var(--proof-shape);filter:sepia(.7) contrast(1.25)
 }
 .toolbar-inline,.notes-off{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
-.toolbar-inline .in{flex:1 1 210px;min-width:0;width:auto}
-.toolbar-inline select.in{flex:0 1 250px}
+.toolbar-inline>.search-wrap{flex:1 1 210px}
+.toolbar-inline select.in{flex:0 1 250px;min-width:0;width:auto}
 .card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,216px),1fr));gap:18px 22px}
 .card-grid.wide{grid-template-columns:repeat(auto-fill,minmax(min(100%,286px),1fr))}
 .card-grid>article{min-width:0}
@@ -444,7 +446,7 @@ mark.hl{padding-inline:1px;background:var(--gold);color:var(--ground)}
   .magazine .cp-main .panel-bar{padding:0 0 15px;min-height:0}
   .magazine .cp-main .panel-bar::after{height:44px;max-height:none;width:34%;bottom:auto}
   .panel-bar .section-title{width:60%;min-height:44px}
-  .toolbar-inline select.in,#tab-audio .toolbar-inline input.in{flex-basis:100%}
+  .toolbar-inline select.in,#tab-audio .toolbar-inline>.search-wrap{flex-basis:100%}
   #tab-audio .toolbar-inline .btn{flex:1}
   .card-grid{gap:12px}
   .card-grid.wide{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
@@ -560,7 +562,7 @@ mark.hl{padding-inline:1px;background:var(--gold);color:var(--ground)}
 .magazine #forum-kind-pills .chip::after{inset-inline:0}
 .magazine .cp-main .chip-label{white-space:normal;overflow-wrap:anywhere}
 .magazine #forum-tag-chips .chip{white-space:normal}
-.app.magazine .search-wrap .in:not(:placeholder-shown){padding-right:var(--sk-tap)}
+.app.magazine .search-wrap .in:not(:placeholder-shown){padding-inline-end:calc(var(--sk-hit) + var(--sk-sm))}
 @container catalog (max-width:268px){
   .magazine #forum-kind-pills{grid-template-columns:1fr 1fr 1.85fr 1fr}
   .magazine #forum-kind-pills .chip{flex-direction:column;flex-wrap:nowrap;gap:0;padding:5px 2px;min-height:var(--sk-tap);margin:0}
@@ -596,7 +598,7 @@ mark.hl{padding-inline:1px;background:var(--gold);color:var(--ground)}
 .audio-player .player-titles :is(b,span){
   white-space:normal;line-height:1.45;overflow-wrap:anywhere;overflow:visible;text-overflow:clip
 }
-.audio-player .player-titles{max-height:clamp(44px,62dvh - 142px,6em);overflow:auto;scrollbar-width:thin}
+.audio-player .player-titles{max-height:clamp(44px,62dvh - 142px,6em);overflow:auto}
 .audio-player{max-height:max(62dvh, min(190px, 100dvh));overflow:auto;overscroll-behavior:contain}
 .player-seek .num{white-space:nowrap}
 @media(max-width:490px){

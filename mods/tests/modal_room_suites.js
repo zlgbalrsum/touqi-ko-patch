@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const { buildHarness, FULL_DISK, openTab } = require("./engine_harness.js");
 const controls = require("../look/look.json").controls;
-const tabs = ["스킨","글자","화면","색·효과","밝기·색조","편의"];
+const tabs = ["스킨","글자","배치","먹선","화면","색·효과","밝기·색조","편의"];
 let tests=0;
 for (const [width,height] of [[960,540],[1280,720]]) {
   for (const theme of ["original","meok"]) {

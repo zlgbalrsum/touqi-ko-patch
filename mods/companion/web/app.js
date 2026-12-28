@@ -1964,6 +1964,45 @@ function closeModals() {
 // ---------------------------------------------------------------------------
 // 이벤트 바인딩 & 초기화
 // ---------------------------------------------------------------------------
+// 검색만 비우고 사용자가 고른 분류·장·이야기·재생 목록은 그대로 둬요.
+function bindSearch(kind, render) {
+  const input = document.getElementById(kind + "-search");
+  const button = document.getElementById(kind + "-search-clear");
+  const key = kind + "Query";
+  let composing = false;
+  const sync = () => {
+    button.hidden = !input.value;
+    if (state[key] === input.value) return;
+    state[key] = input.value;
+    render();
+  };
+  const erase = () => {
+    composing = false;
+    input.value = "";
+    input.focus({ preventScroll: true });
+    sync();
+  };
+  input.addEventListener("compositionstart", () => { composing = true; });
+  input.addEventListener("compositionend", () => { composing = false; sync(); });
+  // 받침을 고르는 중인 마지막 음절도 바로 찾고, 확정 때 같은 값이면 다시 그리지 않아요.
+  input.addEventListener("input", sync);
+  button.addEventListener("click", erase);
+  input.closest(".search-wrap").addEventListener("keydown", e => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (composing || e.isComposing || e.keyCode === 229) {
+      // 글자를 조합하는 Escape는 목록으로 돌아가는 동작에 쓰지 않아요.
+      e.stopPropagation();
+      if (!e.isComposing && e.keyCode !== 229) e.preventDefault();
+      return;
+    }
+    if (!input.value && !e.repeat) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) erase();
+  });
+  sync();
+}
+
 function bindEvents() {
   // 긴 글 목록에서도 방향키로 제목을 훑고, Enter로 읽을 글만 열어요.
   document.querySelectorAll(".item-list[role=listbox]").forEach((box) => {
@@ -2015,19 +2054,7 @@ function bindEvents() {
   });
 
   // Tab 1: 포럼 검색/필터
-  const fSearch = document.getElementById("forum-search");
-  const fClear = document.getElementById("forum-search-clear");
-  fSearch.addEventListener("input", () => {
-    state.forumQuery = fSearch.value;
-    fClear.hidden = !fSearch.value;
-    renderForumList();
-  });
-  fClear.addEventListener("click", () => {
-    fSearch.value = "";
-    state.forumQuery = "";
-    fClear.hidden = true;
-    renderForumList();
-  });
+  bindSearch("forum", renderForumList);
   document.querySelectorAll("[data-fkind]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.forumKind = btn.dataset.fkind;
@@ -2039,19 +2066,7 @@ function bindEvents() {
   });
 
   // Tab 2: 분기 지도 검색/필터
-  const gSearch = document.getElementById("graph-search");
-  const gClear = document.getElementById("graph-search-clear");
-  gSearch.addEventListener("input", () => {
-    state.graphQuery = gSearch.value;
-    gClear.hidden = !gSearch.value;
-    renderGraphList();
-  });
-  gClear.addEventListener("click", () => {
-    gSearch.value = "";
-    state.graphQuery = "";
-    gClear.hidden = true;
-    renderGraphList();
-  });
+  bindSearch("graph", renderGraphList);
   document.getElementById("graph-chapter-select").addEventListener("change", (e) => {
     state.graphChapter = e.target.value;
     renderGraphList();
@@ -2073,10 +2088,7 @@ function bindEvents() {
       renderCodex();
     });
   });
-  document.getElementById("codex-search").addEventListener("input", (e) => {
-    state.codexQuery = e.target.value;
-    renderCodex();
-  });
+  bindSearch("codex", renderCodex);
   document.getElementById("codex-chapter-filter").addEventListener("change", (e) => {
     state.codexChapter = e.target.value;
     renderCodex();
@@ -2091,10 +2103,7 @@ function bindEvents() {
       renderGlossary();
     });
   });
-  document.getElementById("glossary-search").addEventListener("input", (e) => {
-    state.glossaryQuery = e.target.value;
-    renderGlossary();
-  });
+  bindSearch("glossary", renderGlossary);
   document.getElementById("glossary-sprite-only").addEventListener("click", (e) => {
     state.glossarySpriteOnly = !state.glossarySpriteOnly;
     mark(e.currentTarget, state.glossarySpriteOnly);
@@ -2109,10 +2118,7 @@ function bindEvents() {
       renderAudioList();
     });
   });
-  document.getElementById("audio-search").addEventListener("input", (e) => {
-    state.audioQuery = e.target.value;
-    renderAudioList();
-  });
+  bindSearch("audio", renderAudioList);
   document.getElementById("btn-audio-play-all").addEventListener("click", () => {
     state.shuffle = false;
     startPlaylist(getCurrentAudioTracks(), 0);

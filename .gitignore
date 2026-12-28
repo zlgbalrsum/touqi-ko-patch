@@ -1,6 +1,8 @@
 # 원작 에셋·원문·백업·산출물은 절대 저장소에 넣지 않아요 (공개 저장소)
 backups/
 /.touqi-button-sound.json
+/.touqi-window-gui.json
+/.touqi-window-companion.json
 build/
 extract/
 images/
