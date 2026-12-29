@@ -163,6 +163,49 @@ class GameWindowTests(unittest.TestCase):
                     actual = gw.GameWindow().change(Path("."), {**PICK, "width": 16 * unit, "height": 9 * unit})
                     self.assertEqual(actual["width"] * 9, actual["height"] * 16, (scale, unit, actual))
 
+    def test_free_form_reports_client_rounding_without_clipping_or_aspect_changes(self):
+        fake = FakeDesktop()
+        request = {**PICK, "aspect": False, "width": 1201, "height": 691}
+        with patch.object(gw, "Desktop", return_value=fake):
+            game = gw.GameWindow()
+            with patch.object(fake, "apply", side_effect=lambda frame, target:
+                              FakeDesktop.apply(fake, frame, replace(target, width=target.width - 1,
+                                                                     height=target.height - 1))):
+                changed = game.change(Path("."), request)
+                self.assertEqual((changed["width"], changed["height"]), (1200, 690))
+                self.assertTrue(changed["rounded"] and changed["restore"])
+                self.assertFalse(changed["limited"] or changed["clipped"] or changed["pending"])
+            self.assertFalse(game.change(Path("."), request)["rounded"])
+            self.assertFalse(game.change(Path("."), {"action": "restore"})["rounded"])
+            self.assertEqual(fake.current, FIRST)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows 창틀 실측")
+    def test_same_process_input_indicators_do_not_look_like_extra_game_windows(self):
+        desktop = gw.Desktop(Path("."))
+        user = MagicMock()
+        # Extended styles and physical dimensions from a 150% DPI machine.
+        windows = {1: (0x28200808, 90, 90), 2: (0xe8080828, 90, 90), 3: (0x80, 300, 240)}
+
+        def inspect(hwnd, dest):
+            info = gw.ct.cast(dest, gw.ct.POINTER(gw.WindowInfo)).contents
+            info.extra, info.client.right, info.client.bottom = windows[hwnd]
+            return True
+
+        user.GetWindowInfo.side_effect = inspect
+        user.IsIconic.return_value = False
+        user.EnumWindows.side_effect = lambda callback, _: all(callback(hwnd, 0) for hwnd in windows)
+        with patch.object(desktop, "user", user), patch.object(desktop, "game_pid", return_value=44), \
+                patch.object(desktop, "measure", return_value=FIRST) as measure:
+            with self.assertRaisesRegex(gw.WindowUnavailable, "창 모드"):
+                desktop.find()
+            windows[101] = (0x20040910, 1920, 1080)
+            self.assertEqual(desktop.find(), FIRST)
+            measure.assert_called_once_with(101, 44)
+            windows[102] = (0x20040910, 960, 540)
+            with self.assertRaisesRegex(gw.WindowUnavailable, "여러 개"):
+                desktop.find()
+            user.SetWindowPos.assert_not_called()
+
     @unittest.skipUnless(sys.platform == "win32", "Windows 창틀 실측")
     def test_minimized_client_zero_still_has_restore_hint(self):
         desktop = gw.Desktop(Path("."))

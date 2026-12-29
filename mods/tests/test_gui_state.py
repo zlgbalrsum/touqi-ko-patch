@@ -150,6 +150,62 @@ class GuiStateTest(TestCase):
         self.fail_status=False
         self.assertEqual(self.ask("status")[0],200)
 
+    def test_link_during_slow_status_scan(self):
+        self.server.live = self.gui.live_settings.LiveLink(0)
+        owner = "a" * 24
+        def scan(**kw):
+            self.enter.set()
+            self.release.wait(8)
+            return self.info
+        self.fake.get_status = scan
+        result = []
+        task = threading.Thread(target=lambda: result.append(self.ask("status?fresh=1")[0]))
+        task.start()
+        try:
+            self.assertTrue(self.enter.wait(2))
+            self.assertEqual(self.ask("live", dict(window=owner, action="open", seq=1))[0], 200)
+            self.assertEqual(self.ask("live", dict(window=owner, action="read", seq=2))[0], 200)
+            self.assertEqual(self.ask("preview", {})[0], 409)
+            self.assertEqual(result, [])
+        finally:
+            self.release.set()
+            task.join(3)
+        self.assertEqual(result, [200])
+        self.assertEqual(self.ask("apply", {})[0], 409)
+        self.assertEqual(self.ask("live", dict(window=owner, action="close", seq=3))[0], 200)
+        self.assertFalse(self.call)
+
+    def test_link_blocked_before_and_during_install(self):
+        self.server.live = self.gui.live_settings.LiveLink(0)
+        checking, writing = threading.Event(), threading.Event()
+        def scan(**kw):
+            checking.set()
+            self.enter.wait(8)
+            return self.info
+        def install(*args):
+            writing.set()
+            self.release.wait(8)
+            return {}
+        self.fake.get_status = scan
+        self.gui._install_patch = install
+        result = []
+        task = threading.Thread(target=lambda: result.append(self.ask("install", {})[0]))
+        task.start()
+        try:
+            self.assertTrue(checking.wait(2))
+            self.assertEqual(self.ask("live", dict(window="b" * 24, action="open", seq=1))[0], 409)
+            self.enter.set()
+            self.assertTrue(writing.wait(2))
+            task.join(3)
+            self.assertEqual(result, [202])
+            self.assertEqual(self.ask("live", dict(window="b" * 24, action="open", seq=2))[0], 409)
+            self.assertFalse(self.server.live.active)
+        finally:
+            self.enter.set()
+            self.release.set()
+            task.join(3)
+        self.assertEqual(self.ended()["status"], "done")
+
     def test_folder_failure_keeps_previous_location(self):
         self.fail_status=True
         with mock.patch.object(Path,"is_file",return_value=True):

@@ -10,7 +10,11 @@
   }
 
   function pcStatus() {
-    return { phase: pcLink ? pcLink.phase : "off", label: pcLink ? pcLink.session.slice(-6) : "", note: pcNotice };
+    // Recompute transient blockers when a delayed settings read redraws the dialog.
+    var blocked = readingSettings ? "이전 설정을 읽고 있어요. 잠시 뒤 연결해 주세요" :
+      settingsReadFailed ? "설정으로 돌아가 적용을 눌러 이전 설정을 다시 읽어 주세요" :
+      safeMode ? "설정으로 돌아가 적용을 눌러 보호를 해제해 주세요" : "";
+    return { phase: pcLink ? pcLink.phase : "off", label: pcLink ? pcLink.session.slice(-6) : "", note: !pcLink && blocked || pcNotice };
   }
 
   function pcStop(note, quiet) {
@@ -28,7 +32,7 @@
   function pcStart() {
     if (pcLink) return false;
     if (safeMode || readingSettings || settingsReadFailed) {
-      pcUpdate("이전 설정을 읽거나 보호를 해제한 뒤 연결해 주세요");
+      pcUpdate("");
       return false;
     }
     if (typeof root.SAL_request !== "function") {
@@ -110,7 +114,7 @@
     if (!link.force && wire === link.wire) return ping;
     link.force = false;
     link.wire = wire;
-    return "&compact=" + encodeURIComponent(wire);
+    return "&compact=" + encodeURIComponent(wire) + ping;
   }
 
   function pcAction(link, packet) {
@@ -185,7 +189,8 @@
     if (link.phase === "confirm" || now < link.next) return;
     if (link.phase === "waiting") {
       link.next = now + 800;
-      return pcAsk(link, "hello?session=" + link.session, function (packet) {
+      // 엔진이 같은 주소의 첫 답을 다시 줄 수 있어, 물을 때마다 번호를 바꿔요.
+      return pcAsk(link, "hello?session=" + link.session + "&n=" + (++link.serial), function (packet) {
         if (packet.approved !== true) return;
         link.phase = "confirm";
         link.deadline = Date.now() + 40000;

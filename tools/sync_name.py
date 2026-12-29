@@ -18,8 +18,8 @@ import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -141,24 +141,26 @@ def _redraw(root: Path, stems: list[str]) -> None:
     sys.path.insert(0, str(root / "tools"))
     import build_phone_guide
 
-    box = Path.home() / ".cache" / "touqi-shot"  # 경로가 길면 브라우저가 오류 창을 띄워서 짧게 잡아요
-    box.mkdir(parents=True, exist_ok=True)
-    try:
-        for stem in stems:
+    # Each invocation owns a fresh profile. Never reuse or clear a user's cache folder.
+    with tempfile.TemporaryDirectory(prefix="tq-", ignore_cleanup_errors=True) as tmp:
+        box = Path(tmp)
+        for i, stem in enumerate(stems):
             raw = build_phone_guide.picture(stem)
             w, h = re.search(rb'viewBox="0 0 (\d+) (\d+)"', raw).groups()
-            page, shot = box / "page.html", box / "shot.png"
+            page, shot = box / f"{i}.html", box / f"{i}.png"
             page.write_bytes(b'<!doctype html><meta charset="utf-8"><style>body{margin:0}svg{display:block}</style>' + raw)
-            shot.unlink(missing_ok=True)
-            subprocess.run([exe, "--headless=new", "--noerrdialogs", "--no-first-run", "--hide-scrollbars", "--force-color-profile=srgb", f"--user-data-dir={box / 'profile'}",
-                            "--force-device-scale-factor=1.5", f"--window-size={int(w)},{int(h)}", f"--screenshot={shot}", page.as_uri()], check=True, capture_output=True, timeout=90)
+            subprocess.run([exe, "--headless=new", "--mute-audio", "--disable-background-networking", "--disable-sync",
+                            "--noerrdialogs", "--no-first-run", "--hide-scrollbars", "--force-color-profile=srgb", f"--user-data-dir={box / 'profile'}",
+                            "--force-device-scale-factor=1.5", f"--window-size={int(w)},{int(h)}", f"--screenshot={shot}", page.as_uri()],
+                           check=True, capture_output=True, timeout=90, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             for _ in range(100):  # 브라우저가 먼저 끝났다고 하고 그림을 뒤늦게 쓰기도 해요
-                if shot.is_file() and b"IEND" in shot.read_bytes()[-12:]:
+                data = shot.read_bytes() if shot.is_file() else b""
+                if data.startswith(b"\x89PNG\r\n\x1a\n") and data.endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82"):
                     break
                 time.sleep(.2)
-            (root / ART / f"{stem}.png").write_bytes(shot.read_bytes())
-    finally:
-        shutil.rmtree(box, ignore_errors=True)
+            else:
+                raise RuntimeError(f"Could not capture a complete PNG for {stem}.")
+            (root / ART / f"{stem}.png").write_bytes(data)
 
 
 def sync(root: Path = ROOT) -> list[str]:

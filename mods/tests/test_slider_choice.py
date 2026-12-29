@@ -15,11 +15,12 @@ class SliderChoice(TestCase):
             controls = {**modal_look.control_source(), "height":height, "row":row}
             with mock.patch.object(modal_look, "control_source", return_value=controls):
                 score = run_node_suite(HERE / "modal_room_suites.js")
-            self.assertEqual(score["tests"],24)
+            # Two window sizes, two palettes, five tabs and three extra pages.
+            self.assertEqual(score["tests"], 2 * 2 * (5 + 3))
 
-    def test_direction_keys_and_pad(self):
+    def test_direction_keys_pad_and_drag(self):
         proof = run_node_suite(HERE / "slider_choice_suites.js")
-        self.assertEqual(proof["tests"], 6)
+        self.assertEqual(proof["tests"], 6 + 2)
 
     def test_patch_preserves_newer_version_and_valid_choices(self):
         saved = {"font":"jua","v":3,"theme":"meok","shape":"maedan","qteMult":3,"extra":7}

@@ -87,10 +87,10 @@ def paper_style() -> bytes:
     names = ("ground", "white", "shadow", "secondary", "border", "scarlet", "gold", "lit")
     cuts = {"--leaves", "--proof-shape", "--strip-cut", "--ink-cut", "--tag-cut", "--rag"}
     try:
-        values = json.loads((gui / "skins.json").read_text(encoding="utf-8"))["_window"]
+        values = look.paper_colors(MODS_ROOT)
         rules = {f"--sk-{name}": values[name] for name in names if re.fullmatch(r"#[0-9a-fA-F]{6}", values[name])}
         rows = (gui / "gui.css").read_text(encoding="utf-8").splitlines()
-    except (OSError, KeyError, ValueError, TypeError):
+    except (OSError, ImportError, KeyError, ValueError, TypeError):
         # 설치 도중 한 장이 빠져도 나머지 기록을 읽을 수 있게 두칠 색표를 써요.
         rules, rows = {}, []
     for line in rows:

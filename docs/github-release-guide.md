@@ -38,27 +38,33 @@ python -B mods/tests/test_game_window.py
 python -B mods/tests/test_window_size.py
 python -B mods/tests/test_game_window_ui.py
 python -B mods/tests/test_window_size_ui.py
+python -B mods/tests/test_pixel_fields_ui.py
 python -B mods/tests/test_scrollbars.py
 python -B mods/tests/test_companion_search_ui.py
 python -B mods/tests/test_live_settings.py
 python -B mods/tests/test_live_runtime.py
 python -B mods/tests/test_live_ui.py
 python -B mods/tests/test_live_roundtrip.py
+python -B mods/tests/test_dialogs.py
+python -B mods/tests/test_slider_choice.py
+python -B mods/tests/test_release_cards_ui.py
 ```
 
-마지막 검사는 Edge에서 실제 설정 서버와 모드 코드를 연결하고 게임 쪽 입출력만 모의 처리해요. 두 창 승인, 드래그 중 반영, 저장 거절과 재시도, 편집 충돌과 취소를 대조해요. 실제 게임의 PC 연결과 클릭 위치를 대조하기 전에는 그 부분을 미확인으로 안내해요.
+숫자 칸 검사는 여섯 칸의 1픽셀 증감과 범위, 고대비·터치·좁은 폭·키보드 이동을 확인해요. 실시간 연결 검사는 Edge에서 실제 설정 서버와 모드 코드를 연결하고 게임 쪽 입출력만 모의 처리해요. 두 창 승인, 드래그 중 반영, 저장 거절과 재시도, 편집 충돌과 취소를 대조해요. 실제 게임의 PC 연결과 클릭 위치를 대조하기 전에는 그 부분을 미확인으로 안내해요.
 
-새로 내려받은 사본(`git clone` · `git worktree`)에는 원본 백업 · 식자 그림 · 용어집이 없어 시험 몇 개가 멈춰요. 재료를 갖춘 작업 폴더를 이렇게 알려 주세요.
+설정 불러오기가 늦을 때 원작과 테마 스킨 모두에서 연결을 확인해요. 게임 안에서는 마우스·키보드·게임패드로 같은 단추를 누를 수 있는지 확인해요. 마지막 검사는 소개 글을 PC와 휴대폰 너비로 열어 갱신 안내와 백업 경고가 잘리지 않는지, 이전 판 안내가 열리고 닫히는지 확인해요.
+
+새로 내려받은 사본(`git clone` · `git worktree`)에는 원본 백업 · 식자 그림 · 용어집이 없어 시험 몇 개가 멈춰요. 글꼴 시험에는 번역에 쓴 글자 목록인 `build/used-chars.txt`도 필요해요. 재료를 갖춘 작업 폴더를 이렇게 알려 주세요.
 
 ```bat
 set TOUQI_KO_DIR=재료를-갖춘-작업-폴더
-python mods/skins/build_skins.py --qa
+python mods/skins/build_skins.py
 python mods/skins/test_skins.py
 python mods/tests/test_qol.py
 python mods/companion/test_companion.py
 ```
 
-`tools/e2e_*.py`는 `--work-dir 재료를-갖춘-작업-폴더`를 붙여요. `python mods/skins/build_skins.py --qa`는 `test_skins.py`가 보는 견본 그림을 만들어요.
+`tools/e2e_*.py`는 `--work-dir 재료를-갖춘-작업-폴더`를 붙여요. `python mods/skins/build_skins.py`는 `test_skins.py`가 확인할 캐시를 만들어요.
 
 README · 폰 안내 · 릴리스 글의 그림은 `tools/build_readme_art.py`가 그려요. 스킨 화면을 바꿔 끼울 때는 `skin-menu.png` · `skin-talk.png` · `skin-choice.png` · `skin-save.png` · `skin-config.png` · `skin-mods.png` 여섯 장(16:9)을 한 폴더에 두고 `python tools/build_readme_art.py --shots 폴더`를 돌려요. 진짜 게임에서 찍은 것만 넣어요(설명에 「게임 화면」이라고 적혀 있어요). 먹 번짐은 `--ink`로 다시 구워요.
 
@@ -76,9 +82,12 @@ python tools/build_release.py
 
 ```bat
 python tools/e2e_install.py --zip 새.zip --old-zip 이전.zip --sandbox 빈폴더
-python tools/e2e_mods.py --zip 새.zip --old-zip touqi-ko-patch-v1.2.4.zip --prev-zip 이전.zip --old-mods 예전-모드팩-폴더 --sandbox 다른-빈폴더
-python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --sandbox 또-다른-빈폴더
+python tools/e2e_mods.py --zip 새.zip --old-zip touqi-ko-patch-v1.2.4.zip --prev-zip touqi-ko-patch-v1.4.2.zip --old-mods 예전-모드팩-폴더 --sandbox 다른-빈폴더
+python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --legacy-zip touqi-ko-patch-v1.2.4.zip --sandbox 또-다른-빈폴더
 ```
+
+- `e2e_install.py`와 `e2e_edge.py`의 `--old-zip`에는 바로 전 판을 넣어요. `e2e_edge.py`의 `--legacy-zip`은 옛 스킨 셰이더를 만드는 두 시험에만 쓰는 1.2.4예요.
+- `e2e_mods.py`의 `--old-zip`에는 옛 꾸미기가 있는 1.2.4를 넣어요. `--prev-zip`에는 옛 스킨을 옮기는 시험이면 1.4.2를, 두칠 테마를 유지하는 시험이면 1.5.2를 넣어요.
 
 `[ALL PASS]`가 나와야 올려요. 자동 시험은 실제 게임 화면을 대신하지 못하니, 바뀐 화면은 게임에서 직접 봐 주세요.
 

@@ -70,16 +70,26 @@
     }
   }
 
+  // 물음이 길면 띄어쓰기에서 두 줄로 나눠요
+  function stripLines(message, size, maxW) {
+    var words = String(message).replace(/\\n/g, "\n").split("\n");
+    if (words.length > 1 || guessTextWidth(message, size) <= maxW) return words;
+    var half = message.length / 2;
+    var cut = -1;
+    for (var i = 1; i < message.length; i++) if (message.charAt(i) === " " && (cut < 0 || Math.abs(i - half) < Math.abs(cut - half))) cut = i;
+    return cut < 0 ? [message] : [message.slice(0, cut), message.slice(cut + 1)];
+  }
+
   // ---- 모드 설정 창 ----------------------------------------------------------
+  // 스킨 화면 셋(설정 · PC 연결 · 게임 보기)이 같이 쓰는 붓. 종이 · 글자 · 단추가 어디서나 같은 모양이에요
   // m = 80-modal.js 가 넘기는 손잡이(put · place · act · pick …)
-  function renderStrips(m) {
+  function stripKit(m) {
     var c = m.draft();
     var s = m.state();
     function tone(role) { return shapeColor(c, role); }
     var ink = tone("text");
     var dim = tone("muted");
     var dark = tone("desk");
-    var red = tone("accent");
 
     function art(name, x, y) {
       var a = stripArt(c, name);
@@ -99,15 +109,15 @@
       m.put(lbl);
       return w;
     }
-    // 누르는 자리. 글자 사이도 눌리게 아주 옅은 바닥을 깔아요
-    function press(id, x, y, w, h, run, main) {
+    // 누르는 자리. 글자 사이도 눌리게 아주 옅은 바닥을 깔아요. name 은 물음 창처럼 단추를 적힌 말로 찾을 때 써요
+    function press(id, x, y, w, h, run, main, name) {
       var go = m.act(run);
       var it = m.place(id, x, y, w, h, function (fromPanel) { go(fromPanel); });
       it.main = main !== false;
       var pad = new root.OContainer(w, h);
       pad.setPosition(x, y);
       pad.addChild(root.SALGraphic(0, [0, 0, w, h], rgbCol(dark, 2)));
-      pad._touqiLabel = id;
+      pad._touqiLabel = name || id;
       pad._touqiClick = function () { playUiClickSE(); go(); };
       if (typeof root.SAL_addClick === "function") root.SAL_addClick(pad.element, pad._touqiClick);
       m.put(pad);
@@ -124,8 +134,21 @@
       if (paper) m.put(stripPaper(paper, x, top, width, KNOB));
       text(label, opts.size || STRIP.size, opts.hot ? tone("onAccent") : opts.ask ? tone("accentText") : opts.quiet ? dim : ink,
         x + width / 2, cy, "center", width - 6);
-      press(id, x, top, width, KNOB, run, opts.main === true);
+      press(id, x, top, width, KNOB, run, opts.main === true, opts.name);
     }
+    return { tone: tone, art: art, rect: rect, text: text, press: press, action: action };
+  }
+
+  function renderStrips(m) {
+    var c = m.draft();
+    var s = m.state();
+    var kit = stripKit(m);
+    var tone = kit.tone, art = kit.art, rect = kit.rect, text = kit.text, press = kit.press, action = kit.action;
+    var ink = tone("text");
+    var dim = tone("muted");
+    var dark = tone("desk");
+    var red = tone("accent");
+
     // 낱말 하나. 고른 것만 밝은 종이예요. 돌려주는 값은 다음 낱말 자리예요
     function chip(id, label, x, cy, on, run, more) {
       more = more || {};
@@ -264,7 +287,6 @@
             }, { hot: ask, quiet: empty, main: true, size: empty ? STRIP.note : STRIP.size });
             x += width + GAP;
           });
-          if (kind[1] === "save" && /^look[1-3]$/.test(s.asking)) text(s.asking.slice(-1) + " 덮어쓸까요?", STRIP.note, tone("accentText"), x, cy);
           return x;
         });
       });
@@ -330,8 +352,81 @@
     var note = m.note(changed);
     if (!note && s.tab === "text" && s.page === 2) note = outlineNote(c);
     if (!note && s.tab === "text" && s.page === 1) note = "문단 간격은 자동으로 접힌 줄 사이엔 더하지 않아요";
-    if (note) text(note, STRIP.note, dim, STRIP.label, STRIP.noteY, "left", STRIP.right - STRIP.label);
+    if (note && m.told()) stripTold(m, kit, note, STRIP.label - 10, STRIP.noteY, STRIP.right - STRIP.label + 10, 26);
+    else if (note) text(note, STRIP.note, dim, STRIP.label, STRIP.noteY, "left", STRIP.right - STRIP.label);
     m.preview();
+  }
+
+  // 되묻는 말 · 결과 · 오류는 별을 단 먹 종이에 적어요. 평소 도움말은 종이 없이 흐린 글자예요
+  function stripTold(m, kit, note, x, cy, maxW, h) {
+    var probe = makeUiText(note, STRIP.note, kit.tone("text"));
+    var w = Math.min(maxW, Math.ceil(Number(probe.textWidth) || guessTextWidth(note, STRIP.note)) + 48);
+    var paper = stripArt(m.draft(), "chip-dark");
+    if (paper) m.put(stripPaper(paper, x, cy - h / 2, w, h));
+    kit.art("knob", x + 4, cy - 13);
+    kit.text(note, STRIP.note, kit.tone(m.state().asking ? "accentText" : "text"), x + 32, cy, "left", w - 42);
+  }
+
+  // ---- PC 연결 창 --------------------------------------------------------------
+  // 이어보기 물음과 같은 바탕 · 쪽지 단추예요. 번호는 PC 창과 한 글자씩 견주게 밝은 종이에 크고 고르게 벌려 적어요
+  var LINK = { x: 662, tagY: 26, codeY: 142, pitch: 38, noteY: 292, backY: 462, wide: 460 };
+
+  function renderStripLink(m) {
+    var kit = stripKit(m);
+    var c = m.draft();
+    var tone = kit.tone, text = kit.text;
+    var ink = tone("text");
+    var dim = tone("muted");
+    var status = m.link();
+    kit.rect(0, 0, 960, 540, tone("desk"));
+    kit.art("ask", 0, 0);
+    kit.art("tag", LINK.x - 88, LINK.tagY);
+    text("PC 연결", 20, tone("desk"), LINK.x, LINK.tagY + 28, "center");
+
+    function lines(str, size, rgb, cy, step) {
+      var all = stripLines(str, size, LINK.wide);
+      all.forEach(function (line, i) { text(line, size, rgb, LINK.x, cy + i * step, "center", LINK.wide); });
+      return cy + all.length * step;
+    }
+    var y = 122;
+    if (status.label) {
+      text("창 번호", STRIP.note, dim, LINK.x, 100, "center");
+      var w = LINK.pitch * status.label.length + 28;
+      var paper = stripArt(c, "chip");
+      if (paper) m.put(stripPaper(paper, LINK.x - w / 2, LINK.codeY - 27, w, 54));
+      status.label.split("").forEach(function (ch, i, all) {
+        text(ch, 34, tone(paper ? "desk" : "text"), LINK.x + (i - (all.length - 1) / 2) * LINK.pitch, LINK.codeY, "center");
+      });
+      y = 196;
+    } else y = lines("모드 설정 창의 ‘게임에 바로 적용’을\n먼저 열어 주세요.", 20, ink, y, 28) + 8;
+    y = lines(status.note || "두 창의 번호가 같을 때만 연결해 주세요.", 18, !status.note ? dim : status.phase === "off" ? tone("accentText") : ink, y, 25) + 4;
+    lines("지금 고른 설정만 주고받아요.\n저장과 취소는 PC에서도 할 수 있어요.", STRIP.note, dim, y, 21);
+
+    // 쪽지 하나가 단추 하나예요. 하나뿐이면 가운데에 놓아요
+    function slip(id, label, x, top, light, run) {
+      var a = stripArt(c, light ? "ask-light" : "ask-dark");
+      if (!a) return kit.action(id, label, x + 12, top + 60, 138, run, { hot: light, main: true, name: label });
+      m.put(stripPicture(a, x, top));
+      text(label, 21, tone(light ? "desk" : "text"), x + a.w / 2, top + a.h / 2 + 4, "center", a.w - 34);
+      return kit.press(id, x + 8, top + 9, a.w - 16, a.h - 18, run, true, label);
+    }
+    kit.action("back", "설정으로", LINK.x - 60, LINK.backY, 120, m.toggleLink, { main: true, name: "설정으로" });
+    var ready = status.phase === "confirm";
+    if (status.phase !== "off") slip("unlink", "연결 끊기", ready ? 494 : 581, LINK.noteY, false, m.unlink);
+    if (ready) slip("confirm", "연결 확인", 670, LINK.noteY + 1, true, m.confirmLink);
+    else if (status.phase === "off") slip("connect", "연결 요청", 576, LINK.noteY, true, m.connect);
+  }
+
+  // ---- 게임 보기 ----------------------------------------------------------------
+  // 게임 화면을 가리지 않게 위쪽에 종이쪽 넷만 얹어요
+  function renderStripInspect(m) {
+    var kit = stripKit(m);
+    var each = 104;
+    var x = STRIP.right - each * 3 - GAP * 2;
+    stripTold(m, kit, m.message() || "지금 보이는 모습 · 적용하면 저장돼요", 20, 30, x - 20 - GAP, KNOB);
+    [["back", "설정으로", m.inspectGame], ["cancel", "변경 취소", m.cancel], ["apply", "적용", m.applyDraft]].forEach(function (b, i) {
+      kit.action(b[0], b[1], x + i * (each + GAP), 30, each, b[2], { hot: b[0] === "apply", main: true, name: b[1] });
+    });
   }
 
   function engineFontName() {
@@ -553,15 +648,6 @@
       stripAnswer = null;
       if (run) run();
     });
-    // 물음이 길면 띄어쓰기에서 두 줄로 나눠요
-    var askLines = function (message) {
-      var words = String(message).replace(/\\n/g, "\n").split("\n");
-      if (words.length > 1 || guessTextWidth(message, 25) <= 400) return words;
-      var half = message.length / 2;
-      var cut = -1;
-      for (var i = 1; i < message.length; i++) if (message.charAt(i) === " " && (cut < 0 || Math.abs(i - half) < Math.abs(cut - half))) cut = i;
-      return cut < 0 ? [message] : [message.slice(0, cut), message.slice(cut + 1)];
-    };
     root.SInGameConfirm = function (message, left, right) {
       StripOrigConfirm.apply(this, arguments);
       var ask = this;
@@ -573,7 +659,7 @@
         var ground = page && stripPicture(page, 0, 0);
         ask.addChild(ground || root.SALGraphic(0, [0, 0, 960, 540], rgbCol(tone("desk"), 255)));
         if (ground) dropIn(ask, ground, "ask");
-        askLines(message).forEach(function (line, i, all) {
+        stripLines(message, 25, 400).forEach(function (line, i, all) {
           var say = makeUiText(line, 25, tone("text"));
           say.setPosition(Math.round(662 - (Number(say.textWidth) || guessTextWidth(line, 25)) / 2), Math.round(204 + 34 * (i - (all.length - 1))));
           ask.addChild(say);

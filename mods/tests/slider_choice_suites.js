@@ -39,4 +39,38 @@ for (const [device, first] of [["key",1],["key",0],["pad",1]]) {
     tests++;
   }
 }
+// The paper skin draws its controls relative to the overlay, not to the
+// narrower original panel. Drag at the actual painted coordinates.
+const disk = Object.keys(require("../skins/maedan/skin.json").art).map(n => "Asset/mod/shape_maedan/meok/" + n + ".png");
+for (const [width, height, offset] of [[960,540,0], [1280,720,80]]) {
+  const cfg = {v:3, shape:"maedan", theme:"meok"};
+  const ctx = buildHarness({touqi_mod_cfg:JSON.stringify(cfg)}, disk, null, {
+    before(c) {
+      c.gGameWidth = width;
+      c.gGameHeight = height;
+      c.gGameX = offset;
+      c.SAL_setElementScale = (el, x, y) => { el.sx=x; el.sy=y; };
+      c.SAL_addTouchMove = (el, fn) => { el.touchMove = fn; };
+    }
+  });
+  ctx.oaudio.update();
+  const ui = openTab(ctx, "tab:screen");
+  const modal = ui.sys._touqiModal;
+  const bar = modal.childList.find(c => c.rect?.[2] > 200 && c.rect[3] === 1.5).rect;
+  const point = t => ({x:modal.x + bar[0] + t * bar[2], y:bar[1] + 1});
+  modal.element.touchDowns[0](point(0));
+  assert.equal(ui.sys._touqiModalDraft.dialogOpacity, 60);
+  modal.element.touchMove(point(.5));
+  ctx.oaudio.update();
+  assert.equal(ui.sys._touqiModalDraft.dialogOpacity, 80);
+  assert.equal(ctx.__TOUQI_MODS__.getActiveCfg().dialogOpacity, 80);
+  modal.element.touchMove(point(1));
+  modal.element.touchUps[0](point(1));
+  ctx.oaudio.update();
+  assert.equal(ui.sys._touqiModalDraft.dialogOpacity, 100);
+  ui.press("close");
+  assert.equal(ctx.__storage.touqi_mod_cfg, JSON.stringify(cfg));
+  assert.deepEqual(Array.from(ctx.__TOUQI_MODS__.getStatus().errors), []);
+  tests++;
+}
 console.log(JSON.stringify({ok: true, tests}));

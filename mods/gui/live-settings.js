@@ -26,24 +26,36 @@
     const root = make("div", "live-panel");
     root.id = "live-settings";
     const message = make("p", "hint");
+    message.id = "live-status";
     message.setAttribute("role", "status");
     function say(text) {
       if (message.textContent !== text) message.textContent = text;
     }
     const intro = make("div", "live-intro");
-    const steps = make("ol");
-    for (const text of ["게임에서 [모드 설정] → [PC 연결] → [연결 요청]을 눌러 주세요.",
-      "여섯 글자가 같으면 여기서 [이 창 허용], 게임에서 [연결 확인]을 눌러 주세요.",
-      "게임에서 [설정으로] → [닫기]를 누르면 이곳에서 바로 바꿀 수 있어요."]) {
-      steps.append(make("li", "", text));
-    }
+    const steps = make("div", "live-wait");
+    const path = make("strong", "live-path");
+    path.append(make("span", "", "모드 설정"), " → ", make("span", "", "PC 연결"), " → ", make("span", "", "연결 요청"));
+    steps.append(make("p", "", "같은 PC에서 두칠을 켜고 이 순서로 눌러 주세요."), path,
+      make("p", "hint", "PC 연결이 안 보이면 최신 모드를 먼저 적용해 주세요."));
+    const pairing = make("div", "live-pair");
     const mark = make("strong", "live-mark");
     mark.id = "live-mark";
-    const approve = button("이 창 허용", () => { approve.disabled = true; schedule({action: "approve", link}); }, "btn pri");
+    mark.setAttribute("dir", "ltr");
+    pairing.append(make("p", "live-caption", "창 번호"), mark);
+    intro.append(steps, pairing);
+    const promptActions = make("div", "live-prompt");
+    const approve = button("이 창 허용", () => {
+      dialog.box.focus({preventScroll: true});
+      approve.disabled = true;
+      schedule({action: "approve", link});
+    }, "btn pri");
     approve.id = "live-approve";
-    approve.setAttribute("aria-describedby", mark.id);
-    mark.hidden = approve.hidden = true;
-    intro.append(steps, mark, approve, make("p", "hint", "같은 PC의 두칠 모드에만 이어져요. [PC 연결]이 안 보이면 모드가 들어 있는 최신 판을 한 번 적용해 주세요."));
+    approve.setAttribute("aria-describedby", mark.id + " " + message.id);
+    const decline = button("취소", () => dialog.close());
+    // Keep the disconnect button out of the path of a double click on approve.
+    const approved = make("span", "live-approved", "허용했어요");
+    promptActions.append(decline, approve, approved);
+    pairing.hidden = promptActions.hidden = approve.hidden = approved.hidden = true;
     const groups = make("div", "live-groups"), parts = make("div", "live-parts");
     groups.setAttribute("role", "group");
     groups.setAttribute("aria-label", "조절할 항목");
@@ -51,6 +63,7 @@
     const actions = make("div", "live-actions");
     const cancel = button("변경 취소", () => {
       draft = {...base}; paint();
+      dialog.box.scrollTop = 0;
       schedule({action: "cancel", revision: current.revision});
     });
     const commit = button("게임에 저장", () => {
@@ -73,9 +86,17 @@
     actions.append(leave, retry, cancel, commit);
     editor.hidden = actions.hidden = true;
     editor.append(groups, parts);
-    root.append(intro, editor, message, actions);
-    const dialog = Look.dialog(title, [root], {onClose: stop});
-    dialog.box.classList.add("live-dialog");
+    root.append(intro, message, promptActions, editor, actions);
+    const dialog = Look.dialog("PC 연결", [root], {onClose: stop});
+    dialog.box.classList.add("live-dialog", "live-link");
+    dialog.box.setAttribute("aria-describedby", message.id);
+    function setConnected(online) {
+      const heading = online ? title : "PC 연결";
+      dialog.box.classList.toggle("live-link", !online);
+      dialog.box.querySelector(".win-head h2").textContent = heading;
+      dialog.box.setAttribute("aria-label", heading);
+      dialog.box.scrollTop = 0;
+    }
     const exit = dialog.box.querySelector(".win-head .ib");
     const waitForSave = e => {
       if (!saving || e.type === "keydown" && e.key !== "Escape") return;
@@ -127,6 +148,7 @@
 
     function draw() {
       parts.replaceChildren(); rows.clear();
+      parts.scrollTop = 0;
       for (const b of groups.children) b.setAttribute("aria-pressed", String(b.dataset.group === group));
       for (const item of schema.options.filter(o => o.tab === group)) {
         const {key, type} = item;
@@ -210,14 +232,21 @@
     function update(data) {
       if (data.schema) schema = data.schema;
       if (!data.state) {
+        if (link !== data.link) {
+          mark.textContent = data.link || "";
+          // Keep the six characters intact for copying, and read them separately.
+          mark.setAttribute("aria-label", Array.from(mark.textContent).join(" "));
+          dialog.box.scrollTop = 0;
+        }
         link = data.link;
-        mark.hidden = !link;
-        mark.textContent = link ? "게임 창 " + link : "";
+        steps.hidden = !!link;
+        pairing.hidden = promptActions.hidden = !link;
         approve.hidden = !link || data.approved;
+        approved.hidden = !data.approved;
         if (data.approved) {
-          if (!dialog.box.contains(document.activeElement)) exit.focus();
-          say("게임에서 연결을 확인해 주세요.");
-        } else if (link) say("게임 창 " + link + " · 번호가 다르면 허용하지 말고 이 창을 닫아 주세요.");
+          if (decline.textContent !== "연결 끊기") decline.textContent = "연결 끊기";
+          say("게임에서 같은 번호를 확인하고 [연결 확인]을 눌러 주세요.");
+        } else if (link) say("게임 창과 여섯 글자가 모두 같을 때만 허용해 주세요.");
         return;
       }
       const first = !current;
@@ -241,6 +270,9 @@
         base = {...current.values};
         draft = {...base};
       }
+      // In short windows the whole sheet scrolls. Bring terminal results and
+      // newly locked states back into view without interrupting a slider drag.
+      if ((other && !wasEditing) || superseded || refreshed || rejected || committed) dialog.box.scrollTop = 0;
       wasEditing = other;
       mustRead = false;
       if (rejected || refreshed) {
@@ -253,7 +285,10 @@
       saving = data.pending === "commit" || queue?.action === "commit";
       lock = saving;
       if (first) {
-        intro.hidden = true;
+        intro.hidden = promptActions.hidden = true;
+        mark.textContent = "";
+        mark.removeAttribute("aria-label");
+        setConnected(true);
         editor.hidden = actions.hidden = false;
         for (const tab of schema.tabs) {
           const b = button(tab.label, () => { group = tab.id; draw(); });
@@ -261,7 +296,7 @@
           groups.append(b);
         }
         draw();
-        groups.querySelector('[aria-pressed="true"]').focus();
+        groups.querySelector('[aria-pressed="true"]').focus({preventScroll: true});
       } else paint();
       say(current.view === "protected" ? "모드가 쉬고 있어요. 게임에서 다시 켜 주세요." :
           other ? "게임에서 [설정으로] → [닫기]를 누르면 여기서 조절할 수 있어요." :
@@ -307,9 +342,10 @@
         exit.disabled = false;
         saving = false;
         stop();
-        editor.hidden = actions.hidden = true;
+        editor.hidden = actions.hidden = promptActions.hidden = true;
+        setConnected(false);
         intro.replaceChildren(make("p", "", e.told ? e.message : "설정 서버의 응답을 받지 못했어요."),
-          button("다시 연결", () => { dialog.close(); start(); }));
+          button("다시 연결", () => { dialog.close(); start(); }, "btn pri"));
         intro.hidden = false;
         intro.querySelector("button").focus();
         say("게임에서 변경 상태를 확인해 주세요. 저장하지 않은 값은 연결이 끝나면 돌아가요.");

@@ -500,23 +500,22 @@ $("#btn-game-size").addEventListener("click", () => {
     sizes.add(new Option(unit * 16 + " × " + unit * 9 + (unit === 60 ? " · 기준 크기" : ""), String(unit)));
   }
   sizes.add(new Option("직접 입력", "custom"));
-  const [width, height] = ["가로", "세로"].map((title, index) => {
-    const field = make("input", "in"), wrap = make("label");
-    field.type = "number"; field.required = true; field.inputMode = "numeric";
-    field.setAttribute("aria-label", "게임 " + title);
-    field.min = index ? "180" : "320"; field.max = "7680";
+  const fields = [Look.pixelField("game-width", "가로", 320, "게임 가로"),
+    Look.pixelField("game-height", "세로", 180, "게임 세로")];
+  const [width, height] = fields.map(({ field, box }, index) => {
     field.addEventListener("input", () => {
       sizes.value = "custom";
       if (linked && field.validity.valid) {
         const unit = Math.min(480, Math.round(field.valueAsNumber / (index ? 9 : 16)));
         (index ? width : height).value = unit * (index ? 16 : 9);
+        fields[1 - index].update();
       }
     });
     field.addEventListener("keydown", e => {
       if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.repeat) return;
       e.preventDefault(); apply.click();
     });
-    wrap.append(title, field); numbers.append(wrap);
+    numbers.append(box);
     return field;
   });
   const scale = unit => { width.value = unit * 16; height.value = unit * 9; };
@@ -527,6 +526,7 @@ $("#btn-game-size").addEventListener("click", () => {
     undo.disabled = waiting || !canUndo;
     width.disabled = height.disabled = fit || waiting;
     height.max = linked ? "4320" : "7680";
+    fields.forEach(item => item.update());
     aspect.setAttribute("aria-checked", String(linked));
     help.textContent = (fit ? "작업표시줄을 가리지 않게 " + (linked ? "원래 비율로 " : "") + "채워요." :
       linked ? "게임 안쪽 그림을 16 × 9 단위로 맞춰요." : "제목줄과 테두리를 뺀 크기예요.") + " 지금 열린 게임 창에만 적용해요.";

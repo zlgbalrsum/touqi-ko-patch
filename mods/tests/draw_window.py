@@ -85,6 +85,43 @@ console.log("{}");
 """
 
 
+def paint(nodes: list[dict], art: dict[str, Image.Image], ground: Image.Image | None = None, font: str = "malgun.ttf") -> Image.Image:
+    """무대가 적어 둔 것을 차례로 그려요."""
+    img = ground.convert("RGB") if ground else Image.new("RGB", (960, 540), (90, 20, 16))
+    for n in nodes:
+        if "rect" in n:
+            x, y, w, h = n["rect"]
+            if w < 1 or h < 1:
+                continue
+            layer = Image.new("RGBA", img.size)
+            box = (x, y, x + w - 1, y + h - 1)
+            c = n["color"]
+            ImageDraw.Draw(layer).rounded_rectangle(box, n["r"], fill=(c["r"], c["g"], c["b"], c["a"]))
+            img = Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB")
+        elif "text" in n:
+            c = n["color"] or {"r": 255, "g": 0, "b": 255}
+            # 게임은 창 화소로 또렷하게 그려요. 네 배로 적어 줄이고, 잰 너비(w)가 있으면 스킨의 장평까지 거기에 맞춰요
+            face = ImageFont.truetype(font, n["size"] * 4)
+            box = face.getbbox(n["text"] or " ")
+            ink = Image.new("L", (max(4, int(box[2]) + 8), max(4, int(box[3]) + 8)))
+            ImageDraw.Draw(ink).text((0, 0), n["text"], fill=255, font=face)
+            wide = n["w"] * 4 / face.getlength(n["text"]) if n.get("w") and n["text"].strip() else 1
+            ink = ink.resize((max(1, round(ink.width * wide / 4)), -(-ink.height // 4)), Image.Resampling.BOX)
+            img.paste((c["r"], c["g"], c["b"]), (round(n["x"]), round(n["y"])), ink)
+        elif (key := n["image"].split("Asset/mod/")[-1]) in art:
+            src = art[key]
+            k = n["scale"] / shapes.load()[key.split("/")[0][6:]]["density"]  # 게임에서는 22-density.js 가 나눠요
+            size = tuple(n["grid"]) if n.get("grid") else (round(src.width * k), round(src.height * k))
+            src = src.resize(size, Image.Resampling.LANCZOS)
+            img.paste(src, (round(n["x"]), round(n["y"])), src)
+        elif (pic := PREVIEWS / Path(n["image"]).name).is_file():
+            src = Image.open(pic).convert("RGBA")
+            if n["scale"] != 1:
+                src = src.resize((round(src.width * n["scale"]), round(src.height * n["scale"])), Image.Resampling.BOX)
+            img.paste(src, (round(n["x"]), round(n["y"])), src)
+    return img
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="설정 창 그려 보기")
     ap.add_argument("--out", type=Path, required=True)
@@ -106,32 +143,7 @@ def main() -> int:
         run_node_suite(js)
         pages = json.loads(dump.read_text(encoding="utf-8"))
     for name, nodes in pages.items():
-        img = Image.new("RGB", (960, 540), (90, 20, 16))
-        for n in nodes:
-            if "rect" in n:
-                x, y, w, h = n["rect"]
-                if w < 1 or h < 1:
-                    continue
-                layer = Image.new("RGBA", img.size)
-                box = (x, y, x + w - 1, y + h - 1)
-                c = n["color"]
-                ImageDraw.Draw(layer).rounded_rectangle(box, n["r"], fill=(c["r"], c["g"], c["b"], c["a"]))
-                img = Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB")
-            elif "text" in n:
-                c = n["color"] or {"r": 255, "g": 0, "b": 255}
-                ImageDraw.Draw(img).text((n["x"], n["y"]), n["text"], fill=(c["r"], c["g"], c["b"]), font=ImageFont.truetype("malgun.ttf", n["size"]))
-            elif (key := n["image"].split("Asset/mod/")[-1]) in art:
-                src = art[key]
-                k = n["scale"] / shapes.load()[key.split("/")[0][6:]]["density"]  # 게임에서는 22-density.js 가 나눠요
-                size = tuple(n["grid"]) if n.get("grid") else (round(src.width * k), round(src.height * k))
-                src = src.resize(size, Image.Resampling.LANCZOS)
-                img.paste(src, (round(n["x"]), round(n["y"])), src)
-            elif (pic := PREVIEWS / Path(n["image"]).name).is_file():
-                src = Image.open(pic).convert("RGBA")
-                if n["scale"] != 1:
-                    src = src.resize((round(src.width * n["scale"]), round(src.height * n["scale"])), Image.Resampling.BOX)
-                img.paste(src, (round(n["x"]), round(n["y"])), src)
-        img.save(a.out / f"{name}.png")
+        paint(nodes, art).save(a.out / f"{name}.png")
     print(f"{len(pages)}장을 그렸어요: {a.out}")
     return 0
 

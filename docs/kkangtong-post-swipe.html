@@ -65,14 +65,17 @@
 .tqs.tqs.tqs .tqs-pbar{display:flex!important;align-items:center!important;justify-content:space-between!important;margin:6px 0 0!important;padding:4px 0 0!important;border-top:1px solid #2e0b0c!important;font-size:12px!important;color:#b8a797!important;-webkit-text-fill-color:#b8a797!important}
 .tqs.tqs.tqs .tqs-pnum{font-family:Consolas,"Courier New",monospace!important;font-weight:700!important;color:#f0e4d8!important;-webkit-text-fill-color:#f0e4d8!important}
 .tqs.tqs.tqs .tqs-foot{background-color:#080506!important;border-top:1px solid #4e0707!important;padding:5px 12px!important;text-align:center!important;font-size:12px!important;color:#b8a797!important;-webkit-text-fill-color:#b8a797!important;line-height:1.38!important}
+.tqs.tqs.tqs .tqs-history{position:relative!important;background:#140b0c!important;color:#f3e7da!important;margin:0!important;padding:0!important}
+.tqs.tqs.tqs .tqs-history summary{display:list-item!important;cursor:pointer!important;padding:10px 14px!important;font-size:13px!important;font-weight:700!important;color:#ff9e9e!important;-webkit-text-fill-color:#ff9e9e!important;border-block:1px solid #591113!important}
+.tqs.tqs.tqs .tqs-history summary:focus-visible{outline:2px solid #fff4ea!important;outline-offset:-3px!important}
 @media (hover:hover) and (pointer:fine) and (min-width:560px){
-.tqs.tqs.tqs .tqs-stage{container-type:size!important;height:286px!important;block-size:286px!important;overflow:clip!important}
+.tqs.tqs.tqs .tqs-stage{container-type:size!important;height:330px!important;block-size:330px!important;overflow:clip!important}
 .tqs.tqs.tqs .tqs-track{display:block!important;position:absolute!important;top:0!important;left:0!important;width:100cqh!important;height:100cqw!important;block-size:100cqw!important;overflow-x:clip!important;overflow-y:auto!important;scroll-snap-type:none!important;scroll-behavior:auto!important;transform-origin:top left!important;transform:rotate(-90deg) translateX(-100cqh)!important}
 .tqs.tqs.tqs .tqs-slide{position:relative!important;flex:none!important;width:100cqh!important;min-width:100cqh!important;height:100cqw!important;block-size:100cqw!important;scroll-snap-align:none!important}
-.tqs.tqs.tqs .tqs-cardwrap{position:absolute!important;top:0!important;left:0!important;width:100cqw!important;height:100cqh!important;block-size:100cqh!important;min-height:0!important;transform-origin:top left!important;transform:rotate(90deg) translateY(-100cqh)!important}
+.tqs.tqs.tqs .tqs-cardwrap{position:absolute!important;overflow-y:auto!important;scrollbar-width:thin!important;scrollbar-color:#a72c2c #170d0f!important;top:0!important;left:0!important;width:100cqw!important;height:100cqh!important;block-size:100cqh!important;min-height:0!important;transform-origin:top left!important;transform:rotate(90deg) translateY(-100cqh)!important}
 }
 @media (hover:hover) and (pointer:fine) and (min-width:560px) and (max-width:700px){
-.tqs.tqs.tqs .tqs-stage{height:348px!important;block-size:348px!important}
+.tqs.tqs.tqs .tqs-stage{height:382px!important;block-size:382px!important}
 }
 @media (max-width:520px){
 .tqs.tqs.tqs .tqs-box::after{font-size:84px!important;right:8px!important;top:58px!important}
@@ -93,7 +96,7 @@
 <div class="tqs-in"><div class="tqs-box">
 <div class="tqs-bar">
 <div class="tqs-bar-l"><span class="tqs-sq"></span><span class="tqs-bt" style="color:#fff4ea">서봉잡지사 · 두칠 포럼</span></div>
-<div class="tqs-bar-r"><span class="tqs-bu" style="color:#f5ded2">사용자: 익명  UID: 0000000</span><span class="tqs-bv" style="color:#fff4ea">v1.5.2</span></div>
+<div class="tqs-bar-r"><span class="tqs-bu" style="color:#f5ded2">사용자: 익명  UID: 0000000</span><span class="tqs-bv" style="color:#fff4ea">v1.5.3</span></div>
 </div>
 <div class="tqs-hero">
 <div class="tqs-talisman"><span class="tqs-talisman-t" style="color:#fff2e6">기록배포</span></div>
@@ -102,10 +105,10 @@
 <p class="tqs-title" style="color:#f3e9dd">《두칠(頭七)》 비공식 한국어 패치</p>
 <p class="tqs-sub" style="color:#c4b3a3">본편과 DLC를 한글로 즐길 수 있습니다. 게임 화면은 원작 그대로 두거나 두칠 테마 스킨으로 바꿀 수 있습니다.</p>
 <div class="tqs-btns">
-<a class="tqs-btn1" href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest" target="_blank" rel="noopener noreferrer" style="color:#fff5eb">최신 패치 받기 (v1.5.2)</a>
+<a class="tqs-btn1" href="https://github.com/zlgbalrsum/touqi-ko-patch/releases/latest" target="_blank" rel="noopener noreferrer" style="color:#fff5eb">최신 패치 받기 (v1.5.3)</a>
 <a class="tqs-btn2" href="https://github.com/zlgbalrsum/touqi-ko-patch" target="_blank" rel="noopener noreferrer" style="color:#ede2d7">GitHub 저장소</a>
 </div>
-<p class="tqs-hint" style="color:#b8a898">열린 화면 아래 <span class="tqs-em" style="color:#f3e7da">Assets</span>에서 <span class="tqs-em" style="color:#f3e7da">touqi-ko-patch-v1.5.2.zip</span>만 받으세요 (latest.json은 자동 업데이트용이라 안 받아도 됩니다).</p>
+<p class="tqs-hint" style="color:#b8a898">열린 화면 아래 <span class="tqs-em" style="color:#f3e7da">Assets</span>에서 <span class="tqs-em" style="color:#f3e7da">touqi-ko-patch-v1.5.3.zip</span>만 받으세요 (latest.json은 자동 업데이트용이라 안 받아도 됩니다).</p>
 </div>
 </div>
 <div class="tqs-tabs">
@@ -151,9 +154,7 @@
 <div class="tqs-card"><span class="tqs-k" style="color:#ff8f8f">새 판 반영</span><span class="tqs-v" style="color:#f3e9dd">자동 업데이트</span><p class="tqs-d" style="color:#c7b6a6">새 버전이 나오면 <span class="tqs-em" style="color:#f3e7da">install.bat</span>을 다시 더블클릭하세요. <span class="tqs-em" style="color:#f3e7da">SHA-256</span> 검증 후 자동 적용됩니다.</p><p class="tqs-d2" style="color:#b8a797">오프라인은 자동 통과 · 끄기: <span class="tqs-em" style="color:#f3e7da">install.bat --no-update</span></p></div>
 <div class="tqs-card"><span class="tqs-k" style="color:#ff8f8f">되돌리기</span><span class="tqs-v" style="color:#f3e9dd">원본 복구</span><p class="tqs-d" style="color:#c7b6a6"><span class="tqs-em" style="color:#f3e7da">restore.bat</span>을 더블클릭하면 원래 파일로 돌아갑니다.</p><p class="tqs-d2" style="color:#b8a797">또는 스팀 우클릭 → 속성 → 설치된 파일 → 게임 파일 무결성 검사</p></div>
 </div>
-<p class="tqs-note" style="color:#dfd2c5"><span class="tqs-em" style="color:#f3e7da">v1.5.2:</span> 게임을 켜 둔 채 설정을 미리 보고, 취소하거나 저장할 수 있습니다. 게임 안 글자 설정의 「배치」에서 대사 크기와 간격을, 「먹선」에서 외곽선과 그림자를 조절합니다. 설치 탭에서 게임 창을 16:9로 맞추거나 원하는 크기로 바꿀 수 있습니다. 설정 창과 컴패니언은 붓 모양을 눌러 전용 창으로 열면 크기를 따로 기억합니다. 스크롤바도 선택한 색에 맞춰 바뀝니다. 컴패니언의 다섯 탭에서 ×와 Esc로 검색어만 지울 수 있습니다.</p>
-<p class="tqs-note" style="color:#dfd2c5"><span class="tqs-em" style="color:#f3e7da">v1.5.1:</span> 좁은 창과 큰 글자에서 설정 단추와 공지가 겹치지 않도록 고쳤습니다. 컴패니언의 개인 쪽지와 편지 개수, 검색 안내와 긴 곡 제목도 읽기 쉽게 다듬었습니다. 인물과 그림을 다시 열 때는 제목과 닫기 단추가 먼저 보입니다.</p>
-<p class="tqs-note" style="color:#dfd2c5"><span class="tqs-em" style="color:#f3e7da">v1.5.0:</span> 한글 대사와 선택지 문구 개선 · 「두칠 테마 스킨」 추가(디자인 원작: 두칠 테마 깡) · 스킨은 원작 그대로와 두칠 테마 스킨 둘로 정리 · 조선굴림·함렛·내 글꼴 파일과 장평 추가 · 대화방과 설정 글자를 또렷하게. 모드-설정.bat에서 물음표 부적을 누르면 설명이 보입니다. 갱신 뒤에는 스킨을 확인하고 적용해 주십시오. 컴패니언의 「보기 설정」이나 패치 설정 창의 「색과 낮밤」에서 「버튼 소리」를 끄면 두 창의 조작음 네 가지가 함께 꺼집니다. <span class="tqs-em" style="color:#f3e7da">v1.4.3:</span> 설치 중단 시 백업 확인 · 모드 설정 초기화 전 확인 · 긴 대사와 남은 시간 표시 수정 · 컴패니언 보기 설정 및 결말 가리기 개선.</p>
+<p class="tqs-note" style="color:#dfd2c5"><span class="tqs-em" style="color:#f3e7da">v1.5.3:</span> PC에서 허용한 뒤 게임에 「연결 확인」이 나타나지 않던 문제를 고쳤습니다. 창 번호도 더 크게 보입니다. 게임 창과 설정 창, 컴패니언의 크기 입력값을 −·+ 단추나 위아래 방향키로 1픽셀씩 바꿀 수 있습니다.</p>
 <p class="tqs-warn" style="color:#ffe6dc">패치 폴더 안 backup 폴더는 원본 복구와 다음 갱신에 쓰이니 지우지 마십시오.</p>
 </div>
 <div class="tqs-pbar"><span style="color:#b8a797">&lt; 이전: 02. 설치</span><span class="tqs-pnum" style="color:#f0e4d8">&lt; 3 / 4 &gt;</span><span style="color:#b8a797">다음: 04. 수칙·Q&amp;A &gt;</span></div>
@@ -168,14 +169,20 @@
 </div>
 <div class="tqs-meta">
 <p class="tqs-ml" style="color:#c0afa0"><span class="tqs-em" style="color:#f3e7da">원작 유지:</span> 판독 불가 벽면 낙서 1장 · 초소형 소품 2장 · 헤더 비표준 2장 · 타이틀 원작 로고</p>
-<p class="tqs-ml" style="color:#c0afa0"><span class="tqs-em" style="color:#f3e7da">미확인:</span> v1.5.2 실게임 PC 연결·창 확대·클릭 위치 · 새 글자 설정 · 이야기 전체 진행 · 하단 테두리 대사창 3줄+ 세로 여백 · 포럼 개별 글 내부/하위 메뉴 일부 · 후반/DLC 전수 화면</p>
-<p class="tqs-ml" style="color:#c0afa0">비공식 팬 패치 · 원본/키 미포함 · 글꼴 이용 허락 전문 동봉 · <span class="tqs-em" style="color:#f3e7da">55.42 MB (58,114,945 B)</span></p>
-<p class="tqs-ml" style="color:#c0afa0"><span class="tqs-sha" style="color:#d6c7b8">SHA-256: 23f830e632b058acf0e79968c98dcb6c2db9655e0f7d48bc3cb282df45d124a3</span></p>
+<p class="tqs-ml" style="color:#c0afa0"><span class="tqs-em" style="color:#f3e7da">미확인:</span> 모든 창 크기의 클릭 위치와 글자 배치 · 하단 대사창 3줄 이상 여백 · 포럼 개별 글과 하위 메뉴 일부 · 후반과 DLC 전체 화면</p>
+<p class="tqs-ml" style="color:#c0afa0">비공식 팬 패치 · 원본/키 미포함 · 글꼴 이용 허락 전문 동봉 · <span class="tqs-em" style="color:#f3e7da">55.43 MB (58,121,398 B)</span></p>
+<p class="tqs-ml" style="color:#c0afa0"><span class="tqs-sha" style="color:#d6c7b8">SHA-256: d7484af0cae88760fde4dc08bdbd7357aa988391f702e926ec10a3831178c050</span></p>
 </div>
 </div>
 <div class="tqs-pbar"><span style="color:#b8a797">&lt; 이전: 03. 갱신·원복</span><span class="tqs-pnum" style="color:#f0e4d8">&lt; 4 / 4 &gt;</span><span style="color:#b8a797">마지막 기록</span></div>
 </div></div>
 </div></div>
+<details class="tqs-history"><summary>이전 판에서 바뀐 점</summary>
+<p class="tqs-note" style="color:#dfd2c5"><span class="tqs-em" style="color:#f3e7da">v1.5.2:</span> 게임을 켜 둔 채 설정을 미리 보고, 취소하거나 저장할 수 있습니다. 게임 안 글자 설정의 「배치」에서 대사 크기와 간격을, 「먹선」에서 외곽선과 그림자를 조절합니다. 설치 탭에서 게임 창을 16:9로 맞추거나 원하는 크기로 바꿀 수 있습니다. 설정 창과 컴패니언은 붓 모양을 눌러 전용 창으로 열면 크기를 따로 기억합니다. 스크롤바도 선택한 색에 맞춰 바뀝니다. 컴패니언의 다섯 탭에서 ×와 Esc로 검색어만 지울 수 있습니다.</p>
+<p class="tqs-note" style="color:#dfd2c5"><span class="tqs-em" style="color:#f3e7da">v1.5.1:</span> 좁은 창과 큰 글자에서 설정 단추와 공지가 겹치지 않도록 고쳤습니다. 컴패니언의 개인 쪽지와 편지 개수, 검색 안내와 긴 곡 제목도 읽기 쉽게 다듬었습니다. 인물과 그림을 다시 열 때는 제목과 닫기 단추가 먼저 보입니다.</p>
+<p class="tqs-note" style="color:#dfd2c5"><span class="tqs-em" style="color:#f3e7da">v1.5.0:</span> 한글 대사와 선택지 문구 개선 · 「두칠 테마 스킨」 추가(디자인 원작: 두칠 테마 깡) · 스킨은 원작 그대로와 두칠 테마 스킨 둘로 정리 · 조선굴림·함렛·내 글꼴 파일과 장평 추가 · 대화방과 설정 글자를 또렷하게. 모드-설정.bat에서 물음표 부적을 누르면 설명이 보입니다. 갱신 뒤에는 스킨을 확인하고 적용해 주십시오. 컴패니언의 「보기 설정」이나 패치 설정 창의 「색과 낮밤」에서 「버튼 소리」를 끄면 두 창의 조작음 네 가지가 함께 꺼집니다.</p>
+<p class="tqs-note" style="color:#dfd2c5"><span class="tqs-em" style="color:#f3e7da">v1.4.3:</span> 설치 중단 시 백업 확인 · 모드 설정 초기화 전 확인 · 긴 대사와 남은 시간 표시 수정 · 컴패니언 보기 설정 및 결말 가리기 개선.</p>
+</details>
 <div class="tqs-note" style="color:#dfd2c5">디자인 원작: 두칠 테마 깡<br>디자인 허락해 준 두칠 테마 깡에게 정말 고마워!!! 깡싸에 두칠붐 와라!<br><a class="tqs-link" href="https://kkangtong.xyz/posts/183981" target="_blank" rel="noopener noreferrer" style="color:#ff9e9e">깡통 글 183981</a> · <a class="tqs-link" href="https://kkangtong.xyz/posts/183837" target="_blank" rel="noopener noreferrer" style="color:#ff9e9e">깡통 글 183837</a></div>
 <div class="tqs-note" style="color:#dfd2c5">깡통 안에서만 써 줘! 깡통(kkangtong) 안에서는 두칠 한패 수정 · 공유 자유, 언급해 주면 나깡이 기뻐함!<br>「두칠 테마 스킨」 디자인은 두칠 테마 깡이 배포해 준 두칠 테마를 바탕으로 만들었음! 두칠 테마 깡 고마워! 혹시 스킨까지 들어 있는 전체 파일을 수정해서 공유할 거라면 두칠 테마 깡한테도 꼭 허락받아 줘!</div>
 <p class="tqs-foot" style="color:#b8a797">「인과응보, 자업자득.」 — 오타·줄바꿈 제보는 댓글로 남겨 주십시오.</p>

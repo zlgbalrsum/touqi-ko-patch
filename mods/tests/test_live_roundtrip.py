@@ -20,6 +20,14 @@ from ingame import settings, horror_sounds
 
 
 def test_ui_to_runtime():
+    _exercise_pairing("original")
+
+
+def test_ui_to_runtime_with_delayed_skin():
+    _exercise_pairing("maedan")
+
+
+def _exercise_pairing(shape):
     from playwright.sync_api import sync_playwright
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
@@ -30,7 +38,7 @@ def test_ui_to_runtime():
         stack.callback(server.shutdown)
         threading.Thread(target=server.serve_forever,daemon=True).start()
         status=dict(game_found=True,touqi_backup_ok=True,touqi_running=True,steam_build_ok=True,
-                    active_mods={"mode":"modded","options":{"theme":"original"}})
+                    active_mods={"mode":"modded","options":{"theme":"meok" if shape=="maedan" else "original"}})
         errors=[]
 
         def route(request):
@@ -65,7 +73,7 @@ def test_ui_to_runtime():
             if time.monotonic()>end or not p.locator("#live-approve").count():
                 raise AssertionError("설정 창 열기 실패")
         env = os.environ | {"ENGINE_HARNESS_RUNTIME": str(js),"ENGINE_HARNESS_AUDIO":str(index)}
-        process=subprocess.Popen(["node",str(HERE/"live_window_peer.js"),str(server.live._http.server_port)],
+        process=subprocess.Popen(["node",str(HERE/"live_window_peer.js"),str(server.live._http.server_port),shape],
                                  env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
                                  text=True,encoding="utf8",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         def finish():
@@ -97,7 +105,8 @@ def test_ui_to_runtime():
                     raise AssertionError((wanted,state))
                 p.wait_for_timeout(60)
 
-        call("start")
+        started = call("start")
+        assert started["entry"] == shape
         p.click("#live-approve")
         wait(confirmed=True)
         # 평상시 연결 유예(5초)보다 더 오래 두 창의 번호를 비교해도 첫 확인은 받아야 해요.
@@ -162,4 +171,5 @@ def test_ui_to_runtime():
 
 if __name__=="__main__":
     test_ui_to_runtime()
+    test_ui_to_runtime_with_delayed_skin()
     print("[PASS] PC 설정 화면과 모드 JS 양방향 연결·승인·미리보기·취소·저장·재편집·닫기")

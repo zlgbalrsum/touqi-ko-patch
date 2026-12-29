@@ -7,10 +7,10 @@ import sys
 sys.dont_write_bytecode = True
 
 import json
-import os
 import subprocess
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,8 +50,42 @@ def test_gone_name_around_the_current_name_is_caught() -> None:
         tool = box / "hub/tools/names/old-names.mjs"
         tool.parent.mkdir(parents=True)
         tool.write_text("console.log('late.md:1 · 남은 이름'); process.exitCode = 1;", encoding="utf-8")
-        with mock.patch.dict(os.environ, WORK_HUB=str(box / "hub")):
+        # Restoring the entire Windows environment can lose empty Git config values.
+        with mock.patch.object(sync_name, "os", SimpleNamespace(environ={"WORK_HUB": str(box / "hub")})):
             assert sync_name.problems(box) == ["late.md:1 · 남은 이름"]
+
+
+def test_redraw_preserves_existing_folder_and_incomplete_outputs() -> None:
+    with tempfile.TemporaryDirectory(prefix="tq-") as tmp:
+        home = Path(tmp)
+        existing = home / ".cache" / "touqi-shot" / "keep.txt"
+        existing.parent.mkdir(parents=True)
+        existing.write_bytes(b"keep")
+        output = home / sync_name.ART / "summary.png"
+        output.parent.mkdir(parents=True)
+        output.write_bytes(b"old")
+
+        def incomplete(args, **kwargs):
+            assert "--headless=new" in args and "--mute-audio" in args
+            target = Path(next(x for x in args if x.startswith("--screenshot=")).split("=", 1)[1])
+            assert not target.is_relative_to(existing.parent)
+            target.write_bytes(b"\x89PNG\r\n\x1a\n")
+
+        import build_phone_guide
+
+        with (mock.patch.object(Path, "home", return_value=home),
+              mock.patch.object(sync_name, "_browser", return_value="browser"),
+              mock.patch.object(sync_name.subprocess, "run", side_effect=incomplete),
+              mock.patch.object(sync_name.time, "sleep"),
+              mock.patch.object(build_phone_guide, "picture", return_value=b'<svg viewBox="0 0 30 20"/>')):
+            try:
+                sync_name._redraw(home, ["summary"])
+            except RuntimeError as exc:
+                assert "summary" in str(exc)
+            else:
+                raise AssertionError("Incomplete screenshot replaced the previous image")
+        assert existing.read_bytes() == b"keep"
+        assert output.read_bytes() == b"old"
 
 
 def test_one_change_reaches_everything() -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import threading
@@ -14,13 +15,43 @@ from urllib.parse import urlencode
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_live_settings import live, mod_gui, exchange, sample
 import mod_manager
+from companion import server as companion
+
+
+def test_shared_paper():
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "gui").mkdir()
+        (root / "ingame").mkdir()
+        shutil.copyfile(mod_gui.GUI_DIR / "gui.css", root / "gui" / "gui.css")
+        palettes = mod_manager.settings.palettes()
+        palette = next(p for p in palettes["palettes"] if p["id"] == "meok")
+        # Changing only the game palette must change both windows.
+        palette["shape"].update(accent="#b52b12", accentText="#ffad97")
+        (root / "ingame" / "palettes.json").write_text(json.dumps(palettes), encoding="utf-8")
+        with patch.object(mod_gui, "MODS_DIR", root), patch.object(companion, "MODS_ROOT", root), \
+                patch.object(mod_manager, "MOD_BACKUPS_DIR", root / "backup" / "mods"):
+            css = companion.paper_style().decode("utf-8")
+            assert css.count("--sk-") == 8 and css.count(":polygon(") == 6
+            for page in (mod_gui._page(), css):
+                assert "--sk-scarlet:#b52b12" in page and "--sk-lit:#ffad97" in page
+        with patch.object(companion, "MODS_ROOT", root / "missing"):
+            assert b"--sk-ground:var(--strip)" in companion.paper_style()
 
 
 def test_live_ui(capture=None):
     from playwright.sync_api import sync_playwright
     status = dict(game_found=True, touqi_backup_ok=True, steam_build_ok=True, touqi_running=True,
                   default_name_mode="hanja", active_mods={"mode": "modded", "options": {"theme": "original"}})
-    with tempfile.TemporaryDirectory() as folder, patch.object(mod_manager, "MOD_BACKUPS_DIR", Path(folder)/"backup"/"mods"):
+    scanning, release_scan = threading.Event(), threading.Event()
+    def delayed_status(**_kwargs):
+        scanning.set()
+        if not release_scan.wait(12):
+            raise TimeoutError("The first PC link must open while the status scan is still running.")
+        return status
+
+    with tempfile.TemporaryDirectory() as folder, patch.object(mod_manager, "MOD_BACKUPS_DIR", Path(folder)/"backup"/"mods"), \
+            patch.object(mod_manager, "get_status", delayed_status):
         server, url = mod_gui.create_server()
         server.live = live.LiveLink(0)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -33,7 +64,7 @@ def test_live_ui(capture=None):
                 return route.abort()
             end = req.url[len(url):].split("?")[0]
             if end == "api/status":
-                return route.fulfill(json=status)
+                return route.continue_() if w == 1200 else route.fulfill(json=status)
             if end == "api/job":
                 return route.fulfill(json={"running": False, "status":"done", "kind":"", "logs":[]})
             if req.method == "POST" and end != "api/live":
@@ -55,25 +86,90 @@ def test_live_ui(capture=None):
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(channel="msedge", headless=True, ignore_default_args=["--hide-scrollbars"],
                                              args=["--mute-audio", "--disable-background-networking"])
-                for w, h, zoom in [(1200, 800, 1), (360, 720, 1.5), (650, 360, 1.25), (230, 460, 2)]:
-                    p = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=zoom, has_touch=w < 500,
-                                         reduced_motion="reduce", forced_colors="active" if w < 300 else "none")
+                for w, h, zoom, touch, contrast in [
+                    (1200, 800, 1, False, False), (360, 720, 1.5, True, False), (650, 360, 1.25, False, False),
+                    (230, 460, 1, False, False), (230, 360, 1, False, False), (230, 460, 2, True, True),
+                ]:
+                    shot = f"{w}x{h}-normal" if w == 230 and not contrast else str(w)
+                    p = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=zoom, has_touch=touch,
+                                         reduced_motion="reduce", forced_colors="active" if contrast else "none")
                     p.set_default_timeout(4000)
                     p.on("pageerror", lambda e: errors.append(str(e)))
                     p.route("**/*", respond)
                     p.goto(url+"#mods")
+                    if w == 1200:
+                        until = time.monotonic() + 3
+                        while not scanning.is_set() and time.monotonic() < until:
+                            p.wait_for_timeout(20)
+                        assert scanning.is_set() and not p.evaluate("loaded")
                     p.click("#btn-live")
                     p.wait_for_function("document.querySelector('#live-settings')?.textContent.includes('연결 요청')")
-                    until = time.monotonic() + 3
-                    while not server.live.active and time.monotonic() < until:
-                        p.wait_for_timeout(25)
-                    assert server.live.active
-                    ss = "a" * 24
+
+                    def wait_link(active=True):
+                        until = time.monotonic() + 3
+                        while server.live.active != active and time.monotonic() < until:
+                            p.wait_for_timeout(25)
+                        assert server.live.active == active
+
+                    def check_stage(name):
+                        p.evaluate('document.fonts.ready')
+                        assert p.locator(".live-dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+                        assert p.evaluate("""() => {
+                            const dlg = document.querySelector('.live-dialog');
+                            const msg = document.querySelector('#live-status').getBoundingClientRect();
+                            return dlg.contains(document.activeElement) &&
+                                msg.top >= dlg.querySelector('.win-head').getBoundingClientRect().bottom - 1 &&
+                                msg.bottom <= dlg.getBoundingClientRect().bottom + 1;
+                        }"""), (name, w)
+                        if capture:
+                            p.screenshot(path=str(capture / f"live-{name}-{shot}.png"))
+                        if (w, h) == (230, 360) and name in {"request", "confirm"}:
+                            p.set_viewport_size({"width": 180, "height": 320})
+                            assert p.locator(".live-dialog").evaluate("""el =>
+                                el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1
+                            """), (name, "180×320")
+                            p.set_viewport_size({"width": w, "height": h})
+
+                    assert not p.is_visible("#live-approve")
+                    check_stage("waiting")
+                    wait_link()
+                    ss = "a" * 18 + "3af702"
                     hello = game("hello", session=ss)
                     assert not hello["approved"]
-                    p.click("#live-approve")
+                    p.wait_for_selector("#live-approve")
+                    mark = p.locator("#live-mark")
+                    assert mark.inner_text() == ss[-6:]
+                    assert mark.evaluate("""el => {
+                        const r = el.getBoundingClientRect(), btn = document.querySelector('#live-approve').getBoundingClientRect();
+                        return parseFloat(getComputedStyle(el).fontSize) >= (innerWidth >= 320 ? 32 : 22)
+                            && r.left >= 0 && r.right <= innerWidth && r.bottom < btn.top && btn.bottom <= innerHeight;
+                    }"""), w
+                    check_stage("request")
+                    approve = p.locator("#live-approve").bounding_box()
+                    tap = p.touchscreen.tap if touch else p.mouse.click
+                    point = (approve["x"] + 12, approve["y"] + approve["height"] / 2)
+                    if w == 1200:
+                        p.keyboard.press("Tab")
+                        assert p.evaluate("document.activeElement.textContent === '취소'")
+                        p.keyboard.press("Tab")
+                        assert p.evaluate("document.activeElement.id === 'live-approve'")
+                        p.keyboard.press("Enter")
+                    else:
+                        tap(*point)
                     p.wait_for_function("document.querySelector('#live-approve').hidden")
+                    assert mark.inner_text() == ss[-6:] and "연결 확인" in p.inner_text("#live-status")
+                    # 창이 좁아도 승인 자리를 다시 누르면 연결이 끊기지 않아야 해요.
+                    tap(*point)
+                    assert p.is_visible("#live-mark"), ("허용 자리에 연결 끊기", w, zoom)
+                    leave = p.locator(".live-prompt .btn").first.bounding_box()
+                    assert leave["x"] + leave["width"] <= approve["x"], ("단추 겹침", w, h, zoom)
+                    check_stage("confirm")
                     assert game("hello", session=ss)["approved"]
+                    if w == 1200:
+                        assert not p.evaluate("loaded")
+                        release_scan.set()
+                        p.wait_for_function("loaded")
+                        assert p.is_visible("#live-mark")
                     address = dict(session=ss, server=hello["server"])
                     state = sample(server.live)
 
@@ -97,9 +193,12 @@ def test_live_ui(capture=None):
                     poll()
                     p.wait_for_selector("#live-letterSpacing")
                     assert p.is_disabled("#live-letterSpacing")
+                    assert not mark.text_content() and "설정으로" in p.inner_text("#live-status")
+                    check_stage("locked")
                     state["view"] = "ready"
                     poll()
                     p.wait_for_function("!document.querySelector('#live-letterSpacing').disabled")
+                    check_stage("ready")
                     assert p.input_value("#live-letterSpacing") == "0"
                     assert p.locator(".live-dialog").get_attribute("tabindex") == "-1"
                     if w == 1200:
@@ -173,13 +272,22 @@ def test_live_ui(capture=None):
                         poll()
                         if capture and group in {"text", "effect"}:
                             p.evaluate('document.fonts.ready')
-                            p.screenshot(path=str(capture / f"live-{group}-{w}.png"))
+                            p.screenshot(path=str(capture / f"live-{group}-{shot}.png"))
                     assert count == len(server.live.schema["options"])
                     p.select_option("#live-qteMult", "3")
                     p.click("#live-puzzleMoves")
+                    if capture:
+                        p.screenshot(path=str(capture / f"live-edited-{shot}.png"))
                     p.click("#live-commit")
                     p.keyboard.press("Escape")
                     assert p.is_visible("#live-settings") and p.is_disabled("#live-stop")
+                    if w == 1200:
+                        # Disabled selects are skipped while a save is in progress.
+                        p.focus('[data-group="ease"]')
+                        p.keyboard.press("Tab")
+                        assert p.evaluate("document.activeElement.dataset.group === 'skin'")
+                        p.keyboard.press("Shift+Tab")
+                        assert p.evaluate("document.activeElement.dataset.group === 'ease'")
                     command = receive("commit")
                     assert command["action"] == "commit" and command["patch"] == {"qteMult":3,"puzzleMoves":True}, command
                     if w == 230:
@@ -211,7 +319,22 @@ def test_live_ui(capture=None):
                     p.wait_for_function("document.querySelector('#live-settings [role=status]').textContent.includes('저장했어요')")
                     assert p.input_value("#live-qteMult") == "3"
                     assert p.is_disabled("#live-commit")
-                    assert p.evaluate("document.activeElement.closest('.live-dialog') !== null")
+                    check_stage("saved")
+                    if w == 650:
+                        game("bye", **address)
+                        p.wait_for_selector(".live-intro .btn")
+                        assert p.evaluate("document.activeElement.textContent === '다시 연결'")
+                        check_stage("disconnected")
+                        p.keyboard.press("Enter")
+                        wait_link()
+                        assert not game("hello", session="b" * 24)["approved"]
+                        p.wait_for_selector("#live-approve")
+                        assert mark.inner_text() == "bbbbbb"
+                        p.locator(".live-prompt .btn").first.click()
+                        wait_link(False)
+                        assert p.evaluate("document.activeElement.id === 'btn-live'")
+                        p.close()
+                        continue
                     p.keyboard.press("Escape")
                     assert not p.locator(".live-dialog").count()
                     assert p.evaluate("document.activeElement.id") == "btn-live"
@@ -222,10 +345,12 @@ def test_live_ui(capture=None):
                 browser.close()
             assert not errors, errors
         finally:
+            release_scan.set()
             server.shutdown()
             server.server_close()
 
 
 if __name__ == "__main__":
+    test_shared_paper()
     test_live_ui(Path(sys.argv[1]) if len(sys.argv) > 1 else None)
-    print("설정 창과 모의 게임 연결 · 4가지 배율과 폭, 승인·미리보기·되돌리기·저장·연결 종료 통과")
+    print("설정 창과 모의 게임 연결 · 6가지 화면 조건, 승인·미리보기·되돌리기·저장·연결 종료 통과")

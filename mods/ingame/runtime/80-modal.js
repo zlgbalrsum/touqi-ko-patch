@@ -201,6 +201,21 @@
         adjusting = "";
       }
 
+      // Never transfer focus from a disappearing request/confirm button to
+      // disconnect. The persistent return button is the safe next target.
+      function requestLink() {
+        if (pcStart()) focus = null;
+      }
+
+      function confirmLink() {
+        if (pcConfirm()) focus = null;
+      }
+
+      function unlink() {
+        pcStop();
+        focus = null;
+      }
+
       function cancelDraft() {
         showBehind(false);
         pickedBeforeRead = {};
@@ -516,12 +531,13 @@
           }
           mx = Math.floor((gw - MODAL.w) / 2);
           my = Math.floor((gh - MODAL.h) / 2);
-          if (stripsOn(draft) && !inspecting && !linking) {
-            mx = Math.floor((gw - 960) / 2);
+          if (stripsOn(draft)) {
+            // Strip art and hit targets are in overlay coordinates, even in wide windows.
+            mx = 0;
             my = 0;
             footerChanges = changedCount();
             sysInst._touqiModalDraft = draft;
-            renderStrips({
+            (inspecting ? renderStripInspect : linking ? renderStripLink : renderStrips)({
               draft: function () { return draft; },
               state: function () { return { tab: tab, page: page, list: list, asking: asking, device: device, focus: focus }; },
               put: put, bars: bars, act: act,
@@ -530,12 +546,25 @@
                 items.push(it);
                 return it;
               },
+              // 되묻기 · 결과 · 오류만 종이에 적어요. 고른 항목의 도움말은 빼요
+              told: function () {
+                return /^(all|look)/.test(asking) || Boolean(message) && !OPTIONS.some(function (o) { return o.help === message; });
+              },
+              message: function () { return message; },
+              link: function () {
+                var now = pcStatus();
+                now.note = now.note || message;
+                return now;
+              },
+              connect: requestLink, confirmLink: confirmLink, unlink: unlink, cancel: cancelDraft,
               note: function (changed) {
                 if (device && focus && focus.side && !asking && !readingSettings && !settingsReadFailed) {
                   var ok = device === "pad" ? "A" : "Enter";
                   return adjusting === focus.id ? "좌우로 값 조절 · " + ok + "로 마치기" : "방향키로 이동 · " + ok + "로 막대 조절";
                 }
                 if (message) return message;
+                if (asking === "all") return "한 번 더 누르면 전부 처음 값으로 저장해요";
+                if (/^look/.test(asking)) return "내 판 " + asking.slice(-1) + "에 담긴 것을 덮어쓸까요? 한 번 더 누르면 바뀌어요";
                 if (draft.paused || savedCfg.paused || safeMode) return "모드가 쉬는 중이에요";
                 return changed ? "적용을 누르면 게임에 저장돼요" : device && HINTS[device] || "";
               },
@@ -741,20 +770,19 @@
             boxFrame(144, 112, 632, 280, pal.paper, pal.edge);
             rect(145, 113, 630, 54, pal.strip);
             text("PC 연결", 20, pal.stripText, 166, 128);
-            text(status.label ? "창 번호  " + status.label : "이 PC에서만", 16, pal.stripPair, 596, 130, 160);
+            if (status.label) text("창 번호  " + status.label, 24, pal.stripPair, 526, 124, 232);
+            else text("이 PC에서만", 16, pal.stripPair, 596, 130, 160);
             text("모드 설정 창의 ‘게임에 바로 적용’을 먼저 열어 주세요.", 18, pal.text, 168, 186, 586);
             text("지금 고른 설정만 주고받아요. 저장과 취소는 PC에서도 할 수 있어요.", 15, pal.muted, 168, 222, 586);
             text(status.note || message || "두 창의 번호가 같을 때만 연결해 주세요.", 15, pal.title, 168, 264, 586);
             button("back", "설정으로", 168, 321, 132, KNOB, "", toggleLinkPanel);
             if (status.phase !== "off") {
-              button("unlink", "연결 끊기", linkReady ? 450 : 610, 321, 138, KNOB, "", function () { pcStop(); });
+              button("unlink", "연결 끊기", linkReady ? 450 : 610, 321, 138, KNOB, "", unlink);
             }
             if (linkReady) {
-              button("confirm", "연결 확인", 610, 321, 138, KNOB, "main", pcConfirm);
+              button("confirm", "연결 확인", 610, 321, 138, KNOB, "main", confirmLink);
             } else if (status.phase === "off") {
-              button("connect", "연결 요청", 610, 321, 138, KNOB, "main", function () {
-                pcStart();
-              });
+              button("connect", "연결 요청", 610, 321, 138, KNOB, "main", requestLink);
             }
             sysInst._touqiModalDraft = draft;
             return;
@@ -1165,7 +1193,13 @@
 
       overlay._touqiClose = closeModal;
       overlay._touqiPreviewFailed = previewFailed;
-      overlay._touqiRemoteChanged = function () { if (!closed) redraw = true; };
+      overlay._touqiRemoteChanged = function () {
+        if (closed) return;
+        if (linking && !pcLink && focus && (focus.id === "confirm" || focus.id === "unlink")) {
+          focus = items.filter(function (it) { return it.id === "back"; })[0] || null;
+        }
+        redraw = true;
+      };
       overlay._touqiFlush = flushDraft;
       overlay._touqiLoaded = function (previous) {
         if (closed) return;
@@ -1183,7 +1217,8 @@
             }
           });
           pickedBeforeRead = {};
-          draft = incoming;
+          // A click on the provisional skin counts even if it already looked selected.
+          draft = linkSkin(incoming, true);
           edited = changedCount() > 0;
           message = safeMode ? SAFE_NOTE : "";
           if (apply && !safeMode) applyDraft();

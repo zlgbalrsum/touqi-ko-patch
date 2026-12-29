@@ -586,8 +586,49 @@ a.btn{ text-decoration:none } .app a.ib{ text-decoration:none }
   font-variant-numeric:tabular-nums; max-width:100%; min-width:0; width:100%;
 }
 .app .veil .window-options .opt { justify-content:space-between; }
-.app .veil .window-pair:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 10px; }
-.app .veil .window-pair label { display:grid; gap:4px; color:var(--faint); }
+.app .veil .window-pair:not([hidden]) {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,184px),1fr)); gap:8px 12px;
+}
+.app .veil .pixel-field { display:grid; position:relative; gap:4px; min-width:0; color:var(--faint); container-type:inline-size; }
+.app .veil .pixel-row { display:grid; grid-template-columns:var(--sk-tap) minmax(0,1fr) var(--sk-tap); gap:3px; }
+.app .veil .pixel-row .in {
+  appearance:textfield; text-align:center; padding-inline:3px; min-width:0; width:100%;
+  font-variant-numeric:tabular-nums; color:var(--bone); caret-color:var(--ember-light);
+}
+.app .veil .pixel-row .in::-webkit-outer-spin-button,
+.app .veil .pixel-row .in::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+.app .veil .pixel-step {
+  position:relative; display:grid; place-items:center; appearance:none; isolation:isolate; padding:0; border:0;
+  min-width:0; min-height:var(--sk-tap); background:none; color:var(--bone); cursor:pointer; touch-action:manipulation;
+}
+.app .veil .pixel-step::before {
+  content:""; position:absolute; z-index:-1; inset:2px 0;
+  clip-path:var(--tag-cut); background:var(--fibre),color-mix(in srgb,var(--bone) 17%,var(--sheet));
+}
+.app .veil .pixel-step::after {
+  content:""; width:16px; height:16px;
+  background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat;
+}
+.app .veil .pixel-step[data-step="1"]::after {
+  background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat,
+             linear-gradient(currentColor,currentColor) center/2px 100% no-repeat;
+}
+.app .veil .pixel-step[aria-disabled=true] { cursor:default; opacity:.44; }
+.app .veil .pixel-row :is(.in,.pixel-step):focus-visible {
+  outline:2px dashed var(--ember-light); outline-offset:-4px; scroll-margin:6px;
+}
+@media(hover:hover){
+  .app .veil .pixel-step[aria-disabled=false]:hover::before { background:var(--fibre),var(--bone); }
+  .app .veil .pixel-step[aria-disabled=false]:hover { color:var(--soot); }
+  .app .veil .pixel-step[aria-disabled=false]:hover:focus-visible { outline-color:var(--soot); }
+}
+.app .veil .pixel-step[aria-disabled=false]:active { color:var(--on-main); }
+.app .veil .pixel-step[aria-disabled=false]:active::before { background:var(--fibre),var(--main); }
+.app .veil .pixel-spoken { position:absolute; width:1px; height:1px; overflow:hidden; white-space:nowrap; clip-path:inset(50%); }
+@container(width < 184px) {
+  .app .veil .pixel-row { grid-template-columns:repeat(2,minmax(0,1fr)); reading-flow:grid-rows; }
+  .app .veil .pixel-row .in { grid-area:1 / 1 / 2 / -1; }
+}
 .app .veil .window-options .in:disabled { opacity:.65; }
 @media(max-width:300px){
   .app .veil .window-pair:not([hidden]) { grid-template-columns:minmax(0,1fr); }
@@ -600,6 +641,12 @@ a.btn{ text-decoration:none } .app a.ib{ text-decoration:none }
 .app .veil .window-size option { color:var(--bone); background:var(--soot); }
 @media(forced-colors:active) {
   .app .veil .window-toggle, .app .veil .window-size .btn { border:1px solid ButtonText; }
+  .app .veil .pixel-step { border:1px solid ButtonText; }
+  .app .veil .pixel-step::before { display:none; }
+  .app .veil .pixel-step::after { forced-color-adjust:none; color:ButtonText; }
+  .app .veil .pixel-step[aria-disabled=true] { opacity:1; border-color:GrayText; }
+  .app .veil .pixel-step[aria-disabled=true]::after { color:GrayText; }
+  .app .veil .pixel-row :is(.in,.pixel-step):focus-visible { outline-color:Highlight; }
 }
 
 /* 두칠의 검은 종이 위로 주사·지전 금빛·이끼 초록의 책갈피가 움직여요.

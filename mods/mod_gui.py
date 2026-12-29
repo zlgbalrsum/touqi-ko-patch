@@ -22,6 +22,7 @@ import threading
 import time
 import urllib.parse
 import webbrowser
+from contextlib import ExitStack
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -177,7 +178,7 @@ def _page() -> str:
             .replace("/*__GUI_JS__*/", part("gui.js") + "\n" + part("live-settings.js"))
             .replace("__PACK_VERSION__", mod_manager.ko_patch.pack_version()).replace("__DEFAULT_THEME__", mod_manager.DEFAULT_THEME))
     # 설정 창 전용 문양은 원본 한 벌을 읽어 배포본에도 그대로 넣어요.
-    water = json.loads(part("skins.json"))["_window"]
+    water = look.paper_colors(MODS_DIR)
     colors = ";".join(f"--sk-{k}:{v}" for k, v in water.items() if re.fullmatch(r"#[a-fA-F0-9]{6}", v))
     page = page.replace("/*__INK__*/", colors, 1)
     glyphs = json.loads(part("icons.json"))
@@ -390,6 +391,11 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
     window = game_window.GameWindow()
     # 컴패니언 자료 준비와 폴더 변경도 게임 파일을 쓰는 작업과 동시에 시작하지 않아요.
     action_lock = threading.Lock()
+    # A status scan can take seconds. Pairing touches no game files and must
+    # not compete with that scan. Reserve both locks before starting a write
+    # so the live.active check and job.start are atomic with respect to open.
+    pairing_lock = threading.Lock()
+    allowed_during_link = ("/api/game-window", "/api/companion")
 
     def run_job(kind: str, code: str, work: Any) -> bool:
         """뒤에서 한 가지 일만 돌려요. 이미 도는 일이 있으면 False."""
@@ -524,16 +530,24 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 self._send_json(HTTPStatus.OK, look.save(mod_manager.MOD_BACKUPS_DIR, body, "gui"))
                 return
 
-            if not action_lock.acquire(blocking=False):
-                self._send_json(HTTPStatus.CONFLICT, {"error": "지금 하는 일이 끝나면 눌러 주세요."})
-                return
-            try:
+            if path == "/api/live":
+                # LiveLink serializes requests and checks ownership internally.
+                # Only open can create a new link.
+                locks = (pairing_lock,) if body.get("action") == "open" else ()
+            elif path in allowed_during_link:
+                locks = (action_lock,)
+            else:
+                locks = (action_lock, pairing_lock)
+            with ExitStack() as held:
+                for lock in locks:
+                    if not lock.acquire(blocking=False):
+                        self._send_json(HTTPStatus.CONFLICT, {"error": "지금 하는 일이 끝나면 눌러 주세요."})
+                        return
+                    held.callback(lock.release)
                 if job.running:
                     self._send_json(HTTPStatus.CONFLICT, {"error": "지금 하는 일이 끝나면 눌러 주세요."})
                     return
                 self._action(path, body)
-            finally:
-                action_lock.release()
 
         def _take_font(self) -> None:
             """「내 글꼴 넣기」. 글꼴인지 보고 이 PC 의 백업 폴더에만 둬요."""
@@ -574,7 +588,7 @@ def make_handler(job: _JobState, default_game_dir: Path | None) -> type[BaseHTTP
                 else:
                     self._send_json(HTTPStatus.OK, data)
                 return
-            if live.active and path not in ("/api/game-window", "/api/companion"):
+            if live.active and path not in allowed_during_link:
                 self._send_json(HTTPStatus.CONFLICT, {"error": "먼저 게임과 연결한 설정 창을 닫아 주세요."})
                 return
             if path == "/api/game-window":

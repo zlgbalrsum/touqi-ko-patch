@@ -21,11 +21,14 @@ function stage() {
 }
 function linkMock(ctx) {
   const server="b".repeat(24);
-  const status = { sent:0,states:[],acks:[],pending:null, approved:false, pause:false, reply:null,
+  const status = { sent:0,urls:new Set(),states:[],acks:[],pending:null, approved:false, pause:false, reply:null,
     samples:[], light:0, complete:0 };
   ctx.SAL_request=(address,method,type,cb)=>{
     if(!address.startsWith("http://127.0.0.1:28768/touqi-live/v1/")) return cb(404,null);
     status.sent++;
+    // 같은 요청을 다시 받으면 같은 답(ack)을 또 보낼 수 있어요. 묻는 요청만 주소가 늘 달라야 해요.
+    if (!address.includes("/ack?")) assert.ok(!status.urls.has(address), "같은 주소를 다시 쓰면 엔진이 앞선 답을 돌려줘요: " + address.slice(0, 90));
+    status.urls.add(address);
     const url=new URL(address);
     const q=url.searchParams,route=url.pathname.split("/").at(-1);
     const response={v:1,server,session:q.get("session")};

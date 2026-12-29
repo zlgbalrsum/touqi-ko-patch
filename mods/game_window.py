@@ -100,6 +100,11 @@ class WindowInfo(ct.Structure):
                 ("cx", wt.UINT), ("cy", wt.UINT), ("kind", wt.WORD), ("version", wt.WORD)]
 
 
+# The Korean input indicator creates two visible, ownerless popups on the
+# game's PID. Neither can be activated. Never count or resize these overlays.
+_AUXILIARY_STYLES = 0x00000080 | 0x08000000  # WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+
+
 class Desktop:
     """Windows의 물리 화소 단위로 창틀과 작업 영역을 한꺼번에 재요."""
 
@@ -171,10 +176,10 @@ class Desktop:
             pid = self.game_pid(handle)
             if pid:
                 info = WindowInfo(cbSize=ct.sizeof(WindowInfo))
-                if (self.user.GetWindowInfo(handle, ct.byref(info)) and not info.extra & 0x80
+                if (self.user.GetWindowInfo(handle, ct.byref(info)) and not info.extra & _AUXILIARY_STYLES
                         and (self.user.IsIconic(handle) or
                              (info.client.right > info.client.left and info.client.bottom > info.client.top))):
-                    found.append((handle, pid))  # 도구 창(WS_EX_TOOLWINDOW)과 빈 보조 창은 빼요.
+                    found.append((handle, pid))
             return True
         if not self.user.EnumWindows(self.enum_proc(collect), 0):
             raise ct.WinError(ct.get_last_error())
@@ -272,6 +277,10 @@ class GameWindow:
                                 self.original = frame
                     limited = (not result.outer.near(target) or
                                (body.get("aspect") and result.client[0] * 9 != result.client[1] * 16))
+                    # At fractional DPI the game can round both requested client
+                    # dimensions even when there is no aspect-ratio constraint.
+                    if body["action"] == "apply" and not body["aspect"] and not (pending or clipped or limited):
+                        rounded = result.client != (body["width"], body["height"])
                     frame = result
                 if body["action"] == "restore":
                     # 작은 모니터에서 원래 폭을 못 담으면 큰 화면으로 옮겨 다시 복구할 수 있어요.

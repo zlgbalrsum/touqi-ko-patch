@@ -354,7 +354,10 @@ class LiveLink:
             if not self.owner or self.session and self.session != session:
                 raise LinkError
             reply = {"v": 1, "session": session, "server": self.server}
-            if action == "hello" and q.keys() == {"session"}:
+            if action == "hello" and q.keys() in ({"session"}, {"session", "n"}):
+                # n은 엔진이 앞선 답을 다시 쓰지 않게 바뀌는 번호예요. 차례를 가리지 않아요.
+                if not re.fullmatch("[1-9][0-9]{0,9}", q.get("n", "1")):
+                    raise ValueError
                 if not self.session:
                     self.session = session
                     self.game_until = self._clock() + 45
@@ -374,7 +377,10 @@ class LiveLink:
                 self.last_ping = int(q["n"])
                 self.game_until = self._clock() + 5
                 return {**reply, **(self.pending or {"id": 0})}
-            if action == "poll" and q.keys() in ({"session", "server", "state"}, {"session", "server", "compact"}):
+            if action == "poll" and q.keys() in ({"session", "server", "state"}, {"session", "server", "compact"},
+                                                 {"session", "server", "compact", "n"}):
+                if not re.fullmatch("[1-9][0-9]{0,9}", q.get("n", "1")):
+                    raise ValueError
                 field = "compact" if "compact" in q else "state"
                 state = _valid_state(q[field], self.options, compact=field == "compact")
                 if self.state and self.state["revision"] > state["revision"]:

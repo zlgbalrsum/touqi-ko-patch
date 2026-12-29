@@ -181,6 +181,8 @@ class LiveTest(unittest.TestCase):
             self.call("poll", 400, state=json.dumps(data), **self.address)
         self.assertEqual(self.gui()["state"], self.state)
         self.call("hello", 400, session="a" * 25)
+        self.assertTrue(self.call("hello", session=self.session, n=3)["approved"])
+        self.call("hello", 400, session=self.session, n="0")
         self.call("poll", 400, **self.address, state="{")
         self.call("ack", 400, **self.address, id="a", result="ok")
 

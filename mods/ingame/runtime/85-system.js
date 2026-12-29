@@ -36,10 +36,12 @@
       spec.onClick = function () {
         openModModal(sysInst);
       };
-      var modBtn = makeStripEntry(cfg, spec.onClick) || makeButton(spec);
-      modBtn._touqiEntryShape = spec.shapeId;
+      var strip = makeStripEntry(cfg, spec.onClick);
+      var modBtn = strip || makeButton(spec);
+      modBtn._touqiEntryShape = strip ? cfg.shape : spec.shapeId;
       sysInst.container.addChild(modBtn);
       sysInst._touqiModBtn = modBtn;
+      if ((readingSettings || settingsReadFailed) && waitingSettingsMenus.indexOf(sysInst) < 0) waitingSettingsMenus.push(sysInst);
     } catch (_e) {}
   }
 
@@ -57,6 +59,8 @@
     var dispose = sysInst.dispose;
     if (typeof dispose !== "function" || dispose === sysInst._touqiBoundDispose) return;
     sysInst.dispose = function () {
+      var pending = waitingSettingsMenus.indexOf(sysInst);
+      if (pending >= 0) waitingSettingsMenus.splice(pending, 1);
       try {
         if (sysInst._touqiModal) sysInst._touqiCloseModal();
       } catch (_e) {}

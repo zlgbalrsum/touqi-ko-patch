@@ -94,7 +94,7 @@ for (const shape of shapes) {
   const all = [...actions, ...[1,2,3].flatMap(i => ["look"+i+":save","look"+i+":load"])];
   const before = measure(all);
   ui.press("look1:save").press("look1:save");
-  assert.ok(ui.texts().includes("1 덮어쓸까요?"));
+  assert.ok(ui.texts().some(t => t.includes("내 판 1에 담긴 것을 덮어쓸까요?")));
   assert.deepEqual(measure(all), before);
   for (const id of ["resetTab","resetAll"]) {
     ui.press(id);

@@ -1,19 +1,50 @@
 .app .live-call{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
 .app .live-call .hint{flex:1 1 18em}
 .app .veil>.dialog.live-dialog{max-width:670px;overflow:auto}
-.app .live-dialog .live-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.live-intro ol{margin:0;padding-inline-start:1.45em}
-.live-intro li{margin-bottom:.55em}
-.live-intro .live-mark{display:inline-block;border:1px solid var(--faint);padding:6px 12px;margin:8px 12px 8px 0;
-  color:var(--ember-light);font-size:1.15em;font-variant-numeric:tabular-nums}
-.live-intro .hint{margin-block:10px 0}
+.app .veil>.dialog.live-link{max-width:510px}
+.app .live-dialog .live-panel{display:flex;flex-direction:column;gap:12px}
+.live-dialog :is(.win-head,.live-groups,.live-actions,.live-panel>.hint){flex:none}
+.live-dialog .live-editor{display:flex;flex-direction:column;gap:6px}
+.live-dialog .live-panel [hidden]{display:none!important}
+.app .veil>.win.live-dialog .win-head h2{font:700 clamp(20px,6vw,26px)/1.28 var(--type)}
+.app .veil>.win.live-dialog .win-head::before{background:var(--red)}
+.live-intro,.live-pair,.live-wait{display:grid;justify-items:center;text-align:center;gap:12px;text-wrap:balance}
+.live-intro p{margin:0}
+.live-intro .live-path{font-size:1.1em}
+.live-intro .live-path span{white-space:nowrap}
+.live-intro .live-caption{display:flex;align-items:center;gap:12px;color:var(--bone)}
+.live-caption::before,.live-caption::after{content:"";width:16px;height:16px;background:var(--ember-light);mask:var(--spark)}
+.app .veil .live-intro .live-mark{
+  display:block;padding:.22em .48em .22em .8em;clip-path:var(--ink-cut);
+  background:var(--fibre),var(--bone);color:var(--soot);
+  font:700 clamp(22px,10.5vw,40px)/1.25 Consolas,monospace;
+  letter-spacing:.32em;white-space:nowrap;font-variant-numeric:tabular-nums slashed-zero;
+  user-select:all
+}
+.app .veil .live-link .hint[role=status]{border:0;padding:0;text-align:center;text-wrap:balance;font-size:1em}
+/* 승인 뒤 안내가 길어져도 ‘연결 끊기’가 ‘이 창 허용’ 자리로 오지 않게 두 칸을 지켜요. */
+.live-prompt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:min(100%,16em);margin:4px auto 0}
+.app .veil .live-dialog .live-prompt :is(.btn,.live-approved),.app .veil .live-intro .btn{
+  min-height:var(--sk-tap);font-size:1.06em;padding:12px 14px;word-break:keep-all
+}
+.app .veil .live-intro .btn{min-width:7em}
+.live-approved{display:grid;place-items:center;color:var(--faint)}
 .live-groups,.live-actions{display:flex;flex-wrap:wrap;gap:6px}
 .app .veil .live-groups .btn{flex:1 1 auto;min-width:3.2em;padding-inline:8px}
-.app .veil .live-panel .btn:is([aria-pressed=true],[aria-checked=true],.pri){color:var(--on-main)}
+.app .veil .live-panel .btn::before{inset:0;clip-path:var(--tag-cut)}
+.app .veil .live-panel .btn:is([aria-pressed=true],[aria-checked=true],.pri){color:var(--light-label)}
 .app .veil .live-panel .btn:is([aria-pressed=true],[aria-checked=true],.pri)::before{
-  background:var(--fibre),var(--main);border:4px double var(--on-main)}
+  background:var(--fibre),var(--red)}
+.app .veil .live-panel .btn[disabled]{opacity:1;color:var(--dust)}
+.app .veil .live-panel .btn[disabled]::before{background:var(--fibre),var(--ink-pad)}
+.app .veil .live-actions .btn{padding-inline:14px}
+@media(hover:hover){
+  .app .veil .live-panel .btn:enabled:hover{color:var(--ink)}
+  .app .veil .live-panel .btn:enabled:hover::before{background:var(--fibre),var(--gold);box-shadow:none}
+}
 .live-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,40%);gap:14px;
   padding:10px 4px;align-items:center;border-bottom:1px solid var(--wash)}
+.live-row:last-child{border:0}
 .live-row label{display:block;font-weight:700}
 .live-row small{display:block}
 .live-row.live-changed label::after{content:" · 변경";color:var(--ember-light);font-size:.86em}
@@ -22,24 +53,46 @@
   min-height:var(--sk-tap);text-overflow:ellipsis;background:var(--soot)}
 .live-row .live-toggle{justify-self:end}
 .live-slider{display:flex;align-items:center;gap:8px}
-.live-slider output{min-width:3.5em;text-align:end}
+.live-slider .num{min-width:3.5em;text-align:end}
 .live-slider input[type=range]{flex:1 1 auto;min-width:0;width:100%;height:var(--sk-tap);padding:0;margin:0;accent-color:var(--ember-light);cursor:pointer}
 .live-slider input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .live-slider input:disabled{cursor:default}
 .live-panel>.hint{margin:0}
-.app .veil .live-panel .live-actions{justify-content:flex-end;position:sticky;bottom:0;isolation:isolate;
-  padding-block:7px;background:var(--fibre),var(--sheet);z-index:1}
+.app .veil .live-panel .live-actions{justify-content:flex-end;padding-top:10px;border-top:1px solid var(--wash)}
 .app .veil .live-panel .live-actions .btn:first-child{margin-right:auto}
-.live-dialog .live-row :is(input,select,button){scroll-margin-block:75px}
-.app .live-panel [hidden]{display:none!important}
+/* Let long groups scroll independently, keeping the connection status and save actions in sight. */
+@media(min-width:340px) and (min-height:510px){
+  .app .veil>.dialog.live-dialog:not(.live-link){display:flex;flex-direction:column}
+  .live-dialog:not(.live-link) :is(.win-body,.live-panel,.live-editor){min-height:0}
+  .live-dialog .live-parts{overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:10px;padding-inline-end:8px}
+}
+@media(min-width:340px) and (max-width:530px) and (min-height:510px){
+  .live-dialog:not(.live-link) .hint[role=status]{min-height:3.12em}
+}
 @media(max-width:530px){
   .live-row{grid-template-columns:minmax(0,1fr);gap:4px}
   .live-row .live-toggle{justify-self:stretch}
-  .app .veil .live-panel .live-actions{position:static}
-  .app .veil .live-panel .live-actions .btn{flex:1 1 7em}
+  .app .veil .live-panel .live-actions .btn{flex:1 1 auto;padding-inline:6px}
 }
-@media(max-height:420px){.app .veil .live-panel .live-actions{position:static}}
+@media(max-width:320px),(max-height:420px){
+  .app .live-dialog .live-panel,.live-pair,.live-wait{gap:8px}
+  .app .veil .live-dialog .win-body{padding-block:12px}
+  .live-prompt{width:min(100%,12.5em)}
+  .app .veil .live-dialog .live-prompt :is(.btn,.live-approved){padding:8px 3px}
+}
+@media(max-width:194px){
+  .app .veil .live-intro .live-mark{font-size:clamp(16px,11vw,22px);letter-spacing:.2em;padding-inline:.55em .35em}
+  .live-intro .live-caption{gap:4px}
+}
+@media(max-width:230px) and (max-height:400px){
+  .app .veil .live-link .win-body{padding-block:7px}
+  .app .live-link .live-panel,.live-link .live-pair{gap:4px}
+  .app .veil .live-link .hint[role=status]{font-size:max(14px,.94em);line-height:1.38}
+  .app .veil .live-link .live-prompt :is(.btn,.live-approved){font-size:1em;padding-block:6px}
+}
 @media(forced-colors:active){
-  .app .veil .live-panel .btn:is([aria-pressed=true],[aria-checked=true]){outline:3px solid Highlight}
+  .app .veil .live-panel .btn:is([aria-pressed=true],[aria-checked=true]){forced-color-adjust:none;background:Highlight;color:HighlightText}
+  .app .veil .live-panel .btn::before,.live-caption::before,.live-caption::after{display:none}
+  .app .veil .live-intro .live-mark{clip-path:none;border:1px solid CanvasText}
   .live-slider input[type=range]{accent-color:auto}
 }

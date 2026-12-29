@@ -36,6 +36,20 @@ def source() -> dict[str, Any]:
     return json.loads((LOOK_DIR / "look.json").read_text(encoding="utf-8"))
 
 
+def paper_colors(mods_root: Path) -> dict[str, str]:
+    """Use the same paper, ink and contrast corrections as the in-game menu."""
+    from skins import shapes
+
+    palettes = json.loads((mods_root / "ingame" / "palettes.json").read_text(encoding="utf-8"))
+    meok = {p["id"]: p for p in palettes["palettes"]}["meok"]
+    colors = shapes.colors(meok)
+    return {
+        "ground": colors["desk"], "white": colors["text"], "shadow": colors["paper"],
+        "secondary": colors["muted"], "border": colors["line"], "scarlet": colors["accent"],
+        "gold": colors["pair"], "lit": colors["accentText"],
+    }
+
+
 def icons() -> dict[str, str]:
     raw = json.loads((LOOK_DIR / "icons.json").read_text(encoding="utf-8"))
     return {k: v for k, v in raw.items() if not k.startswith("_")}

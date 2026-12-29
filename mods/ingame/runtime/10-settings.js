@@ -93,6 +93,8 @@
   var safeMode = false; // 두 번 잇달아 멈춰서 모드를 쉬게 한 상태
   var firstTickSeen = false;
   var activeModModal = null;
+  // An SSystem can be a child of the title screen rather than tv.scene.
+  var waitingSettingsMenus = [];
   var readingSettings = false;
   var settingsReadFailed = false;
   var readDeadline = null;
@@ -149,20 +151,26 @@
 
   function loadCfgFromStorage() {
     if (readingSettings) return savedCfg;
+    var inline = true;
     var previous = savedCfg;
     var incoming = previous;
     readingSettings = true;
     if (!bootChecked) computeCfg();
     var before = cfg;
     function loaded(failed) {
+      var menus = waitingSettingsMenus;
+      // Keep live child screens registered for a retry after timeout.
+      if (!failed) waitingSettingsMenus = [];
       readingSettings = false;
       settingsReadFailed = Boolean(failed);
       // 부팅 기록까지 읽은 뒤에만 편집 기준을 바꿔요. 실패하면 기존 기준에서 다시 읽어요.
       if (!failed) savedCfg = incoming;
       computeCfg();
-      if (firstTickSeen && !failed) {
+      // The synchronous boot read precedes the runtime hooks. An asynchronous
+      // reply can arrive after a menu was built but before the first tick.
+      if (!failed && (firstTickSeen || !inline || menus.length)) {
         runHook("apply", cfg, before);
-        refreshLiveScene();
+        refreshLiveScene(null, menus);
       }
       if (activeModModal && activeModModal._touqiLoaded) activeModModal._touqiLoaded(previous);
     }
@@ -171,6 +179,7 @@
       if (raw) incoming = readStored(raw) || previous;
       checkBoot(incoming, loaded);
     });
+    inline = false;
     return savedCfg;
   }
 

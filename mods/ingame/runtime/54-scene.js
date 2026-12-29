@@ -131,7 +131,7 @@
     } catch (_e) {}
   }
 
-  function refreshLiveScene(activeSSystem) {
+  function refreshLiveScene(activeSSystem, waitingMenus) {
     activeMessages = activeMessages.filter(isLiveMessage);
     var seen = liveTreeSeen();
     try {
@@ -144,4 +144,7 @@
     try { current = root.tv && root.tv.scene; } catch (_e) {}
     if (current !== activeSSystem) refreshLiveMenu(current, false, seen);
     refreshLiveMenu(activeSSystem, true, seen);
+    eachLiveItem(waitingMenus, function (menu) {
+      if (menu !== current && menu !== activeSSystem) refreshLiveMenu(menu, true, seen);
+    });
   }

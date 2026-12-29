@@ -98,13 +98,13 @@ tests["이미 버린 컨테이너의 자식과 버린 요소를 다시 그리지
 };
 
 tests["일반 메뉴에서도 적용과 늦은 설정 응답 모두 스킨을 바꿔요"] = () => {
-  for (const late of [false, true]) {
+  for (const [late, firstFrame] of [[false, false], [true, false], [true, true]]) {
     const ctx = make(null, late), bg = new ctx.OBitmap(panel);
     let entry = 0;
     ctx.tv.scene = { container: { childList: [bg] }, _touqiRefreshModBtn: () => ++entry };
     assert.notEqual(bg.imageUrl, expected);
     if (late) {
-      ctx.oaudio.update();
+      if (firstFrame) ctx.oaudio.update();
       while (ctx.__late.length) ctx.__late.shift()();
     } else {
       ctx.__TOUQI_MODS__.applyCfg(cfg);

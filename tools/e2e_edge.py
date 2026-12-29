@@ -2,7 +2,7 @@
 
 진짜 Steam 폴더는 건드리지 않아요. 시험마다 `--sandbox` 안에 게임 폴더를 새로 만들고, 통과하면 바로 지워요(실패한 것은 가장 최근 하나만 남겨요).
 
-  python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --sandbox 빈폴더 [시험 이름 …]
+  python tools/e2e_edge.py --zip 새.zip --old-zip 이전.zip --legacy-zip touqi-ko-patch-v1.2.4.zip --sandbox 빈폴더 [시험 이름 …]
 """
 
 from __future__ import annotations
@@ -70,6 +70,7 @@ runpy.run_path(script, run_name="__main__")
 ap = argparse.ArgumentParser(description="끊김 · 겹침 · 게임 업데이트 시험(가짜 게임 폴더)")
 ap.add_argument("--zip", type=Path, required=True)
 ap.add_argument("--old-zip", type=Path, required=True, help="바깥 폴더에 깔아 둘 이전 배포본")
+ap.add_argument("--legacy-zip", type=Path, help="옛 스킨 셰이더를 만들 수 있는 배포본(예: 1.2.4)")
 ap.add_argument("--sandbox", type=Path, required=True, help="비어 있는 시험 폴더")
 ap.add_argument("--work-dir", type=Path, default=default_work_dir())
 ap.add_argument("names", nargs="*", help="이 시험만 돌려요")
@@ -606,9 +607,12 @@ def old_mods_unknown_with_shader(w: World) -> None:
 
 
 def _old_mods_with_shader(w: World, *, known_build: bool) -> None:
-    # 이제 만들지 않는 옛 스킨 셰이더라, 이전 배포본에 든 코드로 만들어요
+    # 바로 전 판도 옛 스킨을 못 만들 수 있어요. 이 두 시험에서만 더 오래된 배포본을 써요.
+    kit = w.unzip("old-kit", a.legacy_zip or a.old_zip) / "mods"
+    if "def build_normal_shader(" not in (kit / "skins" / "patch_shaders.py").read_text(encoding="utf-8"):
+        raise ValueError("--legacy-zip에 옛 스킨을 지원하는 배포본(1.2.4)을 지정해 주세요.")
     code = "import sys; sys.path.insert(0, sys.argv[1]); from skins import patch_shaders as p; sys.stdout.buffer.write(p.build_normal_shader(b'', 'princess'))"
-    raw = subprocess.run([sys.executable, "-B", "-c", code, str(w.unzip("old-kit", a.old_zip) / "mods")], check=True, capture_output=True,
+    raw = subprocess.run([sys.executable, "-B", "-c", code, str(kit)], check=True, capture_output=True,
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     old = w.old_mod_pack()
     mf = json.loads((old / "manifest.json").read_text(encoding="utf-8"))

@@ -470,6 +470,72 @@ const Look = (() => {
     if (wish) saveSize(pane);
   }
   if (paneKind) addEventListener("DOMContentLoaded", startPane);
+  // 숫자 칸은 원래의 범위 검사와 읽기 역할을 유지하고, 양옆 단추도 같은 한 칸씩 움직여요.
+  function pixelField(id, title, minimum, name = title) {
+    const box = make("div", "pixel-field"), label = make("label", "", title);
+    const row = make("div", "pixel-row"), field = make("input", "in"), spoken = make("span", "pixel-spoken");
+    label.htmlFor = field.id = id;
+    field.type = "number";
+    field.inputMode = "numeric";
+    field.min = String(minimum);
+    field.max = "7680";
+    field.step = "1";
+    field.required = true;
+    field.setAttribute("aria-label", name);
+    field.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown");
+    spoken.setAttribute("aria-live", "polite");
+    spoken.setAttribute("aria-atomic", "true");
+
+    function update() {
+      const value = field.valueAsNumber;
+      // 프리셋으로 돌아가거나 반대 축이 바뀌어도 지난 숫자를 다시 읽지 않아요.
+      spoken.textContent = "";
+      minus.disabled = plus.disabled = field.disabled;
+      minus.setAttribute("aria-disabled", String(field.disabled || value <= Number(field.min)));
+      plus.setAttribute("aria-disabled", String(field.disabled || value >= Number(field.max)));
+    }
+    function move(direction, announce) {
+      if (field.disabled) return;
+      const before = field.value;
+      if (field.validity.badInput) {
+        field.focus();
+        field.reportValidity();
+        return;
+      }
+      if (!before) field.value = field.min;
+      else if (direction > 0) field.stepUp();
+      else field.stepDown();
+      if (before === field.value) return;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      if (announce) spoken.textContent = name + " " + field.value + "픽셀";
+    }
+    function stepButton(direction) {
+      const button = make("button", "pixel-step");
+      button.type = "button";
+      button.dataset.step = String(direction);
+      button.setAttribute("aria-label", name + (direction > 0 ? " 1픽셀 늘리기" : " 1픽셀 줄이기"));
+      button.setAttribute("aria-controls", id);
+      button.addEventListener("click", () => {
+        update();
+        if (button.getAttribute("aria-disabled") !== "true") move(direction, true);
+      });
+      return button;
+    }
+    const minus = stepButton(-1), plus = stepButton(1);
+    field.addEventListener("input", update);
+    field.addEventListener("keydown", e => {
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      // Home과 End는 직접 입력 중 커서를 옮길 때 써요.
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      move(e.key === "ArrowUp" ? 1 : -1, false);
+    });
+    row.append(minus, field, plus);
+    box.append(label, row, spoken);
+    update();
+    return { box, field, update };
+  }
+
   function windowPicker() {
     const box = make("div", "window-size"), open = make("button", "window-toggle"),
       caption = make("span"), options = make("div", "window-options"),
@@ -495,14 +561,9 @@ const Look = (() => {
       add(sizeText({ width, height }), key);
     }
     add("직접 입력", "custom");
-    const [w, h] = ["가로", "세로"].map(title => {
-      const wrap = make("label"), field = make("input", "in");
-      field.type = "number";
-      field.inputMode = "numeric";
-      field.min = "320"; field.max = "7680"; field.required = true;
-      field.setAttribute("aria-label", title);
-      wrap.append(title, field);
-      numbers.append(wrap);
+    const fields = [pixelField("window-width", "가로", 320), pixelField("window-height", "세로", 320)];
+    const [w, h] = fields.map(({ box, field }) => {
+      numbers.append(box);
       field.addEventListener("input", () => { presets.value = "custom"; changed(); });
       field.addEventListener("keydown", e => {
         if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.repeat) return;
@@ -525,22 +586,23 @@ const Look = (() => {
     row.append(make("span", "", "창 크기 고정"), check);
     const showFields = () => {
       const fit = presets.value === "fit";
-      if (presets.value === "custom") return;
-      const [width, height] = fit ? [workArea().width, workArea().height] : presets.value.split("x");
-      w.value = width; h.value = height;
+      if (presets.value !== "custom") {
+        const [width, height] = fit ? [workArea().width, workArea().height] : presets.value.split("x");
+        w.value = width; h.value = height;
+      }
       w.disabled = h.disabled = fit;
+      fields.forEach(item => item.update());
     };
     presets.addEventListener("change", () => {
       changed();
+      showFields();
       if (presets.value === "custom") {
-        w.disabled = h.disabled = false;
         w.focus(); w.select();
-      } else showFields();
+      }
     });
     const edit = () => {
       const key = pane.width + "x" + pane.height;
       presets.value = pane.fit ? "fit" : sizes.some(s => s.join("x") === key) ? key : "custom";
-      w.disabled = h.disabled = false;
       w.value = pane.width; h.value = pane.height;
       showFields();
       check.setAttribute("aria-checked", String(pane.locked));
@@ -657,7 +719,8 @@ const Look = (() => {
     veil.addEventListener("click", e => { if (e.target === veil && from === veil) { sound(e, "return"); close(); } });
     veil.addEventListener("keydown", e => {   // 창 안에서만 옮겨 다녀요
       if (e.key !== "Tab") return;
-      const all = $$("button:not([disabled]),input:not([disabled]),select,a[href]", box).filter(n => n.tabIndex >= 0 && n.offsetParent), i = all.indexOf(document.activeElement);
+      const all = $$("button:enabled,input:enabled,select:enabled,a[href]", box).filter(n => n.tabIndex >= 0 && n.offsetParent), i = all.indexOf(document.activeElement);
+      if (!all.length) { e.preventDefault(); box.focus({preventScroll: true}); return; }
       if (e.shiftKey && i <= 0) { all.at(-1).focus(); e.preventDefault(); } else if (!e.shiftKey && i === all.length - 1) { all[0].focus(); e.preventDefault(); }
     });
     paint();
@@ -815,5 +878,5 @@ const Look = (() => {
     e.preventDefault();
   });
   addEventListener("DOMContentLoaded", paint);
-  return { icon, label, make, dialog, ask, lookPicker, group, paint, hideTip, activate, sound, $, $$ };
+  return { icon, label, make, dialog, ask, lookPicker, pixelField, group, paint, hideTip, activate, sound, $, $$ };
 })();

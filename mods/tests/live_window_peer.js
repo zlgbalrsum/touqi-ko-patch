@@ -5,7 +5,21 @@ const { buildHarness, openTab, FULL_DISK } = require("./engine_harness.js");
 const port = Number(process.argv[2]);
 if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error("시험 포트");
 const key = "touqi_mod_cfg";
-const ctx = buildHarness({[key]: JSON.stringify({v:3, textColor:"cool", extra:{keep:true}})},FULL_DISK);
+const skinned = process.argv[3] === "maedan";
+const initial = {v:3, textColor:"cool", extra:{keep:true}};
+const disk = FULL_DISK.slice();
+if (skinned) {
+  Object.assign(initial, {shape:"maedan", theme:"meok"});
+  for (const name of Object.keys(require("../skins/maedan/skin.json").art)) {
+    disk.push("Asset/mod/shape_maedan/meok/" + name + ".png");
+  }
+}
+const ctx = buildHarness({[key]: JSON.stringify(initial)}, disk, null, {
+  asyncStorage: skinned,
+  before(c) {
+    c.SAL_setElementScale = (el, sx, sy) => { el.sx = sx; el.sy = sy; };
+  }
+});
 const api = ctx.__TOUQI_MODS__;
 let writes = 0, reject = false, fault = 0, ui;
 const write = ctx.SAL_setStorage;
@@ -30,16 +44,25 @@ const loop=setInterval(()=>ctx.oaudio.update(),25);
 const input = require("node:readline").createInterface({input:process.stdin});
 input.on("line", line=>{
   try{
-    if(line==="start") ui=openTab(ctx).press("PC 연결").press("연결 요청");
+    if(line==="start") {
+      ui=openTab(ctx).press("PC 연결");
+      // In the skin run the user opened the dialog before storage replied.
+      while(ctx.__late.length) ctx.__late.shift()();
+      ui.press("연결 요청");
+    }
     if(line==="confirm") ui.press("연결 확인");
-    if(line==="close") ui.press("설정으로").press("닫기");
-    if(line==="local") ui=openTab(ctx,"글자").press("연분홍");
-    if(line==="localSave")ui.press("적용").press("닫기");
+    if(line==="close") ui.press("설정으로").press(skinned ? "close" : "닫기");
+    if(line==="local") {
+      ui=openTab(ctx,skinned ? "tab:text" : "글자");
+      if (skinned) ui.press("textColor:list").press("textColor:pink").press("listBack");
+      else ui.press("연분홍");
+    }
+    if(line==="localSave") ui.press(skinned ? "apply" : "적용").press(skinned ? "close" : "닫기");
     if(line==="reject") reject=true;
     if(line==="accept") reject=false;
     const c=api.getActiveCfg(), saved=api.getCfg(), actually=JSON.parse(ctx.__storage[key]);
     console.log(JSON.stringify({
-      confirmed:!!ui?.btn("연결 확인"),fault,writes,errors:api.getStatus().errors.length,
+      confirmed:!!ui?.btn("연결 확인"),entry:ui?.sys._touqiModBtn._touqiEntryShape,fault,writes,errors:api.getStatus().errors.length,
       opacity:c.dialogOpacity, spacing:c.letterSpacing, color:c.textColor, qte:c.qteMult,
       saved:saved.textColor, savedSpacing:actually.letterSpacing||0,
       stored:actually.textColor, extra:actually.extra?.keep===true

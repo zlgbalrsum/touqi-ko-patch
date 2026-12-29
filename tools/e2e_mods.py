@@ -9,9 +9,9 @@
   바. v1.2.4 까지의 꾸미기(리본 · 스티커 · 마스코트 …)를 전부 켜 둔 분: 새 판을 깔면 그림과 설정이 함께 사라지고, 원복하면 원본 그대로
   마. 옛 모드팩을 「팩에 굽는 방식」으로 쓴 분: 폴더 이름을 바꿔도 이어받고, 폴더가 없으면 그대로 멈춰 안내해요
 
-  사. 바로 앞 판에서 모드를 쓰던 분  : 자동 업데이트 → 옛 스킨은 두칠 테마 스킨으로 · 값 · 창 색 그대로 → 원작 고르기 → 원작 복구
+  사. 이전 판에서 모드를 쓰던 분  : 자동 업데이트 → 두칠 테마 스킨 유지 또는 옛 스킨에서 이전 → 원작 고르기 → 원작 복구
 
-  python tools/e2e_mods.py --zip 새.zip --old-zip v1.2.4.zip --prev-zip 바로-앞-판.zip --old-mods 예전-모드팩-폴더 --sandbox 빈폴더
+  python tools/e2e_mods.py --zip 새.zip --old-zip v1.2.4.zip --prev-zip v1.4.2.zip --old-mods 예전-모드팩-폴더 --sandbox 빈폴더
 """
 
 from __future__ import annotations
@@ -419,12 +419,15 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     d = diff(expected, snapshot(game))
     expect("[바] 복구 뒤 게임 원본과 사용자 편집본까지 다른 파일 0개", not d, d or f"{len(expected)}개 비교")
 
-    # ---- 사. 바로 앞 판에서 모드를 쓰던 사용자
+    # ---- 사. 1.4.2의 옛 스킨 또는 1.5.2의 두칠 테마 스킨을 쓰던 사용자
     game, prev = new_game("prev"), unzip(a.prev_zip, box / "prev" / "touqi-ko-patch")
+    palettes = json.loads((prev / "mods/ingame/palettes.json").read_text(encoding="utf-8"))["palettes"]
+    has_meok = any(p["id"] == "meok" for p in palettes)
+    previous_theme = "meok" if has_meok else "princess"
     base = snapshot(game)
     bat(prev / "install.bat", *quiet_for(game))
     copy_caches(box / "fresh" / f"touqi-ko-patch-v{version}" / "mods", prev / "mods")
-    py(prev / "mods/mod_manager.py", "apply", "--game-dir", game, *PREV_ARGS)
+    py(prev / "mods/mod_manager.py", "apply", "--game-dir", game, *(MOD_ARGS if has_meok else PREV_ARGS))
     (prev / "backup/mods/look.json").write_text('{"hue": "ikki", "tone": "night"}', encoding="utf-8")  # 바깥 창에서 고른 색
     code = (  # 명령으로는 못 고르고 게임 안에서만 고르는 값. 다시 적용해도 남아야 해요
         "import json, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from ingame import xor_codec as x\n"
@@ -436,7 +439,7 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     art = lambda: {k: v for k, v in snapshot(game).items() if k.startswith(("Asset/mod/skin_", "Asset/mod/eyes_"))}  # noqa: E731
     active = lambda: json.loads((prev / "backup/mods/active-mods.json").read_text(encoding="utf-8"))  # noqa: E731
     art0, act0, cfg0 = art(), active(), engine_text(prev, game)[2]
-    expect("[사] 앞 판에 모드가 켜져 있어요", act0["mode"] == "modded" and cfg0["theme"] == "princess" and (cfg0["textSpeed"], cfg0["textColor"]) == ("fast", "warm")
+    expect("[사] 앞 판에 모드가 켜져 있어요", act0["mode"] == "modded" and cfg0["theme"] == previous_theme and (cfg0["textSpeed"], cfg0["textColor"]) == ("fast", "warm")
            and cfg0["dim"] == 20 and len(art0) > 800, (len(art0), cfg0["textColor"]))
     run(sys.executable, "-B", "-c", OLD_UPDATE, prev, a.zip.resolve(), game, version)
     here = prev / "updates" / f"v{version}"
@@ -458,7 +461,10 @@ def check(a: argparse.Namespace, box: Path) -> bool:
     code = "import json, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import mod_manager as mm; print(json.dumps(mm.new_skins(Path(sys.argv[2]))))"
     new_skins = lambda: json.loads(run(sys.executable, "-B", "-W", "ignore", "-X", "utf8", "-c", code, here / "mods", game).strip().splitlines()[-1])  # noqa: E731
     found = new_skins()
-    expect("[사] 새 스킨이 아직 안 깔린 것을 알아봐요", found == ["두칠 테마 스킨"], found)
+    if has_meok:
+        expect("[사] 이미 깔린 두칠 테마는 그대로 남고 설치 안내가 없어요", found == [] and art() == art0, found)
+    else:
+        expect("[사] 새 스킨이 아직 안 깔린 것을 알아봐요", found == ["두칠 테마 스킨"], found)
     copy_caches(box / "fresh" / f"touqi-ko-patch-v{version}" / "mods", here / "mods")
     py(here / "mods/mod_manager.py", "apply", "--game-dir", game, *MOD_ARGS)
     text, _, cfg2 = engine_text(here, game)
