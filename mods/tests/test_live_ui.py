@@ -202,6 +202,29 @@ def test_live_ui(capture=None):
                     assert p.input_value("#live-letterSpacing") == "0"
                     assert p.locator(".live-dialog").get_attribute("tabindex") == "-1"
                     if w == 1200:
+                        # 같은 답이 다시 와도 고른 숫자, 포커스와 읽기용 안내를 유지해요.
+                        p.focus("#live-letterSpacing")
+                        selected = p.evaluate("""() => {
+                            const box = document.querySelector('.live-parts');
+                            const value = document.querySelector('#live-letterSpacing').nextElementSibling;
+                            const range = document.createRange();
+                            range.selectNodeContents(value);
+                            const selection = window.getSelection();
+                            selection.removeAllRanges(); selection.addRange(range);
+                            window.idleChanges = 0;
+                            window.idleWatch = new MutationObserver(m => window.idleChanges += m.length);
+                            window.idleWatch.observe(box, {subtree:true, childList:true, attributes:true});
+                            return selection.toString();
+                        }""")
+                        until = time.monotonic() + 3
+                        reads = posted.count("read")
+                        # 앞 응답을 처리한 뒤에만 다음 읽기를 보내요.
+                        while posted.count("read") < reads + 2 and time.monotonic() < until:
+                            p.wait_for_timeout(25)
+                        assert posted.count("read") >= reads + 2
+                        assert p.evaluate("() => {idleWatch.disconnect(); return idleChanges}") == 0
+                        assert selected and p.evaluate("getSelection().toString()") == selected
+                        assert p.evaluate("document.activeElement.id") == "live-letterSpacing"
                         # 게임에서 다른 값을 먼저 저장했을 때 연결은 유지하고 새 값부터 다시 골라요.
                         def elsewhere():
                             state["revision"] += 1
@@ -244,6 +267,8 @@ def test_live_ui(capture=None):
                         p.select_option("#live-textColor", "mint")
                         p.wait_for_selector("#live-retry")
                         assert not p.is_disabled("#live-cancel")
+                        assert p.is_disabled("#live-retry")
+                        assert p.is_disabled('#live-textColor option[value="mint"]')
                         assert p.input_value("#live-letterSpacing") == "2"
                         assert p.input_value("#live-textColor") == "auto"
                     p.select_option("#live-textColor", "warm")
@@ -259,6 +284,7 @@ def test_live_ui(capture=None):
                     p.wait_for_function("document.querySelector('#live-settings [role=status]').textContent.includes('돌렸어요')")
                     assert p.input_value("#live-letterSpacing") == "0"
                     assert p.input_value("#live-textColor") == "auto"
+                    assert not p.is_disabled('#live-textColor option[value="mint"]')
                     count = 0
                     for group in ["text", "skin", "effect", "screen", "ease"]:
                         p.click('[data-group="' + group + '"]')

@@ -17,6 +17,17 @@
   const title = "게임에 바로 적용";
   const launcher = $("#btn-live");
 
+  // 같은 값이 올 때마다 글자를 갈아 끼우면 복사하려고 고른 숫자도 풀려요.
+  function textIfChanged(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+  }
+  function attrIfChanged(el, name, value) {
+    if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+  function disable(el, value) {
+    if (el.disabled !== value) el.disabled = value;
+  }
+
   function start() {
     const owner = Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, "0")).join("");
     let closed = false, waiting = false, seq = 0, timer, queue, outcome, link, schema;
@@ -29,7 +40,7 @@
     message.id = "live-status";
     message.setAttribute("role", "status");
     function say(text) {
-      if (message.textContent !== text) message.textContent = text;
+      textIfChanged(message, text);
     }
     const intro = make("div", "live-intro");
     const steps = make("div", "live-wait");
@@ -167,17 +178,19 @@
           const values = item.values.map(v => v.value);
           for (const entry of item.values) control.add(new Option(entry.text, String(entry.value)));
           control.addEventListener("change", () => edit(key, values[control.selectedIndex]));
+          const options = Array.from(control.options);
           update = value => {
-            Array.from(control.options).forEach((o, i) => {o.disabled = !current.choices[key]?.includes(values[i]);});
-            control.value = String(value);
+            const choices = current.choices[key];
+            options.forEach((o, i) => disable(o, !choices?.includes(values[i])));
+            if (control.value !== String(value)) control.value = String(value);
           };
           row.append(control);
         } else if (type === "bool") {
           control = button("", () => edit(key, !draft[key]), "btn live-toggle");
           control.setAttribute("role", "switch");
           update = value => {
-            control.setAttribute("aria-checked", String(value));
-            control.textContent = value ? "켜짐" : "꺼짐";
+            attrIfChanged(control, "aria-checked", String(value));
+            textIfChanged(control, value ? "켜짐" : "꺼짐");
           };
           row.append(control);
         } else {
@@ -189,8 +202,9 @@
           control.addEventListener("input", () => edit(key, control.valueAsNumber));
           update = value => {
             if (control.valueAsNumber !== value) control.value = value;
-            amount.textContent = value + (item.unit || (key === "textWide" ? "%" : ""));
-            control.setAttribute("aria-valuetext", amount.textContent);
+            const text = String(value) + (item.unit || (key === "textWide" ? "%" : ""));
+            textIfChanged(amount, text);
+            attrIfChanged(control, "aria-valuetext", text);
           };
           slider.append(control, amount);
           row.append(slider);
@@ -198,7 +212,7 @@
         control.id = id;
         control.setAttribute("aria-label", item.label);
         if (hint.textContent) control.setAttribute("aria-describedby", hint.id);
-        rows.set(key, {row, control, update});
+        rows.set(key, {row, control, update, label: item.label});
         parts.append(row);
       }
       paint();
@@ -208,21 +222,21 @@
       const can = current.view === "ready" || current.view === "preview";
       for (const [key, row] of rows) {
         const enabled = current.available.includes(key);
-        row.control.disabled = lock || !can || !enabled;
+        disable(row.control, lock || !can || !enabled);
         row.row.classList.toggle("live-unavailable", !enabled);
         row.row.classList.toggle("live-changed", draft[key] !== base[key]);
-        const label = row.row.querySelector("label").textContent;
-        row.control.setAttribute("aria-label", label + (draft[key] !== base[key] ? " · 변경" : "") + (!enabled ? " · 지금은 잠김" : ""));
+        attrIfChanged(row.control, "aria-label", row.label + (draft[key] !== base[key] ? " · 변경" : "") + (!enabled ? " · 지금은 잠김" : ""));
         row.update(draft[key]);
       }
       const clean = !Object.keys(diff()).length;
-      const inactive = Object.keys(draft).some(k => !current.available.includes(k) && draft[k] !== base[k]);
-      commit.disabled = lock || !can || clean || inactive;
-      cancel.disabled = lock || !can || clean && current.view !== "preview";
-      leave.disabled = exit.disabled = saving;
-      retry.hidden = !savedDraft;
-      retry.disabled = !can || lock || !savedDraft || Object.keys(savedDraft).some(k =>
-        !current.available.includes(k) || current.choices[k] && !current.choices[k].includes(savedDraft[k]));
+      const inactive = Object.keys(draft).some(k => draft[k] !== base[k] && !current.available.includes(k));
+      disable(commit, lock || !can || clean || inactive);
+      disable(cancel, lock || !can || clean && current.view !== "preview");
+      disable(leave, saving);
+      disable(exit, saving);
+      if (retry.hidden !== !savedDraft) retry.hidden = !savedDraft;
+      disable(retry, !can || lock || !savedDraft || Object.keys(savedDraft).some(k =>
+        !current.available.includes(k) || current.choices[k] && !current.choices[k].includes(savedDraft[k])));
       if (inactive && can) outcome = "미리 본 항목이 잠겼어요. 변경을 취소한 뒤 다시 골라 주세요.";
       if (!dialog.box.contains(document.activeElement)) {
         (saving ? dialog.box : groups.querySelector('[aria-pressed="true"]') || exit).focus({preventScroll: true});
