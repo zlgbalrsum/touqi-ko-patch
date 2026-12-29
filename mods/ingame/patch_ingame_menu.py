@@ -443,7 +443,6 @@ def deploy_loose_assets(
 
     # 1) 테마 스킨 + 스킨 색 눈알 캐시 수집 (`skins/cache/<판>`)
     skins_cache_root = mods_path / "skins" / "cache"
-    skin_themes_found: list[str] = []
     # 깔린 스킨 그림의 판을 스킨마다 적어요. 설치기가 옛 그림이 남았는지 볼 때 써요(이번에 안 깐 스킨은 전에 적은 값 그대로)
     old_index = _read_old_index(mod_root)
     if (mod_root / "mod-index.json").exists() and not old_index:
@@ -456,7 +455,6 @@ def deploy_loose_assets(
         mf_path = tdir / "cache_manifest.json"
         if not mf_path.is_file():
             continue
-        skin_themes_found.append(theme)
         mf = json.loads(mf_path.read_text(encoding="utf-8"))
         skin_art[theme] = mf.get("schema_version")
         overrides = mf.get("overrides") or {}
@@ -523,6 +521,8 @@ def deploy_loose_assets(
     for _src, dst in copy_plan:
         parts = dst.relative_to(mod_root).parts
         have.add("/".join(parts[:2]) if parts[0] == "fonts" else parts[0])
+    # 갱신 ZIP에는 스킨 캐시가 없어도 전에 깐 그림이 남아 있어요. 빈 1.5.3 목록도 다시 채워요.
+    skin_themes_found = [theme for theme in SKIN_THEMES if f"skin_{theme}" in have] if skins else []
 
     # 4) 증분 복사 실행
     copied = 0

@@ -11,7 +11,8 @@ Steam 정품 **《頭七》**(AppID `3686930` · 기준 빌드 `26153083`)의 �
 
 게임 화면은 처음에 원작 그대로입니다. 같은 ZIP에 든 **두칠 테마 스킨**을 켜면 대화창, 선택지, 대화방과 메뉴에 먹빛 종이와 붉은 실이 드리웁니다. 글꼴과 공포 연출도 따로 조절할 수 있습니다.
 
-- **받을 파일** — `Assets`에서 `touqi-ko-patch-v1.5.3.zip` 하나만 받아 주십시오. (`latest.json`은 자동 업데이트용입니다.)
+- **받을 파일** — 처음 설치할 때는 `Assets`에서 `touqi-ko-patch-v1.5.4.zip` 하나만 받아 주십시오. (`latest.json`은 자동 업데이트용입니다.)
+- **1.5.3에서 스킨이 원작으로 돌아갔다면** 게임을 끄고 쓰던 패치 폴더에서 `install.bat`을 다시 실행해 주십시오. [갱신과 원복 안내](#04-갱신--원복)
 - **폰으로 하기** — 무료 앱 Steam Link로 누워서 폰으로 합니다. 받는 곳과 누를 순서를 그림으로 정리했습니다. 패치 폴더의 <b>`폰으로-하기.bat`</b>을 누르면 인터넷 없이도 열립니다.
 
 <p align="center"><a href="#01-개요"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-01-dark.svg"><img src="docs/readme/tab-01-light.svg" alt="01 개요" width="48"></picture></a><a href="#02-설치"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-02-dark.svg"><img src="docs/readme/tab-02-light.svg" alt="02 설치" width="48"></picture></a><a href="#03-모드"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-03-dark.svg"><img src="docs/readme/tab-03-light.svg" alt="03 모드" width="48"></picture></a><a href="#04-갱신--원복"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-04-dark.svg"><img src="docs/readme/tab-04-light.svg" alt="04 갱신 · 원복" width="48"></picture></a><a href="#05-수칙--qa"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-05-dark.svg"><img src="docs/readme/tab-05-light.svg" alt="05 수칙 · Q&amp;A" width="48"></picture></a><a href="#06-이용-안내"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-06-dark.svg"><img src="docs/readme/tab-06-light.svg" alt="06 이용 안내" width="48"></picture></a></p>
@@ -182,9 +183,11 @@ Windows에서 실제 두칠과 Edge 설정 창을 연결해 확인했습니다. 
 - **모드만 빼고 한국어 패치는 남기기** — **`원복.bat`** → `1`
 - **원본으로 되돌리기** — **`restore.bat`** 더블클릭 (모드도 같이 빠집니다)
 
-새 판은 SHA-256을 확인한 뒤에만 적용합니다. 인터넷이 없으면 업데이트 확인을 건너뛰고 지금 판으로 진행합니다. 새 판을 깔아도 게임 안에서 고른 모드 옵션은 이어집니다.
+게임을 완전히 종료하고 인터넷에 연결한 뒤 **쓰던 패치 폴더**에서 위 파일을 실행합니다. 새 판은 SHA-256을 확인한 뒤에만 적용합니다. 인터넷이 없으면 업데이트 확인을 건너뛰고 지금 판으로 진행합니다.
 
-> **스킨이나 화면 글꼴을 쓰던 분**은 업데이트나 재설치 후 게임을 끄고 `모드-설정.bat`을 여십시오. 구판의 다른 스킨은 두칠 테마 스킨으로 이어집니다. 스킨을 쓰지 않으려면 먼저 **원작**을 고르십시오. **지금 받기**가 보이면 부품을 받은 뒤 **적용**을 누릅니다.
+**1.5.3을 쓰고 있다면** `install.bat`이나 `play.bat`으로 1.5.4까지 갱신해 주십시오. **게임 안에서 직접 저장한 설정이 항상 우선합니다.** 원작을 골랐거나 모드를 잠시 꺼 두었다면 그대로 유지합니다. 게임에서 따로 저장하지 않았다면 기존에 설치한 스킨과 모드 설정을 기본값으로 씁니다.
+
+> **스킨 그림이 없거나 예전 스킨을 바꾸려면** 게임을 끄고 `모드-설정.bat`을 엽니다. **지금 받기**가 보이면 부품을 받은 뒤 원하는 스킨을 고르고 **적용**을 누릅니다. 원본 복구와 갱신에 쓰는 `backup` 폴더는 지우지 마십시오.
 
 Steam에서 `속성 → 설치된 파일 → 게임 파일 무결성 검사`를 해도 원본으로 돌아갑니다.
 
@@ -285,6 +288,10 @@ install.bat --game-dir "C:\Program Files (x86)\Steam\steamapps\common\頭七"
 </details>
 
 <h3 id="바뀐-점"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chapter-news-dark.svg"><img src="docs/readme/chapter-news-light.svg" alt="바뀐 점" width="100%"></picture></h3>
+
+**v1.5.4**
+- 게임에서 따로 저장한 값이 없을 때 갱신 뒤 메뉴의 기본값이 바뀌던 문제를 고쳤습니다. 이미 설치한 스킨 그림과 모드 설정을 이어 씁니다.
+- 게임 안에서 직접 고른 원작과 모드 일시 정지 상태도 유지합니다.
 
 **v1.5.3**
 - 게임 창과 설정 창, 컴패니언의 크기 입력값을 −·+ 단추나 위아래 방향키로 1픽셀씩 바꿉니다. 한글 입력 표시가 떠 있을 때 두칠 창을 여러 개로 잘못 인식하던 문제를 고쳤습니다.

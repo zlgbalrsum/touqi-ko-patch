@@ -1284,7 +1284,8 @@ def _saved_mod_menu(backup_dir: Path) -> bool:
     return not (isinstance(saved, dict) and saved.get("mod_menu") is False)
 
 
-def _add_mod_menu(args: argparse.Namespace, game_dir: Path, engine_plan: dict, shader_plan: dict) -> bool:
+def _add_mod_menu(args: argparse.Namespace, game_dir: Path, engine_plan: dict, shader_plan: dict,
+                  *, keep_mods: bool = False) -> bool:
     """방금 깐 한패 위에 게임 안 [모드 설정] 화면을 얹어요. 못 얹어도 한패는 그대로 두고 까닭만 알려요.
 
     파이썬 기본 기능만 써요. 그림 재료는 여기서 만들지 않고, 전에 깔아 둔 것이 있으면 이어 써요.
@@ -1301,10 +1302,19 @@ def _add_mod_menu(args: argparse.Namespace, game_dir: Path, engine_plan: dict, s
             sys.path.append(str(mods))
         from ingame.patch_ingame_menu import install_ingame_runtime  # type: ignore
 
+        cfg = None
+        if keep_mods:
+            saved = mods_link.menu_defaults(args.backup_dir / "mods")
+            if saved:
+                from ingame import settings  # type: ignore
+
+                normalized = settings.normalize(saved)
+                cfg = {key: normalized[key] for key in settings.default_cfg()}
         # 메뉴는 선택 사항이에요. 한패를 마친 직후의 엔진·글자·그림을 한 묶음으로 지켜요.
         menu.protect(engine_plan["engine_path"])
         menu.protect(shader_plan["shader_path"])
-        install_ingame_runtime(PATCH_ROOT, game_dir, mods, args.backup_dir / "mods", before_replace=menu.protect)
+        install_ingame_runtime(PATCH_ROOT, game_dir, mods, args.backup_dir / "mods",
+                               default_cfg=cfg, before_replace=menu.protect)
     except BaseException as exc:
         failed = menu.rollback()
         if failed:
@@ -1314,7 +1324,7 @@ def _add_mod_menu(args: argparse.Namespace, game_dir: Path, engine_plan: dict, s
         print(f"[안내] 게임 안 [모드 설정] 화면은 넣지 못했어요. 한국어 패치는 그대로 잘 깔렸어요: {exc}", file=sys.stderr)
         return False
     menu.commit()
-    print("  -> 게임 안 [모드 설정] 화면을 넣었어요(처음 값은 원작 그대로)")
+    print("  -> 게임 안 [모드 설정] 화면을 넣었어요" + ("(쓰던 모드 설정 유지)" if cfg else "(처음 값은 원작 그대로)"))
     return True
 
 
@@ -2531,7 +2541,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
     alive = mods_link.mods_alive(mod_state, game_dir)
     # 도중에 끊겨도 다음 시도에서 원래 선택과 모드 해제 여부를 알 수 있도록 마지막에 한 번만 적어요.
     want_menu = _wants_mod_menu(args)
-    has_menu = want_menu and _add_mod_menu(args, game_dir, engine_plan, shader_plan)
+    has_menu = want_menu and _add_mod_menu(args, game_dir, engine_plan, shader_plan, keep_mods=alive)
     if not want_menu:
         mods_link.restore_faces(game_dir)  # 설정 화면을 빼면 게임 안에서 고르는 글꼴도 빠져요
     # 엔진을 새로 깔았으면 이 그림을 찾는 코드가 없어요. 엔진을 건너뛴 설치는 옛 코드가 남아 있어서 두고 가요.

@@ -1470,6 +1470,18 @@ def mods_alive(state_dir: Path, game_dir: Path) -> bool:
     return on and (game_dir / "Asset" / "mod").is_dir() and state.get("ingame_menu") is True and isinstance(state.get("options"), dict) and _entries(state_dir) is not None
 
 
+def menu_defaults(state_dir: Path) -> dict | None:
+    """실제로 쓰던 모드의 메뉴 처음 값만 읽어요. 게임에서 따로 저장한 설정은 건드리지 않아요."""
+    # 1.5.3이 메뉴 기록을 원작 값으로 바꿔도 마지막으로 적용한 모드 기록은 남아 있어요.
+    for path in (state_dir / "active-mods.json", state_dir / "ingame" / "install-state.json"):
+        if _is_link(path.parent) or _is_link(path):
+            continue
+        cfg = _load(path).get("default_cfg")
+        if isinstance(cfg, dict) and cfg:
+            return cfg
+    return None
+
+
 def screen_font_hashes(state_dir: Path) -> set[str]:
     """모드가 `msyh.ttc` 자리에 놓는 화면 글꼴의 지문.
 

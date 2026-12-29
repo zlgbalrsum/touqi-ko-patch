@@ -57,6 +57,24 @@ def test_reinstall_keeps_mods_on() -> None:
         assert (now["options"]["screen_font"], now["dropped_screen_font"]) == ("malgun", "chosungu")
 
 
+def test_update_reuses_active_menu_defaults_without_game_storage() -> None:
+    with tempfile.TemporaryDirectory(prefix="touqi_defaults_") as tmp:
+        state = Path(tmp)
+        old = {"theme": "meok", "shape": "maedan", "qteMult": 2, "puzzleMoves": True}
+        _state(state, default_cfg=old)
+        (state / "ingame").mkdir()
+        ui = state / "ingame" / "install-state.json"
+        # 1.5.3의 자동 갱신이 메뉴 처음 값만 원작으로 덮었던 경우예요.
+        ui.write_text(json.dumps({"default_cfg": {"theme": "original"}}), encoding="utf8")
+        assert mods_link.menu_defaults(state) == old
+        _state(state, default_cfg={})
+        assert mods_link.menu_defaults(state) == {"theme": "original"}
+        _state(state, default_cfg=["bad"])
+        ui.write_text("broken", encoding="utf8")
+        assert mods_link.menu_defaults(state) is None
+        assert not (state / "Asset" / "save").exists()
+
+
 def test_update_without_skin_art_is_noticed() -> None:
     with tempfile.TemporaryDirectory(prefix="touqi_art_") as tmp:
         root = Path(tmp)

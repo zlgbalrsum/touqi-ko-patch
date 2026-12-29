@@ -102,7 +102,7 @@ class InstallCase(unittest.TestCase):
 
         with patch.multiple(app, load_speaker_glossary=lambda _: {}, load_story_names=lambda *_: {},
                             load_portrait_edges=lambda _: {}, build_patched=build,
-                            _check_free_space=lambda *_: None, _add_mod_menu=menu or (lambda *_: False)):
+                            _check_free_space=lambda *_: None, _add_mod_menu=menu or (lambda *_, keep_mods=False: False)):
             return app._execute_install(self.args, self.game, self.pdata, self.meta)
 
     def update(self):
@@ -669,7 +669,7 @@ class InstallCase(unittest.TestCase):
         active = put(self.backup / "mods/active-mods.json", dict(mode="modded", options=options))
         with patch.object(app, "_mod_leftovers", return_value={}):
             with self.assertRaises(KeyboardInterrupt):
-                self.install(menu=lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+                self.install(menu=lambda *_, keep_mods=False: (_ for _ in ()).throw(KeyboardInterrupt()))
             self.assertEqual(json.loads(active.read_text())["mode"], "modded")
             self.assertEqual(self.install(), 0)
         self.assertEqual(json.loads(active.read_text())["last_options"], options)
@@ -681,7 +681,7 @@ class InstallCase(unittest.TestCase):
         shader = put(self.game / "Asset/shader/bitmap.cmgl", b"shader")
         image = put(self.game / "Asset/mod/example", b"art")
 
-        def fail_after_deploy(*args, before_replace=None):
+        def fail_after_deploy(*args, default_cfg=None, before_replace=None):
             if before_replace:
                 before_replace(image)
             for file in (image, engine, shader):
