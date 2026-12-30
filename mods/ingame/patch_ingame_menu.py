@@ -593,6 +593,8 @@ def deploy_loose_assets(
     if mix and not screen.get("engineFont", {}).get("clash"):
         have.add("fonts/faces")
         screen["faces"] = screen_font.faces_entry(mix, steam_path / "Asset" / "font")
+    if "engineFont" not in screen and (gaps := screen_font.gaps(steam_path / "Asset" / "font", "faces" in screen)):
+        screen["gaps"] = gaps
     compact_index: dict[str, Any] = {
         "v": 2,
         "eyes": eyes_map,

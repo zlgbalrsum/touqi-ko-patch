@@ -69,7 +69,8 @@ MODS_REQUIRED = (
     "assets/screen-fonts/faces/faces.ttf", "assets/screen-fonts/faces/faces.json", "assets/screen-fonts/faces/LICENSE.txt",
     "ingame/palettes.json", "ingame/options/10-skin.json",
     "ingame/runtime/00-base.js", "ingame/runtime/21-shape.js", "ingame/runtime/22-density.js",
-    "ingame/runtime/44-face.js", "ingame/runtime/47-dialog-plan.js", "ingame/runtime/48-shape-layout.js", "ingame/runtime/90-bridge.js",
+    "ingame/runtime/44-face.js", "ingame/runtime/45-mall.js", "ingame/runtime/47-dialog-plan.js",
+    "ingame/runtime/48-shape-layout.js", "ingame/runtime/49-chat-flow.js", "ingame/runtime/90-bridge.js",
     "look/look.py", "look/look.json", "look/icons.json", "look/base.css", "look/look.js", "look/font-400.woff2", "look/font-700.woff2",
     "look/icons.css", "look/lantern-jusa.ico", "look/lantern-jijeon.ico", "look/lantern-ikki.ico",
     "look/tap.wav", "look/slide.wav", "look/press.wav", "look/return.wav",
@@ -588,12 +589,18 @@ def _render_play_bat() -> str:
     return "\r\n".join(lines) + "\r\n"
 
 
-def _render_readme(meta: dict) -> str:
+def _system_label_count(patches) -> int:
+    # 상점은 단위 두 곳과 보유 한 곳을 묶어 고쳐요. 대화 줄바꿈은 번역 문구로 세지 않아요.
+    return sum(0 if p.entry_id == "e_074" else
+               3 if p.entry_id == "e_069" and p.ko_preview == "위안" else 1 for p in patches)
+
+
+def _render_readme(meta: dict, *, system_labels: int = 0) -> str:
     prog = meta["progress"]
     status = "부분 번역판 (일부 미번역 구간은 중국어 원문 유지)" if prog["is_partial"] else "전체 번역판"
     eng_included = bool(meta.get("engine_ui_included"))
     eng_cnt = int(meta.get("engine_ui_patches") or 0)
-    eng_summary = f" / 엔진 UI 패치: {eng_cnt}곳" if (eng_included and eng_cnt > 0) else ""
+    eng_summary = f" / 엔진 변경 {eng_cnt}건" if (eng_included and eng_cnt > 0) else ""
     shader_included = bool(meta.get("bitmap_shader_included"))
     shader_summary = " / $26 밝은 글자 외곽선 셰이더 포함" if shader_included else ""
     shader_note = (
@@ -604,9 +611,9 @@ def _render_readme(meta: dict) -> str:
         else ""
     )
     if eng_included and eng_cnt > 0:
+        shown = f" {system_labels}곳을" if system_labels else "를"
         engine_note = (
-            f"- 엔진 공용 시스템 팝업(이어보기·확인·취소·저장완료 등 {eng_cnt}곳)도 "
-            f"원본 파일·키 미포함 동일 바이트 델타 방식으로 함께 한글화됩니다.\n"
+            f"- 이어보기·확인·취소·저장 완료 등 시스템 문구{shown} 한국어로 표시합니다.\n"
             f"  (engine.cg 가 다른 도구로 바뀌어 있으면 안전하게 중단되며, --force-version 시 "
             f"엔진 UI 패치만 건너뛰고 설치할 수 있습니다.)\n"
             f"  ※ 팝업 본문 한글 표시를 위해 로컬에 기본 설치된 Asset/font/malgun.ttf를 복제해 "
@@ -728,11 +735,12 @@ def _render_readme(meta: dict) -> str:
         f"- 원작 그대로 유지되는 항목:\n"
         f"  · 판독 불가한 반전 벽면 낙서 1장(handwritten_wall), 초소형 탐색 소품 2장, 비표준 파일 헤더 원본 PNG 2장\n"
         f"  · 타이틀 원작 로고(頭七) 및 일부 배경 장식\n"
-        f"- 이번 판에서는 Windows에서 실제 게임과 Edge 설정 창을 연결해 승인·미리보기·변경 취소·저장·연결 끊기를 확인했습니다.\n"
-        f"  Windows 배율 150%에서 게임 창 크기를 바꾸고 처음 크기로 되돌리는 동작도 확인했습니다.\n"
-        f"- 이전 판의 실게임 화면 확인 항목:\n"
+        f"- 이번 판의 시험용 게임 사본에서 보유 0위안과 호감팩 1위안이 테두리 안에 표시되는 것을 확인했습니다.\n"
+        f"  실제 금액은 바꾸지 않았습니다. 1920×1080 화면에서 호감팩 가격과 오른쪽 선 사이에 21픽셀이 남습니다.\n"
+        f"  설정 창을 열 번 여닫고, 시험용 폴더에서 이전 판 갱신과 원본 복구도 확인했습니다.\n"
+        f"- 이전 판에서 게임 화면으로 확인한 곳\n"
         f"  · 하얀 이어보기 팝업(본문·버튼), 표지·메뉴·대사기록(EastSeaDokdo 붓글씨)\n"
-        f"  · 저장/불러오기($18·뒤로 버튼), 설정, 상점(보유·0원·1원) 및 상품 상세 팝업(가격 :·2줄 설명)\n"
+        f"  · 저장과 불러오기, 설정, 상점(보유 0원·호감팩 1원), 상품 상세 창의 가격과 두 줄 설명\n"
         f"  · 시작 선택지, 포럼 홈·회원가입, 이름·별명 입력 창, 사원증(동적 텍스트·한글 도장)\n"
         f"  · 쪽지(뒤로·답장) 및 2~4줄 채팅 말풍선·스크롤, 2줄 픽셀 대사창($26), engine.log 오류 0건\n"
         f"- 실게임 화면 미확인 항목:\n"
@@ -984,11 +992,13 @@ def build_release(
     engine_tool_path = tools_dir / "patch_engine_cg.py"
     engine_ui_included = False
     engine_ui_patches = 0
+    system_labels = 0
     if engine_ui_path.is_file() and engine_tool_path.is_file():
         from patch_engine_cg import load_patch_spec
 
         engine_spec = load_patch_spec(engine_ui_path)
         engine_ui_patches = len(engine_spec.patches)
+        system_labels = _system_label_count(engine_spec.patches)
         add_bytes("patch-data/engine-ui.json", engine_ui_path.read_bytes())
         engine_ui_included = True
 
@@ -1061,7 +1071,7 @@ def build_release(
     add_bytes("play.bat", _render_play_bat().encode("utf-8"))
 
     # 6) README.txt
-    add_bytes("README.txt", _render_readme(meta).encode("utf-8"))
+    add_bytes("README.txt", _render_readme(meta, system_labels=system_labels).encode("utf-8"))
 
     # 7) ZIP 기록 (전부 '/' 구분자, ZIP_DEFLATED)
     out_zip.parent.mkdir(parents=True, exist_ok=True)

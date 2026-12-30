@@ -51,6 +51,9 @@ def build(work_dir: Path) -> dict:
         raise ValueError("glossary.json의 용어 이름·번역·갈래를 확인해 주세요.")
     speakers = {zh: row for zh, row in glossary["speakers"].items() if row.get("category") != "code"}
     terms = {row["zh"]: row for row in glossary["terms"]}
+    # 초기 용어집의 身份牌는 발급 장면과 실제 카드에 적힌 사원증이에요.
+    if terms.get("身份牌", {}).get("ko") == "신분패":
+        terms["身份牌"] = {**terms["身份牌"], "ko": "사원증", "ko_hanja": "사원증"}
     problems: list[str] = []
     for kind, want, have in (("인물", speakers, notes["speakers"]), ("용어", terms, notes["terms"])):
         problems += [f"{kind} 설명이 아직 없어요(없으면 빈 글로 적어요): {zh}" for zh in want if zh not in have]

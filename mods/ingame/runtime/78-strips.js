@@ -353,7 +353,12 @@
     if (!note && s.tab === "text" && s.page === 2) note = outlineNote(c);
     if (!note && s.tab === "text" && s.page === 1) note = "문단 간격은 자동으로 접힌 줄 사이엔 더하지 않아요";
     if (note && m.told()) stripTold(m, kit, note, STRIP.label - 10, STRIP.noteY, STRIP.right - STRIP.label + 10, 26);
-    else if (note) text(note, STRIP.note, dim, STRIP.label, STRIP.noteY, "left", STRIP.right - STRIP.label);
+    else if (note) {
+      var room = STRIP.right - STRIP.label;
+      var size = fitFontSize(note, STRIP.note, room, 12); // 긴 도움말은 화면 밖으로 안 나가게 조금 줄이고, 그래도 넘치면 나눠요
+      var rows = noteRows(note, size, room);
+      rows.forEach(function (row, i) { text(row, size, dim, STRIP.label, STRIP.noteY + (i - (rows.length - 1) / 2) * 16, "left"); });
+    }
     m.preview();
   }
 

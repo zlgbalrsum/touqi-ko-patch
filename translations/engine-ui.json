@@ -3,9 +3,9 @@
   "target_rel_path": "Asset/script/engine.cg",
   "expected_engine_size": 795378,
   "expected_engine_sha256": "e324256419f02cdc7004523f5599931f5beaeb82847fea5ea3cdbc63010ecc39",
-  "patched_engine_sha256": "b6b7f8065f57ad0606094e23650f22168c21c86ffa75d73e7388c12d9104122c",
+  "patched_engine_sha256": "baa562a1da8fd6d261b55947d56815f17b403327c65f061876a96e48dbe5ef36",
   "unique_count": 34,
-  "patch_count": 73,
+  "patch_count": 72,
   "patches": [
     {
       "id": "e_001",
@@ -316,29 +316,11 @@
     {
       "id": "e_069",
       "offset": 313555,
-      "length": 3,
-      "orig_slice_sha256": "0d04f5744bf11c66602f9fe531c3cca03682ae454ce64d093a721be39b5358ef",
-      "delta_hex": "091e13",
-      "ko_preview": "원",
-      "note": "상점 통화 단위 1(원)"
-    },
-    {
-      "id": "e_070",
-      "offset": 313699,
-      "length": 3,
-      "orig_slice_sha256": "bd055c48e8f60a9415b0792b85f5d8cde761f58c8df926ea42d5785b6a91bef6",
-      "delta_hex": "091e13",
-      "ko_preview": "원",
-      "note": "상점 통화 단위 2(원)"
-    },
-    {
-      "id": "e_071",
-      "offset": 313720,
-      "length": 6,
-      "orig_slice_sha256": "fd1b94f9f33ec93c6d947f9b3a667d2bf35f7c1817f0ab5d94ce246ca4a41941",
-      "delta_hex": "0e3a1d082139",
-      "ko_preview": "보유",
-      "note": "상점 보유 잔액 라벨"
+      "length": 358,
+      "orig_slice_sha256": "b7bb9aca11ba900e3d11945355ca39c5837bef39a8d51a27915985c220a70fec",
+      "delta_hex": "091907ceaee543570127000331091d23000a20585a5606564a52074604124201370509212d0403254f120d4111091d270c11051b0f6814055103250516382f1200294956285a43371a08131b46363a0077625b4a42074604124201370509212d0403254f120d4111091d270c11791406450e004c1a03080a0a4106021d31170431444d5214465a48170134020521534b91b8a1cea7e98df9e464570216091e120917035850b1ecd19080bbc988c084f5d30c5615040525470816280d22084b11280e03045c36050c22171e6d4b412817004e47591004001f30150415514eb3f2dc56064f87f0d964570216091e120917035850b1ecd19080bb0c3b350c3728cb89e880e3c20c5615040525470816280d22084b11280e03045c36050c22171e6d0f0a39172054151d2a0438065b560113151f404b24014e25214641585b3d205c0c4615040525470816280d22084b11280e03045c36050c5e1804311b434740000e1b444e0b1b",
+      "ko_preview": "위안",
+      "note": "상점 통화 단위 둘(위안) · 보유 잔액 라벨. 늘어난 글자만큼 뒤의 빈 값 하나를 줄였어요"
     },
     {
       "id": "e_035",
@@ -663,6 +645,15 @@
       "delta_hex": "0a1b2d0e2e0f08263fc66f076856124b9d426323777b1485",
       "ko_preview": "화면을 눌러 시작",
       "note": "진입 안내 문구"
+    },
+    {
+      "id": "e_074",
+      "offset": 229176,
+      "length": 71,
+      "orig_slice_sha256": "d367548e48703750b1ddba9a29198917fe55ec01cfb69d08544e5ab2801a0cdb",
+      "delta_hex": "000000000000000000000000007b760000760f4d03450e0b1b5541521b0d41024b41100a4b1121024d2b3b14413d135c0f1c0843251a0e1f000705176b5d5457011b110f041800",
+      "ko_preview": "할게요. Z마을에는",
+      "note": "지난 대화: 줄바꿈을 지우지 않고 띄어쓰기 한 칸으로 바꿈"
     }
   ]
 }

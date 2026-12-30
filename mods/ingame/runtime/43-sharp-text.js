@@ -123,8 +123,9 @@
       put(el, st);
       return res;
     }
-    // 고른 화면 글꼴에 없는 글자(줄표 · 얼굴 문자 등)는 한 글자씩일 때 도트 글꼴로 메워요
-    var lacks = String((MOD_INDEX.engineFont && MOD_INDEX.engineFont.lacks) || "");
+    // 화면 글꼴에 없는 글자(줄표 · 얼굴 문자 등)는 한 글자씩일 때 도트 글꼴로 메워요
+    // 맑은 고딕일 때는 게임의 다른 글꼴에도 없는 글자(gaps)만 메워요
+    var lacks = String((MOD_INDEX.engineFont ? MOD_INDEX.engineFont.lacks : MOD_INDEX.gaps) || "");
     function patched(ch) {
       if (ch.length !== 1 || !lacks || lacks.indexOf(ch) === -1) return false;
       var font = root.BitmapFont && root.BitmapFont.getInstance();
@@ -314,9 +315,8 @@
     var last = null;
     kids.forEach(function (kid) {
       if (last && kid.y > last.y) {
-        // 넘쳐서 넘어간 줄이면 잇고, 글에 적힌 줄바꿈이면 그대로 둬요
-        var soft = kid.y - last.y <= high + 0.5 && last.x + last.textWidth + kid.textWidth > room;
-        if (!soft) for (var n = Math.max(1, Math.round((kid.y - last.y) / high)); n > 0; n--) rows.push([]);
+        // 엔진은 넓은 칸에 놓아 뒀어요(아래 setText). 줄이 바뀐 곳은 모두 글에 적힌 줄바꿈이에요
+        for (var n = Math.max(1, Math.round((kid.y - last.y) / high)); n > 0; n--) rows.push([]);
       }
       rows[rows.length - 1].push(kid);
       last = kid;
@@ -363,9 +363,22 @@
       node.setText = function () {
         var args = arguments;
         return withFileFace(face || fileFace, function () {
-          var res = setText.apply(node, args);
-          if (!cfg.paused) try { respaceFlow(node); } catch (err) { hookErrors.push("flow: " + err.message); }
-          return res;
+          if (cfg.paused || node.isVertical || node.useBitmapFont) return setText.apply(node, args);
+          // 엔진이 칸에 맞춰 줄을 넘기면 글에 적힌 줄바꿈과 구별할 수 없어요. 넓은 칸에 놓게 하고 줄은 여기서 나눠요
+          var room = node.maxWidth;
+          node.maxWidth = 1e9;
+          try {
+            setText.apply(node, args);
+          } finally {
+            node.maxWidth = room;
+          }
+          try {
+            respaceFlow(node);
+          } catch (err) {
+            hookErrors.push("flow: " + err.message);
+            return setText.apply(node, args);
+          }
+          return undefined;
         });
       };
       if (node.childList && node.childList.length && !cfg.paused) try { respaceFlow(node); } catch (_e) {}

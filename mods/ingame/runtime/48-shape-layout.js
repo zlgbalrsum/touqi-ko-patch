@@ -481,7 +481,7 @@
     var shape = shapeOf(cfg);
     var look = inkFor(cfg, "log");
     var picked = cfg.lineHeight !== FONT_LINE_STEP;
-    if (!look && !picked && !shape) return null;
+    // 원래 대사 기록은 맨 마지막 글자의 폭을 빼고 끊어요. 기본 글꼴도 끝의 마침표까지 재요.
     look = look || { face: null, size: GAME_CELL, spacing: 0 };
     // 꼴마다 정한 기록 줄 간격에 사용자가 고른 비율을 적용해요. 원작의 기록 간격은 26이에요.
     var base = shape && shape.log.line || (look.face ? look.size + 6 : GAME_CELL);
@@ -588,31 +588,55 @@
     try { return withInk(look, fn); } finally { root.OText = Plain; }
   }
 
-  // 엔진은 대사 기록의 긴 줄을 글자에서 뚝 끊어요. 같은 폭으로 띄어쓰기에서 다시 나눠요
-  function rewrapLog(scene, look) {
+  // 긴 줄은 띄어쓰기에서 잘라요. 화면에 올리기 전에 줄 목록을 만들어 한 번만 그려요.
+  function wrapLog(scene, make, args, look) {
     var width = scene.data.viewport.width;
     var data = scene.data;
     scene.data = overlaid(data, { viewport: { width: 1e9 } }); // 안 끊긴 줄을 받으려고 잠깐만 넓혀요
     var whole;
-    try { whole = scene.makeText(); } finally { scene.data = data; }
+    try { whole = make.apply(scene, args); } finally { scene.data = data; }
+    if (!whole.length) return whole;
     var rows = [];
     scene._touqiNames = {}; // 말한 이의 이름이 적힌 줄. 기록은 (이름) · 말 · 빈 줄 차례로 쌓여요
     whole.forEach(function (text, i) {
+      // 그림을 보낸 자리에는 그림 파일명이 들어와요. 대화 기록 원문과 문장 속 파일명은 그대로 둬요.
+      if (/^\s*[\u3400-\u9fff][\u3400-\u9fff0-9_-]*\.(?:jpe?g|png|webp)\s*$/i.test(text)) text = "(사진)";
       if (text.trim() && (!i || !whole[i - 1].trim()) && whole[i + 1] && whole[i + 1].trim()) scene._touqiNames[rows.length] = true;
       var line = text.split("").map(function (ch) { return { ch: ch }; });
-      wrapLine(line, look, width).forEach(function (row) { rows.push(row.map(function (g) { return g.ch; }).join("")); });
+      wrapLine(line, look, width - 2).forEach(function (row) { rows.push(row.map(function (g) { return g.ch; }).join("")); });
     });
-    scene.opView.childList.slice().forEach(function (old) { old.dispose(); });
-    scene.opView.childList = [];
-    scene.str = rows;
-    withInk(look, function () { scene.addText(); });
+    return rows;
+  }
+
+  // 기록 창은 생성자 안에서 makeText를 만든 즉시 불러요. 이 창 하나의 함수만 받아요.
+  function prepareLog(scene) {
+    Object.defineProperty(scene, "makeText", {
+      configurable: true,
+      set: function (make) {
+        Object.defineProperty(this, "makeText", {
+          configurable: true, enumerable: true, writable: true,
+          value: function () {
+            if (!this.data || !this.data.viewport) return make.apply(this, arguments);
+            try { return wrapLog(this, make, arguments, logLook()); }
+            catch (err) {
+              this._touqiNames = {};
+              if (hookErrors.length < 20) hookErrors.push("replay: " + err.message);
+              return make.apply(this, arguments);
+            }
+          }
+        });
+        // 줄을 먼저 보관해 둔 창도 아직 그림을 만들기 전이면 이때 한 번 나눠요.
+        if (Array.isArray(this.str) && this.str.length && this.data && this.data.viewport && !this.opView) {
+          this.str = this.makeText();
+        }
+      }
+    });
   }
 
   function finishLog(scene, look) {
     var view = scene.opView;
     if (!look || !view || !scene.str) return;
     var shape = shapeOf(cfg);
-    if (scene.str.length && typeof scene.makeText === "function" && typeof scene.addText === "function") rewrapLog(scene, look);
     if (shape && shape.log.color) {
       var rgb = shapeColor(cfg, shape.log.color);
       var names = scene._touqiNames || {};
@@ -730,6 +754,7 @@
           return res;
         });
       }
+      if (name === "SReplay") prepareLog(self);
       build(Orig, arguments);
       if (name === "SSavefile") dressSave(self);
       // 그림을 읽느라 화면이 나중에 만들어질 때도 있어요

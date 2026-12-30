@@ -76,6 +76,21 @@
     return { left: left, right: right };
   }
 
+  // 영상 속 자막: 원래 글이 화면을 다 채우지 않는 그림 안에 통째로 놓였으면 그 그림의 칸을 돌려줘요. 글자를 키워도 여기를 지켜요
+  function captionFrame(x0, y0, wide) {
+    var found = null;
+    shownPictures().forEach(function (p) {
+      if (p.path.indexOf("graphics/half/") === -1 || p.path.indexOf("立绘") !== -1) return;
+      var x = Number(p.pic.x) || 0;
+      var y = Number(p.pic.y) || 0;
+      var w = (Number(p.pic.width) || 0) * (Number(p.pic.scale_x) || 1);
+      var h = (Number(p.pic.height) || 0) * (Number(p.pic.scale_y) || 1);
+      if (w < 200 || w >= 900 || x0 < x || x0 + wide > x + w || y0 < y || y0 >= y + h) return;
+      if (!found || x + w < found.right) found = { top: y, right: x + w };
+    });
+    return found;
+  }
+
   // 엔진이 읽는 순서 그대로 글자를 펼쳐요. 빈칸도 한 자로 세요(bitMapFontArr 와 같은 번호). 모르는 표시가 있으면 null
   function readDialog(text) {
     var utils = root.utils;

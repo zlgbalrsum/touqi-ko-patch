@@ -227,6 +227,8 @@ class _GuiServer(ThreadingHTTPServer):
     # Windows 에서 SO_REUSEADDR 는 이미 쓰이는 포트에 겹쳐 열리게 해요 — 꺼 둬요.
     allow_reuse_address = sys.platform != "win32"
     daemon_threads = True
+    # 화면을 열 때 글꼴·그림·소리를 한꺼번에 불러요. 기본값 5로는 넘친 연결이 거절돼 글꼴과 그림이 빠져요.
+    request_queue_size = 128
     job: _JobState
     live: live_settings.LiveLink
 

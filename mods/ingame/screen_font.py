@@ -178,6 +178,29 @@ def faces_table() -> dict[str, Any] | None:
         return None
 
 
+# 게임이 켤 때 읽는 글꼴(Asset/config.bin). 앞 글꼴에 없는 글자는 뒤 글꼴로 그려요
+GAME_FONTS = ("msyh.ttc", "arial.ttf", "segoeui.ttf", "SansSerifCollection.ttf", "msyi.ttf", "cambria.ttc", "himalaya.ttf", "micross.ttf",
+              "gadugi.ttf", "malgun.ttf", "tahoma.ttf", "l_10646.ttf", "seguiemj.ttf")
+
+
+def gaps(game_font: Path, faces: bool) -> str:
+    """맑은 고딕으로 볼 때 어느 글꼴에도 없어서 안 보이는 글자(얼굴 문자의 ﾟ · ー · ﾉ 등). 도트 글꼴로 메워요.
+
+    원작의 msyh.ttc 는 이 글자를 갖고 있지만 한글이 없어서, 한패가 그 자리에 맑은 고딕을 놓아요.
+    """
+    need = {c for c in _drawable() if c > 32}
+    for name in GAME_FONTS:
+        file = game_font / ("malgun.ttf" if name == "msyh.ttc" else name)
+        if name == "msyi.ttf" and faces:
+            file = FACES / "faces.ttf"
+        try:
+            need -= characters(file.read_bytes())
+        except (OSError, ValueError):
+            if name == "msyh.ttc":
+                return ""  # 바탕 글꼴을 못 읽으면 셈할 수 없어요
+    return "".join(map(chr, sorted(need)))
+
+
 def faces_entry(info: dict[str, Any], game_font: Path) -> dict[str, Any]:
     """게임 안 코드에 넘기는 글꼴 모음의 표. `lacks` 는 맑은 고딕에도 없어서 도트로 메울 글자예요."""
     try:

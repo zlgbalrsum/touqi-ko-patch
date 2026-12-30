@@ -23,7 +23,7 @@ import json
 import re
 import struct
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from apply_translations import load_all_done
@@ -90,7 +90,7 @@ RAW_RULES: list[NameRule] = [
     NameRule(("褚毓君",), "추위쥔", "저육군", "full_name", "derived"),
     NameRule(("朱升泰",), "주성타이", "주승태", "full_name", "derived"),
     NameRule(("于忠",), "위중", "우충", "full_name", "derived"),
-    NameRule(("祝家瑜",), "주자위", "축가유", "full_name", "derived"),
+    NameRule(("祝家瑜", "家瑜"), "주자위", "축가유", "full_name", "derived"),
     NameRule(("祝家枰",), "주자핑", "축가평", "full_name", "derived"),
     NameRule(("小莫", "小漠"), "샤오모", "소막", "full_name", "matched"),
     NameRule(("陈君玲",), "천쥔링", "진군령", "full_name", "derived"),
@@ -331,7 +331,233 @@ RAW_RULES: list[NameRule] = [
     NameRule(("逢缘",), "펑위안", "봉연", "given", "derived"),
     NameRule(("凡易",), "판이", "범이", "given", "derived"),
     NameRule(("宇桉", "雨安"), "위안", "우안", "given", "derived", zh_exclude=("束宇桉", "束雨安", "米知远", "白苑")),
+    # --- 같은 사람 · 집안이 두 가지로 적히던 자리(1.5.6). 다른 줄에서 이미 쓰는 독음에 맞춰요 ---
+    NameRule(("莺莺",), "잉잉", "앵앵", "given", "derived"),
+    NameRule(("xx莺",), "○○잉", "○○앵", "given", "derived"),
+    NameRule(("xx茗",), "○○밍", "○○명", "given", "derived"),
+    NameRule(("茗茗",), "밍밍", "명명", "given", "derived"),
+    NameRule(("阿苑",), "아위안", "아원", "affix", "derived"),
+    NameRule(("陈菟",), "천투", "진토", "full_name", "derived"),
+    NameRule(("蒋成",), "장청", "장성", "homophone", "derived", zh_exclude=("蒋乘", "蒋承", "蒋呈", "蒋诚", "蒋城", "蒋澄")),
+    NameRule(("怀老弟",), "화이 아우", "회 아우", "affix", "derived"),
+    NameRule(("老怀",), "화이", "노회", "affix", "derived"),
+    NameRule(("怀……",), "화이……", "회……", "given", "derived"),
+    NameRule(("靖平",), "징핑", "정평", "given", "derived"),
+    NameRule(("子车甫磬",), "즈처 푸칭", "자거보경", "full_name", "derived"),
+    NameRule(("袖儿",), "슈얼", "수아", "given", "derived"),
+    NameRule(("秋儿",), "추얼", "추아", "given", "derived"),
+    NameRule(("井儿", "井啊"), "징아", "정아", "given", "derived"),
+    NameRule(("平哥",), "핑 형", "평 형", "affix", "derived"),
+    NameRule(("我们家平", "平才几岁", "带着平"), "핑이", "평이", "given", "derived"),
+    NameRule(("米远山",), "미위안산", "미원산", "full_name", "derived"),
+    NameRule(("巫華本名",), "팡시밍", "방석명", "full_name", "derived"),
+    NameRule(("方琴",), "팡친", "방금", "full_name", "derived"),
+    NameRule(("连郡之",), "롄쥔즈", "연군지", "full_name", "derived"),
+    NameRule(("朱星耀",), "주싱야오", "주성요", "full_name", "derived"),
+    NameRule(("钟美琪",), "중메이치", "종미기", "full_name", "derived"),
+    NameRule(("汤华容",), "탕화룽", "탕화용", "full_name", "derived"),
+    NameRule(("陈明德",), "천밍더", "진명덕", "full_name", "derived"),
+    NameRule(("天佑",), "톈여우", "천우", "given", "derived", zh_exclude=("昊天佑",)),
+    NameRule(("孟燕雪",), "멍옌쉐", "맹연설", "full_name", "derived"),
+    NameRule(("白悦光",), "바이웨광", "백열광", "full_name", "derived"),
+    NameRule(("悦光",), "웨광", "열광", "given", "derived"),
+    NameRule(("吉先生",), "샤오지", "소길", "affix", "derived"),
+    NameRule(("白家",), "바이 가문", "백 가문", "title", "derived"),
+    NameRule(("白大导演",), "바이 대감독", "백 대감독", "title", "derived"),
+    NameRule(("白先生",), "바이 선생", "백 선생", "title", "derived"),
+    NameRule(("白姓",), "바이 모", "백 모", "title", "derived"),
+    NameRule(("姓白",), "바이란 놈", "백이란 놈", "title", "derived"),
+    NameRule(("方家",), "팡 가문", "방 가문", "title", "derived"),
+    NameRule(("方家",), "팡씨", "방씨", "title", "derived"),
+    NameRule(("方大姐",), "팡 아주머니", "방 아주머니", "title", "derived"),
+    NameRule(("束家",), "수 씨", "속 씨", "title", "derived"),
+    NameRule(("褚家",), "추 씨", "저 씨", "title", "derived"),
+    NameRule(("刘老头",), "류 영감", "유 영감", "title", "derived"),
+    NameRule(("连学姐",), "롄 선배", "연 선배", "title", "derived"),
+    NameRule(("江婶",), "장 아줌마", "강 아줌마", "title", "derived"),
+    NameRule(("老江家",), "장 씨", "강 씨", "title", "derived"),
+    NameRule(("李婶", "李大娘"), "리 아주머니", "이 아주머니", "title", "derived"),
+    NameRule(("李婶",), "리 아줌마", "이 아줌마", "title", "derived"),
+    NameRule(("李二哥",), "리 아저씨", "이 아저씨", "title", "derived"),
+    NameRule(("老李家",), "리 씨", "이 씨", "title", "derived"),
+    # 말을 더듬거나 글자 뜻을 풀며 이름을 끊어 적은 자리
+    NameRule(("子，车，甫，昭",), "즈, 처, 푸, 자, 오", "자, 거, 보, 소", "given", "derived"),
+    NameRule(("子……车",), "즈……처", "자……거", "given", "derived"),
+    NameRule(("子……",), "즈……", "자……", "given", "derived", zh_exclude=("子……车……甫",)),
+    NameRule(("“逢”", "“逢”字"), '"펑"', '"봉"', "given", "derived"),
+    NameRule(("阿……逢",), "아……펑", "아……봉", "given", "derived"),
+    NameRule(("严……礼",), "옌…… 리", "엄…… 례", "given", "derived"),
+    NameRule(("“严”字", "「严？」"), "옌", "엄", "title", "derived", require_word_end=True),
+    NameRule(("青……城",), "칭…… 청", "청…… 성", "given", "derived"),
+    NameRule(("青……城",), "바이……", "백……", "title", "derived"),
+    NameRule(("方……宿影", "姓方"), "팡", "방", "title", "derived", require_word_end=True),
+    NameRule(("姓方",), "팡, 이름", "방, 이름", "title", "derived"),
+    NameRule(("孟……",), "멍……", "맹……", "title", "derived"),
+    NameRule(("是孟燕雪",), "멍……", "맹……", "title", "derived"),
+    NameRule(("束……",), "수……", "속……", "title", "derived"),
+    NameRule(("疏……",), "수……", "소……", "title", "derived"),
+    NameRule(("苹……花",), "핑……화", "평……화", "given", "derived"),
+    NameRule(("井……",), "징……", "정……", "given", "derived"),
+    NameRule(("连，连小姐",), "롄, 롄 씨", "연, 연 씨", "title", "derived"),
+    NameRule(("叫什么梁",), "량……", "양……", "title", "derived"),
+    NameRule(("什么晓的",), "샤오랬어요", "효랬어요", "given", "derived"),
+    NameRule(("束【yu an】",), "수【위안】", "속【우안】", "full_name", "derived"),
+    NameRule(("孟是孟子",), "멍은", "맹은", "title", "derived"),
+    NameRule(("孟是孟子",), "위안은", "원은", "given", "derived"),
+    NameRule(("孟是孟子",), "옌은", "언은", "given", "derived"),
+    # 한 글자씩 떼어 적은 이름. 일기의 【晓】【梦】 는 장효와 종몽, 쪽지와 팔찌의 束 은 속우안이에요. 흔한 이름을 늘어놓은 萍 · 娟 · 玲 은 이름 끝 글자라 두음법칙을 안 써요(관령처럼)
+    NameRule(("【晓】",), "【샤오】", "【효】", "given", "derived"),
+    NameRule(("【梦】",), "【멍】", "【몽】", "given", "derived"),
+    NameRule(("【束】",), "【수】", "【속】", "title", "derived"),
+    NameRule(("“束”字",), '"수" 자', '"속" 자', "title", "derived"),
+    NameRule(("“萍”",), '"핑"', '"평"', "given", "derived"),
+    NameRule(("“娟”",), '"쥐안"', '"연"', "given", "derived"),
+    NameRule(("“玲”",), '"링"', '"령"', "given", "derived"),
+    # --- 애칭과 단역 이름(1.5.6). 규칙에 없어서 중국어 발음으로 남아 있던 이름이에요 ---
+    #     한자음이 다른 낱말로 읽히는 애칭은 「이름 + 이 · 아」 로 불러요(예예 → 천예, 월월 → 월이, 단자 → 단이)
+    NameRule(("亭亭哥",), "팅팅 형", "정정이 형", "given", "derived"),
+    NameRule(("婷婷姐",), "팅팅 누나", "정정이 누나", "given", "derived"),
+    NameRule(("亭亭", "婷婷"), "팅팅", "정정", "given", "derived"),
+    NameRule(("芳芳",), "팡팡?", "방방아?", "given", "derived"),
+    NameRule(("芳芳",), "팡팡!", "방방아!", "given", "derived"),
+    NameRule(("芳芳",), "팡팡……", "방방아……", "given", "derived"),
+    NameRule(("芳芳",), "팡팡 좀", "방방이 좀", "given", "derived"),
+    NameRule(("芳芳",), "팡팡", "방방", "given", "derived"),
+    NameRule(("贝贝",), "베이베이", "패패", "given", "derived"),
+    NameRule(("贝……",), "베이", "패", "given", "derived", require_word_end=True),
+    NameRule(("陵子",), "링쯔", "능자", "affix", "derived"),
+    NameRule(("阿梦",), "아멍,", "아몽아,", "affix", "derived"),
+    NameRule(("城儿",), "청얼", "성아", "given", "derived"),
+    NameRule(("绳儿",), "성얼", "승아", "given", "derived"),
+    NameRule(("秽秽",), "후이후이, ", "천예야, ", "given", "derived"),
+    NameRule(("秽秽",), "후이후이", "천예", "given", "derived"),
+    NameRule(("慧慧",), "후이후이", "가혜", "given", "derived"),
+    NameRule(("巫姐",), "우 언니", "가혜 언니", "title", "derived"),
+    NameRule(("巫姐",), "우 누나", "가혜 누나", "title", "derived"),
+    NameRule(("巫小姐",), "우 씨", "가혜 씨", "title", "derived"),
+    NameRule(("金姐",), "진 누나", "금 누나", "title", "derived"),
+    NameRule(("金小姐",), "진 씨", "금 씨", "title", "derived"),
+    NameRule(("蛋子",), "단즈, ", "단이야, ", "affix", "derived"),
+    NameRule(("蛋子",), "단즈", "단이", "affix", "derived"),
+    NameRule(("路路",), "루루", "로로", "given", "derived", allow_without_zh=True),
+    NameRule(("隆隆",), "룽룽", "륭륭", "given", "derived"),
+    NameRule(("月月",), "웨웨", "월이", "given", "derived"),
+    NameRule(("萱萱",), "쉬안쉬안이 ", "훤훤이가 ", "given", "derived"),
+    NameRule(("萱萱",), "쉬안쉬안을 ", "훤훤이를 ", "given", "derived"),
+    NameRule(("萱萱",), "쉬안쉬안", "훤훤이", "given", "derived"),
+    NameRule(("琪琪",), "치치", "기기", "given", "derived"),
+    NameRule(("欺欺",), "치치", "기기", "given", "derived"),
+    NameRule(("陶哥",), "타오 형", "도 형", "title", "derived"),
+    NameRule(("淘淘",), "타오타오", "도도", "given", "derived"),
+    NameRule(("瑶瑶",), "야오야오", "요요", "given", "derived"),
+    NameRule(("苏苏",), "수수", "소소", "given", "derived"),
+    NameRule(("睇睇",), "디디", "제제", "given", "derived"),
+    NameRule(("涅老师",), "녜선생", "열선생", "title", "derived"),
+    NameRule(("水妹妹",), "수이 동생", "아수 동생", "affix", "derived"),
+    NameRule(("阿寿",), "아서우", "아수", "affix", "derived"),
+    NameRule(("阿贵",), "아구이가", "아귀란 애가", "affix", "derived"),  # 「아귀가 먹던」 은 귀신으로 읽혀요
+    NameRule(("小b",), "샤오비", "소B", "affix", "derived", allow_without_zh=True),
+    NameRule(("小明",), "샤오밍", "소명", "affix", "derived"),
+    NameRule(("小美",), "샤오메이", "소미", "affix", "derived"),
+    NameRule(("小蓝",), "샤오란", "소람", "affix", "derived"),
+    NameRule(("小曼",), "샤오만", "소만", "affix", "derived"),
+    NameRule(("小孙",), "샤오쑨", "소손", "affix", "derived"),
+    NameRule(("小杞",), "샤오치", "소기", "affix", "derived"),
+    NameRule(("小陶",), "샤오타오도", "소도 걔도", "affix", "derived"),  # 「소도도」 는 조사와 붙어 안 읽혀요
+    NameRule(("小陶",), "샤오타오", "소도", "affix", "derived"),
+    NameRule(("小建",), "샤오젠", "소건", "affix", "derived"),
+    NameRule(("小洙",), "샤오주", "소수", "affix", "derived"),
+    NameRule(("王小明",), "왕샤오밍", "왕소명", "full_name", "derived", allow_without_zh=True),
+    NameRule(("文灵",), "원링", "문령", "full_name", "derived"),
+    NameRule(("笼竹",), "룽주", "농죽", "full_name", "derived"),
+    NameRule(("牧成霖",), "무청린", "목성림", "full_name", "derived"),
+    NameRule(("月朋",), "웨펑", "월붕", "full_name", "derived"),
+    NameRule(("陈词",), "천츠", "진사", "full_name", "derived"),
+    NameRule(("廖惜禄",), "랴오시루", "요석록", "full_name", "derived"),
+    NameRule(("岑驳遥",), "천보야오", "잠박요", "full_name", "derived"),
+    NameRule(("路融画",), "루룽화", "노융화", "full_name", "derived"),
+    NameRule(("殷承秋",), "인청추", "은승추", "full_name", "derived"),
+    NameRule(("连生",), "롄성", "연생", "full_name", "derived"),
+    NameRule(("李庵",), "리안", "이암", "full_name", "derived"),
+    NameRule(("王鬼",), "왕구이", "왕귀", "full_name", "derived"),
+    NameRule(("王辛丞",), "왕신청", "왕신승", "full_name", "derived"),
+    NameRule(("王执孝",), "왕즈샤오", "왕집효", "full_name", "derived"),
+    NameRule(("王子宁",), "왕즈닝", "왕자녕", "full_name", "derived"),
+    NameRule(("李安定",), "리안딩", "이안정", "full_name", "derived"),
+    # wang qiao ming은 세 군데 모두 병음뿐이라 한자를 짐작하지 않고 두 판에서 왕차오밍으로 읽어요.
+    NameRule(("xx明",), "○○밍", "○○명", "given", "derived"),
+    NameRule(("xx明",), "××밍", "××명", "given", "derived"),
+    NameRule(("汪司成",), "왕쓰청", "왕사성", "full_name", "derived"),
+    NameRule(("巩白薇",), "궁바이웨이", "공백미", "full_name", "derived"),
+    NameRule(("南宫",), "난궁", "남궁", "title", "derived"),
+    NameRule(("南……南宫",), "난…… 난궁", "남…… 남궁", "title", "derived"),
+    NameRule(("梁树章",), "량수장", "양수장", "full_name", "derived"),
+    NameRule(("高至平",), "가오즈핑", "고지평", "full_name", "derived"),
+    NameRule(("高子炎",), "가오쯔옌", "고자염", "full_name", "derived"),
+    NameRule(("罗原",), "뤄위안", "나원", "full_name", "derived"),
+    NameRule(("周至名",), "저우즈밍", "주지명", "full_name", "derived"),
+    NameRule(("刘光庆",), "류광칭", "유광경", "full_name", "derived"),
+    NameRule(("管玲",), "관링", "관령", "full_name", "derived"),
+    NameRule(("相明",), "샹밍", "상명", "full_name", "derived"),
+    NameRule(("徐佳茗",), "쉬자밍", "서가명", "full_name", "derived"),
+    NameRule(("樊秀娟",), "판슈쥐안", "번수연", "full_name", "derived"),
+    NameRule(("姜巧",), "장차오", "강교", "full_name", "derived"),
+    NameRule(("邱福臻",), "추푸전", "구복진", "full_name", "derived"),
+    NameRule(("兰琇",), "란슈", "란수", "full_name", "derived"),
+    NameRule(("耿竹",), "겅주", "경죽", "full_name", "derived"),
+    NameRule(("祝瞳",), "주퉁", "축동", "full_name", "derived"),
+    NameRule(("文乐家",), "원러자", "문락가", "full_name", "derived"),
+    NameRule(("闵井",), "민징", "민정", "full_name", "derived"),
+    NameRule(("山念",), "산녠", "산념", "full_name", "derived"),
+    NameRule(("巴珩",), "바헝", "파형", "full_name", "derived"),
+    NameRule(("童夏",), "퉁샤", "동하", "full_name", "derived"),
+    NameRule(("玉影",), "위잉", "옥영", "full_name", "derived"),
+    NameRule(("巫華",), "우화", "무화", "full_name", "derived"),
+    NameRule(("方渗",), "팡선", "방삼", "full_name", "derived"),
+    NameRule(("活得",), "훠더셴", "활득선", "full_name", "derived"),
+    NameRule(("活得",), "훠더톈", "활득전", "full_name", "derived"),
+    NameRule(("活得",), "훠더펀", "활득분", "full_name", "derived"),
+    NameRule(("活得",), "훠더강", "활득강", "full_name", "derived"),
+    NameRule(("活得",), "훠더추이", "활득추", "full_name", "derived"),
+    NameRule(("活得",), "훠더주", "활득구", "full_name", "derived"),
+    NameRule(("活得",), "훠더수이", "활득수", "full_name", "derived"),
+    NameRule(("活得",), "훠더", "활득", "full_name", "derived"),
+    NameRule(("姓活", "姓‘活’"), "훠", "활", "title", "derived", require_word_end=True),
+    NameRule(("孟兄弟",), "멍 형제", "맹 형제", "title", "derived"),
+    NameRule(("冯老三",), "펑 셋째", "풍 셋째", "title", "derived"),
+    NameRule(("冯叔",), "펑 아저씨", "풍 아저씨", "title", "derived"),
+    NameRule(("吴哥",), "우 형", "오 형", "title", "derived"),
+    NameRule(("老于",), "위 씨", "우 씨", "title", "derived"),
+    NameRule(("老项",), "샹 씨", "항 씨", "title", "derived"),
+    NameRule(("宓老板",), "미 사장", "복 사장", "title", "derived"),
+    NameRule(("亓先生",), "치 선생", "기 선생", "title", "derived"),
+    NameRule(("曲老师",), "취 선생", "곡 선생", "title", "derived"),
+    NameRule(("楚道长",), "추 도사", "초 도사", "title", "derived"),
+    NameRule(("李经理",), "리 매니저", "이 매니저", "title", "derived"),
+    NameRule(("李伯",), "리 아저씨", "이 아저씨", "title", "derived"),
+    NameRule(("陈太太",), "천 부인", "진 부인", "title", "derived"),
+    NameRule(("龙家",), "룽 가문", "용 가문", "title", "derived"),
+    NameRule(("冷家军",), "렁가군", "냉가군", "title", "derived"),
 ]
+
+# 원문이 이름 대신 「그 · 너」 로 적은 줄이에요. 번역은 이름을 살려 적어서 원문만으로는 못 찾아요. 앞뒤 줄에서 가리키는 사람을 적어 둬요
+IMPLIED_ZH: dict[str, str] = {
+    **dict.fromkeys((
+        "d_69605eb1136fee9e", "d_e7fcd9ca0fe54a2c", "d_f3135bebf1578b83", "d_17872e6402005cbf", "d_203683143a731c0a",
+        "d_3995edc1c02f7dcd", "d_59479152dbd9d397", "d_d117298f40463761", "d_b7ebf8325d3013b8", "d_6ca2650ef81fcc47",
+        "d_da8080dfd4b356a6", "d_a458bde71860414b", "d_3e15c93460f55c2b",
+    ), "阿鱼"),
+    **dict.fromkeys(("d_08794fe694e1a26a", "d_483982455c2f1881", "d_5ef1cabfd6270a8f"), "宓先生"),
+    **dict.fromkeys((
+        "d_499f0cb6d8d38181", "d_f03c2135b53f1fd3", "d_8dc71e042bb71071", "d_73035eeac4a977eb", "d_7d67efd7bc902b7b",
+        "d_4670a9ff432e116c",
+    ), "刘先生"),
+    **dict.fromkeys(("d_67d9345510c9cf9b", "d_9dd0ffea83fee26b", "d_1863858b9e510372", "d_32875f7464760c5c", "d_ae69ebb967da8d14"), "茗茗"),
+    "d_3639a5d3531e7bd0": "缨缨",
+    "d_6cfc8207d6832650": "陈词",
+    "d_559a1ac2fdf713d0": "芳芳",
+    "d_f1b48e81c3317290": "吉先生",
+}
 
 # 일반 한국어 단어와 절대 겹치지 않고 동명이인 모호성도 없는 고유 병음 표기만 선별 (대명사 풀어쓰기 대응).
 # 주의: 아보/판이/아위/장청/치치/위안/리 언니/이/리/류/수 씨 등 짧거나 모호한 이름은 절대 포함하지 않음.
@@ -405,7 +631,7 @@ SPEAKER_EXACT_OVERRIDES: dict[str, str] = {
 # 조사 뒤 경계(일반 단어 앞 오보정 방지): 줄끝, 공백, \n, 제어코드, 문장부호·따옴표
 _PARTICLE_END_RE = re.compile(r'^(?:$|[\s.,!?;:)\]}」』》〉】”’"\'~…—·\-/]|\\n|\\[a-zA-Z]+\[)')
 _PAST_VERB_NEXT_RE = re.compile(r'^(?:다|어|었|고|지|네|을|나|으|습|겠|던|죠|군|구|니|라|려|면|자|야|요|까|$)')
-_OPT_COLOR_RE = re.compile(r'^(?:\\c\[[^\]]*\])*')
+_OPT_COLOR_RE = re.compile(r'^(?:\\c\[[^\]]*\]|["\'”’」』》】〉\]])*')  # 색이 끝나거나 따옴표가 닫힌 뒤의 조사도 봐요
 
 # (받침 있음, 받침 없음, '으로/로' ㄹ예외 여부, 과거어미 여부) — 긴 조사 우선
 _PARTICLES: tuple[tuple[str, str, bool, bool], ...] = (
@@ -416,6 +642,8 @@ _PARTICLES: tuple[tuple[str, str, bool, bool], ...] = (
     ("이랑", "랑", False, False),
     ("이야", "야", False, False),
     ("이나", "나", False, False),
+    ("이고", "고", False, False),
+    ("이어야", "여야", False, False),
     ("이면", "면", False, False),
     ("이다", "다", False, False),
     ("이요", "요", False, False),
@@ -481,6 +709,8 @@ def _fix_following_particle(
             continue
         if not tail.startswith(expected_old):
             continue
+        if with_b == "이고" and prefix_ctrl[-1:] not in ("", "]"):
+            continue  # 「"…"고 말했다」 의 「고」 는 남의 말을 옮기는 조사예요
         after = tail[len(expected_old) :]
         if is_past:
             if not _PAST_VERB_NEXT_RE.match(after):
@@ -536,7 +766,9 @@ def convert_text(
     zh_flat = CTRL_RE.sub("", zh).replace("\\n", "").replace("\r", "").replace("\n", "")
 
     active: list[tuple[NameRule, bool]] = []
-    for r in rules:
+    # 「바이\\n대감독」 처럼 호칭 가운데에서 줄이 넘어간 자리도 같은 이름이에요
+    split = [replace(r, ko_pinyin=r.ko_pinyin.replace(" ", "\\n"), ko_hanja=r.ko_hanja.replace(" ", "\\n")) for r in rules if " " in r.ko_pinyin.strip()] if "\\n" in ko else []
+    for r in sorted([*rules, *split], key=lambda r: -len(r.ko_pinyin)) if split else rules:
         if r.ko_pinyin == r.ko_hanja or r.ko_pinyin not in ko:
             continue
         if any(ex in zh_flat for ex in r.zh_exclude):
@@ -561,7 +793,7 @@ def convert_text(
                 break
             end = idx + nlen
             pos = idx + 1
-            if _overlaps(locked, idx, end):
+            if _overlaps([x for x in locked if ko[x[0]:x[1]] != "\\n"] if "\\n" in needle else locked, idx, end):
                 continue
             # 직전 글자가 한글이면 오탐 차단 (예: 돌아보며, 알아보며, 철판이, 우리 언니)
             if idx > 0 and _is_hangul(ko[idx - 1]):
@@ -734,7 +966,7 @@ def main() -> int:
         it = inp_by_id.get(rid)
         if not it:
             continue
-        zh = it.get("text") or ""
+        zh = (it.get("text") or "") + IMPLIED_ZH.get(rid, "")
         new_ko, pcnt, plogs, no_zh_used = convert_text(zh, ko, rules)
         if new_ko == ko:
             continue
@@ -824,7 +1056,7 @@ def main() -> int:
         # 멱등성 검사: 델타 결과를 다시 convert_text해도 변경 없음 확인
         idem_err = 0
         for rid, new_ko in delta_items.items():
-            zh = inp_by_id[rid]["text"]
+            zh = inp_by_id[rid]["text"] + IMPLIED_ZH.get(rid, "")
             again, _, _, _ = convert_text(zh, new_ko, rules)
             if again != new_ko:
                 idem_err += 1

@@ -988,6 +988,7 @@ class InstallCase(unittest.TestCase):
             builder["_audit_zip"](empty, expect_fonts=False)
         needed = ["scripts/" + name for name in builder["BUNDLE_SCRIPTS"]]
         needed.extend(app._KIT_EXTRA)
+        needed.extend(("mods/ingame/runtime/45-mall.js", "mods/ingame/runtime/49-chat-flow.js"))
         self.assertEqual([name for name in needed if name not in str(report.exception)], [])
 
 

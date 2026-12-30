@@ -1,0 +1,89 @@
+"use strict";
+// 실제 상점 항목을 가짜 그림판에 올려요. 결제나 사용자 자료는 쓰지 않아요.
+const assert = require("node:assert/strict");
+process.env.REAL_ENGINE = process.env.PATCHED_ENGINE;
+const { buildReal } = require("./real_engine_harness.js");
+let checks = 0;
+function shop(cfg, dpi, runtime, client = 7, faces = true) {
+  const r = buildReal(cfg, { faces, have: ["fonts/engine"], runtime, edit: source => {
+    const marker = "var sharpK = SHARP_GUESS;";
+    assert.ok(source.includes(marker));
+    return source.replace(marker, "var sharpK = " + dpi + ";");
+  }});
+  r.run(`
+    clientType = ${client};
+    mallUnit = "위안";
+    tv.gameNewMall = { flowerPicUrl: "" };
+    GloableData.getInstance().getItemPurchaseInfoById = function () { return null; };
+    GloableData.getInstance().getEncryptionInt = function (n) { return n; };
+    buyAction = function () { throw Error("구매하면 안 돼요"); };
+    function font(size) { return {font:"", fontColor:SALColor(255,255,255), fontSize:size}; }
+    var row = {
+      itemId:1, itemStatus:0, itemType:1, itemName:"호감팩", itemNameFontPro:font(21), itemNamePos:{x:19, y:192},
+      itemPoint:{x:350, y:150}, itemPrice:1, itemPriceFontPro:font(18), itemPricePos:{x:223,y:195},
+      itemViewBg:"bg.png", itemViewBGSize:{w:273,h:281}, itemPic:"pic.png", itemPicPos:{x:0,y:24},
+      itemPicSize:{w:160,h:160}, itemPicBg:"picbg.png", itemPicBgSize:{w:160,h:160}, itemPicBgPos:{x:0,y:24},
+      itemDisabledPic:"no.png", itemEnablePic:"yes.png", itemCommityBtn:{index:0,x:56,y:246},
+      itemDesc:"설명", itemDescSize:{x:0,y:19,width:245,height:24}, itemDescFontPro:font(18), itemPriceFlowerPos:{x:0,y:0}
+    };
+    var listing = new SGameNewMallItem(row,SALContainer());
+  `);
+  const map = faces && JSON.parse(require("node:fs").readFileSync(process.env.FACES,"utf8")).wide;
+  const span = (node) => {
+    // 폭을 맞춘 뒤의 왼쪽·오른쪽 끝을 실제 글꼴 표와 그리기 배율로 따로 재요.
+    const units = faces ? node.text.split("").reduce((n,ch) => n + (map[ch] || 0.5), 0) : node.text.length;
+    const width = node.sx * node.size * units;
+    return {left:node.x, right:node.x+width, width};
+  };
+  return { r, span, listing: r.ctx.listing };
+}
+const before = shop({}, 2, false);
+assert.ok(before.span(before.listing.itemPriceText).right > 266, "이전 판에서 오른쪽 금을 넘지 않아요");
+for (const cfg of [{}, { sharpText:false }, {textWide:70}, {textWide:110,letterSpacing:6,fontWeight:"bold"}, {paused:true}]) {
+  for (const client of [7,3]) for (const faces of [true,false]) for (const dpi of [1,1.5,2,3,4]) {
+    const {r,span,listing} = shop(cfg, dpi, true, client, faces);
+    const position = JSON.stringify(r.ctx.row);
+    const start = span(listing.itemPriceText);
+    const normal = listing.itemPriceText.sx;
+    const name = span(listing.itemNameText);
+    for (const price of [null,0,1,99,888,1234567,999999999,1]) {
+      if (price !== null) r.run("row.itemPrice = " + price + "; listing.update();");
+      const cost = listing.itemPriceText, result = span(cost);
+      const hint = JSON.stringify({cfg, client, faces, dpi, price, result, name});
+      assert.equal(cost.text, " " + (price ?? 1) + "위안", hint);
+      assert.equal(cost.y, 195, hint);
+      assert.ok(result.width > 0 && result.right <= 254.01 && result.right > 252, hint);
+      assert.ok(result.left >= name.right + 11.99, hint);
+      assert.ok(Math.abs(cost.sy * cost.size - 18) < 0.001, hint);
+      if (price === 1) assert.deepEqual(result,start);
+      checks++;
+    }
+    r.run("row.itemPrice = 1;");
+    assert.equal(JSON.stringify(r.ctx.row), position);
+    r.run("var savedSize=SAL_getTextSize; var failedSize=NaN; SAL_getTextSize=function(){return [failedSize, 18]; };");
+    for (const bad of [0, -1, NaN, Infinity]) {
+      r.ctx.failedSize = bad;
+      r.run("listing.update()");
+      assert.ok(Number.isFinite(listing.itemPriceText.x) && listing.itemPriceText.sx > 0);
+    }
+    r.run("SAL_getTextSize=savedSize; listing.update()");
+    assert.deepEqual(span(listing.itemPriceText),start);
+    r.run("row.itemPrice=999999999; listing.update()");
+    const long = span(listing.itemPriceText);
+    r.run("listing.update()");
+    assert.deepEqual(span(listing.itemPriceText),long);
+    r.run('mallUnit="개"; row.itemPrice=1; listing.update()');
+    assert.equal(listing.itemPriceText.x, 223);
+    assert.equal(listing.itemPriceText.sx, normal);
+    assert.equal(listing.itemPriceText.text, " 1개");
+    r.run('mallUnit="위안"; listing.update()');
+    assert.deepEqual(span(listing.itemPriceText),start);
+    r.run("row.itemDiscount=1; row.itemDiscountPrice=0; listing.update()");
+    assert.equal(listing.itemPriceText.x,223);
+    assert.equal(listing.itemPriceText.sx,normal);
+    r.run("row.itemDiscount=0; listing.update()");
+    assert.deepEqual(span(listing.itemPriceText),start);
+    assert.deepEqual(Array.from(r.run("__TOUQI_MODS__.getStatus().errors")), []);
+  }
+}
+console.log(JSON.stringify({ok:true, checks}));

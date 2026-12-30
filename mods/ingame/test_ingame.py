@@ -170,7 +170,7 @@ class TestIngameMenuRuntime(unittest.TestCase):
             self.assertTrue(res1["js_syntax_ok"])
             a = res1["assets"]
             self.assertEqual(a["eyes_count"], 44)
-            self.assertEqual(a["skin_count"], 478)
+            self.assertEqual(a["skin_count"], 498)
             # 배치된 mod-index.json 구조 및 순수 ASCII 파일명 검증
             idx_path = fake_steam / "Asset" / "mod" / "mod-index.json"
             self.assertTrue(idx_path.is_file())

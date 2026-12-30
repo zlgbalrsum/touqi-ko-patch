@@ -166,6 +166,14 @@
     return lines ? lines.length : Infinity; // 모르면 원래 간격으로 둬요
   }
 
+  // 원작 글자(26칸)로 놓였을 때의 가장 긴 줄
+  function plainWidth(text) {
+    var plain = { face: null, size: GAME_CELL, spacing: 0 };
+    return Math.max.apply(null, (parseLooseLines(text) || [""]).map(function (line) {
+      return lineWidth(line.split("").map(function (ch) { return { ch: ch }; }), plain);
+    }));
+  }
+
   function messageFaceWidth(msg) {
     if (msg && msg._touqiFaceEl && typeof root.SAL_getElementWidth === "function") {
       var w = Number(root.SAL_getElementWidth(msg._touqiFaceEl)) || 0;
@@ -220,6 +228,7 @@
     var x0 = talk ? parseInt(Number(boxX) + Number(talk.textX), 10) : 0;
     var y0 = talk ? parseInt(Number(boxY) + Number(talk.textY), 10) : 0;
     var low = Boolean(framed && talk && inShapeWindow(shape.dialog, x0, y0));
+    var film = talk && !low && !msg.isRoll ? captionFrame(x0, y0, plainWidth(msg._touqiTalkText)) : null;
     var baseY = low ? Math.max(y0 + shape.dialog.shift[1], shape.dialog.top) : y0;
     var size = face ? faceSize(cfg, words.size) : GAME_CELL;
     var st = {
@@ -258,7 +267,8 @@
           x: place.x, y: place.y, back: place.back, boxed: low,
           look: { face: face, size: letterSize(size, cfg), spacing: spacing, wide: wide, wordGap: cfg.wordGap }, step: step,
           align: cfg.dialogAlign, inset: cfg.dialogInset, paragraphGap: cfg.paragraphGap, originalSize: size,
-          right: low ? shape.dialog.right : PLAN_RIGHT, top: low ? shape.dialog.top : PLAN_TOP, bottom: low ? shape.dialog.bottom : PLAN_BOTTOM,
+          right: low ? shape.dialog.right : film ? film.right : PLAN_RIGHT, top: low ? shape.dialog.top : film ? film.top : PLAN_TOP,
+          bottom: low ? shape.dialog.bottom : film ? 0 : PLAN_BOTTOM, // 자막은 줄이 늘면 영상 안쪽(위)으로 올려요
           limit: free.right - (spacing > 0 || low || tuned ? 8 : 0), reflow: Boolean(spacing || wide !== 1 || (face && words.reflow))
         });
         // 줄이 많아 창에 안 들어가면 글자를 조금 줄여서 놓아요
@@ -276,7 +286,7 @@
         st.spacing = baseSp;
       } else if (talk) {
         var freeLoose = portraitLimits();
-        var right = Math.min(low ? shape.dialog.right : PLAN_RIGHT, freeLoose.right - 8);
+        var right = Math.min(low ? shape.dialog.right : film ? film.right : PLAN_RIGHT, freeLoose.right - 8);
         var startX = x0 + st.shiftX;
         if (msg._touqiHasFace) {
           var fw = messageFaceWidth(msg);

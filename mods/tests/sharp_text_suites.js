@@ -91,7 +91,13 @@ tests["화면 글꼴에 없는 글자 하나는 도트 글꼴로 메워요"] = (
   near(dash.scale[1], 0.5);
   assert.equal(ctx.SALText("가", null, false).useBmp, false);
 };
-
+tests["처음 모습(맑은 고딕)에서도 얼굴 문자가 사라지지 않아요"] = () => {
+  const kana = ["\uff9f", "\uff70", "\u309c"];
+  const map = Object.fromEntries(kana.map((ch) => [encodeURIComponent(ch), [0, 0, 0, 26]]));
+  const ctx = make({ index: { gaps: kana.join("") }, before(c) { c.BitmapFont = { getInstance: () => ({ bitMapDataArr: map }) }; } });
+  kana.forEach((ch) => assert.equal(ctx.SALText(ch, null, false).useBmp, true, ch));
+  assert.equal(ctx.SALText("가", null, false).useBmp, false);
+};
 
 // ---- 글꼴 모음(msyi.ttf 자리의 아홉 글꼴) ----
 const FACES = { probe: ["\ue000", 1.75], chars: " 가나A굴사", space: { jua: 0.3, gaegu: 0.5 }, lacks: "—", map: { jua: "\ue001\ue002\ue003\ue004굴\ue00a", gaegu: "\ue005\ue006\ue007\ue008\ue009\ue00b" } };

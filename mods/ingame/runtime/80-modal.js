@@ -72,6 +72,17 @@
     return hasAsset(opt.needs) && hasAsset(v.needs);
   }
 
+  function noteRows(note, size, maxW) {
+    var rows = [""];
+    note.split(" ").forEach(function (word) {
+      var last = rows.length - 1;
+      var joined = rows[last] ? rows[last] + " " + word : word;
+      if (rows[last] && guessTextWidth(joined, size) > maxW) rows.push(word);
+      else rows[last] = joined;
+    });
+    return rows;
+  }
+
   // 왼쪽 4px 색 띠에 넣을 색 하나. 글자 색을 고르는 줄에만 있어요
   function swatchOf(opt, v) {
     if (!opt || !v) return null;
@@ -1034,7 +1045,14 @@
           if (!note && device && HINTS[device]) note = HINTS[device];
           SCHEMA.tabs.forEach(function (t) { if (!note && t.id === tab && t.note) note = t.note; });
           if (!note) note = "게임 보기로 확인하고 적용을 눌러 저장해요";
-          text(note, 12, pal.muted, noteX, MODAL.footerY + 13, noteMaxW);
+          // 한 줄로 읽히는 크기에 안 들어가면 띄어쓰기에서 두세 줄로 나눠요. 옆 단추 밑으로 깔리지 않아요
+          if (guessTextWidth(note, 11) <= noteMaxW) text(note, 12, pal.muted, noteX, MODAL.footerY + 13, noteMaxW);
+          else {
+            var rows = noteRows(note, 11, noteMaxW);
+            var rowH = 14;
+            var noteY = MODAL.footerY + Math.max(0, Math.floor((MODAL.h - MODAL.footerY - rowH * rows.length) / 2) - 1);
+            rows.forEach(function (row, i) { text(row, 11, pal.muted, noteX, noteY + i * rowH, noteMaxW); });
+          }
 
           button("apply", "적용", applyX, FOOT_ROW, 128, KNOB, "main", applyDraft, {
             displayLabel: changed ? "적용 (" + changed + ")" : "적용"

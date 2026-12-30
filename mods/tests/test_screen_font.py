@@ -23,6 +23,27 @@ def test_bundled_font_is_untouched() -> None:
     assert "—" in entry["lacks"] and "가" not in entry["lacks"] and "?" not in entry["lacks"]
 
 
+def test_every_dialogue_letter_shows_in_the_first_look() -> None:
+    """맑은 고딕에도 게임의 다른 글꼴에도 없는 글자는 빠짐없이 도트로 메워요. 윈도우의 같은 글꼴로 봐요."""
+    from unittest import SkipTest
+
+    from apply_translations import load_all_done
+
+    fonts = Path("C:/Windows/Fonts")
+    if not (fonts / "malgun.ttf").is_file():
+        raise SkipTest("맑은 고딕이 없어요")
+    said = set("".join(t for part in load_all_done(ROOT / "translations/done")[:3] for t in part.values()))
+    said = {ch for ch in said if ord(ch) > 32}
+    for faces in (True, False):
+        gaps = set(sf.gaps(fonts, faces))
+        shown = set().union(*(sf.characters(p.read_bytes()) for n in sf.GAME_FONTS if n not in ("msyh.ttc", "msyi.ttf") and (p := fonts / n).is_file()))
+        shown |= sf.characters((sf.FACES / "faces.ttf" if faces else fonts / "msyi.ttf").read_bytes())
+        lost = {ch for ch in said if ord(ch) not in shown and ch not in gaps}
+        assert not lost, sorted(hex(ord(c)) for c in lost)
+        assert set("\uff9f\uff70\u309c\uff89") <= gaps and "가" not in gaps
+    assert sf.gaps(fonts / "없는폴더", True) == "", "글꼴을 못 읽으면 엉뚱한 글자를 도트로 바꾸지 않아요"
+
+
 def test_own_font_is_checked_and_kept() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         state = Path(tmp)

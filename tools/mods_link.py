@@ -1351,9 +1351,14 @@ def remove_retired(game_dir: Path, stuck: list[OSError] | None = None) -> int:
 
 def _remove_groups(mod_root: Path, index: dict, groups: list[tuple[Path, list[Path]]],
                    stuck: list[OSError]) -> int:
-    """설치 기록을 먼저 거둔 뒤 삭제가 막힌 항목만 돌려놓아요."""
+    """지우는 중이라고 먼저 적고, 다 지운 뒤에 기록을 거둬요. 막힌 항목은 기록에 남겨요.
+
+    기록부터 거두면 도중에 창을 닫았을 때 남은 그림의 주인을 알 수 없어 다시 복구해도 못 지워요.
+    """
     marker = mod_root / "mod-index.json"
     owned = {fp.relative_to(mod_root).as_posix() for _, files in groups for fp in files}
+    pending = index.get("pending_files")
+    during = json.dumps({**index, "pending_files": pending if isinstance(pending, dict) else {}}, ensure_ascii=False, indent=2) + "\n"
     saved = {}
     for key in ("installed_files", "pending_files"):
         rows = index.get(key)
@@ -1365,9 +1370,8 @@ def _remove_groups(mod_root: Path, index: dict, groups: list[tuple[Path, list[Pa
 
     tracked = any(saved.values())
     if tracked:
-        save_index()  # 먼저 표시를 걷어요. 쓰기 실패 때 그림은 제자리에 남아요.
+        write_atomic(marker, during.encode("utf-8"))  # 쓰기 실패 때 그림은 제자리에 남아요.
     removed = 0
-    retry = False
     sources = () if tracked or not groups else tuple(_material_roots())
     known: dict[str, set[str]] = {}
     for folder, old in groups:
@@ -1390,11 +1394,10 @@ def _remove_groups(mod_root: Path, index: dict, groups: list[tuple[Path, list[Pa
             if claims:
                 for key, digest in claims.items():
                     index[key][rel] = digest
-                retry = True
         with contextlib.suppress(OSError):  # 직접 넣은 파일이 있으면 폴더도 남아요
             if not _is_link(folder):
                 folder.rmdir()
-    if retry:
+    if tracked:
         save_index()
     return removed
 

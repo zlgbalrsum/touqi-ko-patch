@@ -151,6 +151,25 @@ class AssetOwner(unittest.TestCase):
         self.assertEqual(["audio/ui_click.mp3"], list(json.loads(index.read_bytes())["installed_files"]))
         self.assertEqual(1, link.remove_retired(self.game))
 
+    def test_closed_window_during_cleanup_can_be_finished(self):
+        art = [put(self.assets / "skin_meok" / f"{i}.png", bytes([i])) for i in range(4)]
+        mine = put(self.assets / "skin_meok/mine.png", b"mine")
+        doc(self.assets / "mod-index.json", {"installed_files": {p.relative_to(self.assets).as_posix(): link.sha256_file(p) for p in art}})
+        unlink, calls = link.unlink_owned, []
+
+        def closed(p):
+            calls.append(p) if p in art else None
+            if len(calls) == 3:
+                raise KeyboardInterrupt  # 창을 닫으면 뒷정리 없이 끝나요
+            return unlink(p)
+
+        with patch.object(link, "unlink_owned", side_effect=closed), self.assertRaises(KeyboardInterrupt):
+            link.remove_assets(self.game, settings=False)
+        self.assertEqual(2, sum(p.exists() for p in art))
+        self.assertEqual(2, link.remove_assets(self.game, settings=False) - 1)  # 표시 파일까지 세요
+        self.assertFalse(any(p.exists() for p in art))
+        self.assertEqual(b"mine", mine.read_bytes())
+
     def test_empty_files_and_cache_metadata_are_not_assets(self):
         folder = self.root / "resources"
         cases = [
