@@ -70,7 +70,7 @@ MODS_REQUIRED = (
     "ingame/palettes.json", "ingame/options/10-skin.json",
     "ingame/runtime/00-base.js", "ingame/runtime/21-shape.js", "ingame/runtime/22-density.js",
     "ingame/runtime/44-face.js", "ingame/runtime/45-mall.js", "ingame/runtime/47-dialog-plan.js",
-    "ingame/runtime/48-shape-layout.js", "ingame/runtime/49-chat-flow.js", "ingame/runtime/90-bridge.js",
+    "ingame/runtime/48-shape-layout.js", "ingame/runtime/49-chat-flow.js", "ingame/runtime/85-system.js", "ingame/runtime/90-bridge.js",
     "look/look.py", "look/look.json", "look/icons.json", "look/base.css", "look/look.js", "look/font-400.woff2", "look/font-700.woff2",
     "look/icons.css", "look/lantern-jusa.ico", "look/lantern-jijeon.ico", "look/lantern-ikki.ico",
     "look/tap.wav", "look/slide.wav", "look/press.wav", "look/return.wav",
@@ -735,12 +735,12 @@ def _render_readme(meta: dict, *, system_labels: int = 0) -> str:
         f"- 원작 그대로 유지되는 항목:\n"
         f"  · 판독 불가한 반전 벽면 낙서 1장(handwritten_wall), 초소형 탐색 소품 2장, 비표준 파일 헤더 원본 PNG 2장\n"
         f"  · 타이틀 원작 로고(頭七) 및 일부 배경 장식\n"
-        f"- 이번 판의 시험용 게임 사본에서 보유 0위안과 호감팩 1위안이 테두리 안에 표시되는 것을 확인했습니다.\n"
-        f"  실제 금액은 바꾸지 않았습니다. 1920×1080 화면에서 호감팩 가격과 오른쪽 선 사이에 21픽셀이 남습니다.\n"
-        f"  설정 창을 열 번 여닫고, 시험용 폴더에서 이전 판 갱신과 원본 복구도 확인했습니다.\n"
+        f"- 두칠 테마와 도트 글꼴을 함께 쓰면 긴 이름에 맞춰 이름판이 늘어납니다. 긴 선택지도 칸 안에 맞췄습니다.\n"
+        f"  게임 안 모드 메뉴가 설치되어 있으면 상점의 구매·수령 결과와 자료 읽기, 이름 변경, 저장 오류 안내도 한국어로 표시됩니다.\n"
+        f"  모의 화면에서 이름판과 선택지를 확인하고 결제 없이 결과창만 검증했습니다. 실제 게임 화면은 확인하지 못했습니다.\n"
         f"- 이전 판에서 게임 화면으로 확인한 곳\n"
         f"  · 하얀 이어보기 팝업(본문·버튼), 표지·메뉴·대사기록(EastSeaDokdo 붓글씨)\n"
-        f"  · 저장과 불러오기, 설정, 상점(보유 0원·호감팩 1원), 상품 상세 창의 가격과 두 줄 설명\n"
+        f"  · 저장과 불러오기, 설정, 상점(보유 0위안·호감팩 1위안), 상품 상세 창의 가격과 두 줄 설명\n"
         f"  · 시작 선택지, 포럼 홈·회원가입, 이름·별명 입력 창, 사원증(동적 텍스트·한글 도장)\n"
         f"  · 쪽지(뒤로·답장) 및 2~4줄 채팅 말풍선·스크롤, 2줄 픽셀 대사창($26), engine.log 오류 0건\n"
         f"- 실게임 화면 미확인 항목:\n"
@@ -756,6 +756,13 @@ def _render_readme(meta: dict, *, system_labels: int = 0) -> str:
     )
 
 
+def _launcher_bytes(name: str, raw: bytes) -> bytes:
+    # 저장소를 LF로 받아도 cmd.exe가 한글과 goto 뒤의 줄을 잘못 읽지 않게 해요.
+    if name.lower().endswith((".bat", ".cmd")):
+        return raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n").replace(b"\n", b"\r\n")
+    return raw
+
+
 def _audit_zip(zip_path: Path, expect_fonts: bool, *, expected_meta: dict | None = None) -> dict:
     with zipfile.ZipFile(zip_path, "r") as zf:
         bad_member = zf.testzip()
@@ -766,7 +773,10 @@ def _audit_zip(zip_path: Path, expect_fonts: bool, *, expected_meta: dict | None
             raise ValueError("ZIP 내 중복 파일 경로가 있습니다.")
         for name in names:
             _validate_arcname(name)
-            _scan_text_leaks(name, zf.read(name))
+            raw = zf.read(name)
+            _scan_text_leaks(name, raw)
+            if _launcher_bytes(name, raw) != raw:
+                raise ValueError(f"실행 파일 줄바꿈이 윈도우 형식과 달라요. {name}")
         name_set = set(names)
         required = {
             "patch-data/meta.json",
@@ -882,7 +892,7 @@ def build_release(
     def add_bytes(arcname: str, raw: bytes) -> None:
         _validate_arcname(arcname)
         _scan_text_leaks(arcname, raw)
-        entries.append((arcname, raw))
+        entries.append((arcname, _launcher_bytes(arcname, raw)))
 
     def add_json(arcname: str, obj: object, compact: bool = False) -> None:
         if compact:

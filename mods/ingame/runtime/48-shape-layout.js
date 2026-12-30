@@ -41,6 +41,7 @@
   // 글이 room 에 들어갈 때까지 줄여 가며 다시 만들어요. 벌린 자간 → 크기(least 까지) → 자간 → 크기(14 까지) 차례예요. 빈칸은 좁히지 않아요
   function fitFlowText(node, text, look, room, tall, least) {
     var now = look;
+    var fittedDot = false;
     for (;;) {
       if (look.apart) now.apart = true; // 폭을 다시 맞춰도 단추의 글자를 한 글자씩 놓아요
       keepInk(node, now);
@@ -48,6 +49,14 @@
       node.setText(text);
       // 세로로 쓴 글의 높이는 엔진이 한 줄 더 세요
       var length = tall ? node.textHeight - node.lineHeight : node.textWidth - Math.max(0, now.spacing);
+      // 반각 기호와 좁은 글자는 끝에 붙는 자간도 작아서 마지막 글자의 실제 오른쪽 끝을 봐요.
+      if (!tall && !now.face && now.spacing && node.childList && node.childList.length) {
+        var last = node.childList[node.childList.length - 1];
+        if (last && typeof last.text === "string" && last.text.length === 1) {
+          var end = last.x + glyphAdvance(last.text, { size: now.size, spacing: 0, wide: now.wide });
+          if (end > room) length = Math.max(length, end);
+        }
+      }
       var small = !now.face || now.size <= (least || 14);
       if (length <= room) return { look: now, length: length };
       if (now.spacing > 0) now = { face: now.face, size: now.size, spacing: Math.max(0, now.spacing - 1), line: now.line, wide: now.wide };
@@ -55,6 +64,11 @@
       else if (!small) now = { face: now.face, size: now.size - 1, spacing: now.spacing, line: now.line, wide: now.wide };
       else if (now.spacing > (now.face ? FACE_TIGHTEST : -2)) now = { face: now.face, size: now.size, spacing: now.spacing - 0.5, line: now.line, wide: now.wide };
       else if (now.face && now.size > 14) now = { face: now.face, size: now.size - 1, spacing: now.spacing, line: now.line, wide: now.wide };
+      else if (!now.face && !tall && !fittedDot && room > 3 && isFinite(length)) {
+        // 긴 도트 이름과 선택지는 마지막 글자와 반올림 여백을 남기고 이 줄만 한 번 좁혀요.
+        fittedDot = true;
+        now = { face: null, size: now.size, spacing: now.spacing, line: now.line, wide: (now.wide || 1) * (room - 3) / length };
+      }
       else return { look: now, length: length };
     }
   }
@@ -71,7 +85,7 @@
 
   // ---- 이름 ----
   // 이름표 종이. 대사 판 그림은 인물 뒤에 있어서, 이름표만 이름 글 바로 밑(인물 앞)에 따로 놓아요
-  function placeTag(msg, rect) {
+  function placeTag(msg, rect, extra) {
     var art = rect && stripArt(cfg, "tag");
     var tag = msg._touqiTag;
     if (!art || !msg.view || typeof msg.view.setChildIndex !== "function") {
@@ -81,6 +95,11 @@
     if (!tag) {
       tag = msg._touqiTag = stripPicture(art, 0, 0);
       msg.view.setChildIndex(tag, 29); // 엔진은 이름 글을 30 에 둬요
+    }
+    // 종이 끝은 그대로 두고 가운데만 늘려요. 다음 이름이 짧으면 원래 폭으로 돌려요.
+    if ((tag._touqiExtra || 0) !== extra) {
+      tag.setSizeGrid([16, 16, 8, 8], art.w + extra, art.h);
+      tag._touqiExtra = extra;
     }
     tag.setPosition(rect[0] - 14, rect[1] - 12);
     tag.setVisible(true);
@@ -100,7 +119,22 @@
     var shape = shapeOf(cfg);
     var tag = shape && shapeWindowShown(shape, msg) ? shape.name_tag : null;
     var rect = tag && tag[node.x + node.textWidth / 2 >= 480 ? "right" : "left"];
-    placeTag(msg, rect);
+    var extra = 0;
+    if (rect && !tag.vertical && (!look || !look.face)) {
+      var natural = textAdvance(node.text, { size: GAME_CELL, spacing: 0, wide: Math.min(1, look && look.wide || 1) });
+      if (natural > rect[2] - 8) {
+        // 왼쪽 인물과 오른쪽 초상화 사이에서 긴 이름판만 넓혀요. 본문 위의 한 줄 높이는 그대로예요.
+        var limits = portraitLimits();
+        var width = Math.min(Math.ceil(natural) + 16, 300);
+        var start = Math.max(limits.left + 14, Math.min(rect[0], limits.right - width - 34));
+        width = Math.min(width, limits.right - start - 34);
+        if (width > rect[2]) {
+          extra = width - rect[2];
+          rect = [start, rect[1], width, rect[3]];
+        }
+      }
+    }
+    placeTag(msg, rect, extra);
     if (!rect) {
       if (!look) return;
       keepInk(node, look);

@@ -660,6 +660,58 @@ tests["장평과 자간은 원작 도트에도 스킨에도 먹고, 원작 선�
   assert.ok(label.x >= 0 && label.x + label.textWidth - 10 <= plate.width, `${label.x} ${label.textWidth} ${plate.width}`);
 };
 
+tests["두칠 테마에서 도트를 고르면 긴 이름도 양쪽 이름판 안에 남아요"] = () => {
+  const r = open({ ...SKIN, v: 3, font: "pixel", reduceMotion: true });
+  r.run(WINDOW);
+  for (const [textWide, letterSpacing] of [[100, 0], [70, 10], [110, -4]]) {
+    apply(r, { textWide, letterSpacing });
+    for (const [side, at] of [["left", 195], ["right", 550]]) {
+      const [x, y, w, h] = SHAPE.name_tag[side];
+      for (const name of ["하늘", "별빛관 경비대장(야간)", "하늘", '"가 나다라"']) {
+        r.say(name, "가", NAME16.replace("195", at));
+        const n = r.msg().nameText;
+        const paper = r.msg()._touqiTag.element;
+        const width = (paper.nine ? paper.nine[1] : paper.w) * paper.sx;
+        const last = n.childList[n.childList.length - 1];
+        assert.strictEqual(n.text, name);
+        assert.ok(n.x >= x && n.x + last.x + r.game[last.text] * last.element.sx <= x + width - 40);
+        assert.ok(n.y >= y && n.y + 26 * last.element.sy <= y + h);
+        assert.ok(paper.y + paper.h * paper.sy < SHAPE.dialog.top);
+        if (name === "하늘") assert.strictEqual(width, w + 40);
+        if (name.length === 12 && textWide === 100) {
+          assert.ok(width > w + 40);
+          assert.strictEqual(last.element.sx, 1);
+        }
+      }
+    }
+  }
+  errors(r);
+};
+
+tests["두칠 테마에서 도트를 고르면 긴 선택지도 종이 안에 남아요"] = () => {
+  const r = open({ ...SKIN, v: 3, font: "pixel", reduceMotion: true });
+  const text = "가나다 라마바 사아자 차카타 파하가 나다라";
+  r.ctx.__list = [0, 1, 2, 3].map((index) => ({ text, index }));
+  r.run("tv.canvas.TextChoice.setupChoice(__list)");
+  for (const textWide of [100, 70, 110, 100]) {
+    apply(r, { textWide });
+    const boxes = labels(r.ctx.tv.canvas.TextChoice);
+    assert.strictEqual(boxes.length, 4);
+    boxes.forEach((box, i) => {
+      const label = box.label;
+      const paper = SHAPE.choice.rows[i];
+      const last = label.childList[label.childList.length - 1];
+      const end = last.x + 26 * last.element.sx;
+      assert.strictEqual(label.text, text);
+      assert.strictEqual(label.childList.length, text.length);
+      assert.strictEqual(last.element.sy, 1);
+      assert.ok(end <= paper.room[1] && box.x + label.x + end <= 960);
+      if (textWide === 70) assert.strictEqual(last.element.sx, 0.7);
+    });
+  }
+  errors(r);
+};
+
 tests["저장 칸 글자는 꼴의 바탕에서 읽히는 색이고, 원작이면 그대로예요"] = () => {
   const ink = (cfg) => {
     const r = open(cfg, { have: [...HAVE, ...READY.map((id) => "shape_" + id)] });

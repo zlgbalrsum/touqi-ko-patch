@@ -86,4 +86,30 @@ for (const cfg of [{}, { sharpText:false }, {textWide:70}, {textWide:110,letterS
     assert.deepEqual(Array.from(r.run("__TOUQI_MODS__.getStatus().errors")), []);
   }
 }
-console.log(JSON.stringify({ok:true, checks}));
+// 주문은 만들지 않고 결과 안내창만 열어요.
+for (const client of [7, 3]) {
+  const {r} = shop({}, 2, true, client);
+  const Result = r.ctx.PurchaseResultMessage;
+  let calls = 0;
+  for (const name of ["SAL_request", "SAL_sendMessage", "SAL_recharge", "SAL_payMoney", "SAL_setStorage", "proceedCreateOrder"]) {
+    r.ctx[name] = () => { calls++; throw Error("통신이나 저장을 시도했어요"); };
+  }
+  r.run("gLoadAssets.isNeedLoad = function () { return true; }; tv.scene = new SGameNewMall(0);");
+  assert.ok(r.run("tv.scene instanceof SGameNewMall"));
+  for (const [args, message] of [[[1], "구매했어요"], [[0, 0], "구매하지 못했어요"],
+      [[1, 1], "받았어요"], [[0, 1], "받지 못했어요"]]) {
+    r.ctx.tv.scene.showStatusView(...args);
+    const notice = r.ctx.tv.scene.mallContainer.kids.at(-1);
+    assert.equal(notice.kids.find((e) => e.kind === "text").text, message);
+    assert.equal(notice.kids.find((e) => e.kind === "button").text, "확인");
+    assert.equal(r.ctx.PurchaseResultMessage, Result);
+  }
+  r.ctx.PurchaseResultMessage = function () { throw Error("안내창 중단"); };
+  const interrupted = r.ctx.PurchaseResultMessage;
+  assert.throws(() => r.ctx.tv.scene.showStatusView(1), /안내창 중단/);
+  assert.equal(r.ctx.PurchaseResultMessage, interrupted);
+  assert.equal(calls, 0);
+}
+const notices = require("./notice_suites.js")();
+assert.equal(notices, 76);
+console.log(JSON.stringify({ok:true, checks, notices}));

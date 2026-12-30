@@ -988,8 +988,24 @@ class InstallCase(unittest.TestCase):
             builder["_audit_zip"](empty, expect_fonts=False)
         needed = ["scripts/" + name for name in builder["BUNDLE_SCRIPTS"]]
         needed.extend(app._KIT_EXTRA)
-        needed.extend(("mods/ingame/runtime/45-mall.js", "mods/ingame/runtime/49-chat-flow.js"))
+        needed.extend(("mods/ingame/runtime/45-mall.js", "mods/ingame/runtime/49-chat-flow.js", "mods/ingame/runtime/85-system.js"))
         self.assertEqual([name for name in needed if name not in str(report.exception)], [])
+
+    def test_launchers_keep_windows_line_breaks(self):
+        tools = Path(__file__).resolve().parents[2] / "tools"
+        builder = runpy.run_path(str(tools / "build_release.py"))
+        convert = builder["_launcher_bytes"]
+        source = "echo 시작\ngoto :done\r\n:done\r".encode("utf-8")
+        expected = "echo 시작\r\ngoto :done\r\n:done\r\n".encode("utf-8")
+        for name in ("mods/assets/find-python.cmd", "install.bat", "helper.CMD"):
+            self.assertEqual(convert(name, source), expected)
+            self.assertEqual(convert(name, expected), expected)
+        self.assertEqual(convert("other.js", source), source)
+        sample = self.home / "lf.zip"
+        with app.zipfile.ZipFile(sample, "w") as bundle:
+            bundle.writestr("mods/assets/find-python.cmd", source)
+        with self.assertRaisesRegex(ValueError, "줄바꿈"):
+            builder["_audit_zip"](sample, expect_fonts=False)
 
 
 if __name__ == "__main__":
