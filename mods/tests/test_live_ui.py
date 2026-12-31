@@ -192,6 +192,10 @@ def test_live_ui(capture=None):
                     state["view"] = "editing"
                     poll()
                     p.wait_for_selector("#live-letterSpacing")
+                    # 막대와 펼침 목록이 윈도우 기본 모양으로 돌아가지 않아요
+                    assert p.evaluate("[...document.querySelectorAll('.live-slider input')].every(e => getComputedStyle(e).appearance === (matchMedia('(forced-colors: active)').matches ? 'auto' : 'none'))")
+                    assert p.evaluate("""matchMedia('(forced-colors: active)').matches || !CSS.supports('appearance', 'base-select') ||
+                        getComputedStyle(document.querySelector('.live-row select')).appearance === 'base-select'""")
                     assert p.is_disabled("#live-letterSpacing")
                     assert not mark.text_content() and "설정으로" in p.inner_text("#live-status")
                     check_stage("locked")

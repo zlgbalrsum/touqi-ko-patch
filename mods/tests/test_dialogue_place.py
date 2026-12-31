@@ -55,6 +55,9 @@ def test_text_stays_between_portraits() -> None:
     widths = [at._op100_line_width(ln.rstrip()) for ln in lines]
     assert stage.round_frame() == 700 and len(lines) == 3 and x + widths[0] <= 708 and x + max(widths) <= 806, (x, y, lines)
 
+    stage.feed(400, _pic("16", PORTRAIT, 350))  # 틀 뒤에 인물도 서 있으면 다음 줄도 넓히지 않아요
+    assert stage.free() == (340, 700) and stage.round_frame() is None
+
     stage = at.PortraitStage(stage.edges)  # 오른쪽 인물 앞에서 「나」 가 말할 때. 그림 경로는 변수로 와요
     stage.feed(215, ["46", PORTRAIT])
     stage.feed(400, _pic("15", "", 320, "0")[:11] + ["1", "46", "0", "", "", ""])

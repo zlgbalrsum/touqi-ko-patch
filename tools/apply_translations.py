@@ -423,14 +423,16 @@ class PortraitStage:
 
     def round_frame(self) -> int | None:
         """오른쪽에 뜬 동그란 초상화 틀의 왼쪽 끝. 오른쪽에 인물도 서 있거나 틀이 없으면 None."""
-        right = self.free()[1]
-        frames = [
-            int(x)
-            for variants in self.pics.values()
-            for path, x, _scale, alpha in variants
-            if alpha and x >= 500 and _OP100_AVATAR_FRAME in path
-        ]
-        return right if frames and right == min(frames) else None
+        frames = []
+        for path, x, _scale, alpha in (v for variants in self.pics.values() for v in variants):
+            if not alpha or not x:
+                continue
+            if _OP100_AVATAR_FRAME in path:
+                if x >= 500:
+                    frames.append(int(x))
+            elif "立绘" in path and x > 0:
+                return None
+        return min(frames, default=None)
 
     def free(self) -> tuple[int | None, int | None]:
         """(왼쪽 인물의 오른쪽 끝, 오른쪽 인물 · 초상화 틀의 왼쪽 끝). 없으면 None."""

@@ -104,6 +104,13 @@ for (const runtime of [false, true]) for (const cfg of [{}, { sharpText:false },
       assert.ok(r.run("SAL_getTextSize(createText({text:line, font:'', fontSize:18, fontColor:SALColor(255,255,255)}))[0]") <= 200, line);
     }
     assert.deepEqual(Array.from(r.run("__TOUQI_MODS__.getStatus().errors")), []);
+    // 들여쓰기와 줄 끝 빈칸은 그대로 두고, 너무 긴 낱말이 있는 줄만 엔진에 맡겨요.
+    const put = (text) => { r.ctx.desc = text; r.run("made = createText({text:desc, font:'', fontSize:18, fontColor:SALColor(255,255,255), pos:{x:5,y:6,width:200,height:200}})"); return r.ctx.made.text; };
+    for (const same of ["  안내 문구", "가나다라마바사아자 ", "짧은 말", ""]) assert.equal(put(same), same);
+    const mixed = put("━".repeat(40) + "\n" + DESC).split("\n");
+    assert.equal(mixed[0], "━".repeat(40));
+    assert.deepEqual(mixed.slice(1), lines);
+    assert.ok(put("  " + DESC).startsWith("  친구끼리"));
   } else assert.equal(lines.length, 1);
   checks++;
 }

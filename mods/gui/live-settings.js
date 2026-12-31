@@ -202,6 +202,8 @@
           control.addEventListener("input", () => edit(key, control.valueAsNumber));
           update = value => {
             if (control.valueAsNumber !== value) control.value = value;
+            const part = 100 * (control.valueAsNumber - item.min) / (item.max - item.min || 1);
+            control.style.setProperty("--at", part.toFixed(1) + "%");
             const text = String(value) + (item.unit || (key === "textWide" ? "%" : ""));
             textIfChanged(amount, text);
             attrIfChanged(control, "aria-valuetext", text);

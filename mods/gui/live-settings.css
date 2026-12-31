@@ -49,12 +49,21 @@
 .live-row small{display:block}
 .live-row.live-changed label::after{content:" · 변경";color:var(--ember-light);font-size:.86em}
 .live-row.live-unavailable label::after{content:" · 지금은 잠김";font-size:.86em}
-.app .veil .live-row select.in{width:100%;min-width:0;max-width:100%;padding-inline:5px;appearance:auto;
+.app .veil .live-row select.in{width:100%;min-width:0;max-width:100%;padding-inline:8px;
   min-height:var(--sk-tap);text-overflow:ellipsis;background:var(--soot)}
 .live-row .live-toggle{justify-self:end}
 .live-slider{display:flex;align-items:center;gap:8px}
 .live-slider .num{min-width:3.5em;text-align:end}
-.live-slider input[type=range]{flex:1 1 auto;min-width:0;width:100%;height:var(--sk-tap);padding:0;margin:0;accent-color:var(--ember-light);cursor:pointer}
+.live-slider input[type=range]{flex:1 1 auto;min-width:0;width:100%;height:var(--sk-tap);padding:0;margin:0;accent-color:var(--ember-light);cursor:pointer;
+  appearance:none;background:linear-gradient(90deg,var(--red) var(--at,0%),var(--faint) var(--at,0%)) center/100% 4px no-repeat}
+/* 막대도 윈도우 모양 대신 종이 도장으로 밀어요 */
+.live-slider input[type=range]::-webkit-slider-runnable-track{height:22px;background:none}
+.live-slider input[type=range]::-webkit-slider-thumb{
+  appearance:none;width:16px;height:22px;border:0;border-radius:5px 0;background:var(--ember-light);box-shadow:inset 0 0 0 3px var(--red)}
+.live-slider input[type=range]::-moz-range-track{height:4px;background:none}
+.live-slider input[type=range]::-moz-range-thumb{
+  width:16px;height:22px;border:0;border-radius:5px 0;background:var(--ember-light);box-shadow:inset 0 0 0 3px var(--red)}
+.live-slider input[type=range]:disabled{opacity:.6}
 .live-slider input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .live-slider input:disabled{cursor:default}
 .live-panel>.hint{margin:0}
@@ -94,5 +103,5 @@
   .app .veil .live-panel .btn:is([aria-pressed=true],[aria-checked=true]){forced-color-adjust:none;background:Highlight;color:HighlightText}
   .app .veil .live-panel .btn::before,.live-caption::before,.live-caption::after{display:none}
   .app .veil .live-intro .live-mark{clip-path:none;border:1px solid CanvasText}
-  .live-slider input[type=range]{accent-color:auto}
+  .live-slider input[type=range]{appearance:auto;accent-color:auto;background:none}
 }

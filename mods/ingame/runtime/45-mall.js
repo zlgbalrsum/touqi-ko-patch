@@ -64,12 +64,17 @@
     // 빈칸만으로는 폭을 못 재는 엔진도 있어서 글자 사이에 넣어 재요
     var gap = measure("가 가") - 2 * measure("가");
     if (!(gap >= 0) || !isFinite(gap)) return spec.text;
-    var failed = false;
-    var text = spec.text.split("\n").map(function (line) {
-      var rows = [], now = "", used = 0;
-      line.split(" ").forEach(function (word) {
+    return spec.text.split("\n").map(function (line) {
+      if (!/\S /.test(line)) return line;
+      var lead = /^ */.exec(line)[0]; // 들여쓴 줄은 첫 낱말에 붙여 둬요
+      var rows = [], now = "", used = 0, failed = false;
+      line.slice(lead.length).replace(/ +$/, "").split(" ").forEach(function (word) {
         var w = word ? measure(word) : 0;
-        if (!isFinite(w) || w > width) failed = true; // 낱말 하나가 칸보다 길면 엔진에 맡겨요
+        if (!now && !rows.length) {
+          word = lead + word;
+          w += gap * lead.length;
+        }
+        if (!isFinite(w) || w > width) failed = true; // 낱말 하나가 칸보다 길면 그 줄은 엔진에 맡겨요
         if (now && used + gap + w > width) {
           rows.push(now);
           now = word;
@@ -80,9 +85,8 @@
         }
       });
       rows.push(now);
-      return rows.join("\n");
+      return failed || rows.length < 2 ? line : rows.join("\n");
     }).join("\n");
-    return failed ? spec.text : text;
   }
 
   if (typeof root.createText === "function" && ["SALText", "SAL_setTextFont", "SAL_setTextFontSize", "SAL_getTextSize"].every(function (n) {
