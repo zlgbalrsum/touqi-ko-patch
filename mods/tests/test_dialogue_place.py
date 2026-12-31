@@ -121,6 +121,25 @@ def test_choices_stay_inside_the_original_box() -> None:
     wide = {t: w for t in both if (w := at._op100_line_width(t)) > CHOICE_ROOM}
     assert len(choices) == 294 and not wide, wide
 
+    # 편의에서 [신중] 표시를 켜면 글이 길어져요. 표시가 붙은 뒤에도 칸 안이어야 해요
+    originals = Path(os.environ.get("TOUQI_KO_DIR") or MODS_DIR.parent) / "backups" / "original"
+    if not (originals / "filemap.bin").is_file():
+        return
+    from orgdat import OrgDat
+    from pack import GAME_BIN_PATH, extract_logical_file
+    from qol import patch_qol
+
+    doc = OrgDat.from_bytes(extract_logical_file(GAME_BIN_PATH, originals)[0])
+    for table in (choices, {**choices, **_hanja()}):
+        for story in (doc.get_story_by_id(sid) for sid, _ in patch_qol.CAUTION_TARGETS):
+            for ev in story.events:
+                if ev.opcode in (101, 1010, 1011):
+                    ev.args[:] = [table.get(at.choice_id(a), a) if a else a for a in ev.args]
+    patch_qol._apply_caution_hints(doc)
+    marked = {t for sid, ei in patch_qol.CAUTION_TARGETS for t in doc.get_story_by_id(sid).events[ei].args if "[신중]" in t or "[주의" in t}
+    wide = {t: w for t in marked if (w := at._op100_line_width(t)) > CHOICE_ROOM}
+    assert len(marked) > 15 and not wide, (len(marked), wide)
+
 
 def _every_line(originals: Path, mode: str) -> None:
     from orgdat import OrgDat
