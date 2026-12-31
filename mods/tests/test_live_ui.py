@@ -262,6 +262,18 @@ def test_live_ui(capture=None):
                     state["values"].update(command["patch"])
                     ack(command)
                     p.wait_for_function("document.querySelector('#live-settings [role=status]').textContent.includes('미리 보여요')")
+                    pick = p.locator("#live-textColor")
+                    if pick.evaluate("e => getComputedStyle(e).appearance") == "base-select":
+                        # 목록을 연 채 Escape를 누르면 목록만 닫히고 연결과 미리 보던 값은 그대로예요.
+                        closes = posted.count("close")
+                        pick.click()
+                        p.wait_for_function("document.querySelector('#live-textColor:open')")
+                        p.keyboard.press("Escape")
+                        p.wait_for_timeout(120)
+                        assert p.locator(".live-dialog").count() == 1, (w, "창까지 닫힘")
+                        assert not p.evaluate("!!document.querySelector('select:open')")
+                        assert posted.count("close") == closes and poll().get("action") != "disconnect"
+                        assert p.input_value("#live-letterSpacing") == "2"
                     if w == 1200:
                         # 미리 보는 중에 잠긴 항목이 생겨도 저장 전 값과 활성 미리보기 값을 구분해요.
                         def fewer():

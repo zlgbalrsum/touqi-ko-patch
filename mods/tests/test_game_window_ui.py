@@ -95,6 +95,20 @@ def test_game_size_ui(capture=None):
                     panel.locator(".btn:not(.pri)").click()
                     page.wait_for_function("document.querySelector('#game-size [role=status]').textContent.includes('960')")
                     assert sent[-1] == {"action": "restore"}
+                    # 펼친 목록은 목록만 닫혀요. 창까지 닫히면 고르던 값이 사라져요.
+                    pick = panel.locator("select")
+                    if pick.evaluate("e => getComputedStyle(e).appearance") == "base-select":
+                        for way in ("Escape", "바깥", "Shift+Tab", "Tab"):
+                            pick.click()
+                            page.wait_for_function("document.querySelector('#game-size select:open')")
+                            if way == "바깥":
+                                page.mouse.click(2, 2)
+                            else:
+                                page.keyboard.press(way)
+                            page.wait_for_timeout(120)
+                            assert page.locator(".dialog").count() == 1, (w, way, "창까지 닫힘")
+                            assert not page.evaluate("!!document.querySelector('select:open')"), (w, way, "목록이 남음")
+                            assert page.evaluate("document.querySelector('.dialog').contains(document.activeElement)"), (w, way)
                     page.keyboard.press("Escape")
                     assert not page.locator(".dialog").count()
                     assert page.evaluate("document.activeElement.id") == "btn-game-size"

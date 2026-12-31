@@ -695,6 +695,8 @@ const Look = (() => {
 
   // ── 창 ── 브라우저 기본 확인 창 대신 써요
   let closeNow = null;
+  // 창과 같은 모양으로 그린 펼침 목록은 Esc와 바깥 누르기가 창에도 와요. 그때는 목록만 닫아요
+  const listOpen = () => CSS.supports("selector(:open)") && !!$("select:open");
   function dialog(title, body, { role = "dialog", onClose } = {}) {
     closeNow?.();
     const before = document.activeElement, veil = make("div", "veil"), box = make("section", "win dialog");
@@ -715,10 +717,10 @@ const Look = (() => {
     closeNow = close;
     x.addEventListener("click", close);
     let from = null;   // 글을 끌어 고르다 밖에서 손을 떼도 안 닫혀요
-    veil.addEventListener("pointerdown", e => { from = e.target; });
-    veil.addEventListener("click", e => { if (e.target === veil && from === veil) { sound(e, "return"); close(); } });
+    veil.addEventListener("pointerdown", e => { from = listOpen() ? box : e.target; });
+    veil.addEventListener("click", e => { if (e.target !== veil) return; if (from === veil) { sound(e, "return"); close(); } else if (from === box) box.focus({preventScroll: true}); });
     veil.addEventListener("keydown", e => {   // 창 안에서만 옮겨 다녀요
-      if (e.key !== "Tab") return;
+      if (e.key !== "Tab" || listOpen()) return;
       const all = $$("button:enabled,input:enabled,select:enabled,a[href]", box).filter(n => n.tabIndex >= 0 && n.offsetParent), i = all.indexOf(document.activeElement);
       if (!all.length) { e.preventDefault(); box.focus({preventScroll: true}); return; }
       if (e.shiftKey && i <= 0) { all.at(-1).focus(); e.preventDefault(); } else if (!e.shiftKey && i === all.length - 1) { all[0].focus(); e.preventDefault(); }
@@ -869,7 +871,7 @@ const Look = (() => {
       e.preventDefault();
       return;
     }
-    if (e.key === "Escape") { if (tip && !tip.hidden) hideTip(); else if (closeNow) { sound(e, "return"); closeNow(); } else return; e.stopImmediatePropagation(); return; }
+    if (e.key === "Escape") { if (listOpen()) {} else if (tip && !tip.hidden) hideTip(); else if (closeNow) { sound(e, "return"); closeNow(); } else return; e.stopImmediatePropagation(); return; }
     const r = e.target.closest?.("[role=radio]");   // 고르는 카드는 화살표로도 옮겨 가요
     if (!r || !/^Arrow/.test(e.key)) return;
     const all = $$("[role=radio]", r.closest("[role=radiogroup]")), next = all[(all.indexOf(r) + (/Right|Down/.test(e.key) ? 1 : -1) + all.length) % all.length];
