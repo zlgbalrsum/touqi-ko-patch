@@ -3,11 +3,12 @@ const { $, $$ } = Look;
 
 const state = {
   theme: "__DEFAULT_THEME__",
-  replace_eyes: true,
-  horror_calm: "soft",
-  timeout_mult: 2.0,
-  caution_hints: true,
-  puzzle_moves: true,
+  // 처음 값은 게임 안 [모드 설정]과 같은 원작이에요. 고르지 않은 편의가 [적용]에 딸려 가면 안 돼요
+  replace_eyes: false,
+  horror_calm: "off",
+  timeout_mult: 1,
+  caution_hints: false,
+  puzzle_moves: false,
   font_preset: "pixel",
   screen_font: "malgun",
   name_mode: "hanja",

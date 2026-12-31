@@ -21,6 +21,20 @@
     return root.utils.madeString(root.utils.TextAnalysis(info.content), 0, 0, true);
   }
 
+  // 엔진은 지난 대화에 적기 전에 빗금을 모두 지워서 6/17이 617이 돼요. 숫자 사이의 빗금만 되살려요
+  function keepLogSlash(item) {
+    var log = root.tv && root.tv.system && root.tv.system.replay && root.tv.system.replay.replay;
+    var info = item.chatItem;
+    if (!log || log.length < 3 || !info || !/\d ?[\\\/] ?\d/.test(String(info.content))) return;
+    function strip(text) { return text.replace(/\//g, "").replace(/.\[([0-9]+,[0-9]+,[0-9]+)\]/g, ""); }
+    function asLogged(text) { return root.utils.madeString(text, 0, 0, true); }
+    var said = root.utils.madeString(info.content, 0);
+    if (log[log.length - 2] !== asLogged(strip(said))) return;
+    var mark = "\uE000";
+    var kept = strip(said.replace(/(\d ?)\/(?= ?\d)/g, "$1" + mark));
+    log[log.length - 2] = asLogged(kept).split(mark).join("/");
+  }
+
   if (typeof root.CChatItem === "function") {
     var FrozenChatItem = root.CChatItem;
     root.CChatItem = function (info) {
@@ -32,7 +46,13 @@
       item.init = function () {
         item._touqiSource = info && info._touqiSource || info;
         try { item._touqiSaid = chatSaid(item); } catch (_e) { item._touqiSaid = null; }
-        return init.apply(this, arguments);
+        var high = init.apply(this, arguments);
+        if (arguments[2] !== false) {
+          try { keepLogSlash(item); } catch (err) {
+            if (hookErrors.length < 20) hookErrors.push("chat log: " + err.message);
+          }
+        }
+        return high;
       };
     };
     root.CChatItem.prototype = FrozenChatItem.prototype;

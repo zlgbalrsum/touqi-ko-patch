@@ -137,7 +137,7 @@ def _all_lines() -> dict:
             if ev.opcode != 100 or len(a) < 3 or at.dialogue_id(100, a[0], a[2]) not in ko:
                 continue
             left, right = stage.free()
-            body, out, *_ = at._layout_op100(a[0], ko[at.dialogue_id(100, a[0], a[2])], a[16] if len(a) > 16 else "", (left, right))
+            body, out, *_ = at._layout_op100(a[0], ko[at.dialogue_id(100, a[0], a[2])], a[16] if len(a) > 16 else "", (left, right), stage.round_frame())
             t = out.split("|")[1].split(",") if out else ["0"]
             x, y = (260 + int(t[1]), 55 + int(t[2])) if t[0] == "1" else (260, 450)
             line = (body, x, y, 960 if right is None else right)

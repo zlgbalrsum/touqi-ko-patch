@@ -86,6 +86,27 @@ for (const cfg of [{}, { sharpText:false }, {textWide:70}, {textWide:110,letterS
     assert.deepEqual(Array.from(r.run("__TOUQI_MODS__.getStatus().errors")), []);
   }
 }
+// 상품 설명은 낱말 가운데나 쉼표 앞이 아니라 띄어쓰기에서만 줄이 바뀌어요.
+const DESC = "친구끼리 어찌 속이나요 (1팩당 자유 2포인트, 호감도 스토리 무관, 【자료】 어록만 해금)";
+for (const runtime of [false, true]) for (const cfg of [{}, { sharpText:false }, { textWide:110, fontWeight:"bold" }, { paused:true }]) for (const faces of [true, false]) {
+  const { r } = shop(cfg, 2, runtime, 7, faces);
+  r.ctx.desc = DESC;
+  r.run("var spec = {text:desc, font:'', fontSize:18, fontColor:SALColor(255,255,255), pos:{x:5,y:6,width:200,height:200}}; var made = createText(spec); var short = createText({text:'짧은 말', fontSize:18, fontColor:SALColor(255,255,255), pos:{x:5,y:6,width:200,height:200}}); var name = createText({text:desc, fontSize:18, fontColor:SALColor(255,255,255), pos:{x:5,y:6}});");
+  const lines = r.ctx.made.text.split("\n");
+  assert.equal(lines.join(" "), DESC);
+  assert.equal(r.ctx.spec.text, DESC);
+  assert.equal(r.ctx.name.text, DESC);
+  assert.equal(r.ctx.short.text, "짧은 말");
+  if (runtime) {
+    assert.ok(lines.length > 2, r.ctx.made.text);
+    for (const line of lines) {
+      r.ctx.line = line;
+      assert.ok(r.run("SAL_getTextSize(createText({text:line, font:'', fontSize:18, fontColor:SALColor(255,255,255)}))[0]") <= 200, line);
+    }
+    assert.deepEqual(Array.from(r.run("__TOUQI_MODS__.getStatus().errors")), []);
+  } else assert.equal(lines.length, 1);
+  checks++;
+}
 // 주문은 만들지 않고 결과 안내창만 열어요.
 for (const client of [7, 3]) {
   const {r} = shop({}, 2, true, client);

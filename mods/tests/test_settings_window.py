@@ -17,7 +17,7 @@ def test_settings_window() -> None:
     url = f"http://127.0.0.1:{server.server_port}/"
     threading.Thread(target=server.serve_forever, daemon=True).start()
     status = dict(game_found=True, touqi_backup_ok=True, steam_build_ok=True, default_name_mode="hanja",
-                  active_mods={"mode": "modded", "options": {"theme": "original", "screen_font": "malgun"}})
+                  active_mods={"mode": "modded", "options": {"theme": "original", "screen_font": "malgun", "replace_eyes": True}})
     sent: list[tuple[str, dict]] = []
     errors: list[str] = []
 
@@ -138,6 +138,24 @@ def test_settings_window() -> None:
                 assert page.get_attribute("[data-tab=mods]", "aria-selected") == "true"
                 assert not errors, errors[:4]
                 page.close()
+            # 모드를 처음 켜는 사람: 스킨만 골랐으면 다른 편의가 함께 들어가지 않아요.
+            status["active_mods"] = {}
+            page = browser.new_page(viewport={"width": 1180, "height": 650}, reduced_motion="reduce")
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.route("**/*", reply)
+            page.goto(url + "#mods")
+            page.wait_for_selector("[data-theme=meok]:enabled")
+            page.click("[data-theme=meok]")
+            assert page.locator("#chg-t").inner_text() == "스킨 · 화면 글꼴"
+            page.click("#btn-apply")
+            page.wait_for_selector("#job:not([hidden])")
+            first = sent.pop()[1]
+            defaults = mod_gui.mod_manager.settings.default_cfg()
+            assert {k: first[k] for k in ("horror_calm", "timeout_mult", "caution_hints", "puzzle_moves", "replace_eyes", "cute_audio", "text_outline")} == {
+                "horror_calm": defaults["flashCalm"], "timeout_mult": defaults["qteMult"], "caution_hints": defaults["cautionHints"],
+                "puzzle_moves": defaults["puzzleMoves"], "replace_eyes": defaults["replaceEyes"], "cute_audio": defaults["cuteAudio"],
+                "text_outline": defaults["textOutline"]}, first
+            assert not errors, errors[:4]
             browser.close()
     finally:
         server.shutdown()

@@ -78,7 +78,7 @@ def test_price_inside_shop_row() -> None:
         engine.write_text(xor_codec.decrypt_engine_cg(patched)[0], encoding="utf-8", newline="")
         table, _ = _face_file(Path(tmp))
         result = _run("money_suites.js", {"PATCHED_ENGINE": str(engine), "FACES": str(table)})
-        assert result["ok"] and result["checks"] == 800, result
+        assert result["ok"] and result["checks"] == 816, result
         print(f"[PASS] 상점에서 값과 글꼴 크기를 바꾸며 {result['checks']}번 재봤어요.")
 
 

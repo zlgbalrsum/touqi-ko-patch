@@ -342,6 +342,7 @@ _OP100_LSPK_MAX_W = 546
 _OP100_BOX_RIGHT = 806  # 대사 창(x=124..835) 안쪽 오른쪽 끝
 _OP100_AVATAR_FRAME = "对话头像框"  # 동그란 초상화 틀. 오른쪽(x=700)에 있으면 글은 그 앞에서 끊어요
 _OP100_PORTRAIT_GAP = 8  # 원작도 옷자락 끝과 글 첫 자를 이만큼은 겹쳐 놓아요
+_OP100_AVATAR_SKIRT = 8  # 동그라미라서 세 줄째 대사의 첫 줄 높이에서는 그림 자리보다 이만큼 안쪽에서 시작해요
 _OP100_PORTRAIT_FALLBACK = 330  # 표에 없는 그림의 왼쪽 끝(원작 그림은 320~400)
 _OP100_SQUEEZE = range(16, 97, 16)  # 네 줄은 이름표에 닿아요. 세 줄에 안 담길 때만 오른쪽으로 조금씩 더 써요
 _OP100_NAR_MIN_TX = -120  # x0 >= 140
@@ -419,6 +420,17 @@ class PortraitStage:
     @staticmethod
     def _place(args: list[str]) -> list[float]:
         return [float(args[i] or 0) for i in (3, 5, 7)]
+
+    def round_frame(self) -> int | None:
+        """오른쪽에 뜬 동그란 초상화 틀의 왼쪽 끝. 오른쪽에 인물도 서 있거나 틀이 없으면 None."""
+        right = self.free()[1]
+        frames = [
+            int(x)
+            for variants in self.pics.values()
+            for path, x, _scale, alpha in variants
+            if alpha and x >= 500 and _OP100_AVATAR_FRAME in path
+        ]
+        return right if frames and right == min(frames) else None
 
     def free(self) -> tuple[int | None, int | None]:
         """(왼쪽 인물의 오른쪽 끝, 오른쪽 인물 · 초상화 틀의 왼쪽 끝). 없으면 None."""
@@ -581,6 +593,14 @@ def _op100_wrap_balanced(line: str, max_w: int) -> list[str]:
     return even
 
 
+def _op100_wrap_under_frame(line: str, first: int, rest: int) -> list[str] | None:
+    """동그란 초상화 틀은 첫 줄만 가려요. 첫 줄은 틀 앞에서, 다음 두 줄은 창 끝까지 써서 세 줄로 나눠요. 안 되면 None."""
+    head, *tail = _op100_wrap_single_line(line, first)
+    lines = [head, *_op100_wrap_balanced(" ".join(x.strip(" ") for x in tail), rest)] if tail else [head]
+    same = " ".join(x.strip(" ") for x in lines).split() == line.split()
+    return lines if same and len(lines) <= 3 and _op100_line_width(head) <= first else None
+
+
 def _op100_can_reflow(parts: list[str]) -> bool:
     if len(parts) <= 1 or len(parts) > 3:
         return False
@@ -652,11 +672,16 @@ def _op100_two_wide_lines(lines_in: list[str]) -> list[str] | None:
 
 
 def _layout_op100(
-    orig_spk: str, ko_text: str, args16: str, free: tuple[int | None, int | None] = (None, None)
+    orig_spk: str,
+    ko_text: str,
+    args16: str,
+    free: tuple[int | None, int | None] = (None, None),
+    frame: int | None = None,
 ) -> tuple[str, str, bool, bool, bool, bool]:
     """번역된 op=100 대사의 줄바꿈과 args[16](tx, ty)을 보정합니다.
 
     free 는 `PortraitStage.free()` 예요. 말하는 대사는 원작이 정한 시작 자리에서 왼쪽으로 당기지 않고, 서 있는 인물 사이에만 놓아요.
+    frame 은 `PortraitStage.round_frame()` 이에요.
 
     반환: (새 본문, 새 args16, wrapped, reflowed, tx_changed, ty_changed)
     """
@@ -716,6 +741,10 @@ def _layout_op100(
         if is_bottom and not is_special_right and not is_special_left and _op100_can_reflow(lines_in):
             joined = " ".join(ln.strip(" ") for ln in lines_in if ln.strip(" ") != "")
             lines_out = _op100_wrap_balanced(joined, max_w)
+            under = None
+            if is_talk and frame is not None and len(lines_out) > 3:
+                under = _op100_wrap_under_frame(joined, frame + _OP100_AVATAR_SKIRT - talk_x0, _OP100_BOX_RIGHT - talk_x0)
+            lines_out = under or lines_out
             for extra in _OP100_SQUEEZE:
                 if not is_talk or len(lines_out) <= 3 or (right is None and extra > 16):  # 창 밖으로는 안 나가요
                     break
@@ -868,7 +897,7 @@ def apply_maps_to_orgdat(
                         ko_body = dlg_map[did]
                         orig_a16 = args[16] if len(args) > 16 else ""
                         new_body, new_a16, wrapped, reflowed, tx_chg, ty_chg = _layout_op100(
-                            orig_spk, ko_body, orig_a16, stage.free()
+                            orig_spk, ko_body, orig_a16, stage.free(), stage.round_frame()
                         )
                         args[2] = new_body
                         if len(args) > 16 and new_a16 != orig_a16:

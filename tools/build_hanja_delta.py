@@ -415,8 +415,8 @@ RAW_RULES: list[NameRule] = [
     NameRule(("“玲”",), '"링"', '"령"', "given", "derived"),
     # --- 애칭과 단역 이름(1.5.6). 규칙에 없어서 중국어 발음으로 남아 있던 이름이에요 ---
     #     한자음이 다른 낱말로 읽히는 애칭은 「이름 + 이 · 아」 로 불러요(예예 → 천예, 월월 → 월이, 단자 → 단이)
-    NameRule(("亭亭哥",), "팅팅 형", "정정이 형", "given", "derived"),
-    NameRule(("婷婷姐",), "팅팅 누나", "정정이 누나", "given", "derived"),
+    NameRule(("亭亭哥",), "팅팅 형", "정정 형", "given", "derived"),
+    NameRule(("婷婷姐",), "팅팅 누나", "정정 누나", "given", "derived"),
     NameRule(("亭亭", "婷婷"), "팅팅", "정정", "given", "derived"),
     NameRule(("芳芳",), "팡팡?", "방방아?", "given", "derived"),
     NameRule(("芳芳",), "팡팡!", "방방아!", "given", "derived"),
@@ -446,6 +446,8 @@ RAW_RULES: list[NameRule] = [
     NameRule(("萱萱",), "쉬안쉬안을 ", "훤훤이를 ", "given", "derived"),
     NameRule(("萱萱",), "쉬안쉬안", "훤훤이", "given", "derived"),
     NameRule(("琪琪",), "치치", "기기", "given", "derived"),
+    # 처음 자기를 부르는 말이라 기계로 읽히지 않게 이름에 낫표를 둘러요
+    NameRule(("欺欺我啊",), "저, 치치는요. 안면", "저 「기기」는요, 안면", "given", "derived"),
     NameRule(("欺欺",), "치치", "기기", "given", "derived"),
     NameRule(("陶哥",), "타오 형", "도 형", "title", "derived"),
     NameRule(("淘淘",), "타오타오", "도도", "given", "derived"),

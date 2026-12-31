@@ -71,6 +71,21 @@ tests["지난 대화는 줄바꿈 자리를 한 칸 띄어요"] = () => {
   }
 };
 
+tests["지난 대화에서도 날짜의 빗금이 남아요"] = () => {
+  for (const cfg of [{}, LOOK, { shape: "maedan" }]) {
+    const r = room(cfg);
+    r.run('chat("/c[255,0,0]7/24 0:00"); chat("\\\\t[46]6/17에 봐요. 새벽/저녁, 1 / 2번"); chat("빗금 없는 말")');
+    const log = plain(r.run("tv.system.replay.replay"));
+    assert.equal(log.length, 9);
+    assert.equal(log[1], "7/24 0:00");
+    assert.ok(log[4].endsWith("6/17에 봐요. 새벽저녁, 1 / 2번"), log[4]);
+    assert.equal(log[7], "빗금 없는 말");
+    set(r, { letterSpacing: 3 }); settle(r);
+    assert.deepEqual(plain(r.run("tv.system.replay.replay")), log);
+    errors(r);
+  }
+};
+
 tests["지난 대화의 마지막 글자까지 폭에 들어가고 그림 파일명은 글에 섞이지 않아요"] = () => {
   const text = "여러분 고향에도 뭔가 특별한 신이 있는지 모르겠네요.";
   const image = "示例图1.jpg";

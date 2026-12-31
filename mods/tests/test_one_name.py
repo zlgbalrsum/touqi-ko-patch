@@ -213,7 +213,7 @@ def test_calling_people_and_showing_the_staff_card() -> None:
         assert "신분패" not in text and "사원증 꺼내기" in text
         for key in ("d_1f7f21222914d730", "d_b26f4cd8a8565a7e"):
             assert data[key].startswith(r"\t[46]\t[31] 씨,") and "사원증" in data[key]
-    assert "저, 기기는요." in hanja["d_30ff3c64ca8ebc46"]
+    assert "저 「기기」는요," in hanja["d_30ff3c64ca8ebc46"]
     assert "저, 치치는요." in pinyin["d_30ff3c64ca8ebc46"]
     assert any("패패 형" in t for t in hanja.values())
     assert any("진사라는 강시몰이꾼" in t for t in hanja.values())

@@ -32,7 +32,7 @@ def _pic(slot: str, path: str, x: int, alpha: str = "255") -> list[str]:
 
 
 def _place(stage: at.PortraitStage, text: str, a16: str) -> tuple[int, int, list[str]]:
-    body, out, *_ = at._layout_op100("화자", text, a16, stage.free())
+    body, out, *_ = at._layout_op100("화자", text, a16, stage.free(), stage.round_frame())
     on, tx, ty = out.split("|")[1].split(",") if out else ("0", "0", "0")
     return (260 + int(tx), 55 + int(ty), body.split("\\n")) if on == "1" else (260, 450, body.split("\\n"))
 
@@ -48,6 +48,12 @@ def test_text_stays_between_portraits() -> None:
     stage.feed(400, _pic("11", "Half\\对话头像框.png", 700))  # 오른쪽에 초상화 틀까지 있으면 그 앞에서 끊어요
     x, y, lines = _place(stage, long, RIGHT_TAG)
     assert x == 340 and max(map(at._op100_line_width, lines)) + x <= 700 and y + (len(lines) - 1) * 39 + 26 <= 540
+
+    # 네 줄이 될 말은 틀을 비켜 가요. 동그라미가 가리는 첫 줄만 짧게, 나머지는 창 끝까지 써요
+    wordy = "어젯밤에도 저한테 이 미치광이 얘기를 물으셨잖아요……\\n아는 사이신가요?"
+    x, y, lines = _place(stage, wordy, RIGHT_TAG)
+    widths = [at._op100_line_width(ln.rstrip()) for ln in lines]
+    assert stage.round_frame() == 700 and len(lines) == 3 and x + widths[0] <= 708 and x + max(widths) <= 806, (x, y, lines)
 
     stage = at.PortraitStage(stage.edges)  # 오른쪽 인물 앞에서 「나」 가 말할 때. 그림 경로는 변수로 와요
     stage.feed(215, ["46", PORTRAIT])
@@ -95,6 +101,25 @@ def test_every_line_of_the_game() -> None:
     if not (originals / "filemap.bin").is_file():
         print("[SKIP] 원본 백업이 없어 전체 대사는 건너뛰었어요")
         return
+    for mode in ("pinyin", "hanja"):
+        _every_line(originals, mode)
+
+
+CHOICE_ROOM = 380  # 원작 선택지 그림(选项框A.png)의 붉은 칸 안쪽. 가운데에 놓아서 양 끝이 함께 넘어요
+
+
+def _hanja() -> dict[str, str]:
+    return json.loads((TR_DIR / "translations-hanja-delta.json").read_text(encoding="utf-8"))["items"]
+
+
+def test_choices_stay_inside_the_original_box() -> None:
+    choices = {i["id"]: i["ko"] for f in (TR_DIR / "done").glob("*.json") for i in json.loads(f.read_text(encoding="utf-8")).get("items", []) if i["id"].startswith("c_")}
+    both = [*choices.values(), *(v for k, v in _hanja().items() if k.startswith("c_"))]
+    wide = {t: w for t in both if (w := at._op100_line_width(t)) > CHOICE_ROOM}
+    assert len(choices) == 294 and not wide, wide
+
+
+def _every_line(originals: Path, mode: str) -> None:
     from orgdat import OrgDat
     from pack import GAME_BIN_PATH, extract_logical_file
 
@@ -102,6 +127,8 @@ def test_every_line_of_the_game() -> None:
     for f in (TR_DIR / "done").glob("*.json"):
         data = json.loads(f.read_text(encoding="utf-8"))
         ko |= {i["id"]: i["ko"] for i in (data if isinstance(data, list) else data["items"]) if i.get("ko")}
+    if mode == "hanja":
+        ko |= _hanja()
     doc = OrgDat.from_bytes(extract_logical_file(GAME_BIN_PATH, originals)[0])
     edges = at.load_portrait_edges(TR_DIR)
     count, bad = 0, []
@@ -114,7 +141,7 @@ def test_every_line_of_the_game() -> None:
                 continue
             count += 1
             text = ko[at.dialogue_id(100, a[0], a[2])]
-            body, out, *_ = at._layout_op100(a[0], text, a[16] if len(a) > 16 else "", stage.free())
+            body, out, *_ = at._layout_op100(a[0], text, a[16] if len(a) > 16 else "", stage.free(), stage.round_frame())
             if re.sub(r"\s+", " ", body.replace("\\n", "")).strip() != re.sub(r"\s+", " ", text.replace("\\n", " ")).strip():
                 bad.append(("붙은 말", body))
             if not a[0].strip():
@@ -125,8 +152,17 @@ def test_every_line_of_the_game() -> None:
             left, right = stage.free()
             if left is not None and x < left - 8:
                 bad.append(("왼쪽 인물", body))
-            if right is not None and x + max(at._op100_line_width(ln.rstrip()) for ln in lines) > right + 96:
+            widths = [at._op100_line_width(ln.rstrip()) for ln in lines]
+            # 동그란 틀은 첫 줄 높이에만 걸려요. 서 있는 인물은 모든 줄이 비켜 가요
+            reach = widths[:1] if stage.round_frame() else widths
+            if right is not None and x + max(reach) > right + 96:
                 bad.append(("오른쪽 인물", body))
+            if stage.round_frame() and 395 <= y <= 430 and x < 540 and x + widths[0] > right + 8:
+                bad.append(("초상화 틀을 지나간 첫 줄", body))
+            if y >= 395 and x < 540 and len(lines) > 3:
+                bad.append(("이름표를 덮는 네 줄", body))
+            if y >= 395 and x < 540 and x + max(widths) > 806:
+                bad.append(("창 오른쪽", body))
             if y + (len(lines) - 1) * 39 + 26 > 540:
                 bad.append(("화면 아래", body))
     assert count > 50000 and not bad, (count, len(bad), bad[:5])
