@@ -712,38 +712,100 @@ def screen_font_survives(w: World) -> None:
     expect("스킨 카드를 누르고 [적용]하면 조선굴림까지 깔려요", seen[0] == ["meok", "chosungu", True] and "다 됐어요" in seen[1]
            and seen[2] == ["meok", "chosungu", False] and sha256_file(slot) == chosun, seen)
     expect("적용 기록에 깔린 화면 글꼴의 지문이 남아요", state().get("screen_font_sha256") == chosun, state().get("screen_font_sha256"))
+    before = state()
     art = mods_link.skin_art(mods_link._load(w.game / "Asset/mod/mod-index.json"), "meok")
     expect("이번에 만든 스킨 그림의 판이 설치기의 기준과 같아요", art == mods_link.SKIN_ART_NOW, art)
     code, out = w.bat(w.ko / "install.bat", *QUIET)
     now = state()
-    expect("그 위에 install.bat 을 다시 눌러도 깔려요", code == 0 and w.whole() and sha256_file(slot) == malgun, (code, out[-700:]))
-    expect("빠진 화면 글꼴을 기억하고 [적용]을 누르라고 알려 줘요", now["mode"] == "modded" and now["options"]["theme"] == "meok"
-           and now.get("dropped_screen_font") == "chosungu" and "글꼴은 빠졌으니" in out, (now.get("dropped_screen_font"), out[-400:]))
+    expect("그 위에 install.bat 을 다시 눌러도 고른 화면 글꼴이 그대로예요", code == 0 and w.whole() and sha256_file(slot) == chosun
+           and now["options"] == before["options"] and now["screen_font_sha256"] == chosun and not now.get("dropped_screen_font")
+           and "고른 글꼴도 그대로" in out and "글꼴은 빠졌으니" not in out, (code, now["options"], out[-700:]))
+    seen = w.window(w.ko, "read")
+    expect("모드 창도 바꿀 것 없이 그대로 열려요", seen[0] == ["meok", "chosungu", False], seen)
+    older()
+    code, out = w.bat(w.ko / "play.bat", "--no-update")
+    expect("play.bat 의 자동 업데이트도 글꼴을 지켜요", code == 0 and w.installed(w.ko) != "1.0.0" and sha256_file(slot) == chosun, (code, out[-700:]))
+    hidden = pretty.rename(pretty.with_suffix(".hidden"))
+    code, out = w.bat(w.ko / "install.bat", *QUIET)
+    expect("글꼴 파일이 정말 없을 때만 빠졌다고 알려 줘요", code == 0 and w.whole() and sha256_file(slot) == malgun and state().get("dropped_screen_font") == "chosungu"
+           and "글꼴은 빠졌으니" in out and state()["mode"] == "modded", (code, out[-700:]))
+    hidden.rename(pretty)
     seen = w.window(w.ko, "read apply read")
     expect("모드 창이 조선굴림을 골라 둔 채 열리고 [적용] 한 번이면 돌아와요", seen[0] == ["meok", "chosungu", True]
            and seen[2] == ["meok", "chosungu", False] and sha256_file(slot) == chosun, seen)
-    older()
-    code, out = w.bat(w.ko / "play.bat", "--no-update")
-    expect("play.bat 의 자동 업데이트도 돼요", code == 0 and w.installed(w.ko) != "1.0.0" and sha256_file(slot) == malgun, (code, out[-700:]))
-    w.window(w.ko, "apply")
     record.write_text(json.dumps({k: v for k, v in state().items() if k != "screen_font_sha256"}), encoding="utf-8")
     code, out = w.install()
-    expect("지문이 안 적힌 기록(적용 도중 끊김)이어도 다시 깔려요", code == 0 and sha256_file(slot) == malgun, (code, out[-700:]))
+    expect("지문이 안 적힌 기록(적용 도중 끊김)이어도 다시 깔려요", code == 0 and sha256_file(slot) == chosun and state()["screen_font_sha256"] == chosun, (code, out[-700:]))
 
     mine = w.box / "나의 글꼴.ttf"
     mine.write_bytes(pretty.read_bytes() + b"\0" * 16)  # 함께 받은 조선굴림과 지문이 다른 글꼴
     seen = w.window(w.ko, "own apply read", mine)
     expect("내 글꼴을 넣고 [적용]하면 그 파일이 깔려요", seen[1] == ["meok", "own", False] and sha256_file(slot) == sha256_file(mine), seen)
     code, out = w.bat(w.ko / "install.bat", *QUIET)
-    expect("내 글꼴 위에도 다시 깔려요", code == 0 and sha256_file(slot) == malgun and state().get("dropped_screen_font") == "own", (code, out[-700:]))
-    w.window(w.ko, "apply")
-    expect("[적용] 한 번이면 내 글꼴이 돌아와요", sha256_file(slot) == sha256_file(mine))
+    expect("내 글꼴도 다시 깔 때 그대로예요", code == 0 and sha256_file(slot) == sha256_file(mine) and not state().get("dropped_screen_font"), (code, out[-700:]))
     beside = w.unzip("touqi-ko-patch-new")
     code, out = w.bat(beside / "install.bat", *QUIET)
-    expect("새 폴더에 푼 판으로도 깔려요", code == 0 and w.whole() and sha256_file(slot) == malgun, (code, out[-700:]))
+    expect("새 폴더에 푼 판으로 깔아도 내 글꼴이 그대로예요", code == 0 and w.whole() and sha256_file(slot) == sha256_file(mine), (code, out[-700:]))
     code, out = w.bat(beside / "restore.bat")
     left = {k for k in w.clean.keys() | w.snap().keys() if w.clean.get(k) != w.snap().get(k)}
     expect("원작으로 되돌리면 원본과 다른 파일이 없어요", code == 0 and not left, (code, sorted(left)[:5], out[-400:]))
+
+
+def fonts_survive_update(w: World) -> None:
+    """스킨 · 본문 글꼴 · 화면 글꼴을 골라 쓰던 앞 판에서 올라와도 셋 다 그대로예요. 어디서 꺼져도 다시 하면 똑같아요."""
+    from pack import extract_logical_file
+
+    ver, _ = meta_of(a.zip)
+    root = w.unzip("old-fonts", a.old_zip)
+    slot = w.game / "Asset/font/msyh.ttc"
+    state = lambda: json.loads((root / "backup/mods/active-mods.json").read_text(encoding="utf-8"))  # noqa: E731
+    look = lambda: (sha256_file(slot), *(extract_logical_file(f"Font/{n}", w.data)[0] for n in mods_link.BODY_FONT_FILES))  # noqa: E731
+    w.install(root=root)
+    plain = look()
+    code, out = w.run(root / "mods/mod_manager.py", "apply", "--theme", "meok", "--font", "gothic", "--screen-font", "chosungu")
+    picked, options = look(), state()["options"]
+    expect("전제: 앞 판에서 스킨과 두 글꼴이 깔려요", code == 0 and not any(x == y for x, y in zip(picked, plain) if x[:4] == b"\x89PNG" or isinstance(x, str)), (code, out[-400:]))
+
+    same = lambda code: (code == 0 and w.whole() and look() == picked and state()["options"] == options and state()["mode"] == "modded"  # noqa: E731
+                         and not state().get("dropped_font") and not state().get("dropped_screen_font") and not mods_link.kept_font_dir(root / "backup").exists())
+    inner = root / "updates" / f"v{ver}"
+    w.unzip(f"{root.name}/updates/v{ver}")
+    args = (*QUIET, "--backup-dir", root / "backup")
+    w.install(*args, root=inner, kill=("msyh.ttc", 1))  # 첫 갱신이 본문 글꼴까지 넣고 화면 글꼴 앞에서 꺼져요
+    expect("전제: 화면 글꼴이 아직 안 돌아온 때 꺼졌어요", look()[0] != picked[0] and look()[1:] == picked[1:] and state()["options"] == options)
+    code, out = w.online(root, a.zip, "--yes", "--update-only")
+    expect("끊긴 갱신을 다시 하면 스킨과 두 글꼴이 그대로예요", same(code) and w.installed(root) == ver and "고른 글꼴도 그대로" in out, (code, state()["options"], out[-600:]))
+    status = json.loads((lambda s: s[s.index("{"):s.rindex("}") + 1])(w.run(inner / "mods/mod_manager.py", "status", "--json")[1]))
+    expect("새 판의 모드 창도 글꼴이 빠졌다고 하지 않아요", status["active_mods"]["options"] == options and not status["active_mods"].get("dropped_font"), status.get("active_mods"))
+    shutil.rmtree(root / "mods" / "cache" / "fonts")  # 앞 판이 구워 둔 글꼴까지 없어도 게임에 든 것에서 챙겨요
+    for name, n in (("data02.bin", 1), ("data05.bin", 1), ("filemap.bin", 1), ("msyh.ttc", 2), ("engine.cg", 2)):
+        w.install(*args, root=inner, kill=(name, n))
+        code, out = w.install(*args, root=inner)
+        expect(f"{name} 을 {n}번째로 놓고 꺼져도 다시 깔면 그대로예요", same(code), (code, state().get("dropped_font"), out[-600:]))
+    w.install(*args, "--name-mode", "pinyin", root=inner)
+    expect("이름 표기를 바꿔 깔아도 글꼴은 그대로예요", look() == picked and state()["options"] == options | {"name_mode": "pinyin"}, state()["options"])
+    code, out = w.run(inner / "mods/mod_manager.py", "restore", "--target", "ko")
+    expect("모드만 빼면 글꼴도 한패의 처음 값이에요", code == 0 and look() == plain, (code, out[-400:]))
+    code, out = w.install(*args, "--name-mode", "hanja", root=inner)
+    expect("뺀 글꼴은 다음에 깔 때 되살아나지 않아요", code == 0 and look() == plain, (code, out[-400:]))
+    code, out = w.restore(root=root)
+    expect("원작으로 되돌리면 원본과 같아요", code == 0 and w.snap() == w.clean, (code, out[-400:]))
+
+
+def dropped_fonts_come_back(w: World) -> None:
+    """앞 판이 다시 깔면서 빼 버린 글꼴도 새 판으로 올리면 돌아와요."""
+    root = w.unzip("old-dropped", a.old_zip)
+    slot = w.game / "Asset/font/msyh.ttc"
+    w.install(root=root)
+    w.run(root / "mods/mod_manager.py", "apply", "--theme", "original", "--font", "serif", "--screen-font", "chosungu")
+    chosen = sha256_file(slot)
+    w.install(*QUIET, "--name-mode", "pinyin", root=root)
+    before = json.loads((root / "backup/mods/active-mods.json").read_text(encoding="utf-8"))
+    expect("전제: 앞 판은 다시 깔 때 두 글꼴을 뺐어요", before.get("dropped_font") == "serif" and before.get("dropped_screen_font") == "chosungu" and sha256_file(slot) != chosen, before.get("options"))
+    code, out = w.online(root, a.zip, "--yes", "--update-only")
+    now = json.loads((root / "backup/mods/active-mods.json").read_text(encoding="utf-8"))
+    expect("새 판에서 두 글꼴이 돌아와요", code == 0 and w.whole() and sha256_file(slot) == chosen and (now["options"]["font_preset"], now["options"]["screen_font"]) == ("serif", "chosungu")
+           and not now["dropped_font"] and not now["dropped_screen_font"], (code, now["options"], out[-500:]))
 
 
 def screen_font_on_new_build(w: World) -> None:
@@ -883,7 +945,7 @@ TESTS = (updated_from_old, update_under_running_bat, killed_install, killed_rest
          first_install_interrupted, skin_update_via_library, reapply_after_restore,
          game_updated_packs_only, game_brought_new_engine, forced_on_other_build, old_mods_after_update,
          old_mods_with_shader, old_mods_unknown_with_shader, baked_mod_without_backup, inside_updates,
-         mods_off_keeps_menu, screen_font_survives, screen_font_on_new_build, play_after_restore, restore_blocked, leftover_pictures, interrupted_is_told, no_python_needed, game_update_waiting)
+         mods_off_keeps_menu, screen_font_survives, fonts_survive_update, dropped_fonts_come_back, screen_font_on_new_build, play_after_restore, restore_blocked, leftover_pictures, interrupted_is_told, no_python_needed, game_update_waiting)
 
 if __name__ == "__main__":
     a = ap.parse_args()

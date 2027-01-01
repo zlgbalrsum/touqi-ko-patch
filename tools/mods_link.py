@@ -12,9 +12,11 @@ import os
 import re
 import shutil
 import stat
+import struct
 import sys
 import tempfile
 import time
+import zlib
 from pathlib import Path
 from typing import Callable, Iterator
 
@@ -1504,19 +1506,200 @@ def screen_font_original(backup_root: Path, game_dir: Path) -> Path | None:
     return next((p for p in (Path(backup_root) / "msyh.ttc", Path(backup_root) / "original" / "msyh.ttc") if p.is_file()), None)
 
 
-def keep_modded(state_dir: Path, name_mode: str) -> str:
-    """덮어 깐 뒤에도 모드가 켜져 있다고 적어요. 팩에 구운 글꼴만 빠져서, 빠진 글꼴 이름을 적어 두고 돌려줘요(없으면 빈 글)."""
+# ---- 갱신해도 지킬 글꼴. 본문 글꼴은 팩 안의 그림 여섯 개, 화면 글꼴은 `msyh.ttc` 자리의 파일 하나예요
+BODY_FONT_FILES = tuple(f"Fusion Pixel monospaced${name}" for name in ("18.xfi", "18$1.png", "26.xfi", "26$1.png", "26$2.png", "26$3.png"))
+# 배포본에 미리 구워 둔 글꼴(mods/qol/font_preset.py 의 BAKED 와 같아요): 폴더, 굵기 · 크기, 함께 쓰는 셋째 장
+BAKED_BODY = {"phone": ("notosans", "bold-large", "sans"), "gothic": ("notosans", "regular", "sans"), "serif": ("notoserif", "regular", "serif")}
+
+
+def picked_fonts(state_dir: Path) -> tuple[str, str]:
+    """(본문 글꼴, 화면 글꼴). 예전 갱신이 빼 버린 뒤 다시 적용하지 않았으면 그때 적어 둔 글꼴이 고른 글꼴이에요."""
+    state = _load(Path(state_dir) / "active-mods.json")
+    options = state.get("options") if isinstance(state.get("options"), dict) else {}
+    body, screen = str(options.get("font_preset") or "pixel"), str(options.get("screen_font") or "malgun")
+    return (body if body != "pixel" else str(state.get("dropped_font") or "pixel"),
+            screen if screen != "malgun" else str(state.get("dropped_screen_font") or "malgun"))
+
+
+def _xfi_letters(raw: bytes, cell: int) -> set[str]:
+    """글꼴 표에 든 글자. 칸 크기가 다르거나 빈칸 · 영문이 반 칸이 아니면 ValueError."""
+    _, _, wide, high, count = struct.unpack_from("<5i", raw)
+    if (wide, high) != (cell, cell) or count <= 0 or len(raw) != 20 + 14 * count:
+        raise ValueError("글꼴 표가 달라요")
+    found = {}
+    for n in range(count):
+        _, width, _, code = struct.unpack_from("<iiiH", raw, 20 + 14 * n)
+        found[chr(code)] = width
+    if any(w != cell // 2 for ch, w in found.items() if ch < "\x80"):
+        raise ValueError("글자 폭이 달라요")
+    return set(found)
+
+
+def _rgba_png(raw: bytes) -> bytes:
+    """미리 구운 색표 PNG 를 팩이 쓰는 RGBA 로 바꿔요. 이미 RGBA 면 그대로예요. 설치기는 파이썬 기본 기능만 써요."""
+    if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("PNG 가 아니에요")
+    width, high, depth, kind, _, _, laced = struct.unpack(">IIBBBBB", raw[16:29])
+    if (depth, kind, laced) == (8, 6, 0):
+        return raw
+    if (depth, kind, laced) != (8, 3, 0) or not 0 < width <= 4096 or not 0 < high <= 4096:
+        raise ValueError("모르는 PNG 예요")
+    parts: dict[bytes, bytes] = {}
+    at = 8
+    while at + 12 <= len(raw):
+        size, name = struct.unpack_from(">I4s", raw, at)
+        parts[name] = parts.get(name, b"") + raw[at + 8 : at + 8 + size]
+        at += 12 + size
+    flat = zlib.decompress(parts[b"IDAT"])
+    if len(flat) != (width + 1) * high:
+        raise ValueError("PNG 가 잘렸어요")
+    colors = parts[b"PLTE"].ljust(768, b"\0")
+    tables = [bytes(colors[c : 768 : 3]) for c in range(3)] + [parts.get(b"tRNS", b"").ljust(256, b"\xff")[:256]]
+    above, rows = bytearray(width), []
+    for y in range(high):
+        start = y * (width + 1)
+        how, line = flat[start], bytearray(flat[start + 1 : start + 1 + width])
+        if how == 1:
+            for x in range(1, width):
+                line[x] = (line[x] + line[x - 1]) & 255
+        elif how == 2:
+            line = bytearray((a + b) & 255 for a, b in zip(line, above))
+        elif how == 3:
+            for x in range(width):
+                line[x] = (line[x] + ((line[x - 1] if x else 0) + above[x]) // 2) & 255
+        elif how == 4:
+            for x in range(width):
+                left, up, corner = (line[x - 1], above[x], above[x - 1]) if x else (0, above[0], 0)
+                guess = left + up - corner
+                near = min((abs(guess - left), 0, left), (abs(guess - up), 1, up), (abs(guess - corner), 2, corner))[2]
+                line[x] = (line[x] + near) & 255
+        elif how:
+            raise ValueError("모르는 PNG 예요")
+        above = line
+        out = bytearray(width * 4)
+        for c, table in enumerate(tables):
+            out[c::4] = line.translate(table)
+        rows.append(b"\0" + out)
+
+    def chunk(name: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+    return raw[:8] + chunk(b"IHDR", struct.pack(">IIBBBBB", width, high, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"".join(rows), 6)) + chunk(b"IEND", b"")
+
+
+def _check_body_font(files: dict[str, bytes], need: set[str], pixel: dict[str, bytes]) -> dict[str, bytes]:
+    """팩에 그대로 넣어도 되는 글꼴 한 벌인지 봐요. 새 번역의 글자가 하나라도 없으면 ValueError."""
+    out = {name: _rgba_png(raw) if name.endswith(".png") else raw for name, raw in files.items()}
+    for cell in (18, 26):
+        table = BODY_FONT_FILES[0 if cell == 18 else 2]
+        # 한패의 도트 글꼴에도 없는 글자는 게임이 다른 글꼴로 그려요
+        if lacking := (need & _xfi_letters(pixel[table], cell)) - _xfi_letters(out[table], cell):
+            raise ValueError(f"새 번역의 글자가 없어요: {''.join(sorted(lacking))[:10]}")
+    for name in BODY_FONT_FILES:
+        if name.endswith(".png") and out[name][16:24] != pixel[name][16:24]:
+            raise ValueError("글꼴 그림의 크기가 달라요")
+    return out
+
+
+def kept_font_dir(backup_root: Path) -> Path:
+    """갱신하는 동안 본문 글꼴을 챙겨 두는 자리. 도중에 꺼져도 다음 설치가 여기서 이어 써요."""
+    return Path(backup_root) / "mods" / "kept-font"
+
+
+def body_font(preset: str, *, backup_root: Path, patch_root: Path, game_dir: Path, pixel: dict[str, bytes], need: set[str]) -> dict[str, bytes] | None:
+    """고른 본문 글꼴의 파일 여섯 개(`Font/…` → 내용). 못 찾거나 새 번역을 못 그리면 None.
+
+    챙겨 둔 것 → 그 글꼴을 구운 판의 캐시 → 지금 게임에 든 것 → 배포본에 미리 구워 둔 것 차례로 봐요.
+    """
+    if preset not in BAKED_BODY:
+        return None
+    pixel = {Path(name).name: raw for name, raw in pixel.items()}
+    if set(pixel) != set(BODY_FONT_FILES):
+        return None
+    home = Path(backup_root).resolve().parent
+    caches = [root / "mods" / "cache" / "fonts" / preset for root in (*sorted((home / "updates").glob("v*"), reverse=True), home, Path(patch_root))]
+
+    def cached(folder: Path) -> dict[str, bytes]:
+        if _is_link(folder):
+            raise ValueError("바로 가기예요")
+        meta = _load(folder / "meta.json")
+        rows = {row["name"]: row["sha256"] for row in meta["files"]}
+        files = {name: (folder / name).read_bytes() for name in BODY_FONT_FILES}
+        if meta.get("preset") != preset or not meta.get("verified") or any(hashlib.sha256(raw).hexdigest() != rows[name] for name, raw in files.items()):
+            raise ValueError("글꼴 캐시가 달라요")
+        return files
+
+    def in_game() -> dict[str, bytes]:
+        from pack import extract_logical_file
+
+        if unfinished(backup_root, game_dir) or picked_fonts(Path(backup_root) / "mods")[0] != _installed_body(backup_root):
+            raise ValueError("게임에 든 글꼴이 고른 것인지 몰라요")
+        data = Path(game_dir) / "Asset" / "data"
+        return {name: extract_logical_file(f"Font/{name}", data)[0] for name in BODY_FONT_FILES}
+
+    def baked() -> dict[str, bytes]:
+        font, look, third = BAKED_BODY[preset]
+        root = Path(patch_root) / "mods" / "assets" / "fonts"
+        paths = (root / font / "18.xfi", root / font / look / "18-1.png", root / font / "26.xfi", root / font / look / "26-1.png",
+                 root / font / look / "26-2.png", root / "shared" / third / look / "26-3.png")
+        return dict(zip(BODY_FONT_FILES, (p.read_bytes() for p in paths)))
+
+    # 챙겨 둔 것은 설치가 끊겼을 때만 봐요. 그 뒤에 다시 고른 글꼴과 섞이지 않아요
+    saved = [kept_font_dir(backup_root)] if any(_progress_files(backup_root)) else []
+    for read in (*(lambda c=c: cached(c) for c in (*saved, *caches)), in_game, baked):
+        try:
+            return {f"Font/{name}": raw for name, raw in _check_body_font(read(), need, pixel).items()}
+        except (OSError, ValueError, KeyError, TypeError, IndexError, struct.error, zlib.error):
+            continue
+    return None
+
+
+def _installed_body(backup_root: Path) -> str:
+    """지금 게임의 팩에 구워져 있는 본문 글꼴."""
+    options = _load(Path(backup_root) / "mods" / "active-mods.json").get("options")
+    return str(options.get("font_preset") or "pixel") if isinstance(options, dict) else "pixel"
+
+
+def save_body_font(backup_root: Path, preset: str, files: dict[str, bytes]) -> None:
+    folder = kept_font_dir(backup_root)
+    rows = [{"name": Path(path).name, "sha256": hashlib.sha256(raw).hexdigest()} for path, raw in files.items()]
+    meta = {"preset": preset, "verified": True, "files": rows}
+    if _load(folder / "meta.json") == meta and all((folder / row["name"]).is_file() for row in rows):
+        return  # 끊긴 설치를 다시 하는 중이에요. 챙겨 둔 것을 건드리지 않아요
+    drop_body_font(backup_root)
+    folder.mkdir(parents=True, exist_ok=True)
+    for path, raw in files.items():
+        write_atomic(folder / Path(path).name, raw)
+    write_atomic(folder / "meta.json", json.dumps(meta, ensure_ascii=False).encode("utf-8"))
+
+
+def drop_body_font(backup_root: Path) -> None:
+    folder = kept_font_dir(backup_root)
+    if folder.is_dir() and not _is_link(folder):
+        for name in ("meta.json", *BODY_FONT_FILES):  # 「다 챙겼다」는 표(meta.json)부터 지워요
+            if (folder / name).exists():
+                unlink_owned(folder / name)
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+
+
+def keep_modded(state_dir: Path, name_mode: str, *, body: str = "pixel", screen: str = "malgun", screen_sha: str = "") -> str:
+    """덮어 깐 뒤에도 모드가 켜져 있다고 적어요. `body` · `screen` 은 이번에 그대로 살려 넣은 글꼴이에요.
+
+    고른 글꼴 가운데 못 살린 것의 이름을 적어 두고 돌려줘요(없으면 빈 글). 모드 창이 그 글꼴을 골라 둔 채 열려요.
+    """
     fp = state_dir / "active-mods.json"
     state = _load(fp)
     options = state["options"]
-    font = str(options.get("font_preset") or "pixel")
-    dropped = font if font != "pixel" else str(state.get("dropped_font") or "")
-    options.update(font_preset="pixel", name_mode=name_mode)
-    screen = str(options.get("screen_font") or "malgun")
-    dropped_screen = screen if screen != "malgun" else str(state.get("dropped_screen_font") or "")
-    if options.get("screen_font"):
-        options["screen_font"] = "malgun"  # 한패를 덮어 깔면 글꼴 파일도 처음 값이에요. [적용]을 누르면 다시 들어가요
+    picked_body, picked_screen = picked_fonts(state_dir)
+    dropped = picked_body if body != picked_body else ""
+    dropped_screen = picked_screen if screen != picked_screen else ""
+    options.update(font_preset=body, name_mode=name_mode)
+    if options.get("screen_font") or screen != "malgun":
+        options["screen_font"] = screen
     state.update(mode="modded", dropped_font=dropped, dropped_screen_font=dropped_screen)
+    if screen_sha or "screen_font_sha256" in state:
+        state["screen_font_sha256"] = screen_sha
     write_atomic(fp, (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     return dropped or dropped_screen
 

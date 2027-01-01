@@ -1285,11 +1285,45 @@ def _saved_mod_menu(backup_dir: Path) -> bool:
 
 
 def _add_mod_menu(args: argparse.Namespace, game_dir: Path, engine_plan: dict, shader_plan: dict,
-                  *, keep_mods: bool = False) -> bool:
+                  *, keep_mods: bool = False, screen_font: str = "malgun") -> tuple[bool, str]:
     """방금 깐 한패 위에 게임 안 [모드 설정] 화면을 얹어요. 못 얹어도 한패는 그대로 두고 까닭만 알려요.
 
+    `screen_font` 는 갱신하기 전에 쓰던 화면 글꼴이에요. 파일이 있으면 그대로 다시 넣어요.
     파이썬 기본 기능만 써요. 그림 재료는 여기서 만들지 않고, 전에 깔아 둔 것이 있으면 이어 써요.
+    반환: (화면을 넣었는지, 실제로 넣은 화면 글꼴)
     """
+    if screen_font != "malgun":
+        try:
+            return _put_mod_menu(args, game_dir, engine_plan, shader_plan, keep_mods, screen_font), screen_font
+        except _FontGone as exc:
+            print(f"  [안내] 쓰던 화면 글꼴을 다시 넣지 못했어요: {exc}", file=sys.stderr)
+    return _put_mod_menu(args, game_dir, engine_plan, shader_plan, keep_mods, "malgun"), "malgun"
+
+
+class _FontGone(Exception):
+    """화면 글꼴 파일이 없거나 못 써서, 그 글꼴 없이 다시 해야 해요."""
+
+
+def _put_screen_font(args: argparse.Namespace, game_dir: Path, pick: str, txn: _ApplyTxn) -> dict:
+    """고른 화면 글꼴을 `msyh.ttc` 자리에 놓고, 게임 안 코드에 넘길 값을 돌려줘요(모드 창의 [적용]과 같아요)."""
+    from ingame import screen_font  # type: ignore
+
+    slot = game_dir / "Asset" / "font" / "msyh.ttc"
+    try:
+        src = screen_font.source(pick, args.backup_dir / "mods")
+        entry = screen_font.index_entry(pick, args.backup_dir / "mods")
+        if src is None or find_msyh_backup(args.backup_dir) is None:
+            raise ValueError("원본 글꼴의 백업이 없어요")
+        txn.protect(slot)
+        _atomic_copy2(src, slot)
+        if sha256_file(slot) != sha256_file(src):
+            raise ValueError("복사한 글꼴이 달라요")
+    except (OSError, ValueError) as exc:
+        raise _FontGone(str(exc)) from exc
+    return {"engineFont": entry}
+
+
+def _put_mod_menu(args: argparse.Namespace, game_dir: Path, engine_plan: dict, shader_plan: dict, keep_mods: bool, screen_font: str) -> bool:
     mods = PATCH_ROOT / "mods"
     ready = ("ready", "already_patched")
     if not (mods / "ingame" / "patch_ingame_menu.py").is_file():
@@ -1313,13 +1347,14 @@ def _add_mod_menu(args: argparse.Namespace, game_dir: Path, engine_plan: dict, s
         # 메뉴는 선택 사항이에요. 한패를 마친 직후의 엔진·글자·그림을 한 묶음으로 지켜요.
         menu.protect(engine_plan["engine_path"])
         menu.protect(shader_plan["shader_path"])
+        screen = _put_screen_font(args, game_dir, screen_font, menu) if screen_font != "malgun" else None
         install_ingame_runtime(PATCH_ROOT, game_dir, mods, args.backup_dir / "mods",
-                               default_cfg=cfg, before_replace=menu.protect)
+                               default_cfg=cfg, before_replace=menu.protect, screen=screen)
     except BaseException as exc:
         failed = menu.rollback()
         if failed:
             raise RuntimeError(f"설정 화면을 되돌리지 못한 파일이 있어요. 설치를 다시 실행해 주세요. {failed}") from exc
-        if not isinstance(exc, Exception):
+        if not isinstance(exc, Exception) or isinstance(exc, _FontGone):
             raise
         print(f"[안내] 게임 안 [모드 설정] 화면은 넣지 못했어요. 한국어 패치는 그대로 잘 깔렸어요: {exc}", file=sys.stderr)
         return False
@@ -2396,6 +2431,18 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
     font_dir = pdata / "fonts"
     img_dir = pdata / "images"
     font_ov = collect_font_overrides(font_dir) if (font_dir.is_dir() and not args.no_fonts) else {}
+    # 쓰던 모드가 이어지면 고른 글꼴도 같이 이어요. 본문 글꼴은 팩에 함께 구워요
+    want_menu = _wants_mod_menu(args)
+    body_font, screen_font = "pixel", "malgun"
+    if want_menu and font_ov and not preview_new and mods_link.mods_alive(mod_state, game_dir):
+        picked, screen_font = mods_link.picked_fonts(mod_state)
+        letters = {ch for text in (*items_map.values(), *speaker_map.values()) for ch in text}
+        kept = mods_link.body_font(picked, backup_root=args.backup_dir, patch_root=PATCH_ROOT, game_dir=game_dir, pixel=font_ov, need=letters)
+        if kept:
+            body_font, font_ov = picked, {**font_ov, **kept}
+            print("[MODE] 쓰던 본문 글꼴을 그대로 이어요")
+            if not args.dry_run:
+                mods_link.save_body_font(args.backup_dir, picked, kept)
     img_l, img_u = collect_image_overrides(img_dir) if (img_dir.is_dir() and not args.no_images) else ({}, {})
     if name_mode == "hanja" and img_l and (pdata / "images-hanja" / "manifest.json").is_file():
         hj_l, hj_u = collect_image_overrides(pdata / "images-hanja")
@@ -2540,8 +2587,9 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
     mods_link.clear_interrupted(game_dir)
     alive = mods_link.mods_alive(mod_state, game_dir)
     # 도중에 끊겨도 다음 시도에서 원래 선택과 모드 해제 여부를 알 수 있도록 마지막에 한 번만 적어요.
-    want_menu = _wants_mod_menu(args)
-    has_menu = want_menu and _add_mod_menu(args, game_dir, engine_plan, shader_plan, keep_mods=alive)
+    screen_ready = alive and msyh_plan.get("status") in ("ready", "already_swapped")
+    has_menu, screen_font = (_add_mod_menu(args, game_dir, engine_plan, shader_plan, keep_mods=alive, screen_font=screen_font if screen_ready else "malgun")
+                             if want_menu else (False, "malgun"))
     if not want_menu:
         mods_link.restore_faces(game_dir)  # 설정 화면을 빼면 게임 안에서 고르는 글꼴도 빠져요
     # 엔진을 새로 깔았으면 이 그림을 찾는 코드가 없어요. 엔진을 건너뛴 설치는 옛 코드가 남아 있어서 두고 가요.
@@ -2557,7 +2605,8 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         if stuck:
             print("[WARN] 잠겨 있는 옛 꾸미기 파일이 남았어요. 게임에는 영향이 없고 다음 설치 때 다시 정리해요.", file=sys.stderr)
     if alive and has_menu:
-        dropped = mods_link.keep_modded(mod_state, name_mode)
+        screen_sha = sha256_file(game_dir / "Asset/font/msyh.ttc") if screen_font != "malgun" else ""
+        dropped = mods_link.keep_modded(mod_state, name_mode, body=body_font, screen=screen_font, screen_sha=screen_sha)
     elif was_modded:
         mods_link.mark_state(mod_state, "ko_vanilla", gone=True)
     record = {
@@ -2573,12 +2622,14 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         record["forced_buildid"] = now_bid
     _write_installed_version(args.backup_dir, record)
     mods_link.finish(args.backup_dir)
+    mods_link.drop_body_font(args.backup_dir)
     _prune_old_updates(args.backup_dir, _normalize_ver(str(meta.get("patch_version") or "")))
     print("[DONE] 패치 설치가 완료되었습니다! Steam에서 평소처럼 게임을 실행하세요.")
     if has_menu:
         print("  글꼴 · 스킨 · 효과는 게임 안 설정 → [모드 설정] 에서 골라요. 전에 게임 안에서 고른 값은 그대로예요.")
     if alive and has_menu:
-        print("  쓰던 모드도 이어서 얹었어요." + (" 「모드-설정.bat」 에서 고른 글꼴은 빠졌으니, 쓰려면 그 창에서 「적용」을 눌러 주세요." if dropped else ""))
+        print("  쓰던 모드도 이어서 얹었어요." + (" 「모드-설정.bat」 에서 고른 글꼴은 빠졌으니, 쓰려면 그 창에서 「적용」을 눌러 주세요." if dropped
+                                                  else " 고른 글꼴도 그대로예요." if (body_font, screen_font) != ("pixel", "malgun") else ""))
     elif was_modded:
         print("  쓰던 모드는 빠졌어요. 「모드-설정.bat」을 열어 「적용」을 누르면 새 판 위에 다시 얹어요(골라 둔 옵션은 그대로예요).")
     if alive and has_menu and mods_link.lacks_skin_art(mod_state, game_dir):
