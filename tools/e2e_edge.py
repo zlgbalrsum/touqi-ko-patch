@@ -727,6 +727,9 @@ def screen_font_survives(w: World) -> None:
     expect("play.bat 의 자동 업데이트도 글꼴을 지켜요", code == 0 and w.installed(w.ko) != "1.0.0" and sha256_file(slot) == chosun, (code, out[-700:]))
     hidden = pretty.rename(pretty.with_suffix(".hidden"))
     code, out = w.bat(w.ko / "install.bat", *QUIET)
+    expect("배포본의 글꼴 파일이 없어도 게임에 깔린 것에서 챙겨요", code == 0 and sha256_file(slot) == chosun and not state().get("dropped_screen_font"), (code, out[-500:]))
+    shutil.copyfile(w.ko / "backup/msyh.ttc", slot)  # Steam 무결성 검사가 원본 글꼴로 돌려놓은 때예요
+    code, out = w.bat(w.ko / "install.bat", *QUIET)
     expect("글꼴 파일이 정말 없을 때만 빠졌다고 알려 줘요", code == 0 and w.whole() and sha256_file(slot) == malgun and state().get("dropped_screen_font") == "chosungu"
            and "글꼴은 빠졌으니" in out and state()["mode"] == "modded", (code, out[-700:]))
     hidden.rename(pretty)
