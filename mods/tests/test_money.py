@@ -10,6 +10,7 @@ import sys
 sys.dont_write_bytecode = True
 
 import json
+import os
 import re
 import struct
 import tempfile
@@ -61,6 +62,19 @@ def test_system_label_count_and_patch_count() -> None:
         assert f"시스템 문구 {count}곳" in (ROOT / path).read_text(encoding="utf-8")
 
 
+def _malgun(table: Path) -> dict[str, float]:
+    """모드를 안 고른 게임의 화면 글꼴(맑은 고딕) 폭. 윈도우에 없으면 그 글꼴의 대표 폭으로 어림해요."""
+    wide = json.loads(table.read_text(encoding="utf-8"))["wide"]
+    font = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / "malgun.ttf"
+    if not font.is_file():
+        return {ch: 0.34 if ch == " " else w * 0.92 for ch, w in wide.items()}
+    from fontTools.ttLib import TTFont
+
+    f = TTFont(font)
+    metrics, per = f["hmtx"], f["head"].unitsPerEm
+    return wide | {chr(c): metrics[g][0] / per for c, g in f.getBestCmap().items() if c <= 0xFFFF}
+
+
 def test_price_inside_shop_row() -> None:
     """실제 상점의 호감팩 칸 위치와 글자 크기를 읽고 화면에서 값이 바뀔 때까지 봐요."""
     if not (ORIGINALS / "engine.cg").is_file():
@@ -77,8 +91,10 @@ def test_price_inside_shop_row() -> None:
         engine = Path(tmp) / "engine-ko.js"
         engine.write_text(xor_codec.decrypt_engine_cg(patched)[0], encoding="utf-8", newline="")
         table, _ = _face_file(Path(tmp))
-        result = _run("money_suites.js", {"PATCHED_ENGINE": str(engine), "FACES": str(table)})
-        assert result["ok"] and result["checks"] == 816, result
+        malgun = Path(tmp) / "malgun.json"
+        malgun.write_text(json.dumps({**json.loads(table.read_text(encoding="utf-8")), "wide": _malgun(table)}, ensure_ascii=False), encoding="utf-8")
+        result = _run("money_suites.js", {"PATCHED_ENGINE": str(engine), "FACES": str(table), "FACES_MALGUN": str(malgun)})
+        assert result["ok"] and result["checks"] == 935, result
         print(f"[PASS] 상점에서 값과 글꼴 크기를 바꾸며 {result['checks']}번 재봤어요.")
 
 

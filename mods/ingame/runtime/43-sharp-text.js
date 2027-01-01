@@ -109,18 +109,35 @@
     var setScale = root.SAL_setElementScale;
 
     function put(el, st) { setScale(el, st.sx * st.wide / st.r, st.sy / st.r); }
+    // 글자를 넣을 칸. 엔진은 줄여 놓기 전의 크기로 칸을 재서, 크게 만든 글자는 칸도 그만큼 키워야 보이는 폭이 같아요
+    var setBox = root.SAL_setElementSize;
+    function putBox(el, st) {
+      if (!st.box || typeof setBox !== "function") return undefined;
+      function up(v, k) { return typeof v === "number" && isFinite(v) ? Math.ceil(v * k - 1e-6) : v; }
+      return st.size ? setBox(el, up(st.box[0], st.r / st.wide), up(st.box[1], st.r)) : setBox(el, st.box[0], st.box[1]);
+    }
+    if (typeof setBox === "function") {
+      root.SAL_setElementSize = function (el, w, h) {
+        var st = sharpEls.get(el);
+        if (!st) return setBox.apply(this, arguments);
+        st.box = [w, h];
+        return putBox(el, st);
+      };
+    }
     function fit(el, st, size, line) {
       st.size = size;
       st.line = line;
       if (st.dots) {
         st.r = 26 / size;
-        return put(el, st);
+        put(el, st);
+        return putBox(el, st);
       }
       var dots = st.sharp ? Math.max(1, Math.round(Math.min(size * sharpK, Math.max(size, SHARP_DOTS)))) : size;
       if (st.bold) dots = Math.max(dots, st.face && st.face.id === "jua" ? BOLD_DOTS * 1.5 : BOLD_DOTS);
       st.r = dots / size;
       var res = line == null ? setSize(el, size * st.r) : setSize(el, size * st.r, line * st.r);
       put(el, st);
+      putBox(el, st);
       return res;
     }
     // 화면 글꼴에 없는 글자(줄표 · 얼굴 문자 등)는 한 글자씩일 때 도트 글꼴로 메워요

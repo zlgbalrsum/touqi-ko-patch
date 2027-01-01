@@ -46,60 +46,102 @@
     root.SGameNewMallItem.prototype = OriginalMallItem.prototype;
   }
 
-  // 엔진은 상품 설명을 글자 수대로 잘라 낱말 가운데나 쉼표 앞에서 줄이 바뀌어요. 칸 폭에 맞춰 띄어쓰기에서 먼저 나눠요.
-  function mallLines(spec, width) {
-    var sizes = {};
-    function measure(word) {
-      if (hasOwn(sizes, word)) return sizes[word];
-      var el = root.SALText(word);
-      try {
-        if (spec.font) root.SAL_setTextFont(el, spec.font);
-        if (spec.fontSize) root.SAL_setTextFontSize(el, spec.fontSize);
-        var size = root.SAL_getTextSize(el);
-        return (sizes[word] = size ? Number(size[0]) : NaN);
-      } finally {
-        if (typeof root.SAL_destroyElement === "function") root.SAL_destroyElement(el);
-      }
-    }
-    // 빈칸만으로는 폭을 못 재는 엔진도 있어서 글자 사이에 넣어 재요
-    var gap = measure("가 가") - 2 * measure("가");
-    if (!(gap >= 0) || !isFinite(gap)) return spec.text;
-    return spec.text.split("\n").map(function (line) {
-      if (!/\S /.test(line)) return line;
+  // ---- 칸을 정해 준 글(상점 설명 · 안내창 · 의상 설명)의 줄바꿈 ----
+  // 엔진은 칸(SAL_setElementSize) 끝에서 글자 수대로 잘라 낱말 가운데나 쉼표 앞에서 줄이 바뀌어요. 띄어쓰기에서 먼저 나눠요
+  function breakAtSpaces(text, width, measure) {
+    return text.split("\n").map(function (line) {
+      if (!/\S /.test(line) || !(measure(line) > width + 0.01)) return line;
       var lead = /^ */.exec(line)[0]; // 들여쓴 줄은 첫 낱말에 붙여 둬요
-      var rows = [], now = "", used = 0, failed = false;
-      line.slice(lead.length).replace(/ +$/, "").split(" ").forEach(function (word) {
-        var w = word ? measure(word) : 0;
-        if (!now && !rows.length) {
-          word = lead + word;
-          w += gap * lead.length;
-        }
-        if (!isFinite(w) || w > width) failed = true; // 낱말 하나가 칸보다 길면 그 줄은 엔진에 맡겨요
-        if (now && used + gap + w > width) {
+      var rows = [], now = "";
+      var fits = line.slice(lead.length).replace(/ +$/, "").split(" ").every(function (word, n) {
+        var next = n ? now + " " + word : lead + word;
+        if (!n || measure(next) <= width - 1) {
+          now = next;
+        } else {
           rows.push(now);
           now = word;
-          used = w;
-        } else {
-          used += now ? gap + w : w;
-          now = now ? now + " " + word : word;
         }
+        return now !== word || measure(word) <= width; // 낱말 하나가 칸보다 길면 그 줄은 엔진에 맡겨요
       });
-      rows.push(now);
-      return failed || rows.length < 2 ? line : rows.join("\n");
+      return fits ? rows.concat(now).join("\n") : line;
     }).join("\n");
   }
 
-  if (typeof root.createText === "function" && ["SALText", "SAL_setTextFont", "SAL_setTextFontSize", "SAL_getTextSize"].every(function (n) {
-    return typeof root[n] === "function";
-  })) {
-    var createMallText = root.createText;
-    root.createText = function (spec) {
-      var width = spec && spec.pos ? Number(spec.pos.width) : 0;
-      if (!(width > 0) || typeof spec.text !== "string" || !/ /.test(spec.text)) return createMallText.apply(this, arguments);
-      var was = spec.text;
-      try { spec.text = mallLines(spec, width - 2); } catch (err) {
-        if (hookErrors.length < 20) hookErrors.push("mall text: " + err.message);
+  (function () {
+    var need = ["SALText", "SAL_setElementSize", "SAL_setTextFontSize", "SAL_getTextSize", "SAL_resetElement"];
+    if (!need.every(function (n) { return typeof root[n] === "function"; })) return;
+    var make = root.SALText;
+    var setBox = root.SAL_setElementSize;
+    var setSize = root.SAL_setTextFontSize;
+    var setFont = root.SAL_setTextFont;
+    var reset = root.SAL_resetElement;
+    var boxed = makeElementStore(); // 글 → { raw: 게임이 적은 글, shown: 줄을 나눈 글, font, size, width }
+
+    function broken(el, st) {
+      if (!(st.width > 0) || !/\S /.test(st.raw)) return st.raw;
+      var sharp = sharpEls.get(el);
+      try {
+        return withFileFace(sharp && sharp.face, function () {
+          return breakAtSpaces(st.raw, st.width, function (text) {
+            var probe = make(text);
+            try {
+              if (st.font && typeof setFont === "function") setFont(probe, st.font);
+              if (st.size) setSize(probe, st.size);
+              return Number(root.SAL_getTextSize(probe)[0]);
+            } finally {
+              if (typeof root.SAL_destroyElement === "function") root.SAL_destroyElement(probe);
+            }
+          });
+        });
+      } catch (err) {
+        if (hookErrors.length < 20) hookErrors.push("box text: " + err.message);
+        return st.raw;
       }
-      try { return createMallText.apply(this, arguments); } finally { spec.text = was; }
+    }
+    function flow(el, st) {
+      var next = st && st.width ? broken(el, st) : null;
+      if (next !== null && next !== st.shown) reset(el, st.shown = next);
+    }
+
+    root.SALText = function (text, _font, useBitmap) {
+      var el = make.apply(this, arguments);
+      if (el && !useBitmap) boxed.set(el, { raw: String(text), shown: String(text) });
+      return el;
     };
-  }
+    if (typeof setFont === "function") {
+      root.SAL_setTextFont = function (el, font) {
+        var res = setFont.apply(this, arguments);
+        var st = boxed.get(el);
+        if (st) {
+          st.font = font;
+          flow(el, st);
+        }
+        return res;
+      };
+    }
+    root.SAL_setTextFontSize = function (el, size) {
+      var res = setSize.apply(this, arguments);
+      var st = boxed.get(el);
+      if (st) {
+        st.size = size;
+        flow(el, st);
+      }
+      return res;
+    };
+    root.SAL_setElementSize = function (el, width) {
+      var res = setBox.apply(this, arguments);
+      var st = boxed.get(el);
+      if (st) {
+        st.width = Number(width);
+        flow(el, st);
+      }
+      return res;
+    };
+    root.SAL_resetElement = function (el, next) {
+      var st = typeof next === "string" ? boxed.get(el) : null;
+      if (!st) return reset.apply(this, arguments);
+      st.raw = next;
+      st.shown = st.width ? broken(el, st) : next;
+      return reset.call(this, el, st.shown);
+    };
+  })();

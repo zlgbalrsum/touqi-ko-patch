@@ -5,7 +5,7 @@ process.env.REAL_ENGINE = process.env.PATCHED_ENGINE;
 const { buildReal } = require("./real_engine_harness.js");
 let checks = 0;
 function shop(cfg, dpi, runtime, client = 7, faces = true) {
-  const r = buildReal(cfg, { faces, have: ["fonts/engine"], runtime, edit: source => {
+  const r = buildReal(cfg, { faces, have: ["fonts/engine", "shape_maedan"], runtime, edit: source => {
     const marker = "var sharpK = SHARP_GUESS;";
     assert.ok(source.includes(marker));
     return source.replace(marker, "var sharpK = " + dpi + ";");
@@ -86,34 +86,63 @@ for (const cfg of [{}, { sharpText:false }, {textWide:70}, {textWide:110,letterS
     assert.deepEqual(Array.from(r.run("__TOUQI_MODS__.getStatus().errors")), []);
   }
 }
-// 상품 설명은 낱말 가운데나 쉼표 앞이 아니라 띄어쓰기에서만 줄이 바뀌어요.
+// 칸(SAL_setElementSize)을 정해 준 글은 띄어쓰기에서만 줄이 바뀌고, 보이는 칸 폭도 게임이 정한 그대로예요.
+// 엔진은 글자를 만든 크기(size)로 칸(w)을 재요. 배율(sx)은 그다음에 먹어서, 크게 만든 글자는 칸도 그만큼 커야 해요.
 const DESC = "친구끼리 어찌 속이나요 (1팩당 자유 2포인트, 호감도 스토리 무관, 【자료】 어록만 해금)";
-for (const runtime of [false, true]) for (const cfg of [{}, { sharpText:false }, { textWide:110, fontWeight:"bold" }, { paused:true }]) for (const faces of [true, false]) {
-  const { r } = shop(cfg, 2, runtime, 7, faces);
-  r.ctx.desc = DESC;
-  r.run("var spec = {text:desc, font:'', fontSize:18, fontColor:SALColor(255,255,255), pos:{x:5,y:6,width:200,height:200}}; var made = createText(spec); var short = createText({text:'짧은 말', fontSize:18, fontColor:SALColor(255,255,255), pos:{x:5,y:6,width:200,height:200}}); var name = createText({text:desc, fontSize:18, fontColor:SALColor(255,255,255), pos:{x:5,y:6}});");
-  const lines = r.ctx.made.text.split("\n");
-  assert.equal(lines.join(" "), DESC);
-  assert.equal(r.ctx.spec.text, DESC);
-  assert.equal(r.ctx.name.text, DESC);
-  assert.equal(r.ctx.short.text, "짧은 말");
-  if (runtime) {
-    assert.ok(lines.length > 2, r.ctx.made.text);
-    for (const line of lines) {
-      r.ctx.line = line;
-      assert.ok(r.run("SAL_getTextSize(createText({text:line, font:'', fontSize:18, fontColor:SALColor(255,255,255)}))[0]") <= 200, line);
+const TABLES = [["전각", false], ["글꼴 모음", process.env.FACES], ["맑은 고딕", process.env.FACES_MALGUN]];
+function shown(node, map) {
+  const rows = [];
+  for (const line of node.text.split("\n")) {
+    let now = "", used = 0;
+    for (const ch of line) {
+      const w = (map ? map[ch] || 0.5 : 1) * node.size;
+      if (now && used + w > node.w + 1e-9) { rows.push(now); now = ""; used = 0; }
+      now += ch;
+      used += w;
     }
-    assert.deepEqual(Array.from(r.run("__TOUQI_MODS__.getStatus().errors")), []);
-    // 들여쓰기와 줄 끝 빈칸은 그대로 두고, 너무 긴 낱말이 있는 줄만 엔진에 맡겨요.
-    const put = (text) => { r.ctx.desc = text; r.run("made = createText({text:desc, font:'', fontSize:18, fontColor:SALColor(255,255,255), pos:{x:5,y:6,width:200,height:200}})"); return r.ctx.made.text; };
-    for (const same of ["  안내 문구", "가나다라마바사아자 ", "짧은 말", ""]) assert.equal(put(same), same);
-    const mixed = put("━".repeat(40) + "\n" + DESC).split("\n");
-    assert.equal(mixed[0], "━".repeat(40));
-    assert.deepEqual(mixed.slice(1), lines);
-    assert.ok(put("  " + DESC).startsWith("  친구끼리"));
-  } else assert.equal(lines.length, 1);
-  checks++;
+    rows.push(now);
+  }
+  return rows;
 }
+const LOOKS = [{}, { sharpText: false }, { textWide: 110, fontWeight: "bold" }, { textWide: 70 }, { shape: "maedan" }, { shape: "maedan", sharpText: false }, { font: "notosans" }, { shape: "maedan", font: "notosans" }, { paused: true }];
+const first = process.env.FACES;
+for (const [name, table] of TABLES) {
+  process.env.FACES = table || first;
+  const map = table && JSON.parse(require("node:fs").readFileSync(table, "utf8")).wide;
+  for (const cfg of LOOKS) for (const dpi of [1, 1.35, 2, 8 / 3, 4]) {
+    const { r } = shop(cfg, dpi, true, 7, Boolean(table));
+    const hint = (el) => JSON.stringify({ name, cfg, dpi, text: el.text, w: el.w, size: el.size, sx: el.sx });
+    const check = (el, width, text) => {
+      const rows = shown(el, map);
+      assert.ok(Math.abs(el.w * el.sx - width) <= 1.01, "칸 폭이 달라요 " + hint(el)); // 화소를 올림한 만큼만 달라요
+      assert.equal(rows.map((x) => x.trim()).join(" "), text, "낱말 가운데에서 끊겨요 " + hint(el));
+      return rows;
+    };
+    // 진짜 상세 창(설명 칸 379×109)을 열어요
+    r.ctx.desc = DESC;
+    r.run(`row.itemDesc = desc; row.itemDescFontPro = font(18); tv.data.System.Buttons = new Proxy([], { get: () => ({image1:"a", image2:"b"}) });
+      tv.scene = { mallContainer: SALContainer() };
+      tv.gameNewMall.goodDetailPage = { bg:"bg", itemPicBg:"b", itemPicBgPos:{x:0,y:0}, itemPicBgSize:{w:1,h:1}, isShowItemPic:false, itemDescSize:{x:298,y:200,width:379,height:109},
+        isShowItemDec:true, isShowItemName:false, itemAllPriceTxtPos:{x:0,y:0}, itemAllPriceNumPos:{x:0,y:0}, itemAllPricePicPos:{x:0,y:0}, buyBtn:{index:0,x:0,y:0}, cancelBtn:{index:0,x:0,y:0}, confirmBtn:{index:0,x:0,y:0}, cancleBtn:{index:0,x:0,y:0} };
+      var detail = new SGameNewMallBuyItem(row, false, 1);`);
+    const rows = check(r.ctx.detail.itemDesc, 379, DESC);
+    assert.ok(rows.length >= 2 && rows.length <= 4 && rows.length * 18 * 1.5 <= 109, hint(r.ctx.detail.itemDesc));
+    assert.equal(r.ctx.row.itemDesc, DESC);
+    // 안내창 · 의상 설명 · 옛 상점은 OText 에 칸을 정해요. 칸을 먼저 정하고 글자 크기를 나중에 바꾸기도 해요
+    r.run("var note = new OText(desc); note.setSize(300, 200); note.setTextSize(22);");
+    check(r.ctx.note.element, 300, DESC);
+    r.run("note.setText('다시 적은 글도 낱말 가운데에서는 줄이 안 바뀌어야 해요, 그렇죠?');");
+    check(r.ctx.note.element, 300, "다시 적은 글도 낱말 가운데에서는 줄이 안 바뀌어야 해요, 그렇죠?");
+    // 칸에 꼭 맞는 글 · 낱말 하나가 칸보다 긴 줄(세로로 세운 이름표 등)은 그대로 둬요
+    r.run("var exact = new OText('꼭 맞는 글'); exact.setSize(exact.textWidth, 30); var tall = new OText('세로 이름', false, 20); tall.setSize(20, 200); var free = createText({text:desc, fontSize:18, fontColor:SALColor(255,255,255), pos:{x:5,y:6,width:200}});");
+    assert.equal(r.ctx.exact.element.text, "꼭 맞는 글");
+    assert.equal(r.ctx.tall.element.text, "세로 이름");
+    assert.equal(r.ctx.free.text, DESC);
+    assert.deepEqual(Array.from(r.run("__TOUQI_MODS__.getStatus().errors")), []);
+    checks++;
+  }
+}
+process.env.FACES = first;
 // 주문은 만들지 않고 결과 안내창만 열어요.
 for (const client of [7, 3]) {
   const {r} = shop({}, 2, true, client);
