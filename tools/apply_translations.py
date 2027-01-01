@@ -325,10 +325,24 @@ def load_all_done(done_dir: Path) -> tuple[dict[str, str], dict[str, str], dict[
 
 # op=100 동적 대사 자동 줄바꿈 및 args[16](tx, ty) 보정 상수.
 # v100r-04-dlg-02/03 실측 기준: x0 = 260 + tx, y0 = 55 + ty,
-# 전각 26px / 반각 13px / ASCII 공백 9px (26/3).
-# $26.xfi 실측 대조 시 비ASCII 반각(13px) 문자 8종을 별도 포함해 오차 0px 유지.
+# 전각 26px / 반각 13px. 빈칸도 게임 글꼴 표($26.xfi)의 값인 13px 이에요(엔진의 blankSpaceW).
 _OP100_CTRL_RE = re.compile(r"\\(?:[a-mo-zA-MO-Z][a-zA-Z]*\[[^\]]*\]|[nN]\[\d+\]|[.|!^${}<>\\])")
-_OP100_HALF_EXTRA = frozenset("·×‘’“”′‵")
+# 글꼴 표에서 26px 가 아닌 글자(가운뎃점 · 따옴표 · 얼굴 문자의 조각 등)
+_OP100_ODD_WIDTH = {ch: w for w, chars in {
+    5: "\u055e",
+    7: "\u02cd",
+    8: "\u0f40\u1d54",
+    9: "\u01aa\u02d9\u0648\u1422",
+    10: "\u09f9\u22c6",
+    11: "\u02d8\u0665\u0669\u06f6\u0e01\u0e50\u0e53\u0eb4\u0eb5",
+    12: "\u02c2\u02c3\u02c5\u0a6d\u0e51",
+    13: "\u00a0\u00af\u00b0\u00b4\u00b7\u00ba\u00d7\u0283\u02c9\u02ca\u02cb\u0394\u03a3\u03b5\u03c3\u03c8\u03c9\u0414\u0434\u0437\u1d25\u2018\u2019\u201d\u2032\u2035\u2038\u208d\u208e\uff61\uff65\uff6a\uff70\uff89\uff8f\uff9e\uff9f",
+    14: "\u0b18\u0f3e\u0f3f\u1555\u1f62\u1f64",
+    15: "\u025e\u029a\u02c7\u0c6a",
+    16: "\u141b\u2718\u2727",
+    17: "\u028b\u1557\u1566\u159b\u2212\u2741",
+    18: "\u0505\ua1f4\ua20d\ua4a6\ua4aa\ua4ab\ua4b0\ua4b1\ua4b3",
+}.items() for ch in chars}
 _OP100_NO_START = frozenset(".,!?;:)]}」』》〉】”’。，！？、；：…—~")
 _OP100_NO_REFLOW_PREFIXES = ("*", "-", "•", "·", "※", "\\c[")
 _OP100_NO_REFLOW_NUM_RE = re.compile(r"^\d+[.)]\s*")
@@ -344,7 +358,6 @@ _OP100_AVATAR_FRAME = "对话头像框"  # 동그란 초상화 틀. 오른쪽(x=
 _OP100_PORTRAIT_GAP = 8  # 원작도 옷자락 끝과 글 첫 자를 이만큼은 겹쳐 놓아요
 _OP100_AVATAR_SKIRT = 8  # 동그라미라서 세 줄째 대사의 첫 줄 높이에서는 그림 자리보다 이만큼 안쪽에서 시작해요
 _OP100_PORTRAIT_FALLBACK = 330  # 표에 없는 그림의 왼쪽 끝(원작 그림은 320~400)
-_OP100_SQUEEZE = range(16, 97, 16)  # 네 줄은 이름표에 닿아요. 세 줄에 안 담길 때만 오른쪽으로 조금씩 더 써요
 _OP100_NAR_MIN_TX = -120  # x0 >= 140
 _OP100_NAR_MAX_TX = 220
 _OP100_BOTTOM_TY_MIN = 340
@@ -471,13 +484,9 @@ def _op100_keep_spaces(lines: list[str], source: str) -> str:
 
 
 def _op100_char_width(ch: str) -> int:
-    if ch == " ":
-        return 9
     if ch in ("\n", "\r"):
         return 0
-    if ord(ch) < 128 or ch in _OP100_HALF_EXTRA:
-        return 13
-    return 26
+    return 13 if ord(ch) < 128 else _OP100_ODD_WIDTH.get(ch, 26)
 
 
 def _op100_line_width(line: str) -> int:
@@ -747,11 +756,6 @@ def _layout_op100(
             if is_talk and frame is not None and len(lines_out) > 3:
                 under = _op100_wrap_under_frame(joined, frame + _OP100_AVATAR_SKIRT - talk_x0, _OP100_BOX_RIGHT - talk_x0)
             lines_out = under or lines_out
-            for extra in _OP100_SQUEEZE:
-                if not is_talk or len(lines_out) <= 3 or (right is None and extra > 16):  # 창 밖으로는 안 나가요
-                    break
-                wide = _op100_wrap_balanced(joined, max_w + extra)
-                lines_out = wide if len(wide) <= 3 else lines_out
             reflowed = True
         elif is_fullpage_doc:
             lines_out = _op100_reflow_doc_lines(lines_in, max_w)

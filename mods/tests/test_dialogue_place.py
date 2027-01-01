@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ TR_DIR = MODS_DIR.parent / "translations"
 sys.path[:0] = [str(MODS_DIR / "tests"), str(MODS_DIR), str(MODS_DIR.parent / "tools")]
 
 import apply_translations as at  # noqa: E402
-from materials import use_main_checkout  # noqa: E402
+from materials import material, use_main_checkout  # noqa: E402
 
 use_main_checkout()
 
@@ -29,6 +30,10 @@ RIGHT_TAG = "0,0|1,80,395|0,0,0|0,1,0|0,|1,550,365"  # 이름표는 오른쪽, �
 
 def _pic(slot: str, path: str, x: int, alpha: str = "255") -> list[str]:
     return [slot, path, "0", str(x), "0", "100", "100", alpha, "0", "20", "2", "0", "0", "0", "", "", ""]
+
+
+def _wide(line: str) -> int:
+    return at._op100_line_width(line.rstrip())
 
 
 def _place(stage: at.PortraitStage, text: str, a16: str) -> tuple[int, int, list[str]]:
@@ -43,14 +48,14 @@ def test_text_stays_between_portraits() -> None:
     stage.feed(400, _pic("15", PORTRAIT, -280))
     x, y, lines = _place(stage, long, RIGHT_TAG)
     assert x == 340, f"왼쪽 인물 위로 글이 당겨졌어요: x={x}"
-    assert max(map(at._op100_line_width, lines)) + x <= 806 and y + (len(lines) - 1) * 39 + 26 <= 540
+    assert max(map(_wide, lines)) + x <= 806 and y + (len(lines) - 1) * 39 + 26 <= 540
 
     stage.feed(400, _pic("11", "Half\\对话头像框.png", 700))  # 오른쪽에 초상화 틀까지 있으면 그 앞에서 끊어요
     x, y, lines = _place(stage, long, RIGHT_TAG)
-    assert x == 340 and max(map(at._op100_line_width, lines)) + x <= 700 and y + (len(lines) - 1) * 39 + 26 <= 540
+    assert x == 340 and max(map(_wide, lines)) + x <= 700 and y + (len(lines) - 1) * 39 + 26 <= 540
 
     # 네 줄이 될 말은 틀을 비켜 가요. 동그라미가 가리는 첫 줄만 짧게, 나머지는 창 끝까지 써요
-    wordy = "어젯밤에도 저한테 이 미치광이 얘기를 물으셨잖아요……\\n아는 사이신가요?"
+    wordy = "어젯밤에도 저한테 글쎄 이 미치광이 얘기를 물으셨잖아요……\\n혹시 아는 사이신가요?"
     x, y, lines = _place(stage, wordy, RIGHT_TAG)
     widths = [at._op100_line_width(ln.rstrip()) for ln in lines]
     assert stage.round_frame() == 700 and len(lines) == 3 and x + widths[0] <= 708 and x + max(widths) <= 806, (x, y, lines)
@@ -65,7 +70,7 @@ def test_text_stays_between_portraits() -> None:
     stage.feed(402, ["15", "46", "0", "280", "0", "100", "100", "255"])
     for text, count in (("「그러고 보니…… 자거보소는 어디 갔지?」", 2), (long, 3)):
         x, y, lines = _place(stage, text, "")
-        assert len(lines) == count and x + max(map(at._op100_line_width, lines)) <= 640 and y + (count - 1) * 39 + 26 <= 540, (x, y, lines)
+        assert len(lines) == count and x + max(map(_wide, lines)) <= 640 and y + (count - 1) * 39 + 26 <= 540, (x, y, lines)
     stage.feed(401, ["15", "", ""])
     assert stage.free() == (None, None)
 
@@ -97,6 +102,19 @@ def test_backlog_keeps_spaces() -> None:
         # 엔진의 대사 기록은 줄바꿈 표시를 그냥 지워요
         assert " ".join(body.replace("\\n", "").split()) == " ".join(text.replace("\\n", " ").split()), body
     assert at._op100_keep_spaces(["가나", "다라"], "가나다라") == "가나\\n다라", "낱말 안에서 끊긴 자리에는 빈칸을 넣지 않아요"
+
+
+def test_widths_are_the_ones_the_game_draws() -> None:
+    """엔진은 글꼴 표($26.xfi)의 폭만큼 다음 글자를 밀어요. 빈칸도 표의 값(13)이에요."""
+    for folder in ("built-size24", "built-size26"):
+        raw = (material("fonts") / folder / "Fusion Pixel monospaced$26.xfi").read_bytes()
+        table = {}
+        for n in range(struct.unpack_from("<i", raw, 16)[0]):
+            _, width, high = struct.unpack_from("<iii", raw, 20 + 14 * n)
+            table[raw[32 + 14 * n : 34 + 14 * n].decode("utf-16-le", "replace")] = width if width > 0 else high
+        said = {ch for part in at.load_all_done(TR_DIR / "done")[:3] for text in part.values() for ch in text} | set("".join(_hanja().values()))
+        wrong = {ch: (at._op100_char_width(ch), table[ch]) for ch in said if ch in table and at._op100_char_width(ch) != table[ch]}
+        assert table[" "] == 13 and len(said) > 1000 and not wrong, wrong
 
 
 def test_every_line_of_the_game() -> None:
@@ -166,18 +184,22 @@ def _every_line(originals: Path, mode: str) -> None:
             body, out, *_ = at._layout_op100(a[0], text, a[16] if len(a) > 16 else "", stage.free(), stage.round_frame())
             if re.sub(r"\s+", " ", body.replace("\\n", "")).strip() != re.sub(r"\s+", " ", text.replace("\\n", " ")).strip():
                 bad.append(("붙은 말", body))
-            if not a[0].strip():
-                continue
             t = out.split("|")[1].split(",") if out else ["0"]
             x, y = (260 + int(t[1]), 55 + int(t[2])) if t[0] == "1" else (260, 450)
-            lines = body.rstrip().split("\\n")
+            lines = re.sub(r"(?:\\n|\s)+$", "", body).split("\\n")
+            widths = [_wide(ln) for ln in lines]
+            if x < 0 or x + max(widths) > 945:
+                bad.append(("화면 옆", body))
+            if y < 540 and y + (len(lines) - 1) * 39 + 26 > 540:
+                bad.append(("화면 아래", body))
+            if not a[0].strip():
+                continue
             left, right = stage.free()
             if left is not None and x < left - 8:
                 bad.append(("왼쪽 인물", body))
-            widths = [at._op100_line_width(ln.rstrip()) for ln in lines]
             # 동그란 틀은 첫 줄 높이에만 걸려요. 서 있는 인물은 모든 줄이 비켜 가요
             reach = widths[:1] if stage.round_frame() else widths
-            if right is not None and x + max(reach) > right + 96:
+            if right is not None and y >= 395 and x < 540 and x + max(reach) > right + 8:
                 bad.append(("오른쪽 인물", body))
             if stage.round_frame() and 395 <= y <= 430 and x < 540 and x + widths[0] > right + 8:
                 bad.append(("초상화 틀을 지나간 첫 줄", body))
@@ -185,8 +207,6 @@ def _every_line(originals: Path, mode: str) -> None:
                 bad.append(("이름표를 덮는 네 줄", body))
             if y >= 395 and x < 540 and x + max(widths) > 806:
                 bad.append(("창 오른쪽", body))
-            if y + (len(lines) - 1) * 39 + 26 > 540:
-                bad.append(("화면 아래", body))
     assert count > 50000 and not bad, (count, len(bad), bad[:5])
 
 
