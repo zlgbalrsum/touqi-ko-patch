@@ -2337,6 +2337,7 @@ def apply_mods(
                     "ingame_menu": ingame_menu,
                 },
                 "screen_font_sha256": _sha256_file(font_src) if font_src else "",  # 한패를 다시 깔 때 이 글꼴이 우리 것인지 알아봐요
+                "body_font_sha256": link.font_mark(font_ov) if font_preset != "pixel" and hasattr(link, "font_mark") else "",
                 "default_cfg": default_cfg,
                 "layer_counts": layer_counts,
                 "skin_status": skin_status,

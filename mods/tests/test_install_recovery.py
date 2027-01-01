@@ -102,7 +102,7 @@ class InstallCase(unittest.TestCase):
 
         with patch.multiple(app, load_speaker_glossary=lambda _: {}, load_story_names=lambda *_: {},
                             load_portrait_edges=lambda _: {}, build_patched=build,
-                            _check_free_space=lambda *_: None, _add_mod_menu=menu or (lambda *_, keep_mods=False: False)):
+                            _check_free_space=lambda *_: None, _add_mod_menu=menu or (lambda *_, **__: (False, "malgun"))):
             return app._execute_install(self.args, self.game, self.pdata, self.meta)
 
     def update(self):
@@ -669,7 +669,7 @@ class InstallCase(unittest.TestCase):
         active = put(self.backup / "mods/active-mods.json", dict(mode="modded", options=options))
         with patch.object(app, "_mod_leftovers", return_value={}):
             with self.assertRaises(KeyboardInterrupt):
-                self.install(menu=lambda *_, keep_mods=False: (_ for _ in ()).throw(KeyboardInterrupt()))
+                self.install(menu=lambda *_, **__: (_ for _ in ()).throw(KeyboardInterrupt()))
             self.assertEqual(json.loads(active.read_text())["mode"], "modded")
             self.assertEqual(self.install(), 0)
         self.assertEqual(json.loads(active.read_text())["last_options"], options)
@@ -690,8 +690,8 @@ class InstallCase(unittest.TestCase):
 
         fake = argparse.Namespace(install_ingame_runtime=fail_after_deploy)
         with patch.dict(sys.modules, {"ingame.patch_ingame_menu": fake}), patch.object(sys, "path", sys.path[:]):
-            self.assertFalse(app._add_mod_menu(self.args, self.game, {"status": "ready", "engine_path": engine},
-                                               {"status": "ready", "shader_path": shader}))
+            self.assertEqual(app._add_mod_menu(self.args, self.game, {"status": "ready", "engine_path": engine},
+                                               {"status": "ready", "shader_path": shader}), (False, "malgun"))
         self.assertEqual([p.read_bytes() for p in (engine, shader, image)], [b"engine", b"shader", b"art"])
 
     def test_dry_build_switch_compares_current_files_without_moving(self):

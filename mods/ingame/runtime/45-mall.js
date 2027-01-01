@@ -77,7 +77,7 @@
     var reset = root.SAL_resetElement;
     var boxed = makeElementStore(); // 글 → { raw: 게임이 적은 글, shown: 줄을 나눈 글, font, size, width }
 
-    function broken(el, st) {
+    function wrapped(el, st) {
       if (!(st.width > 0) || !/\S /.test(st.raw)) return st.raw;
       var sharp = sharpEls.get(el);
       try {
@@ -99,13 +99,13 @@
       }
     }
     function flow(el, st) {
-      var next = st && st.width ? broken(el, st) : null;
-      if (next !== null && next !== st.shown) reset(el, st.shown = next);
+      var next = st && wrapped(el, st);
+      if (next !== st.shown) reset(el, st.shown = next);
     }
 
     root.SALText = function (text, _font, useBitmap) {
       var el = make.apply(this, arguments);
-      if (el && !useBitmap) boxed.set(el, { raw: String(text), shown: String(text) });
+      if (el && !useBitmap) boxed.set(el, { raw: String(text), shown: String(text), font: _font });
       return el;
     };
     if (typeof setFont === "function") {
@@ -141,7 +141,7 @@
       var st = typeof next === "string" ? boxed.get(el) : null;
       if (!st) return reset.apply(this, arguments);
       st.raw = next;
-      st.shown = st.width ? broken(el, st) : next;
+      st.shown = wrapped(el, st);
       return reset.call(this, el, st.shown);
     };
   })();

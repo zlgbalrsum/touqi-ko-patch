@@ -47,9 +47,9 @@ def test_reinstall_keeps_mods_on() -> None:
 
         read = lambda: json.loads((root / "active-mods.json").read_text(encoding="utf-8"))  # noqa: E731
         _state(root, options=OPTIONS | {"font_preset": "gothic", "screen_font": "chosungu"}, screen_font_sha256="old")
-        assert mods_link.keep_modded(root, "hanja", body="gothic", screen="chosungu", screen_sha="new") == "", "그대로 살린 글꼴을 빠졌다고 하면 안 돼요"
+        assert mods_link.keep_modded(root, "hanja", body="gothic", body_mark="six", screen="chosungu", screen_sha="new") == "", "그대로 살린 글꼴을 빠졌다고 하면 안 돼요"
         now = read()
-        assert (now["options"]["font_preset"], now["options"]["screen_font"], now["screen_font_sha256"]) == ("gothic", "chosungu", "new")
+        assert (now["options"]["font_preset"], now["options"]["screen_font"], now["screen_font_sha256"], now["body_font_sha256"]) == ("gothic", "chosungu", "new", "six")
         assert not now["dropped_font"] and not now["dropped_screen_font"]
 
         # 정말 못 살린 글꼴만 빠졌다고 적고, 적용을 안 누르고 두 번 덮어 깔아도 기억해요
@@ -60,7 +60,7 @@ def test_reinstall_keeps_mods_on() -> None:
             assert (now["options"]["screen_font"], now["dropped_screen_font"]) == ("malgun", "chosungu")
             assert mods_link.picked_fonts(root) == ("gothic", "chosungu"), "다음 갱신에서 다시 살려 볼 글꼴이에요"
         # 1.5.7 이 빼 버린 글꼴도 다음 갱신에서 돌아와요
-        assert mods_link.keep_modded(root, "hanja", body="gothic", screen="chosungu", screen_sha="new") == ""
+        assert mods_link.keep_modded(root, "hanja", body="gothic", body_mark="six", screen="chosungu", screen_sha="new") == ""
         assert read()["options"]["font_preset"] == "gothic" and not read()["dropped_font"]
 
 
@@ -77,8 +77,9 @@ def test_body_font_comes_back_from_what_is_left() -> None:
         root, game = Path(tmp) / "ko", Path(tmp) / "game"
         (root / "backup" / "mods").mkdir(parents=True)
         (game / "Asset" / "data").mkdir(parents=True)
-        get = lambda preset="gothic", letters=need, kit=repo: mods_link.body_font(  # noqa: E731
+        found = lambda preset="gothic", letters=need, kit=repo: mods_link.body_font(  # noqa: E731
             preset, backup_root=root / "backup", patch_root=kit, game_dir=game, pixel=pixel, need=letters)
+        get = lambda *a, **k: (found(*a, **k) or (None,))[0]  # noqa: E731
         kit = Path(tmp) / "kit"
         shutil.copytree(repo / "mods/assets/fonts", kit / "mods/assets/fonts")
         for preset in ("phone", "gothic", "serif"):
@@ -95,6 +96,15 @@ def test_body_font_comes_back_from_what_is_left() -> None:
                 want = Image.open(kit / "mods/assets/fonts" / font / look / f"{page}.png").convert("RGBA")
                 assert made.mode == "RGBA" and made.tobytes() == want.tobytes(), (preset, name)
         baked = get(kit=kit)
+        assert not found(kit=kit)[1] and found("phone", kit=kit)[1], "배포본의 글꼴로 바꿔 넣었으면 그렇다고 말해요"
+        dots = pixel["Font/Fusion Pixel monospaced$26$1.png"]
+        assert mods_link._is_dots(dots) and not mods_link._is_dots(baked["Font/Fusion Pixel monospaced$26$1.png"])
+        for torn in (dots[:-20], dots[:5000] + b"\0" + dots[5001:], dots[: len(dots) // 2]):
+            try:
+                mods_link._rgba_png(torn)
+            except (ValueError, KeyError, __import__("zlib").error):
+                continue
+            raise AssertionError("깨진 그림을 받았어요")
         assert get("pixel", kit=kit) is None and get("jua", kit=kit) is None
         # 앞 판의 모드 창이 구워 둔 글꼴이 있으면 그것이 먼저예요
         cache = root / "updates" / "v1.5.7" / "mods" / "cache" / "fonts" / "gothic"
@@ -104,7 +114,19 @@ def test_body_font_comes_back_from_what_is_left() -> None:
         for k, v in mine.items():
             (cache / Path(k).name).write_bytes(v)
         (cache / "meta.json").write_text(json.dumps({"preset": "gothic", "verified": True, "files": rows}), encoding="utf-8")
-        assert get(kit=kit) == mine
+        assert found(kit=kit) == (mine, True)
+        record = root / "backup" / "mods" / "active-mods.json"
+        record.write_text(json.dumps({"body_font_sha256": "other"}), encoding="utf-8")
+        assert found(kit=kit) == (mine, False), "적용했던 것과 다른 캐시면 그대로라고 하지 않아요"
+        record.write_text(json.dumps({"body_font_sha256": mods_link.font_mark(mine)}), encoding="utf-8")
+        assert found(kit=kit) == (mine, True)
+        record.unlink()
+        beside = root.parent / "touqi-ko-patch-new"  # 새 폴더에 푼 판도 옆 폴더의 캐시를 써요
+        (beside / "backup" / "mods").mkdir(parents=True)
+        root.rename(root.parent / "touqi-old")
+        (root.parent / "touqi-old" / "patch-data").mkdir()
+        assert mods_link.body_font("gothic", backup_root=beside / "backup", patch_root=kit, game_dir=game, pixel=pixel, need=need) == (mine, True)
+        (root.parent / "touqi-old").rename(root)
         (cache / "Fusion Pixel monospaced$26.xfi").write_bytes(b"torn")
         assert get(kit=kit) == baked, "깨진 캐시는 건너뛰어요"
         # 끊긴 설치가 챙겨 둔 것은 그 설치를 다시 할 때만 봐요
@@ -113,7 +135,7 @@ def test_body_font_comes_back_from_what_is_left() -> None:
         mods_link.begin(root / "backup", "install")
         assert get(kit=kit) == mine
         mods_link.finish(root / "backup")
-        mods_link.drop_body_font(root / "backup")
+        mods_link.drop_kept_fonts(root / "backup")
         assert not mods_link.kept_font_dir(root / "backup").exists()
         # 도트 글꼴에는 있는데 고른 글꼴에 없는 글자가 있으면 못 살려요
         raw = pixel["Font/Fusion Pixel monospaced$26.xfi"]
@@ -166,6 +188,27 @@ def test_only_living_mods_are_kept() -> None:
         assert not mods_link.mods_alive(root, root), "Steam 이 게임을 새로 받아 그림이 없어진 것"
         (_state(root) / "manifest.json").unlink()
         assert not mods_link.mods_alive(root, root)
+
+
+def test_screen_font_is_the_one_that_was_applied() -> None:
+    """내 글꼴은 적용할 때 적은 지문과 같은 파일만 다시 넣어요. 게임에만 남아 있으면 덮기 전에 챙겨요."""
+    with tempfile.TemporaryDirectory(prefix="touqi_screen_") as tmp:
+        backup, game = Path(tmp) / "backup", Path(tmp) / "game"
+        slot, own = game / "Asset/font/msyh.ttc", backup / "mods/own-font/own.ttf"
+        for fp, raw in ((slot, b"A" * 50), (own, b"B" * 50)):
+            fp.parent.mkdir(parents=True)
+            fp.write_bytes(raw)
+        sha = lambda raw: hashlib.sha256(raw).hexdigest()  # noqa: E731
+        (backup / "mods/active-mods.json").write_text(json.dumps({"options": {"screen_font": "own"}, "screen_font_sha256": sha(b"A" * 50)}), encoding="utf-8")
+        got = mods_link.screen_font_file(backup, game, "own", own)
+        assert got != own and got.read_bytes() == b"A" * 50, "새로 넣기만 하고 적용하지 않은 글꼴(B)을 쓰던 글꼴이라고 하면 안 돼요"
+        slot.write_bytes(b"malgun")  # 덮은 직후 꺼져도 챙겨 둔 것이 있어요
+        assert mods_link.screen_font_file(backup, game, "own", None) == got
+        mods_link.drop_kept_fonts(backup)
+        assert mods_link.screen_font_file(backup, game, "own", own) is None and not mods_link.kept_font_dir(backup).exists()
+        own.write_bytes(b"A" * 50)
+        assert mods_link.screen_font_file(backup, game, "own", own) == own
+        assert mods_link.screen_font_file(backup, game, "chosungu", own) == own
 
 
 # ── 모드 창 ──

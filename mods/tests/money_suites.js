@@ -133,6 +133,8 @@ for (const [name, table] of TABLES) {
     check(r.ctx.note.element, 300, DESC);
     r.run("note.setText('다시 적은 글도 낱말 가운데에서는 줄이 안 바뀌어야 해요, 그렇죠?');");
     check(r.ctx.note.element, 300, "다시 적은 글도 낱말 가운데에서는 줄이 안 바뀌어야 해요, 그렇죠?");
+    r.run("SAL_setElementSize(note.element, 0, 0);");
+    assert.ok(!r.ctx.note.element.text.includes("\n"), "칸을 없애면 나눈 줄도 돌아와요");
     // 칸에 꼭 맞는 글 · 낱말 하나가 칸보다 긴 줄(세로로 세운 이름표 등)은 그대로 둬요
     r.run("var exact = new OText('꼭 맞는 글'); exact.setSize(exact.textWidth, 30); var tall = new OText('세로 이름', false, 20); tall.setSize(20, 200); var free = createText({text:desc, fontSize:18, fontColor:SALColor(255,255,255), pos:{x:5,y:6,width:200}});");
     assert.equal(r.ctx.exact.element.text, "꼭 맞는 글");

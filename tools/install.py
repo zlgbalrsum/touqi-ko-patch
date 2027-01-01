@@ -1304,16 +1304,32 @@ class _FontGone(Exception):
     """화면 글꼴 파일이 없거나 못 써서, 그 글꼴 없이 다시 해야 해요."""
 
 
+def _screen_font_file(args: argparse.Namespace, game_dir: Path, pick: str) -> Path | None:
+    """쓰던 화면 글꼴의 파일. 게임에만 남아 있으면 맑은 고딕으로 덮기 전에 챙겨 둬요."""
+    mods = PATCH_ROOT / "mods"
+    if str(mods) not in sys.path:
+        sys.path.append(str(mods))
+    try:
+        from ingame import screen_font  # type: ignore
+
+        own = screen_font.source(pick, args.backup_dir / "mods")
+    except (ImportError, OSError, ValueError):
+        own = None
+    return mods_link.screen_font_file(args.backup_dir, game_dir, pick, own)
+
+
 def _put_screen_font(args: argparse.Namespace, game_dir: Path, pick: str, txn: _ApplyTxn) -> dict:
     """고른 화면 글꼴을 `msyh.ttc` 자리에 놓고, 게임 안 코드에 넘길 값을 돌려줘요(모드 창의 [적용]과 같아요)."""
     from ingame import screen_font  # type: ignore
 
     slot = game_dir / "Asset" / "font" / "msyh.ttc"
     try:
-        src = screen_font.source(pick, args.backup_dir / "mods")
-        entry = screen_font.index_entry(pick, args.backup_dir / "mods")
-        if src is None or find_msyh_backup(args.backup_dir) is None:
+        src = _screen_font_file(args, game_dir, pick)
+        if src is None:
+            raise ValueError("쓰던 글꼴 파일이 없어요")
+        if find_msyh_backup(args.backup_dir) is None:
             raise ValueError("원본 글꼴의 백업이 없어요")
+        entry = screen_font.index_entry(pick, args.backup_dir / "mods", src)
         txn.protect(slot)
         _atomic_copy2(src, slot)
         if sha256_file(slot) != sha256_file(src):
@@ -2439,10 +2455,13 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         letters = {ch for text in (*items_map.values(), *speaker_map.values()) for ch in text}
         kept = mods_link.body_font(picked, backup_root=args.backup_dir, patch_root=PATCH_ROOT, game_dir=game_dir, pixel=font_ov, need=letters)
         if kept:
-            body_font, font_ov = picked, {**font_ov, **kept}
-            print("[MODE] 쓰던 본문 글꼴을 그대로 이어요")
+            files, same = kept
+            body_font, font_ov = picked, {**font_ov, **files}
+            print("[MODE] 쓰던 본문 글꼴을 그대로 이어요" if same else "[MODE] 전에 구운 본문 글꼴이 없어서, 배포본에 든 같은 종류의 글꼴로 이어요")
             if not args.dry_run:
-                mods_link.save_body_font(args.backup_dir, picked, kept)
+                mods_link.save_body_font(args.backup_dir, picked, files)
+        if screen_font != "malgun" and not args.dry_run:
+            _screen_font_file(args, game_dir, screen_font)
     img_l, img_u = collect_image_overrides(img_dir) if (img_dir.is_dir() and not args.no_images) else ({}, {})
     if name_mode == "hanja" and img_l and (pdata / "images-hanja" / "manifest.json").is_file():
         hj_l, hj_u = collect_image_overrides(pdata / "images-hanja")
@@ -2606,7 +2625,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
             print("[WARN] 잠겨 있는 옛 꾸미기 파일이 남았어요. 게임에는 영향이 없고 다음 설치 때 다시 정리해요.", file=sys.stderr)
     if alive and has_menu:
         screen_sha = sha256_file(game_dir / "Asset/font/msyh.ttc") if screen_font != "malgun" else ""
-        dropped = mods_link.keep_modded(mod_state, name_mode, body=body_font, screen=screen_font, screen_sha=screen_sha)
+        dropped = mods_link.keep_modded(mod_state, name_mode, body=body_font, body_mark=mods_link.font_mark(font_ov) if body_font != "pixel" else "", screen=screen_font, screen_sha=screen_sha)
     elif was_modded:
         mods_link.mark_state(mod_state, "ko_vanilla", gone=True)
     record = {
@@ -2622,7 +2641,7 @@ def _execute_install(args: argparse.Namespace, game_dir: Path, pdata: Path, meta
         record["forced_buildid"] = now_bid
     _write_installed_version(args.backup_dir, record)
     mods_link.finish(args.backup_dir)
-    mods_link.drop_body_font(args.backup_dir)
+    mods_link.drop_kept_fonts(args.backup_dir)
     _prune_old_updates(args.backup_dir, _normalize_ver(str(meta.get("patch_version") or "")))
     print("[DONE] 패치 설치가 완료되었습니다! Steam에서 평소처럼 게임을 실행하세요.")
     if has_menu:

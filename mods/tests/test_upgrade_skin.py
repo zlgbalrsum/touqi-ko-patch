@@ -101,7 +101,7 @@ def test_upgrade_keeps_skin_and_game_choices() -> None:
                     {"status": "ready", "shader_path": game / "shader"},
                     keep_mods=mods_link.mods_alive(state, game),
                 )
-                assert ok
+                assert ok == (True, "malgun")
                 defaults = inject.call_args.kwargs["default_cfg"]
             assert (defaults is None) == (record["mode"] == "ko_vanilla")
             runtime = menu.inject_mod_runtime("", mod_index=index, default_cfg=defaults)

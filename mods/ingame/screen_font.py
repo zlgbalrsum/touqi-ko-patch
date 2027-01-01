@@ -216,9 +216,9 @@ def _clashes(have: set[int]) -> bool:
     return bool(info) and any(ord(c) in have for c in info["probe"][0] + "".join(info["map"].values()) if c not in info["chars"])
 
 
-def index_entry(pick: str, state_dir: Path) -> dict[str, Any] | None:
-    """게임 안 코드에 넘기는 값: 이름 · 빈칸 폭 · 없는 글자."""
-    path = source(pick, state_dir)
+def index_entry(pick: str, state_dir: Path, path: Path | None = None) -> dict[str, Any] | None:
+    """게임 안 코드에 넘기는 값: 이름 · 빈칸 폭 · 없는 글자. `path` 를 주면 보관해 둔 것 대신 그 파일로 셈해요."""
+    path = path or source(pick, state_dir)
     if path is None:
         return None
     data = path.read_bytes()

@@ -1535,47 +1535,66 @@ def _xfi_letters(raw: bytes, cell: int) -> set[str]:
     return set(found)
 
 
-def _rgba_png(raw: bytes) -> bytes:
-    """미리 구운 색표 PNG 를 팩이 쓰는 RGBA 로 바꿔요. 이미 RGBA 면 그대로예요. 설치기는 파이썬 기본 기능만 써요."""
+def _png_parts(raw: bytes) -> tuple[int, int, int, dict[bytes, bytes]]:
+    """(너비, 높이, 점 하나의 바이트 수, 조각들). 팩에 넣을 수 있는 꼴(색표 · RGBA)이 아니거나 끝까지 성하지 않으면 ValueError."""
     if raw[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError("PNG 가 아니에요")
     width, high, depth, kind, _, _, laced = struct.unpack(">IIBBBBB", raw[16:29])
-    if (depth, kind, laced) == (8, 6, 0):
-        return raw
-    if (depth, kind, laced) != (8, 3, 0) or not 0 < width <= 4096 or not 0 < high <= 4096:
+    if depth != 8 or kind not in (3, 6) or laced or not 0 < width <= 4096 or not 0 < high <= 4096:
         raise ValueError("모르는 PNG 예요")
     parts: dict[bytes, bytes] = {}
     at = 8
     while at + 12 <= len(raw):
         size, name = struct.unpack_from(">I4s", raw, at)
-        parts[name] = parts.get(name, b"") + raw[at + 8 : at + 8 + size]
+        body = raw[at + 8 : at + 8 + size]
+        if raw[at + 8 + size : at + 12 + size] != struct.pack(">I", zlib.crc32(name + body)):
+            raise ValueError("PNG 가 깨졌어요")
+        parts[name] = parts.get(name, b"") + body
         at += 12 + size
-    flat = zlib.decompress(parts[b"IDAT"])
-    if len(flat) != (width + 1) * high:
+    step = 4 if kind == 6 else 1
+    parts[b"IDAT"] = zlib.decompress(parts[b"IDAT"])
+    if b"IEND" not in parts or len(parts[b"IDAT"]) != (width * step + 1) * high:
         raise ValueError("PNG 가 잘렸어요")
+    return width, high, step, parts
+
+
+def _png_rows(width: int, high: int, step: int, flat: bytes) -> Iterator[bytearray]:
+    """PNG 의 줄 거름(필터)을 푼 한 줄씩."""
+    wide = width * step
+    above = bytearray(wide)
+    for y in range(high):
+        start = y * (wide + 1)
+        how, line = flat[start], bytearray(flat[start + 1 : start + 1 + wide])
+        if how > 4:
+            raise ValueError("모르는 PNG 예요")
+        if how == 2:
+            line = bytearray((a + b) & 255 for a, b in zip(line, above))
+        elif how:
+            for x in range(wide):
+                left, up = line[x - step] if x >= step else 0, above[x]
+                if how == 1:
+                    near = left
+                elif how == 3:
+                    near = (left + up) // 2
+                else:
+                    corner = above[x - step] if x >= step else 0
+                    guess = left + up - corner
+                    a, b, c = abs(guess - left), abs(guess - up), abs(guess - corner)
+                    near = left if a <= b and a <= c else up if b <= c else corner
+                line[x] = (line[x] + near) & 255
+        above = line
+        yield line
+
+
+def _rgba_png(raw: bytes) -> bytes:
+    """미리 구운 색표 PNG 를 팩이 쓰는 RGBA 로 바꿔요. 이미 RGBA 면 그대로예요. 설치기는 파이썬 기본 기능만 써요."""
+    width, high, step, parts = _png_parts(raw)
+    if step == 4:
+        return raw
     colors = parts[b"PLTE"].ljust(768, b"\0")
     tables = [bytes(colors[c : 768 : 3]) for c in range(3)] + [parts.get(b"tRNS", b"").ljust(256, b"\xff")[:256]]
-    above, rows = bytearray(width), []
-    for y in range(high):
-        start = y * (width + 1)
-        how, line = flat[start], bytearray(flat[start + 1 : start + 1 + width])
-        if how == 1:
-            for x in range(1, width):
-                line[x] = (line[x] + line[x - 1]) & 255
-        elif how == 2:
-            line = bytearray((a + b) & 255 for a, b in zip(line, above))
-        elif how == 3:
-            for x in range(width):
-                line[x] = (line[x] + ((line[x - 1] if x else 0) + above[x]) // 2) & 255
-        elif how == 4:
-            for x in range(width):
-                left, up, corner = (line[x - 1], above[x], above[x - 1]) if x else (0, above[0], 0)
-                guess = left + up - corner
-                near = min((abs(guess - left), 0, left), (abs(guess - up), 1, up), (abs(guess - corner), 2, corner))[2]
-                line[x] = (line[x] + near) & 255
-        elif how:
-            raise ValueError("모르는 PNG 예요")
-        above = line
+    rows = []
+    for line in _png_rows(width, high, step, parts[b"IDAT"]):
         out = bytearray(width * 4)
         for c, table in enumerate(tables):
             out[c::4] = line.translate(table)
@@ -1585,6 +1604,12 @@ def _rgba_png(raw: bytes) -> bytes:
         return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
 
     return raw[:8] + chunk(b"IHDR", struct.pack(">IIBBBBB", width, high, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"".join(rows), 6)) + chunk(b"IEND", b"")
+
+
+def _is_dots(raw: bytes) -> bool:
+    """도트 글꼴의 그림인지. 도트는 점이 있거나 없거나뿐이고, 나머지 글꼴은 가장자리가 흐려요."""
+    width, high, step, parts = _png_parts(raw)
+    return step == 4 and not any(0 < a < 255 for line in _png_rows(width, high, step, parts[b"IDAT"]) for a in line[3::4])
 
 
 def _check_body_font(files: dict[str, bytes], need: set[str], pixel: dict[str, bytes]) -> dict[str, bytes]:
@@ -1601,15 +1626,21 @@ def _check_body_font(files: dict[str, bytes], need: set[str], pixel: dict[str, b
     return out
 
 
+def font_mark(files: dict[str, bytes]) -> str:
+    """본문 글꼴 여섯 파일의 지문. 모드 창과 설치기가 함께 적어서, 게임에 든 글꼴이 고른 것인지 알아봐요."""
+    named = {Path(name).name: raw for name, raw in files.items()}
+    return hashlib.sha256("".join(hashlib.sha256(named[name]).hexdigest() for name in BODY_FONT_FILES).encode("ascii")).hexdigest()
+
+
 def kept_font_dir(backup_root: Path) -> Path:
     """갱신하는 동안 본문 글꼴을 챙겨 두는 자리. 도중에 꺼져도 다음 설치가 여기서 이어 써요."""
     return Path(backup_root) / "mods" / "kept-font"
 
 
-def body_font(preset: str, *, backup_root: Path, patch_root: Path, game_dir: Path, pixel: dict[str, bytes], need: set[str]) -> dict[str, bytes] | None:
-    """고른 본문 글꼴의 파일 여섯 개(`Font/…` → 내용). 못 찾거나 새 번역을 못 그리면 None.
+def body_font(preset: str, *, backup_root: Path, patch_root: Path, game_dir: Path, pixel: dict[str, bytes], need: set[str]) -> tuple[dict[str, bytes], bool] | None:
+    """고른 본문 글꼴의 파일 여섯 개(`Font/…` → 내용)와, 쓰던 것 그대로인지. 못 찾거나 새 번역을 못 그리면 None.
 
-    챙겨 둔 것 → 그 글꼴을 구운 판의 캐시 → 지금 게임에 든 것 → 배포본에 미리 구워 둔 것 차례로 봐요.
+    챙겨 둔 것 → 그 글꼴을 구운 판의 캐시 → 지금 게임에 든 것 → 배포본에 미리 구워 둔 것 차례로 봐요. 적용할 때 적은 지문이 있으면 그것과 같은 것이 먼저예요.
     """
     if preset not in BAKED_BODY:
         return None
@@ -1617,9 +1648,13 @@ def body_font(preset: str, *, backup_root: Path, patch_root: Path, game_dir: Pat
     if set(pixel) != set(BODY_FONT_FILES):
         return None
     home = Path(backup_root).resolve().parent
-    caches = [root / "mods" / "cache" / "fonts" / preset for root in (*sorted((home / "updates").glob("v*"), reverse=True), home, Path(patch_root))]
+    # 새 폴더에 풀어 깔았으면 옆에 있는 예전 패치 폴더의 캐시도 봐요
+    beside = [p for p in sorted(home.parent.glob("touqi*")) if p != home and (p / "patch-data").is_dir() and not _is_link(p)]
+    roots = [inner for root in (home, *beside) for inner in (*sorted((root / "updates").glob("v*"), reverse=True), root)]
+    caches = [root / "mods" / "cache" / "fonts" / preset for root in (*roots, Path(patch_root))]
+    mark = _load(Path(backup_root) / "mods" / "active-mods.json").get("body_font_sha256")
 
-    def cached(folder: Path) -> dict[str, bytes]:
+    def cached(folder: Path, sure: bool) -> dict[str, bytes]:
         if _is_link(folder):
             raise ValueError("바로 가기예요")
         meta = _load(folder / "meta.json")
@@ -1627,6 +1662,8 @@ def body_font(preset: str, *, backup_root: Path, patch_root: Path, game_dir: Pat
         files = {name: (folder / name).read_bytes() for name in BODY_FONT_FILES}
         if meta.get("preset") != preset or not meta.get("verified") or any(hashlib.sha256(raw).hexdigest() != rows[name] for name, raw in files.items()):
             raise ValueError("글꼴 캐시가 달라요")
+        if sure and mark and font_mark(files) != mark:
+            raise ValueError("적용했던 글꼴과 달라요")
         return files
 
     def in_game() -> dict[str, bytes]:
@@ -1635,7 +1672,11 @@ def body_font(preset: str, *, backup_root: Path, patch_root: Path, game_dir: Pat
         if unfinished(backup_root, game_dir) or picked_fonts(Path(backup_root) / "mods")[0] != _installed_body(backup_root):
             raise ValueError("게임에 든 글꼴이 고른 것인지 몰라요")
         data = Path(game_dir) / "Asset" / "data"
-        return {name: extract_logical_file(f"Font/{name}", data)[0] for name in BODY_FONT_FILES}
+        files = {name: extract_logical_file(f"Font/{name}", data)[0] for name in BODY_FONT_FILES}
+        # 다른 패치 폴더가 그 뒤에 도트를 깔았을 수도 있어요. 지문이 없는 옛 기록이면 도트인지만 봐요
+        if font_mark(files) != mark if mark else _is_dots(files[BODY_FONT_FILES[3]]):
+            raise ValueError("게임에 든 글꼴이 고른 것과 달라요")
+        return files
 
     def baked() -> dict[str, bytes]:
         font, look, third = BAKED_BODY[preset]
@@ -1646,9 +1687,12 @@ def body_font(preset: str, *, backup_root: Path, patch_root: Path, game_dir: Pat
 
     # 챙겨 둔 것은 설치가 끊겼을 때만 봐요. 그 뒤에 다시 고른 글꼴과 섞이지 않아요
     saved = [kept_font_dir(backup_root)] if any(_progress_files(backup_root)) else []
-    for read in (*(lambda c=c: cached(c) for c in (*saved, *caches)), in_game, baked):
+    loose = tuple(lambda c=c: cached(c, False) for c in (*saved, *caches)) if mark else ()
+    tries = (*(lambda c=c: cached(c, True) for c in (*saved, *caches)), in_game, *loose, baked)
+    for read in tries:
         try:
-            return {f"Font/{name}": raw for name, raw in _check_body_font(read(), need, pixel).items()}
+            files = {f"Font/{name}": raw for name, raw in _check_body_font(read(), need, pixel).items()}
+            return files, read not in (*loose, baked) or preset == "phone"  # 폰용은 언제나 구워 둔 것을 써요
         except (OSError, ValueError, KeyError, TypeError, IndexError, struct.error, zlib.error):
             continue
     return None
@@ -1660,30 +1704,52 @@ def _installed_body(backup_root: Path) -> str:
     return str(options.get("font_preset") or "pixel") if isinstance(options, dict) else "pixel"
 
 
+def screen_font_file(backup_root: Path, game_dir: Path, pick: str, own: Path | None) -> Path | None:
+    """다시 넣을 화면 글꼴 파일. 적용할 때 적은 지문과 같은 것만 골라요. 게임에만 남아 있으면 바꾸기 전에 챙겨 둬요.
+
+    `own` 은 보관해 둔 파일(조선굴림 원본이나 내 글꼴)이에요. 조선굴림은 배포본의 것이 언제나 맞아요.
+    """
+    want = str(_load(Path(backup_root) / "mods" / "active-mods.json").get("screen_font_sha256") or "")
+    if own is not None and (pick == "chosungu" or not want or sha256_file(own) == want):
+        return own
+    saved = kept_font_dir(backup_root) / "screen.font"
+    now = Path(game_dir) / "Asset" / "font" / "msyh.ttc"
+    if not want:
+        return None
+    if saved.is_file() and not _is_link(saved) and sha256_file(saved) == want:
+        return saved
+    if now.is_file() and sha256_file(now) == want:
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(saved, now.read_bytes())
+        return saved
+    return None
+
+
 def save_body_font(backup_root: Path, preset: str, files: dict[str, bytes]) -> None:
     folder = kept_font_dir(backup_root)
     rows = [{"name": Path(path).name, "sha256": hashlib.sha256(raw).hexdigest()} for path, raw in files.items()]
     meta = {"preset": preset, "verified": True, "files": rows}
     if _load(folder / "meta.json") == meta and all((folder / row["name"]).is_file() for row in rows):
         return  # 끊긴 설치를 다시 하는 중이에요. 챙겨 둔 것을 건드리지 않아요
-    drop_body_font(backup_root)
     folder.mkdir(parents=True, exist_ok=True)
+    if (folder / "meta.json").exists():
+        unlink_owned(folder / "meta.json")
     for path, raw in files.items():
         write_atomic(folder / Path(path).name, raw)
     write_atomic(folder / "meta.json", json.dumps(meta, ensure_ascii=False).encode("utf-8"))
 
 
-def drop_body_font(backup_root: Path) -> None:
+def drop_kept_fonts(backup_root: Path) -> None:
     folder = kept_font_dir(backup_root)
     if folder.is_dir() and not _is_link(folder):
-        for name in ("meta.json", *BODY_FONT_FILES):  # 「다 챙겼다」는 표(meta.json)부터 지워요
+        for name in ("meta.json", "screen.font", *BODY_FONT_FILES):  # 「다 챙겼다」는 표(meta.json)부터 지워요
             if (folder / name).exists():
                 unlink_owned(folder / name)
         with contextlib.suppress(OSError):
             folder.rmdir()
 
 
-def keep_modded(state_dir: Path, name_mode: str, *, body: str = "pixel", screen: str = "malgun", screen_sha: str = "") -> str:
+def keep_modded(state_dir: Path, name_mode: str, *, body: str = "pixel", body_mark: str = "", screen: str = "malgun", screen_sha: str = "") -> str:
     """덮어 깐 뒤에도 모드가 켜져 있다고 적어요. `body` · `screen` 은 이번에 그대로 살려 넣은 글꼴이에요.
 
     고른 글꼴 가운데 못 살린 것의 이름을 적어 두고 돌려줘요(없으면 빈 글). 모드 창이 그 글꼴을 골라 둔 채 열려요.
@@ -1698,8 +1764,7 @@ def keep_modded(state_dir: Path, name_mode: str, *, body: str = "pixel", screen:
     if options.get("screen_font") or screen != "malgun":
         options["screen_font"] = screen
     state.update(mode="modded", dropped_font=dropped, dropped_screen_font=dropped_screen)
-    if screen_sha or "screen_font_sha256" in state:
-        state["screen_font_sha256"] = screen_sha
+    state.update(body_font_sha256=body_mark, screen_font_sha256=screen_sha or (str(state.get("screen_font_sha256") or "") if dropped_screen else ""))
     write_atomic(fp, (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     return dropped or dropped_screen
 
