@@ -792,6 +792,27 @@ def fonts_survive_update(w: World) -> None:
     expect("원작으로 되돌리면 원본과 같아요", code == 0 and w.snap() == w.clean, (code, out[-400:]))
 
 
+def back_to_the_old_folder(w: World) -> None:
+    """새 판으로 올린 뒤 앞 판의 패치 폴더를 통째로 되돌려 놓고 다시 깔면, 올리기 전의 게임으로 돌아가요."""
+    root = w.unzip("old-back", a.old_zip)
+    w.install(root=root)
+    w.run(root / "mods/mod_manager.py", "apply", "--theme", "meok", "--replace-eyes")
+    w.install(*QUIET, root=root)
+    before, kept = w.snap(), w.box / "patch-before"
+    shutil.copytree(root, kept)
+    code, out = w.online(root, a.zip, "--yes", "--update-only")
+    expect("전제: 새 판으로 올라왔어요", code == 0 and w.installed(root) == meta_of(a.zip)[0] and w.whole(), out[-400:])
+    (w.box / "away" / "deep").mkdir(parents=True)  # 옆에 두면 「더 높은 판이 깔려 있다」며 멈춰요
+    root.rename(w.box / "away" / "deep" / "patch-after")
+    kept.rename(root)
+    code, out = w.install(*QUIET, root=root)
+    now = w.snap()
+    changed = sorted(k for k in before.keys() | now.keys() if before.get(k) != now.get(k) and not k.endswith("mod-index.json"))
+    expect("앞 판 폴더로 바꿔 다시 깔면 올리기 전과 같아요", code == 0 and w.installed(root) == meta_of(a.old_zip)[0] and not changed, (code, changed[:5], out[-400:]))
+    code, out = w.restore(root=root)
+    expect("그 뒤 원작으로도 돌아가요", code == 0 and w.snap() == w.clean, (code, out[-400:]))
+
+
 def dropped_fonts_come_back(w: World) -> None:
     """앞 판이 다시 깔면서 빼 버린 글꼴도 새 판으로 올리면 돌아와요."""
     root = w.unzip("old-dropped", a.old_zip)
@@ -945,7 +966,7 @@ TESTS = (updated_from_old, update_under_running_bat, killed_install, killed_rest
          first_install_interrupted, skin_update_via_library, reapply_after_restore,
          game_updated_packs_only, game_brought_new_engine, forced_on_other_build, old_mods_after_update,
          old_mods_with_shader, old_mods_unknown_with_shader, baked_mod_without_backup, inside_updates,
-         mods_off_keeps_menu, screen_font_survives, fonts_survive_update, dropped_fonts_come_back, screen_font_on_new_build, play_after_restore, restore_blocked, leftover_pictures, interrupted_is_told, no_python_needed, game_update_waiting)
+         mods_off_keeps_menu, screen_font_survives, fonts_survive_update, back_to_the_old_folder, dropped_fonts_come_back, screen_font_on_new_build, play_after_restore, restore_blocked, leftover_pictures, interrupted_is_told, no_python_needed, game_update_waiting)
 
 if __name__ == "__main__":
     a = ap.parse_args()
